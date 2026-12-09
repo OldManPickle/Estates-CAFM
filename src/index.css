@@ -1,0 +1,183 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html, body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    letter-spacing: -0.011em;
+  }
+  
+  .font-mono, [class*="font-mono"] {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Clean custom scrollbars */
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #f1f5f9;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes scaleUp {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-scaleUp {
+  animation: scaleUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Modal Open: Lock document scroll and contain overscroll */
+body.modal-open {
+  overflow: hidden !important;
+  overscroll-behavior: contain !important;
+  touch-action: none;
+}
+
+html:has(body.modal-open) {
+  overflow: hidden !important;
+  overscroll-behavior: contain !important;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  html,
+  body,
+  html:has(body.modal-open),
+  body.modal-open {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    overflow: visible !important;
+    height: auto !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-size: 11pt !important;
+  }
+
+  /* Always hide app chrome, navigation, sidebars, and non-printable controls */
+  header,
+  footer,
+  nav,
+  aside,
+  .sidebar,
+  [role="navigation"],
+  [data-sidebar],
+  .no-print,
+  #btn-print-qr-stickers,
+  #import-export-dropdown-btn,
+  #batch-edit-btn {
+    display: none !important;
+  }
+
+  /* When printing an Asset Passport, hide the underlying workspace and format the passport for physical documentation */
+  body:has(#asset-passport-modal-overlay) main,
+  #root:has(#asset-passport-modal-overlay) main {
+    display: none !important;
+  }
+
+  #asset-passport-modal-overlay {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    animation: none !important;
+  }
+
+  #asset-passport-modal-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    display: block !important;
+    background: #ffffff !important;
+    border: 1.5px solid #cbd5e1 !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    animation: none !important;
+    transform: none !important;
+  }
+
+  #asset-passport-modal-header {
+    padding: 14px 18px !important;
+    border-bottom: 2px solid #1e3a8a !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #asset-passport-modal-body {
+    overflow: visible !important;
+    max-height: none !important;
+    height: auto !important;
+    background: #ffffff !important;
+    padding: 16px !important;
+  }
+
+  #asset-passport-modal-body > * + * {
+    margin-top: 14px !important;
+  }
+
+  .passport-print-section {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  #asset-passport-modal-card .animate-pulse {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+
+  #asset-passport-modal-footer {
+    display: none !important;
+  }
+}

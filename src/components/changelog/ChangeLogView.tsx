@@ -1,0 +1,711 @@
+import React, { useState, useMemo } from 'react';
+import {
+  History,
+  Search,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Trash2,
+  Filter,
+  CheckCircle2,
+  Calendar,
+  Clock,
+  User,
+  PlusCircle,
+  Edit3,
+  AlertTriangle,
+  RotateCcw,
+  ExternalLink,
+  X,
+  Layers,
+  ArrowRight
+} from 'lucide-react';
+import { ManagedTeamMember, SessionChangeLogEntry } from '../../types';
+import { getUserInitials, parseUserAttribution } from '../../utils/userAuth';
+import { formatChangeLogDateTime } from '../../data/appChanges';
+import { generateChangeLogTxt, openAndSaveChangeLogTxt } from '../../utils/changeLogTxt';
+
+interface ChangeLogViewProps {
+  sessionChanges: SessionChangeLogEntry[];
+  onClearLog?: () => void;
+  onViewAsset?: (assetCode: string) => void;
+  currentUser?: string | null;
+  teamMembers?: ManagedTeamMember[];
+}
+
+export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
+  sessionChanges,
+  onClearLog,
+  onViewAsset,
+  currentUser,
+  teamMembers,
+}) => {
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [selectedUserFilter, setSelectedUserFilter] = useState<string>('all');
+  const [selectedActionFilter, setSelectedActionFilter] = useState<string>('all');
+  const [selectedDateFilter, setSelectedDateFilter] = useState<'all' | 'today' | '7days' | '30days'>('all');
+  const [showClearConfirm, setShowClearConfirm] = useState<boolean>(false);
+
+  // Authorized users for the User Attribution filter dropdown (active team roster + Admin)
+  const allowedUsers = useMemo(() => {
+    const seen = new Set<string>();
+    const names: string[] = [];
+    const addName = (raw?: string | null) => {
+      const cleaned = (raw || '').trim();
+      if (!cleaned) return;
+      const key = cleaned.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        names.push(cleaned);
+      }
+    };
+
+    // Always include primary Admin name & active current user name
+    addName('Chris Vasta');
+    if (currentUser) {
+      addName(parseUserAttribution(currentUser).name);
+    }
+
+    if (teamMembers && teamMembers.length > 0) {
+      teamMembers.forEach((m) => addName(m.name));
+    } else if (!teamMembers) {
+      ['Chris Vasta', 'Sarfraz Arfan', 'Margarita Miller'].forEach(addName);
+    }
+
+    return names;
+  }, [teamMembers, currentUser]);
+
+  const userEntryCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    allowedUsers.forEach((name) => counts.set(name.toLowerCase(), 0));
+    sessionChanges.forEach((e) => {
+      const key = parseUserAttribution(e.userName).name.toLowerCase();
+      if (counts.has(key)) {
+        counts.set(key, (counts.get(key) || 0) + 1);
+      }
+    });
+    return counts;
+  }, [sessionChanges, allowedUsers]);
+
+  // Overall Statistics computation
+  const stats = useMemo(() => {
+    const todayFormattedUk = new Date().toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+
+    let todayCount = 0;
+    let createCount = 0;
+    let updateCount = 0;
+    let deleteCount = 0;
+
+    sessionChanges.forEach((entry) => {
+      const { dateStr } = formatChangeLogDateTime(entry);
+      if (dateStr === todayFormattedUk) {
+        todayCount++;
+      }
+
+      switch (entry.action) {
+        case 'create':
+        case 'clone':
+          createCount++;
+          break;
+        case 'update':
+        case 'batch_edit':
+        case 'sfg20_assign':
+          updateCount++;
+          break;
+        case 'delete':
+          deleteCount++;
+          break;
+        default:
+          break;
+      }
+    });
+
+    return {
+      total: sessionChanges.length,
+      today: todayCount,
+      createCount,
+      updateCount,
+      deleteCount,
+    };
+  }, [sessionChanges]);
+
+  // Filtered entries pipeline
+  const filteredEntries = useMemo(() => {
+    const now = new Date();
+    const todayFormattedUk = now.toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+    const ms7Days = 7 * 24 * 60 * 60 * 1000;
+    const ms30Days = 30 * 24 * 60 * 60 * 1000;
+
+    return sessionChanges.filter((entry) => {
+      const userAttr = parseUserAttribution(entry.userName);
+      const dateTime = formatChangeLogDateTime(entry);
+
+      // 1. User filter (matched by canonical user name)
+      if (selectedUserFilter !== 'all') {
+        if (userAttr.name.toLowerCase() !== selectedUserFilter.toLowerCase()) {
+          return false;
+        }
+      }
+
+      // 2. Action filter
+      if (selectedActionFilter !== 'all') {
+        if (selectedActionFilter === 'create_clone') {
+          if (entry.action !== 'create' && entry.action !== 'clone') return false;
+        } else if (selectedActionFilter === 'update_batch') {
+          if (entry.action !== 'update' && entry.action !== 'batch_edit' && entry.action !== 'sfg20_assign') return false;
+        } else if (entry.action !== selectedActionFilter) {
+          return false;
+        }
+      }
+
+      // 3. Date filter
+      if (selectedDateFilter !== 'all') {
+        if (selectedDateFilter === 'today') {
+          if (dateTime.dateStr !== todayFormattedUk) return false;
+        } else if (selectedDateFilter === '7days') {
+          if (dateTime.parsedDate && now.getTime() - dateTime.parsedDate.getTime() > ms7Days) return false;
+        } else if (selectedDateFilter === '30days') {
+          if (dateTime.parsedDate && now.getTime() - dateTime.parsedDate.getTime() > ms30Days) return false;
+        }
+      }
+
+      // 4. Keyword Search
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim();
+        const matchesTitle = (entry.title || '').toLowerCase().includes(q);
+        const matchesDetails = (entry.details || '').toLowerCase().includes(q);
+        const matchesUser = userAttr.fullLabel.toLowerCase().includes(q) || (entry.userName || '').toLowerCase().includes(q);
+        const matchesAsset = (entry.assetCode || '').toLowerCase().includes(q);
+        const matchesTime =
+          dateTime.combined.toLowerCase().includes(q) ||
+          (entry.timestamp || '').toLowerCase().includes(q);
+        if (!matchesTitle && !matchesDetails && !matchesUser && !matchesAsset && !matchesTime) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+  }, [sessionChanges, selectedUserFilter, selectedActionFilter, selectedDateFilter, searchQuery]);
+
+  // Export as CSV
+  const handleDownloadCsv = () => {
+    const headers = ['ID', 'Date', 'Time', 'Date_And_Time', 'ISO_Timestamp', 'User_Name', 'User_Role', 'Action', 'Asset_Code', 'Title', 'Details'];
+    const rows = filteredEntries.map((e) => {
+      const { dateStr, timeStr, combined } = formatChangeLogDateTime(e);
+      const userAttr = parseUserAttribution(e.userName);
+      return [
+        e.id,
+        `"${dateStr.replace(/"/g, '""')}"`,
+        `"${timeStr.replace(/"/g, '""')}"`,
+        `"${combined.replace(/"/g, '""')}"`,
+        `"${(e.isoTimestamp || '').replace(/"/g, '""')}"`,
+        `"${userAttr.name.replace(/"/g, '""')}"`,
+        `"${(userAttr.role || '').replace(/"/g, '""')}"`,
+        `"${e.action}"`,
+        `"${(e.assetCode || '').replace(/"/g, '""')}"`,
+        `"${(e.title || '').replace(/"/g, '""')}"`,
+        `"${(e.details || '').replace(/"/g, '""')}"`,
+      ];
+    });
+
+    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `goodenough_cafm_change_log_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  // Export as TXT directly
+  const handleDownloadTxt = () => {
+    const txtContent = generateChangeLogTxt(filteredEntries);
+    const blob = new Blob([txtContent], { type: 'text/plain;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `goodenough_cafm_change_log_${new Date().toISOString().split('T')[0]}.txt`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const getActionBadge = (action: SessionChangeLogEntry['action']) => {
+    switch (action) {
+      case 'create':
+        return {
+          label: 'Created',
+          color: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/80',
+        };
+      case 'clone':
+        return {
+          label: 'Cloned',
+          color: 'bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border-teal-200 dark:border-teal-800/80',
+        };
+      case 'update':
+        return {
+          label: 'Updated',
+          color: 'bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800/80',
+        };
+      case 'batch_edit':
+        return {
+          label: 'Batch Edit',
+          color: 'bg-purple-50 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border-purple-200 dark:border-purple-800/80',
+        };
+      case 'sfg20_assign':
+        return {
+          label: 'SFG20 Aligned',
+          color: 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/80',
+        };
+      case 'delete':
+        return {
+          label: 'Deleted',
+          color: 'bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/80',
+        };
+      case 'reset':
+        return {
+          label: 'Reverted',
+          color: 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/80',
+        };
+      case 'export':
+        return {
+          label: 'Exported',
+          color: 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-300 border-slate-300 dark:border-slate-700',
+        };
+      default:
+        return {
+          label: 'Change',
+          color: 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-300 border-slate-300 dark:border-slate-700',
+        };
+    }
+  };
+
+  return (
+    <div className="space-y-5 animate-fadeIn">
+      {/* Top Banner & Audit Overview */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 shadow-xs">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                Statutory Compliance
+              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Immutable Estates Modification Stream
+              </span>
+            </div>
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
+              <History className="w-6 h-6 text-blue-600 dark:text-blue-400 shrink-0" />
+              <span>Estates CAFM Change Log</span>
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-3xl">
+              Real-time, shared operational audit history across all CAFM users (Administrators and PIN Team Members). Every equipment registration, PPM frequency adjustment, contractor amendment, callout defect dispatch, and batch modification is synchronized in the cloud and stamped with verified user identity and timestamp.
+            </p>
+          </div>
+
+          {/* Action Download Buttons */}
+          <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+            <button
+              id="btn-download-changelog-csv"
+              type="button"
+              onClick={handleDownloadCsv}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition-all shadow-2xs hover:shadow-xs cursor-pointer"
+              title="Download filtered change log as a CSV spreadsheet"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <span>Download CSV</span>
+            </button>
+
+            <button
+              id="btn-download-changelog-txt"
+              type="button"
+              onClick={handleDownloadTxt}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition-all shadow-2xs hover:shadow-xs cursor-pointer"
+              title="Download formatted plain text audit log (.txt)"
+            >
+              <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <span>Download TXT</span>
+            </button>
+
+            <button
+              id="btn-open-tab-changelog-txt"
+              type="button"
+              onClick={() => openAndSaveChangeLogTxt(filteredEntries)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 dark:bg-blue-600 dark:hover:bg-blue-500 rounded-lg transition-all shadow-2xs hover:shadow-xs cursor-pointer"
+              title="Open formatted audit log in new browser tab and save"
+            >
+              <ExternalLink className="w-4 h-4" />
+              <span className="hidden sm:inline">Open in New Tab</span>
+            </button>
+
+            {onClearLog && sessionChanges.length > 0 && (
+              <button
+                id="btn-clear-changelog"
+                type="button"
+                onClick={() => setShowClearConfirm(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-400 hover:text-rose-900 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-rose-200 dark:border-rose-900 rounded-lg transition cursor-pointer"
+                title="Clear change history for this session"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">Clear</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Audit Metrics Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-5 pt-5 border-t border-slate-100 dark:border-slate-800">
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
+            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+              Total Logged
+            </span>
+            <div className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white font-mono tabular-nums mt-0.5">
+              {stats.total}
+            </div>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400">Events on record</span>
+          </div>
+
+          <div className="p-3 rounded-lg bg-blue-50/60 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-900/60">
+            <span className="text-[10px] font-bold text-blue-700 dark:text-blue-300 uppercase tracking-wider block">
+              Today's Activity
+            </span>
+            <div className="text-xl sm:text-2xl font-black text-blue-950 dark:text-blue-200 font-mono tabular-nums mt-0.5">
+              {stats.today}
+            </div>
+            <span className="text-[10px] text-blue-700 dark:text-blue-400 font-medium">Session changes</span>
+          </div>
+
+          <div className="p-3 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-900/60">
+            <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider block">
+              Created / Cloned
+            </span>
+            <div className="text-xl sm:text-2xl font-black text-emerald-950 dark:text-emerald-200 font-mono tabular-nums mt-0.5">
+              {stats.createCount}
+            </div>
+            <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium">Equipment additions</span>
+          </div>
+
+          <div className="p-3 rounded-lg bg-purple-50/60 dark:bg-purple-950/40 border border-purple-200/80 dark:border-purple-900/60">
+            <span className="text-[10px] font-bold text-purple-700 dark:text-purple-300 uppercase tracking-wider block">
+              Updated / Batch
+            </span>
+            <div className="text-xl sm:text-2xl font-black text-purple-950 dark:text-purple-200 font-mono tabular-nums mt-0.5">
+              {stats.updateCount}
+            </div>
+            <span className="text-[10px] text-purple-700 dark:text-purple-400 font-medium">Maintenance edits</span>
+          </div>
+
+          <div className="p-3 rounded-lg bg-rose-50/60 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-900/60 col-span-2 sm:col-span-1">
+            <span className="text-[10px] font-bold text-rose-700 dark:text-rose-300 uppercase tracking-wider block">
+              Deleted / Removed
+            </span>
+            <div className="text-xl sm:text-2xl font-black text-rose-950 dark:text-rose-200 font-mono tabular-nums mt-0.5">
+              {stats.deleteCount}
+            </div>
+            <span className="text-[10px] text-rose-700 dark:text-rose-400 font-medium">Purged records</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Filter & Search Toolbar */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 sm:p-4 shadow-xs">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          {/* Keyword Search */}
+          <div className="relative flex-1 min-w-[240px] max-w-md">
+            <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              id="changelog-search-input"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search changes by title, details, user, or asset code..."
+              className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5"
+                title="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Filter Dropdowns */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* User Filter */}
+            <div className="flex items-center gap-1.5 text-xs">
+              <span className="text-slate-500 dark:text-slate-400 font-semibold hidden lg:inline">User:</span>
+              <select
+                id="changelog-user-filter"
+                value={selectedUserFilter}
+                onChange={(e) => setSelectedUserFilter(e.target.value)}
+                className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
+              >
+                <option value="all">All Users ({sessionChanges.length})</option>
+                {allowedUsers.map((u) => {
+                  const count = userEntryCounts.get(u.toLowerCase()) || 0;
+                  return (
+                    <option key={u} value={u}>
+                      {u} ({count})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            {/* Action Type Filter */}
+            <div className="flex items-center gap-1.5 text-xs">
+              <span className="text-slate-500 dark:text-slate-400 font-semibold hidden lg:inline">Action:</span>
+              <select
+                id="changelog-action-filter"
+                value={selectedActionFilter}
+                onChange={(e) => setSelectedActionFilter(e.target.value)}
+                className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
+              >
+                <option value="all">All Actions</option>
+                <option value="create_clone">Created &amp; Cloned</option>
+                <option value="update_batch">Updates &amp; Batch Edits</option>
+                <option value="delete">Deleted Records</option>
+                <option value="reset">Reverted / Reset</option>
+                <option value="export">Exports</option>
+              </select>
+            </div>
+
+            {/* Date Range Filter */}
+            <div className="flex items-center gap-1.5 text-xs">
+              <span className="text-slate-500 dark:text-slate-400 font-semibold hidden lg:inline">Timeframe:</span>
+              <select
+                id="changelog-date-filter"
+                value={selectedDateFilter}
+                onChange={(e) => setSelectedDateFilter(e.target.value as any)}
+                className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
+              >
+                <option value="all">All Time</option>
+                <option value="today">Today Only</option>
+                <option value="7days">Past 7 Days</option>
+                <option value="30days">Past 30 Days</option>
+              </select>
+            </div>
+
+            {(searchQuery || selectedUserFilter !== 'all' || selectedActionFilter !== 'all' || selectedDateFilter !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSelectedUserFilter('all');
+                  setSelectedActionFilter('all');
+                  setSelectedDateFilter('all');
+                }}
+                className="px-2 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 rounded-lg transition"
+                title="Reset all filters"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-2 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
+          <span>
+            Showing <strong className="text-slate-900 dark:text-white font-mono">{filteredEntries.length}</strong> of{' '}
+            <span className="font-mono">{sessionChanges.length}</span> recorded change events
+          </span>
+          {currentUser && (
+            <span className="hidden md:inline">
+              Active Session: <strong className="text-blue-700 dark:text-blue-400 font-medium">{currentUser}</strong>
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Main Tabular Change Log Stream */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
+        {filteredEntries.length === 0 ? (
+          <div className="py-16 px-4 text-center space-y-3">
+            <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 mx-auto flex items-center justify-center">
+              <History className="w-6 h-6 stroke-[1.5]" />
+            </div>
+            <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+              No matching change log records found
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+              {searchQuery || selectedUserFilter !== 'all' || selectedActionFilter !== 'all' || selectedDateFilter !== 'all'
+                ? 'Try broadening your search query or adjusting your user and action filters.'
+                : 'No changes have been recorded in this session yet. As equipment, PPM schedules, and contractors are updated, records will appear here in real time.'}
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
+                  <th className="py-3 px-4 whitespace-nowrap">Date &amp; Time</th>
+                  <th className="py-3 px-4 whitespace-nowrap">User Attribution</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Action</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Asset Code</th>
+                  <th className="py-3 px-4">Modification Details</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                {filteredEntries.map((entry) => {
+                  const badge = getActionBadge(entry.action);
+                  const { dateStr, timeStr } = formatChangeLogDateTime(entry);
+                  const userAttr = parseUserAttribution(entry.userName);
+                  const userInitials = getUserInitials(userAttr.name);
+
+                  return (
+                    <tr
+                      key={entry.id}
+                      className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                    >
+                      {/* Date & Time */}
+                      <td className="py-3 px-4 whitespace-nowrap text-slate-700 dark:text-slate-300 font-mono text-[11px] tabular-nums align-top">
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
+                            <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                            <span>{dateStr}</span>
+                          </div>
+                          {timeStr && (
+                            <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-[10px]">
+                              <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span>{timeStr}</span>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* User Attribution */}
+                      <td className="py-3 px-4 whitespace-nowrap align-top">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-7 h-7 rounded-md bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 font-bold text-[10px] flex items-center justify-center shrink-0 border border-blue-200 dark:border-blue-900">
+                            {userInitials}
+                          </div>
+                          <div className="leading-tight">
+                            <div className="text-slate-900 dark:text-slate-100 font-bold text-xs">
+                              {userAttr.name}
+                            </div>
+                            {userAttr.role && (
+                              <span
+                                className={`inline-block mt-0.5 text-[10px] font-semibold ${
+                                  userAttr.role.toLowerCase() === 'admin'
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : 'text-blue-700 dark:text-blue-300'
+                                }`}
+                              >
+                                {userAttr.role}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Action */}
+                      <td className="py-3 px-4 whitespace-nowrap align-top">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border ${badge.color}`}>
+                          {badge.label}
+                        </span>
+                      </td>
+
+                      {/* Asset Code */}
+                      <td className="py-3 px-4 whitespace-nowrap align-top">
+                        {entry.assetCode ? (
+                          onViewAsset ? (
+                            <button
+                              type="button"
+                              onClick={() => onViewAsset(entry.assetCode!)}
+                              className="font-mono font-bold text-xs text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                              title={`View ${entry.assetCode} in Asset Register`}
+                            >
+                              {entry.assetCode}
+                            </button>
+                          ) : (
+                            <span className="font-mono font-bold text-xs text-slate-700 dark:text-slate-300">
+                              {entry.assetCode}
+                            </span>
+                          )
+                        ) : (
+                          <span className="text-slate-400 dark:text-slate-600 text-[11px]">&mdash;</span>
+                        )}
+                      </td>
+
+                      {/* Modification Details */}
+                      <td className="py-3 px-4 align-top">
+                        <div className="space-y-0.5 max-w-3xl">
+                          <div className="font-bold text-slate-900 dark:text-slate-100 text-xs">
+                            {entry.title}
+                          </div>
+                          {entry.details && (
+                            <div className="text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
+                              {entry.details}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Clear Log Confirmation Modal */}
+      {showClearConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-fadeIn">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center gap-3 text-rose-700 dark:text-rose-400">
+              <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <h3 className="font-bold text-base text-slate-900 dark:text-white">
+                Clear Session Change Log?
+              </h3>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              This will remove all <strong className="text-slate-900 dark:text-slate-200">{sessionChanges.length}</strong> recorded audit change events from both the shared cloud change log and your local session cache. Asset data, PPM frequencies, and contractor records will not be altered.
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowClearConfirm(false)}
+                className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                id="btn-confirm-clear-changelog"
+                onClick={() => {
+                  setShowClearConfirm(false);
+                  if (onClearLog) onClearLog();
+                }}
+                className="px-3.5 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition shadow-xs"
+              >
+                Clear Log History
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

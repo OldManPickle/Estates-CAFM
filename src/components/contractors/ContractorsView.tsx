@@ -1,0 +1,1117 @@
+import React, { useState, useMemo } from 'react';
+import { ContractorSupplier, ContractorStatus, AssetItem } from '../../types';
+import { 
+  Building2, 
+  Search, 
+  Plus, 
+  PhoneCall, 
+  Phone, 
+  Mail, 
+  User, 
+  ShieldCheck, 
+  AlertTriangle, 
+  Edit3, 
+  Trash2, 
+  Copy, 
+  Check, 
+  ExternalLink, 
+  Filter, 
+  FileSpreadsheet, 
+  FileText, 
+  Layers, 
+  CheckCircle2, 
+  Clock, 
+  RotateCcw,
+  LayoutGrid,
+  Table as TableIcon,
+  ShieldAlert,
+  ArrowRight,
+  Hash,
+  UploadCloud,
+  Info
+} from 'lucide-react';
+import * as XLSX from 'xlsx';
+import { STANDARD_TRADES } from './ContractorModal';
+import { SFG20_CODES, getSFG20Code } from '../../utils/sfg20Codes';
+import { doesAssetMatchContractor } from '../../utils/storage';
+
+// Direct mapping of approved contractor trades to standard SFG20 discipline codes
+const TRADE_TO_SFG20_CODES: Record<string, string[]> = {
+  'Fall Protection & Access': ['ACCE'],
+  'Lifts & Escalators': ['ACCE', 'ZZ'],
+  'HVAC': ['ACON', 'VENT', 'HEAT', 'COMB'],
+  'Building Fabric & Roofing': ['BFAB'],
+  'Catering & Kitchen Equipment': ['CATE'],
+  'Electrical': ['CONT', 'SECU', 'ZZ'],
+  'Fire & Security': ['SECU', 'VENT'],
+  'Water Hygiene & Legionella': ['WATR'],
+  'Plumbing': ['PUBH', 'WATR'],
+  'Waste & Environmental': ['PUBH', 'MNGT'],
+  'Pest Control': ['MNGT', 'ZZ'],
+  'Cleaning': ['PUBH', 'ZZ'],
+  'General Building Services': ['BFAB', 'MNGT', 'ZZ'],
+};
+
+// Keyword matcher to ensure comprehensive discovery by discipline
+function matchKeywordsForSfg20(code: string, text: string): boolean {
+  const t = text.toLowerCase();
+  switch (code) {
+    case 'ACCE':
+      return t.includes('access') || t.includes('fall') || t.includes('mansafe') || t.includes('man-safe') || t.includes('eyebolt') || t.includes('cradle') || t.includes('lift') || t.includes('loler') || t.includes('hoist') || t.includes('abseil');
+    case 'ACON':
+      return t.includes('air cond') || t.includes('chiller') || t.includes('vrf') || t.includes('vrv') || t.includes('fcu') || t.includes('cooling') || t.includes('hvac') || t.includes('refrigeration') || t.includes('split');
+    case 'BFAB':
+      return t.includes('fabric') || t.includes('roof') || t.includes('glazing') || t.includes('window') || t.includes('door') || t.includes('envelope') || t.includes('cladding') || t.includes('masonry');
+    case 'CATE':
+      return t.includes('catering') || t.includes('kitchen') || t.includes('rational') || t.includes('hobart') || t.includes('oven') || t.includes('canopy') || t.includes('cooker') || t.includes('dishwasher');
+    case 'COMB':
+      return t.includes('boiler') || t.includes('burner') || t.includes('combustion') || t.includes('gas safe') || t.includes('flue');
+    case 'CONT':
+      return t.includes('bms') || t.includes('bacs') || t.includes('controls') || t.includes('automation') || t.includes('trend') || t.includes('outstation');
+    case 'HEAT':
+      return t.includes('heating') || t.includes('boiler') || t.includes('radiator') || t.includes('lphw') || t.includes('calorifier') || t.includes('underfloor');
+    case 'MNGT':
+      return t.includes('management') || t.includes('audit') || t.includes('compliance') || t.includes('survey') || t.includes('pest') || t.includes('risk assessment');
+    case 'PUBH':
+      return t.includes('plumbing') || t.includes('drainage') || t.includes('sewage') || t.includes('waste') || t.includes('ejector') || t.includes('pump') || t.includes('grease') || t.includes('drain');
+    case 'SECU':
+      return t.includes('security') || t.includes('cctv') || t.includes('access control') || t.includes('intruder') || t.includes('alarm') || t.includes('fire') || t.includes('intercom') || t.includes('barrier');
+    case 'WATR':
+      return t.includes('water') || t.includes('legionella') || t.includes('acop l8') || t.includes('calorifier') || t.includes('tvc') || t.includes('hygiene') || t.includes('cwst') || t.includes('flushing');
+    case 'VENT':
+      return t.includes('ventilat') || t.includes('ahu') || t.includes('extract') || t.includes('fan') || t.includes('damper') || t.includes('duct') || t.includes('air handling');
+    case 'ZZ':
+      return true;
+    default:
+      return false;
+  }
+}
+
+interface ContractorsViewProps {
+  contractors: ContractorSupplier[];
+  assets: AssetItem[];
+  onOpenNewContractor: () => void;
+  onOpenImportContractors: () => void;
+  onEditContractor: (contractor: ContractorSupplier) => void;
+  onDeleteContractor: (contractor: ContractorSupplier) => void;
+  onStatusChange: (id: string, newStatus: ContractorStatus) => void;
+  onOpenEmergencyDirectory: () => void;
+  onViewContractorAssets: (companyName: string) => void;
+  onViewContractorDetails?: (contractor: ContractorSupplier) => void;
+}
+
+export const ContractorsView: React.FC<ContractorsViewProps> = ({
+  contractors,
+  assets,
+  onOpenNewContractor,
+  onOpenImportContractors,
+  onEditContractor,
+  onDeleteContractor,
+  onStatusChange,
+  onOpenEmergencyDirectory,
+  onViewContractorAssets,
+  onViewContractorDetails,
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedTrade, setSelectedTrade] = useState<string>('all');
+  const [selectedSfg20Discipline, setSelectedSfg20Discipline] = useState<string>('all');
+  const [selectedStatus, setSelectedStatus] = useState<string>('all');
+  const [emergencyOnly, setEmergencyOnly] = useState<boolean>(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Map asset counts and SFG20 codes per contractor using unified contractor matching
+  const { assetCountByContractorKey, contractorSfg20CodesByKey } = useMemo(() => {
+    const counts: Record<string, number> = {};
+    const sfgMap = new Map<string, Set<string>>();
+
+    for (const c of contractors) {
+      const key = c.companyName.trim().toLowerCase();
+      let count = 0;
+      const codes = new Set<string>();
+
+      for (const a of assets) {
+        if (doesAssetMatchContractor(a.assignedTo, c.companyName)) {
+          count += 1;
+          const code = (a.sfg20Code || getSFG20Code(a.assetSystem)).toUpperCase();
+          codes.add(code);
+        }
+      }
+
+      counts[key] = count;
+      sfgMap.set(key, codes);
+    }
+
+    return {
+      assetCountByContractorKey: counts,
+      contractorSfg20CodesByKey: sfgMap,
+    };
+  }, [contractors, assets]);
+
+  // Count of contractors matching each SFG20 discipline
+  const sfg20DisciplineCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const item of SFG20_CODES) {
+      const code = item.code.toUpperCase();
+      let count = 0;
+      for (const c of contractors) {
+        const companyKey = c.companyName.trim().toLowerCase();
+        const directAssetCodes = contractorSfg20CodesByKey.get(companyKey);
+        const hasAssetMatch = Boolean(directAssetCodes && directAssetCodes.has(code));
+        const tradeCodes = TRADE_TO_SFG20_CODES[c.tradeCategory] || [];
+        const hasTradeMatch = tradeCodes.includes(code);
+        const fullProfileText = `${c.companyName} ${c.tradeCategory} ${c.notes || ''}`;
+        const hasKeywordMatch = matchKeywordsForSfg20(code, fullProfileText);
+        if (hasAssetMatch || hasTradeMatch || hasKeywordMatch) {
+          count++;
+        }
+      }
+      counts[code] = count;
+    }
+    return counts;
+  }, [contractors, contractorSfg20CodesByKey]);
+
+  const getContractorAssetCount = (companyName: string) => {
+    const key = companyName.trim().toLowerCase();
+    if (key in assetCountByContractorKey) {
+      return assetCountByContractorKey[key];
+    }
+    let count = 0;
+    for (const a of assets) {
+      if (doesAssetMatchContractor(a.assignedTo, companyName)) {
+        count += 1;
+      }
+    }
+    return count;
+  };
+
+  // KPIs memoized in a single pass
+  const totalContractors = contractors.length;
+  const { activeCount, suspendedCount, inactiveCount, emergencyCoverageCount } = useMemo(() => {
+    let active = 0;
+    let suspended = 0;
+    let inactive = 0;
+    let emergency = 0;
+    for (const c of contractors) {
+      if (c.status === 'Active') active++;
+      else if (c.status === 'Suspended') suspended++;
+      else if (c.status === 'Inactive') inactive++;
+      if (c.emergencyPhone && c.emergencyPhone.trim().length > 0) emergency++;
+    }
+    return {
+      activeCount: active,
+      suspendedCount: suspended,
+      inactiveCount: inactive,
+      emergencyCoverageCount: emergency,
+    };
+  }, [contractors]);
+
+  const totalAssignedAssets = useMemo(() => {
+    let count = 0;
+    for (const c of contractors) {
+      count += getContractorAssetCount(c.companyName);
+    }
+    return count;
+  }, [contractors, assetCountByContractorKey, assets]);
+
+  // Unique trades present in the list
+  const availableTrades = useMemo(() => {
+    const set = new Set<string>();
+    contractors.forEach((c) => {
+      if (c.tradeCategory) set.add(c.tradeCategory);
+    });
+    return Array.from(set).sort();
+  }, [contractors]);
+
+  // Filtered list with early exit guards
+  const filteredContractors = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    const tradeLower = selectedTrade.toLowerCase();
+
+    return contractors.filter((c) => {
+      // 1. Status filter (O(1))
+      if (selectedStatus !== 'all' && c.status !== selectedStatus) return false;
+
+      // 2. Emergency phone filter (O(1))
+      if (emergencyOnly && (!c.emergencyPhone || !c.emergencyPhone.trim())) return false;
+
+      // 3. Trade category filter (O(1))
+      if (selectedTrade !== 'all' && c.tradeCategory.toLowerCase() !== tradeLower) return false;
+
+      // 4. SFG20 Discipline Filter
+      if (selectedSfg20Discipline !== 'all') {
+        const targetCode = selectedSfg20Discipline.toUpperCase();
+        const companyKey = c.companyName.trim().toLowerCase();
+
+        // Direct assigned asset match
+        const directAssetCodes = contractorSfg20CodesByKey.get(companyKey);
+        const hasAssetMatch = Boolean(directAssetCodes && directAssetCodes.has(targetCode));
+
+        // Direct trade category mapping
+        const tradeCodes = TRADE_TO_SFG20_CODES[c.tradeCategory] || [];
+        const hasTradeMatch = tradeCodes.includes(targetCode);
+
+        // Descriptive keywords / notes match
+        const fullProfileText = `${c.companyName} ${c.tradeCategory} ${c.notes || ''}`;
+        const hasKeywordMatch = matchKeywordsForSfg20(targetCode, fullProfileText);
+
+        if (!hasAssetMatch && !hasTradeMatch && !hasKeywordMatch) {
+          return false;
+        }
+      }
+
+      // 5. Text search query (only executed if all other filters match)
+      if (q) {
+        const matchesSearch =
+          c.companyName.toLowerCase().includes(q) ||
+          c.tradeCategory.toLowerCase().includes(q) ||
+          c.primaryContactName.toLowerCase().includes(q) ||
+          c.accountNumber.toLowerCase().includes(q) ||
+          c.email.toLowerCase().includes(q) ||
+          c.officePhone.toLowerCase().includes(q) ||
+          c.emergencyPhone.toLowerCase().includes(q);
+        if (!matchesSearch) return false;
+      }
+
+      return true;
+    });
+  }, [contractors, searchQuery, selectedTrade, selectedStatus, emergencyOnly, selectedSfg20Discipline, contractorSfg20CodesByKey]);
+
+  const handleCopy = (id: string, text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  // Export to Excel
+  const handleExportExcel = () => {
+    const data = filteredContractors.map((c) => ({
+      'Account Number': c.accountNumber,
+      'Company Name': c.companyName,
+      'Trade / Category': c.tradeCategory,
+      'Status': c.status,
+      'Primary Contact': c.primaryContactName,
+      'Email': c.email,
+      'Office Phone': c.officePhone,
+      '24/7 Emergency Phone': c.emergencyPhone,
+      'SLA Level': c.slaLevel || 'Standard',
+      'Assigned Assets Count': getContractorAssetCount(c.companyName),
+      'Insurance Expiry': c.insuranceExpiry || 'N/A',
+      'Contract Renewal': c.contractRenewalDate || 'N/A',
+      'Address': c.address || 'N/A',
+      'Notes': c.notes || '',
+    }));
+
+    const ws = XLSX.utils.json_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Contractors');
+    XLSX.writeFile(wb, `Goodenough_College_Contractors_${new Date().toISOString().split('T')[0]}.xlsx`);
+  };
+
+  // Export to CSV
+  const handleExportCsv = () => {
+    const headers = [
+      'Account Number',
+      'Company Name',
+      'Trade/Category',
+      'Status',
+      'Primary Contact',
+      'Email',
+      'Office Phone',
+      '24/7 Emergency Phone',
+      'SLA Level',
+      'Assigned Assets Count',
+    ];
+
+    const rows = filteredContractors.map((c) => [
+      `"${c.accountNumber}"`,
+      `"${c.companyName.replace(/"/g, '""')}"`,
+      `"${c.tradeCategory}"`,
+      `"${c.status}"`,
+      `"${c.primaryContactName}"`,
+      `"${c.email}"`,
+      `"${c.officePhone}"`,
+      `"${c.emergencyPhone}"`,
+      `"${c.slaLevel || 'Standard'}"`,
+      getContractorAssetCount(c.companyName),
+    ]);
+
+    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `Goodenough_College_Contractors_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  return (
+    <div className="space-y-6 animate-fadeIn">
+      {/* Module Overview Header */}
+      <div className="bg-white border-2 border-slate-200 rounded-xl p-5 shadow-xs">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="p-3 bg-blue-800 text-white rounded-xl shadow-xs">
+              <Building2 className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight text-blue-900">
+                  Contractors &amp; Suppliers Register
+                </h2>
+                <span className="text-[11px] px-2.5 py-0.5 rounded font-black tracking-widest bg-blue-100 text-blue-900 uppercase border border-blue-200">
+                  Approved Vendor Network
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">
+                Manage company profiles, trade specialisms, primary contacts, SLAs, and 24/7 out-of-hours emergency escalation hotlines.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <button
+              id="emergency-directory-btn"
+              type="button"
+              onClick={onOpenEmergencyDirectory}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-black tracking-wider text-white bg-red-700 hover:bg-red-800 rounded-lg uppercase shadow-xs transition cursor-pointer"
+              title="Open 24/7 Out-of-Hours Emergency Directory for on-call Duty Managers"
+            >
+              <PhoneCall className="w-4 h-4 animate-pulse" />
+              <span>24/7 Emergency Lines</span>
+            </button>
+
+            <button
+              id="import-contractors-btn"
+              type="button"
+              onClick={onOpenImportContractors}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-black tracking-wider text-blue-900 bg-blue-50 border-2 border-blue-200 hover:bg-blue-100 hover:border-blue-600 rounded-lg uppercase shadow-xs transition cursor-pointer"
+              title="Bulk import contractors from Excel (.xlsx, .xls) or CSV"
+            >
+              <UploadCloud className="w-4 h-4 text-blue-800 stroke-[2.5]" />
+              <span>Import Directory</span>
+            </button>
+
+            <button
+              id="new-contractor-btn"
+              type="button"
+              onClick={onOpenNewContractor}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-black tracking-wider text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg uppercase shadow-xs transition cursor-pointer"
+            >
+              <Plus className="w-4 h-4 stroke-[3]" />
+              <span>New Contractor</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Top Metric Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-5 pt-5 border-t-2 border-slate-100">
+          {/* Card 1 */}
+          <div className="bg-slate-50 border-2 border-slate-200 rounded-xl p-3">
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 block">
+              Total Approved
+            </span>
+            <div className="flex items-baseline gap-1.5 mt-1">
+              <span className="text-2xl font-black text-slate-900">{totalContractors}</span>
+              <span className="text-[11px] font-bold text-slate-500">Companies</span>
+            </div>
+            <span className="text-[10px] text-slate-400 font-semibold block mt-0.5">
+              Across {availableTrades.length} estate trades
+            </span>
+          </div>
+
+          {/* Card 2 */}
+          <div className="bg-emerald-50/70 border-2 border-emerald-200 rounded-xl p-3">
+            <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 block">
+              Active Status
+            </span>
+            <div className="flex items-baseline gap-1.5 mt-1">
+              <span className="text-2xl font-black text-emerald-950">{activeCount}</span>
+              <span className="text-[11px] font-bold text-emerald-700">Approved</span>
+            </div>
+            <span className="text-[10px] text-emerald-600 font-semibold block mt-0.5">
+              Ready for immediate dispatch
+            </span>
+          </div>
+
+          {/* Card 3 */}
+          <div className="bg-red-50/70 border-2 border-red-200 rounded-xl p-3">
+            <span className="text-[10px] font-black uppercase tracking-wider text-red-800 block">
+              24/7 Emergency Ready
+            </span>
+            <div className="flex items-baseline gap-1.5 mt-1">
+              <span className="text-2xl font-black text-red-950">{emergencyCoverageCount}</span>
+              <span className="text-[11px] font-bold text-red-700">Hotlines</span>
+            </div>
+            <span className="text-[10px] text-red-600 font-semibold block mt-0.5">
+              Out-of-hours coverage verified
+            </span>
+          </div>
+
+          {/* Card 4 */}
+          <div className="bg-amber-50/70 border-2 border-amber-200 rounded-xl p-3">
+            <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 block">
+              Inactive / Suspended
+            </span>
+            <div className="flex items-baseline gap-1.5 mt-1">
+              <span className="text-2xl font-black text-amber-950">{inactiveCount + suspendedCount}</span>
+              <span className="text-[11px] font-bold text-amber-700">Vendors</span>
+            </div>
+            <span className="text-[10px] text-amber-600 font-semibold block mt-0.5">
+              {suspendedCount} suspended on compliance hold
+            </span>
+          </div>
+
+          {/* Card 5 */}
+          <div className="bg-blue-50/70 border-2 border-blue-200 rounded-xl p-3 col-span-2 sm:col-span-1">
+            <span className="text-[10px] font-black uppercase tracking-wider text-blue-800 block">
+              Maintained Assets
+            </span>
+            <div className="flex items-baseline gap-1.5 mt-1">
+              <span className="text-2xl font-black text-blue-950">{totalAssignedAssets}</span>
+              <span className="text-[11px] font-bold text-blue-700">CAFM Items</span>
+            </div>
+            <span className="text-[10px] text-blue-600 font-semibold block mt-0.5">
+              Assigned across contracts
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Filter and Controls Toolbar */}
+      <div className="bg-white border-2 border-slate-200 rounded-xl p-4 shadow-xs space-y-3">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+          
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
+            {/* Search Box */}
+            <div className="relative flex-1 min-w-[240px]">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+              <input
+                id="contractor-search-input"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search company, contact name, trade, phone, or account number..."
+                className="w-full pl-9 pr-8 py-2 bg-slate-50 border-2 border-slate-200 rounded-lg text-xs font-bold text-slate-900 focus:bg-white focus:border-blue-700 outline-none transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-2.5 text-xs text-slate-400 hover:text-slate-700 font-bold"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            {/* SFG20 Discipline Drop Down Menu - To the right of search input */}
+            <div className="relative sm:w-64 md:w-72 shrink-0">
+              <select
+                id="contractor-sfg20-discipline-select"
+                value={selectedSfg20Discipline}
+                onChange={(e) => setSelectedSfg20Discipline(e.target.value)}
+                title={
+                  selectedSfg20Discipline !== 'all'
+                    ? `SFG20 Discipline Filter: ${selectedSfg20Discipline}`
+                    : 'Filter contractors by SFG20 Discipline'
+                }
+                className={`w-full py-2 pl-3 pr-8 bg-slate-50 border-2 rounded-lg text-xs font-bold uppercase transition-colors outline-none cursor-pointer truncate ${
+                  selectedSfg20Discipline !== 'all'
+                    ? 'border-blue-700 bg-blue-50/70 text-blue-950 ring-1 ring-blue-700/20'
+                    : 'border-slate-200 text-slate-800 focus:border-blue-700 focus:bg-white'
+                }`}
+              >
+                <option value="all">ALL SFG20 DISCIPLINES ({SFG20_CODES.length})</option>
+                {SFG20_CODES.map((item) => (
+                  <option key={item.code} value={item.code} title={`${item.code} — ${item.meaning}`}>
+                    {item.code} — {item.meaning.toUpperCase()} ({sfg20DisciplineCounts[item.code] || 0})
+                  </option>
+                ))}
+              </select>
+              {selectedSfg20Discipline !== 'all' && (
+                <button
+                  type="button"
+                  id="clear-contractor-sfg20-discipline-btn"
+                  onClick={() => setSelectedSfg20Discipline('all')}
+                  className="absolute right-2.5 top-2 text-[11px] font-black text-blue-700 hover:text-red-700"
+                  title="Clear SFG20 Discipline filter"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Controls Right */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Layout Toggle */}
+            <div className="bg-slate-100 p-1 rounded-lg flex items-center border-2 border-slate-200 text-xs">
+              <button
+                id="view-grid-btn"
+                type="button"
+                onClick={() => setViewMode('grid')}
+                className={`p-1.5 rounded transition ${
+                  viewMode === 'grid' ? 'bg-blue-800 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+                title="Card Grid View"
+              >
+                <LayoutGrid className="w-4 h-4" />
+              </button>
+              <button
+                id="view-table-layout-btn"
+                type="button"
+                onClick={() => setViewMode('table')}
+                className={`p-1.5 rounded transition ${
+                  viewMode === 'table' ? 'bg-blue-800 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+                title="Tabular Data View"
+              >
+                <TableIcon className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Export & Import Dropdown / Buttons */}
+            <button
+              id="toolbar-import-contractors-btn"
+              type="button"
+              onClick={onOpenImportContractors}
+              className="p-2 rounded-lg border-2 border-slate-200 hover:border-blue-600 text-slate-700 hover:text-blue-900 bg-white transition cursor-pointer"
+              title="Import Contractors from Excel (.xlsx) or CSV"
+            >
+              <UploadCloud className="w-4 h-4 text-blue-800" />
+            </button>
+
+            <button
+              id="export-contractors-excel-btn"
+              type="button"
+              onClick={handleExportExcel}
+              className="p-2 rounded-lg border-2 border-slate-200 hover:border-emerald-500 text-slate-700 hover:text-emerald-800 bg-white transition cursor-pointer"
+              title="Export Contractors to Excel (.xlsx)"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+            </button>
+
+            <button
+              id="export-contractors-csv-btn"
+              type="button"
+              onClick={handleExportCsv}
+              className="p-2 rounded-lg border-2 border-slate-200 hover:border-blue-500 text-slate-700 hover:text-blue-800 bg-white transition cursor-pointer"
+              title="Export Contractors to CSV (.csv)"
+            >
+              <FileText className="w-4 h-4 text-blue-700" />
+            </button>
+          </div>
+        </div>
+
+        {/* Trade & Status Pills Filter */}
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1 flex items-center gap-1">
+            <Filter className="w-3 h-3" />
+            Trade:
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setSelectedTrade('all')}
+            className={`px-2.5 py-1 rounded text-xs font-bold uppercase transition ${
+              selectedTrade === 'all'
+                ? 'bg-blue-800 text-white shadow-xs'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            All Trades ({contractors.length})
+          </button>
+
+          {availableTrades.map((t) => {
+            const count = contractors.filter((c) => c.tradeCategory.toLowerCase() === t.toLowerCase()).length;
+            const isSelected = selectedTrade.toLowerCase() === t.toLowerCase();
+            return (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setSelectedTrade(isSelected ? 'all' : t)}
+                className={`px-2.5 py-1 rounded text-xs font-bold uppercase transition ${
+                  isSelected
+                    ? 'bg-blue-800 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                {t} ({count})
+              </button>
+            );
+          })}
+
+          <div className="h-4 w-px bg-slate-200 mx-1 hidden sm:block" />
+
+          {/* Status Pills */}
+          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">
+            Status:
+          </span>
+          {(['all', 'Active', 'Inactive', 'Suspended'] as const).map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setSelectedStatus(st)}
+              className={`px-2.5 py-1 rounded text-xs font-bold uppercase transition ${
+                selectedStatus === st
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {st === 'all' ? 'All Status' : st}
+            </button>
+          ))}
+
+          {(searchQuery || selectedSfg20Discipline !== 'all' || selectedTrade !== 'all' || selectedStatus !== 'all' || emergencyOnly) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setSelectedSfg20Discipline('all');
+                setSelectedTrade('all');
+                setSelectedStatus('all');
+                setEmergencyOnly(false);
+              }}
+              className="ml-auto text-xs text-blue-700 hover:text-blue-900 font-bold uppercase underline cursor-pointer"
+            >
+              Reset Filters
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Main List Rendering */}
+      {filteredContractors.length === 0 ? (
+        <div className="bg-white border-2 border-slate-200 rounded-xl p-12 text-center space-y-3">
+          <Building2 className="w-10 h-10 text-slate-400 mx-auto" />
+          <h3 className="text-base font-black text-slate-800 uppercase tracking-wide">
+            No Contractors Found
+          </h3>
+          <p className="text-xs text-slate-500 max-w-md mx-auto">
+            No approved contractors or suppliers match your active search, SFG20 discipline, or trade filters. Try adjusting your filters or click below to register a new vendor.
+          </p>
+          <div className="flex items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={onOpenNewContractor}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-800 hover:bg-blue-900 text-white rounded-lg text-xs font-black uppercase tracking-wider transition cursor-pointer shadow-xs"
+            >
+              <Plus className="w-4 h-4 stroke-[3]" />
+              <span>Add New Contractor</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenImportContractors}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-900 border-2 border-blue-300 rounded-lg text-xs font-black uppercase tracking-wider transition cursor-pointer shadow-2xs"
+            >
+              <UploadCloud className="w-4 h-4 text-blue-800" />
+              <span>Import Directory</span>
+            </button>
+          </div>
+        </div>
+      ) : viewMode === 'grid' ? (
+        /* CARD GRID VIEW */
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredContractors.map((c) => {
+            const assetCount = getContractorAssetCount(c.companyName);
+            const isSuspended = c.status === 'Suspended';
+            const isInactive = c.status === 'Inactive';
+
+            return (
+              <div
+                key={c.id}
+                id={`contractor-card-${c.id}`}
+                className={`bg-white border-2 rounded-xl p-5 shadow-xs flex flex-col justify-between transition-all hover:shadow-md ${
+                  isSuspended
+                    ? 'border-amber-300 bg-amber-50/20'
+                    : isInactive
+                    ? 'border-slate-200 bg-slate-50/40 opacity-80'
+                    : 'border-slate-200 hover:border-blue-400'
+                }`}
+              >
+                <div className="space-y-4">
+                  {/* Top Bar: Company Name & Status */}
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-blue-100 text-blue-900 border border-blue-200 inline-block">
+                            {c.tradeCategory}
+                          </span>
+                          {selectedSfg20Discipline !== 'all' && (
+                            <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-100 text-amber-950 border border-amber-300 inline-flex items-center gap-1">
+                              <span>SFG20: {selectedSfg20Discipline}</span>
+                            </span>
+                          )}
+                        </div>
+                        <h3 
+                          onClick={() => onViewContractorDetails ? onViewContractorDetails(c) : onEditContractor(c)}
+                          className="text-sm sm:text-base font-black uppercase tracking-tight text-slate-900 leading-snug cursor-pointer hover:text-blue-800 transition"
+                          title="Click to view full contractor information"
+                        >
+                          {c.companyName}
+                        </h3>
+                      </div>
+
+                      {/* Status Selector Badge */}
+                      <div className="relative group">
+                        <select
+                          id={`status-select-${c.id}`}
+                          value={c.status}
+                          onChange={(e) => onStatusChange(c.id, e.target.value as ContractorStatus)}
+                          className={`text-[10px] font-black uppercase px-2 py-1 rounded-md border appearance-none pr-5 cursor-pointer outline-none transition ${
+                            c.status === 'Active'
+                              ? 'bg-emerald-100 text-emerald-950 border-emerald-300'
+                              : c.status === 'Suspended'
+                              ? 'bg-amber-100 text-amber-950 border-amber-300'
+                              : 'bg-slate-200 text-slate-800 border-slate-300'
+                          }`}
+                          title="Click to toggle status (Active / Inactive / Suspended)"
+                        >
+                          <option value="Active">Active</option>
+                          <option value="Inactive">Inactive</option>
+                          <option value="Suspended">Suspended</option>
+                        </select>
+                        <span className="absolute right-1.5 top-1.5 pointer-events-none text-[8px] text-slate-600 font-bold">
+                          ▼
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Account Number Pill with Copy */}
+                    <div className="flex items-center gap-2 mt-2">
+                      <span className="text-[11px] font-bold text-slate-500 uppercase">Account:</span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(c.id, c.accountNumber)}
+                        className="inline-flex items-center gap-1 font-mono text-xs font-black text-slate-800 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded border border-slate-200 transition cursor-pointer"
+                        title="Click to copy account number"
+                      >
+                        <Hash className="w-3 h-3 text-slate-500" />
+                        <span>{c.accountNumber}</span>
+                        {copiedId === c.id ? (
+                          <Check className="w-3 h-3 text-emerald-600 stroke-[3]" />
+                        ) : (
+                          <Copy className="w-3 h-3 text-slate-400" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Contact Information Box */}
+                  <div className="bg-slate-50 border-2 border-slate-100 rounded-lg p-3 space-y-2 text-xs">
+                    {/* Primary Contact */}
+                    <div className="flex items-center gap-2 text-slate-800">
+                      <User className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                      <span className="font-bold">{c.primaryContactName}</span>
+                      <span className="text-[10px] text-slate-400 uppercase font-semibold">(Primary Contact)</span>
+                    </div>
+
+                    {/* Email */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-slate-700 truncate">
+                        <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <a
+                          href={`mailto:${c.email}`}
+                          className="font-medium hover:text-blue-800 hover:underline truncate"
+                          title={`Email ${c.email}`}
+                        >
+                          {c.email}
+                        </a>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(`email-${c.id}`, c.email)}
+                        className="text-slate-400 hover:text-slate-700 shrink-0"
+                        title="Copy email"
+                      >
+                        {copiedId === `email-${c.id}` ? (
+                          <Check className="w-3 h-3 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Office Phone */}
+                    <div className="flex items-center gap-2 text-slate-700">
+                      <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <a
+                        href={`tel:${c.officePhone.replace(/\s+/g, '')}`}
+                        className="font-mono font-bold hover:text-blue-800 hover:underline"
+                        title="Call office phone"
+                      >
+                        {c.officePhone}
+                      </a>
+                      <span className="text-[10px] text-slate-400 uppercase font-semibold">(Office)</span>
+                    </div>
+
+                    {/* 24/7 Out-of-Hours Emergency Hotline */}
+                    <div className="pt-2 border-t border-slate-200">
+                      <div className="bg-red-50 border border-red-200 rounded-md p-2 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <PhoneCall className="w-4 h-4 text-red-600 animate-pulse shrink-0" />
+                          <div>
+                            <span className="text-[9px] font-black uppercase tracking-wider text-red-800 block">
+                              24/7 Emergency Line
+                            </span>
+                            <a
+                              href={`tel:${c.emergencyPhone.replace(/\s+/g, '')}`}
+                              className="font-mono text-xs font-black text-red-950 hover:underline"
+                              title="Direct call out-of-hours line"
+                            >
+                              {c.emergencyPhone}
+                            </a>
+                          </div>
+                        </div>
+
+                        <a
+                          id={`quick-call-btn-${c.id}`}
+                          href={`tel:${c.emergencyPhone.replace(/\s+/g, '')}`}
+                          className="px-2.5 py-1 bg-red-700 hover:bg-red-800 text-white text-[10px] font-black uppercase rounded shadow-2xs transition active:scale-95"
+                        >
+                          Call
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Metadata: SLA & Notes */}
+                  <div className="space-y-1 text-[11px] text-slate-500 font-medium">
+                    {c.slaLevel && (
+                      <div className="flex items-center justify-between">
+                        <span>SLA Framework:</span>
+                        <span className="font-bold text-blue-900">{c.slaLevel}</span>
+                      </div>
+                    )}
+                    {c.insuranceExpiry && (
+                      <div className="flex items-center justify-between">
+                        <span>Public Liability Exp:</span>
+                        <span className="font-mono text-slate-700">{c.insuranceExpiry}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Footer Actions */}
+                <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                  {/* Linked Assets Pill / Button */}
+                  <button
+                    type="button"
+                    onClick={() => onViewContractorAssets(c.companyName)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-black uppercase tracking-tight transition cursor-pointer ${
+                      assetCount > 0
+                        ? 'bg-blue-50 text-blue-900 hover:bg-blue-100 border border-blue-200'
+                        : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                    }`}
+                    title={`Filter asset register for equipment assigned to ${c.companyName}`}
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>{assetCount} {assetCount === 1 ? 'Asset' : 'Assets'}</span>
+                    <ArrowRight className="w-3 h-3 ml-0.5 opacity-70" />
+                  </button>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      id={`view-info-btn-${c.id}`}
+                      type="button"
+                      onClick={() => onViewContractorDetails ? onViewContractorDetails(c) : onEditContractor(c)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-blue-900 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition cursor-pointer"
+                      title="View full contractor information passport"
+                    >
+                      <Info className="w-3.5 h-3.5 text-blue-700" />
+                      <span>Info</span>
+                    </button>
+                    <button
+                      id={`edit-contractor-btn-${c.id}`}
+                      type="button"
+                      onClick={() => onEditContractor(c)}
+                      className="p-1.5 rounded-lg text-slate-600 hover:text-blue-800 hover:bg-blue-50 border border-slate-200 transition cursor-pointer"
+                      title="Edit contractor profile"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      id={`delete-contractor-btn-${c.id}`}
+                      type="button"
+                      onClick={() => onDeleteContractor(c)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-700 hover:bg-red-50 border border-slate-200 transition cursor-pointer"
+                      title="Delete contractor"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        /* COMPACT TABULAR VIEW */
+        <div className="bg-white border-2 border-slate-200 rounded-xl overflow-hidden shadow-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="bg-slate-100 border-b-2 border-slate-200 text-slate-700 font-black uppercase text-[10px] tracking-wider">
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4">Company Name &amp; Trade</th>
+                  <th className="py-3 px-4">Account No.</th>
+                  <th className="py-3 px-4">Primary Contact</th>
+                  <th className="py-3 px-4">Office Phone</th>
+                  <th className="py-3 px-4">24/7 Emergency Line</th>
+                  <th className="py-3 px-4">Email</th>
+                  <th className="py-3 px-4 text-center">Assets</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
+                {filteredContractors.map((c) => {
+                  const assetCount = getContractorAssetCount(c.companyName);
+
+                  return (
+                    <tr
+                      key={c.id}
+                      className="hover:bg-slate-50/80 transition-colors"
+                    >
+                      {/* Status */}
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${
+                          c.status === 'Active'
+                            ? 'bg-emerald-100 text-emerald-950 border border-emerald-300'
+                            : c.status === 'Suspended'
+                            ? 'bg-amber-100 text-amber-950 border border-amber-300'
+                            : 'bg-slate-200 text-slate-800 border border-slate-300'
+                        }`}>
+                          {c.status}
+                        </span>
+                      </td>
+
+                      {/* Company Name & Trade */}
+                      <td className="py-3 px-4">
+                        <button
+                          type="button"
+                          onClick={() => onViewContractorDetails ? onViewContractorDetails(c) : onEditContractor(c)}
+                          className="font-black text-slate-900 uppercase text-left hover:text-blue-800 transition cursor-pointer flex items-center gap-1.5 group"
+                          title="Click to view full contractor information"
+                        >
+                          <span>{c.companyName}</span>
+                          <Info className="w-3.5 h-3.5 text-blue-600 opacity-0 group-hover:opacity-100 transition" />
+                        </button>
+                        <div className="flex items-center gap-1 mt-0.5 flex-wrap">
+                          <span className="text-[10px] font-bold text-blue-800 bg-blue-50 px-1.5 py-0.2 rounded border border-blue-200 inline-block">
+                            {c.tradeCategory}
+                          </span>
+                          {selectedSfg20Discipline !== 'all' && (
+                            <span className="text-[9px] font-black text-amber-950 bg-amber-100 px-1.5 py-0.2 rounded border border-amber-300 inline-block">
+                              SFG20: {selectedSfg20Discipline}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Account Number */}
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span className="font-mono text-xs font-black text-slate-800 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                          {c.accountNumber}
+                        </span>
+                      </td>
+
+                      {/* Primary Contact */}
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <User className="w-3.5 h-3.5 text-slate-400" />
+                          <span className="font-bold text-slate-900">{c.primaryContactName}</span>
+                        </div>
+                      </td>
+
+                      {/* Office Phone */}
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <a
+                          href={`tel:${c.officePhone.replace(/\s+/g, '')}`}
+                          className="font-mono text-xs font-bold text-slate-800 hover:text-blue-800 hover:underline"
+                        >
+                          {c.officePhone}
+                        </a>
+                      </td>
+
+                      {/* 24/7 Emergency Line */}
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <a
+                          href={`tel:${c.emergencyPhone.replace(/\s+/g, '')}`}
+                          className="inline-flex items-center gap-1.5 font-mono text-xs font-black text-red-700 bg-red-50 hover:bg-red-100 px-2.5 py-1 rounded border border-red-200 transition"
+                        >
+                          <PhoneCall className="w-3 h-3 text-red-600" />
+                          <span>{c.emergencyPhone}</span>
+                        </a>
+                      </td>
+
+                      {/* Email */}
+                      <td className="py-3 px-4">
+                        <a
+                          href={`mailto:${c.email}`}
+                          className="text-xs text-blue-700 hover:underline font-medium truncate block max-w-44"
+                        >
+                          {c.email}
+                        </a>
+                      </td>
+
+                      {/* Assets Count */}
+                      <td className="py-3 px-4 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => onViewContractorAssets(c.companyName)}
+                          className={`px-2.5 py-1 rounded-md text-xs font-black uppercase transition cursor-pointer ${
+                            assetCount > 0
+                              ? 'bg-blue-50 text-blue-900 hover:bg-blue-100 border border-blue-200'
+                              : 'text-slate-400'
+                          }`}
+                          title={`View ${assetCount} assets maintained by this company`}
+                        >
+                          {assetCount}
+                        </button>
+                      </td>
+
+                      {/* Actions */}
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onViewContractorDetails ? onViewContractorDetails(c) : onEditContractor(c)}
+                            className="p-1.5 rounded hover:bg-blue-100 text-blue-700 hover:text-blue-900 transition cursor-pointer"
+                            title="View contractor information passport"
+                          >
+                            <Info className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onEditContractor(c)}
+                            className="p-1.5 rounded hover:bg-blue-50 text-slate-600 hover:text-blue-800 transition cursor-pointer"
+                            title="Edit contractor profile"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteContractor(c)}
+                            className="p-1.5 rounded hover:bg-red-50 text-slate-400 hover:text-red-700 transition cursor-pointer"
+                            title="Delete contractor"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

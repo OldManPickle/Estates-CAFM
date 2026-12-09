@@ -1,0 +1,761 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { 
+  Building2, 
+  UploadCloud, 
+  CloudDownload, 
+  Download, 
+  RotateCcw, 
+  CheckSquare, 
+  BookOpen, 
+  TableProperties, 
+  ShieldCheck, 
+  Zap, 
+  FileText, 
+  FileCheck2, 
+  ChevronDown, 
+  ArrowUpDown, 
+  FileSpreadsheet, 
+  Check, 
+  HardDrive, 
+  QrCode, 
+  Plus, 
+  Copy, 
+  Users, 
+  PhoneCall,
+  Cloud, 
+  LogIn, 
+  LogOut, 
+  Database,
+  Activity,
+  CalendarRange,
+  History,
+  KeyRound,
+  ClipboardList,
+  UserCog
+} from 'lucide-react';
+import { User } from 'firebase/auth';
+import { 
+  getUserInitials, 
+  getUserDisplayName, 
+  getUserRoleLabel, 
+  isPinUser 
+} from '../utils/userAuth';
+import { ThemeMode } from '../utils/theme';
+
+interface HeaderProps {
+  onOpenNewAsset: () => void;
+  onOpenUpload: () => void;
+  onOpenPpmScheduleImport?: () => void;
+  onOpenContractorImport?: () => void;
+  onExport: () => void;
+  onExportCsv: () => void;
+  onExportPdf: () => void;
+  onExportPpmSchedule?: () => void;
+  onOpenQRStickerSheet?: () => void;
+  onReset: () => void;
+  onOpenFrameworkGuide: () => void;
+  onOpenUserGuide?: () => void;
+  onOpenBatchEdit: () => void;
+  onCloneSelected?: () => void;
+  selectedCount: number;
+  activeView: 'table' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users';
+  setActiveView: (view: 'table' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users') => void;
+  lastSaved?: Date;
+  saveStatus?: 'saved' | 'saving';
+  contractorsCount?: number;
+  activeCalloutsCount?: number;
+  personalJobsOpenCount?: number;
+  isAdmin?: boolean;
+  teamMembersCount?: number;
+  user?: User | null;
+  cloudSyncStatus?: 'connected' | 'syncing' | 'disconnected' | 'error' | 'quota_exceeded';
+  onOpenCloudSync?: () => void;
+  onSignIn?: () => Promise<void>;
+  onSignOut?: () => Promise<void>;
+  changeCount?: number;
+  theme?: ThemeMode;
+  onThemeChange?: (theme: ThemeMode) => void;
+  onRetryCloudSync?: () => void;
+}
+
+export const Header: React.FC<HeaderProps> = ({
+  onOpenNewAsset,
+  onOpenUpload,
+  onOpenPpmScheduleImport,
+  onOpenContractorImport,
+  onExport,
+  onExportCsv,
+  onExportPdf,
+  onExportPpmSchedule,
+  onOpenQRStickerSheet,
+  onReset,
+  onOpenFrameworkGuide,
+  onOpenUserGuide,
+  onOpenBatchEdit,
+  onCloneSelected,
+  selectedCount,
+  activeView,
+  setActiveView,
+  lastSaved,
+  saveStatus = 'saved',
+  contractorsCount = 0,
+  activeCalloutsCount = 0,
+  personalJobsOpenCount = 0,
+  isAdmin = false,
+  teamMembersCount = 0,
+  user,
+  cloudSyncStatus = 'disconnected',
+  onOpenCloudSync,
+  onSignIn,
+  onSignOut,
+  changeCount = 0,
+  theme = 'system',
+  onThemeChange,
+  onRetryCloudSync,
+}) => {
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const formattedSavedTime = lastSaved
+    ? lastSaved.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    : 'Just now';
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  return (
+    <header className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/90 dark:border-slate-800 sticky top-0 z-30 shadow-2xs transition-colors duration-150">
+      <div className="max-w-[1920px] w-full mx-auto px-3 sm:px-5 lg:px-8 py-2.5 sm:py-3">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          
+          {/* Brand & Context - Streamlined */}
+          <div className="flex items-center justify-between lg:justify-start gap-3 flex-wrap">
+            <div className="flex items-center gap-2.5">
+              <img
+                src="/favicon.ico"
+                alt="Goodenough College Estates CAFM"
+                className="h-9 w-9 rounded-lg object-cover shadow-2xs shrink-0 border border-slate-200 dark:border-slate-700 bg-white"
+              />
+              <div className="flex items-center gap-2">
+                <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white">
+                  Estates CAFM
+                </h1>
+              </div>
+            </div>
+
+            {/* Status & Control Pills */}
+            <div className="flex items-center gap-2 flex-wrap">
+              {/* Storage Saved Status */}
+              <div 
+                id="storage-saved-status-badge"
+                className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors ${
+                  saveStatus === 'saving'
+                    ? 'bg-blue-50 dark:bg-blue-950/70 border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-300'
+                    : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                }`}
+                title="Browser local storage is synchronized with every asset modification."
+              >
+                {saveStatus === 'saving' ? (
+                  <>
+                    <span className="relative flex h-2 w-2">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-600"></span>
+                    </span>
+                    <span className="text-blue-900 dark:text-blue-300 font-medium text-[11px]">Saving...</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400 stroke-[2.5]" />
+                    <span className="text-slate-600 dark:text-slate-300 text-[11px]">
+                      Saved <span className="text-slate-400 dark:text-slate-500 font-normal">({formattedSavedTime})</span>
+                    </span>
+                  </>
+                )}
+              </div>
+
+              {/* Cloud Real-Time Sync Status Pill */}
+              <button
+                id="cloud-sync-status-badge"
+                type="button"
+                onClick={onOpenCloudSync}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer ${
+                  user && cloudSyncStatus === 'connected'
+                    ? 'bg-emerald-50/70 dark:bg-emerald-950/70 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-300 hover:bg-emerald-100/80'
+                    : cloudSyncStatus === 'syncing'
+                    ? 'bg-blue-50/70 dark:bg-blue-950/70 border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-300 hover:bg-blue-100/80'
+                    : cloudSyncStatus === 'quota_exceeded'
+                    ? 'bg-amber-50/80 dark:bg-amber-950/70 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-300 hover:bg-amber-100'
+                    : cloudSyncStatus === 'error'
+                    ? 'bg-red-50/70 dark:bg-rose-950/70 border-red-200 dark:border-rose-800 text-red-900 dark:text-rose-300 hover:bg-red-100/80'
+                    : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-750'
+                }`}
+                title="Click to view Firebase Cloud DB real-time sync status and controls"
+              >
+                <Cloud className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                {user && cloudSyncStatus === 'connected' ? (
+                  <>
+                    <span className="h-2 w-2 rounded-full bg-emerald-500"></span>
+                    <span className="text-emerald-900 dark:text-emerald-300 font-medium">
+                      Cloud Live {user ? `• ${getUserDisplayName(user)}` : ''}
+                    </span>
+                  </>
+                ) : cloudSyncStatus === 'syncing' ? (
+                  <>
+                    <span className="relative flex h-2 w-2">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-600"></span>
+                    </span>
+                    <span className="text-blue-900 dark:text-blue-300 font-medium">Syncing...</span>
+                  </>
+                ) : cloudSyncStatus === 'quota_exceeded' ? (
+                  <>
+                    <span className="h-2 w-2 rounded-full bg-amber-500"></span>
+                    <span className="text-amber-900 dark:text-amber-300 font-bold">Local Mode (Quota Exceeded)</span>
+                  </>
+                ) : cloudSyncStatus === 'error' ? (
+                  <div className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-red-500"></span>
+                    <span className="text-red-800 dark:text-rose-300 font-medium">Sync Timeout</span>
+                    {onRetryCloudSync && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onRetryCloudSync();
+                        }}
+                        className="ml-1 px-1.5 py-0.5 rounded bg-red-100 hover:bg-red-200 dark:bg-rose-900/60 dark:hover:bg-rose-800/80 text-[10px] font-bold text-red-800 dark:text-rose-200 transition cursor-pointer"
+                        title="Retry cloud connection"
+                      >
+                        Retry
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <span className="h-2 w-2 rounded-full bg-amber-500"></span>
+                    <span className="text-slate-600 dark:text-slate-400 font-medium">Cloud: Offline</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Controls & Action Buttons */}
+          <div className="flex flex-wrap items-center gap-2">
+            
+            {/* View Switcher */}
+            <div className="bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg flex items-center border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <button
+                id="view-table-btn"
+                onClick={() => setActiveView('table')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
+                  activeView === 'table'
+                    ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                <TableProperties className="w-3.5 h-3.5" />
+                <span>Register</span>
+              </button>
+              <button
+                id="view-risk-intelligence-btn"
+                onClick={() => setActiveView('risk-intelligence')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
+                  activeView === 'risk-intelligence'
+                    ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+                title="Estate Compliance & Risk Intelligence, BSRIA Risk Matrix & SFG20 Health Analytics"
+              >
+                <Activity className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                <span>Estate Compliance &amp; Risk Intelligence</span>
+              </button>
+              <button
+                id="view-contractors-btn"
+                onClick={() => setActiveView('contractors')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
+                  activeView === 'contractors'
+                    ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Contractors</span>
+                {contractorsCount > 0 && (
+                  <span className={`px-1.5 py-0.2 rounded text-[10px] font-semibold ${
+                    activeView === 'contractors'
+                      ? 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300'
+                      : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                  }`}>
+                    {contractorsCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                id="view-callouts-btn"
+                onClick={() => setActiveView('callouts')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
+                  activeView === 'callouts'
+                    ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+                title="Reactive Maintenance Callout Log & Ongoing Defect Tracking"
+              >
+                <PhoneCall className="w-3.5 h-3.5 text-rose-500" />
+                <span>Callouts</span>
+                {activeCalloutsCount !== undefined && activeCalloutsCount > 0 && (
+                  <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
+                    activeView === 'callouts'
+                      ? 'bg-rose-500 text-white'
+                      : 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 animate-pulse'
+                  }`}>
+                    {activeCalloutsCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                id="view-my-jobs-btn"
+                onClick={() => setActiveView('my-jobs')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                  activeView === 'my-jobs'
+                    ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+                title="Private Personal Job Tracker (Aware, Started, Ongoing, Completed)"
+              >
+                <ClipboardList className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                <span>My Jobs</span>
+                {personalJobsOpenCount > 0 && (
+                  <span
+                    className={`px-1.5 py-0.2 rounded text-[10px] font-semibold font-mono tabular-nums ${
+                      activeView === 'my-jobs'
+                        ? 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300'
+                        : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {personalJobsOpenCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                id="view-changelog-btn"
+                onClick={() => setActiveView('changelog')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
+                  activeView === 'changelog'
+                    ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+                title="CAFM Audit Change Log & Activity Stream"
+              >
+                <History className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                <span>Change Log</span>
+                {changeCount !== undefined && changeCount > 0 && (
+                  <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
+                    activeView === 'changelog'
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300'
+                  }`}>
+                    {changeCount}
+                  </span>
+                )}
+              </button>
+
+              {isAdmin && (
+                <button
+                  id="view-admin-users-btn"
+                  onClick={() => setActiveView('users')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    activeView === 'users'
+                      ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                  title="Admin User Management — Add and remove portal team members"
+                >
+                  <UserCog className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>Users</span>
+                  {teamMembersCount > 0 && (
+                    <span
+                      className={`px-1.5 py-0.2 rounded text-[10px] font-semibold font-mono tabular-nums ${
+                        activeView === 'users'
+                          ? 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300'
+                          : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {teamMembersCount}
+                    </span>
+                  )}
+                </button>
+              )}
+            </div>
+
+            {/* Batch Edit & Clone when items selected */}
+            {selectedCount > 0 && (
+              <div className="flex items-center gap-1.5 bg-blue-50/70 border border-blue-200/80 rounded-lg p-0.5">
+                {onCloneSelected && (
+                  <button
+                    id="header-clone-btn"
+                    onClick={onCloneSelected}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 rounded-md transition-colors cursor-pointer"
+                    title={`Duplicate & clone ${selectedCount} selected asset${selectedCount > 1 ? 's' : ''}`}
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Clone ({selectedCount})</span>
+                  </button>
+                )}
+
+                <button
+                  id="batch-edit-btn"
+                  onClick={onOpenBatchEdit}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors shadow-2xs cursor-pointer"
+                >
+                  <CheckSquare className="w-3.5 h-3.5" />
+                  <span>Batch Edit ({selectedCount})</span>
+                </button>
+              </div>
+            )}
+
+            {/* Primary Action: New Asset */}
+            <button
+              id="new-asset-btn"
+              type="button"
+              onClick={onOpenNewAsset}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors shadow-2xs cursor-pointer"
+              title="Open window to register a new CAFM equipment asset"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+              <span>New Asset</span>
+            </button>
+
+            {/* Import / Export Dropdown */}
+            <div className="relative" ref={dropdownRef}>
+              <button
+                id="import-export-dropdown-btn"
+                type="button"
+                onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors shadow-2xs cursor-pointer"
+                aria-expanded={isDropdownOpen}
+                aria-haspopup="true"
+              >
+                <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                <span>Data</span>
+                <ChevronDown className={`w-3.5 h-3.5 text-slate-400 dark:text-slate-400 transition-transform duration-150 ${isDropdownOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {/* Dropdown Menu Popup */}
+              {isDropdownOpen && (
+                <div
+                  id="import-export-menu"
+                  className="absolute right-0 mt-2 w-72 sm:w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-50 py-1.5 divide-y divide-slate-100 dark:divide-slate-800 animate-in fade-in slide-in-from-top-1 duration-150 text-slate-800 dark:text-slate-200"
+                  role="menu"
+                >
+                  {/* Import Section */}
+                  <div className="px-1 py-1">
+                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                      Data Ingestion
+                    </div>
+                    <button
+                      id="import-excel-btn"
+                      onClick={() => {
+                        setIsDropdownOpen(false);
+                        onOpenUpload();
+                      }}
+                      className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-blue-50 hover:text-blue-900 rounded-lg transition-colors cursor-pointer"
+                      role="menuitem"
+                    >
+                      <div className="p-1.5 bg-blue-100 text-blue-800 rounded">
+                        <UploadCloud className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="font-semibold text-slate-900">Import Asset Register</div>
+                        <div className="text-[10px] text-slate-400">Upload Excel (.xlsx) register</div>
+                      </div>
+                    </button>
+
+                    {onOpenPpmScheduleImport && (
+                      <button
+                        id="import-ppm-schedule-btn"
+                        onClick={() => {
+                          setIsDropdownOpen(false);
+                          onOpenPpmScheduleImport();
+                        }}
+                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-rose-50 hover:text-rose-950 rounded-lg transition-colors cursor-pointer"
+                        role="menuitem"
+                      >
+                        <div className="p-1.5 bg-rose-100 text-rose-800 rounded">
+                          <CalendarRange className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                            <span>Import PPM Schedule</span>
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-rose-100 text-rose-700">SFG20</span>
+                          </div>
+                          <div className="text-[10px] text-slate-400">Update frequencies, due dates &amp; service schedules</div>
+                        </div>
+                      </button>
+                    )}
+
+                    {onOpenContractorImport && (
+                      <button
+                        id="import-contractors-btn"
+                        onClick={() => {
+                          setIsDropdownOpen(false);
+                          onOpenContractorImport();
+                        }}
+                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-emerald-50 hover:text-emerald-950 rounded-lg transition-colors cursor-pointer"
+                        role="menuitem"
+                      >
+                        <div className="p-1.5 bg-emerald-100 text-emerald-800 rounded">
+                          <Users className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                            <span>Import Contractors</span>
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-emerald-100 text-emerald-700">CAFM</span>
+                          </div>
+                          <div className="text-[10px] text-slate-400">Upload contractor directory &amp; vendor contacts</div>
+                        </div>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Export Section */}
+                  <div className="px-1 py-1">
+                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Export & Reports
+                    </div>
+
+                    {onExportPpmSchedule && (
+                      <button
+                        id="export-ppm-schedule-btn"
+                        onClick={() => {
+                          setIsDropdownOpen(false);
+                          onExportPpmSchedule();
+                        }}
+                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-rose-50 hover:text-rose-950 rounded-lg transition-colors cursor-pointer"
+                        role="menuitem"
+                      >
+                        <div className="p-1.5 bg-rose-100 text-rose-800 rounded">
+                          <ShieldCheck className="w-4 h-4 text-rose-700" />
+                        </div>
+                        <div>
+                          <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                            <span>Export PPM Schedule &amp; Matrix</span>
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-rose-100 text-rose-700">52-Wk</span>
+                          </div>
+                          <div className="text-[10px] text-slate-400">Statutory schedule workbook with 52-week plan (.xlsx)</div>
+                        </div>
+                      </button>
+                    )}
+
+                    <button
+                      id="export-excel-btn"
+                      onClick={() => {
+                        setIsDropdownOpen(false);
+                        onExport();
+                      }}
+                      className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-emerald-50 hover:text-emerald-900 rounded-lg transition-colors cursor-pointer"
+                      role="menuitem"
+                    >
+                      <div className="p-1.5 bg-emerald-100 text-emerald-800 rounded">
+                        <FileSpreadsheet className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="font-semibold text-slate-900">Export Excel (.xlsx)</div>
+                        <div className="text-[10px] text-slate-400">Full spreadsheet with SFG20 codes</div>
+                      </div>
+                    </button>
+
+                    <button
+                      id="export-csv-btn"
+                      onClick={() => {
+                        setIsDropdownOpen(false);
+                        onExportCsv();
+                      }}
+                      className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-100 hover:text-slate-900 rounded-lg transition-colors cursor-pointer"
+                      role="menuitem"
+                    >
+                      <div className="p-1.5 bg-slate-100 text-slate-700 rounded">
+                        <FileText className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="font-semibold text-slate-900">Export CSV (.csv)</div>
+                        <div className="text-[10px] text-slate-400">Standard comma-separated file</div>
+                      </div>
+                    </button>
+
+                    <button
+                      id="export-pdf-btn"
+                      onClick={() => {
+                        setIsDropdownOpen(false);
+                        onExportPdf();
+                      }}
+                      className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-red-50 hover:text-red-900 rounded-lg transition-colors cursor-pointer"
+                      role="menuitem"
+                    >
+                      <div className="p-1.5 bg-red-100 text-red-800 rounded">
+                        <FileCheck2 className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="font-semibold text-slate-900">Export PDF Audit Report</div>
+                        <div className="text-[10px] text-slate-400">Official compliance audit document</div>
+                      </div>
+                    </button>
+
+                    {onOpenQRStickerSheet && (
+                      <button
+                        id="export-qr-stickers-btn"
+                        onClick={() => {
+                          setIsDropdownOpen(false);
+                          onOpenQRStickerSheet();
+                        }}
+                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-cyan-50 hover:text-blue-950 rounded-lg transition-colors cursor-pointer"
+                        role="menuitem"
+                      >
+                        <div className="p-1.5 bg-cyan-100 text-blue-900 rounded">
+                          <QrCode className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <div className="font-semibold text-slate-900">Print QR Sticker Sheet</div>
+                          <div className="text-[10px] text-slate-400">Printable asset tags with mobile passports</div>
+                        </div>
+                      </button>
+                    )}
+
+                    {onOpenCloudSync && (
+                      <button
+                        id="header-database-snapshots-btn"
+                        onClick={() => {
+                          setIsDropdownOpen(false);
+                          onOpenCloudSync();
+                        }}
+                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-blue-50 hover:text-blue-900 rounded-lg transition-colors cursor-pointer"
+                        role="menuitem"
+                      >
+                        <div className="p-1.5 bg-blue-100 text-blue-900 rounded">
+                          <Database className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <div className="font-semibold text-slate-900">Database Snapshots &amp; Backups</div>
+                          <div className="text-[10px] text-slate-400">Point-in-time JSON snapshots with current date</div>
+                        </div>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Reference Guides Toolbar */}
+            <div className="hidden sm:flex items-center bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg p-0.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <button
+                id="framework-guide-btn"
+                onClick={onOpenFrameworkGuide}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-700 rounded-md transition-all cursor-pointer"
+                title="View CLOC & PLR Operational Framework and SFG20 Guidelines"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                <span>Standards</span>
+              </button>
+
+              {onOpenUserGuide && (
+                <button
+                  id="sop-guide-btn"
+                  data-testid="sop-guide-btn"
+                  type="button"
+                  onClick={onOpenUserGuide}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-700 rounded-md transition-all cursor-pointer"
+                  title="Open Standard Operating Procedure (SOP) & Technical User Guide"
+                >
+                  <FileText className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                  <span>SOP</span>
+                </button>
+              )}
+            </div>
+
+            {/* Restore Cloud Backup / Reset Defaults */}
+            <button
+              id="reset-defaults-btn"
+              onClick={onReset}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-sky-800 dark:text-sky-300 hover:text-sky-950 dark:hover:text-sky-100 bg-sky-50 dark:bg-sky-950/70 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-300 dark:border-sky-800 rounded-lg transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-95"
+              title="Restore from Latest Online Cloud Backup (or Baseline Register)"
+            >
+              <CloudDownload className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
+              <span className="hidden xl:inline">Restore Cloud Backup</span>
+            </button>
+
+            {/* User Account Profile & Dual Sign-in */}
+            <div className="flex items-center gap-1.5 pl-1.5 border-l border-slate-200 dark:border-slate-700">
+              {user ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    id="user-profile-btn"
+                    type="button"
+                    onClick={onOpenCloudSync}
+                    className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-blue-50/80 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200 dark:border-blue-800 transition cursor-pointer"
+                    title={`${getUserDisplayName(user)} (${getUserRoleLabel(user)}${user.email ? ' • ' + user.email : ''})`}
+                  >
+                    {user.photoURL ? (
+                      <img
+                        src={user.photoURL}
+                        alt={getUserDisplayName(user)}
+                        className="w-5 h-5 rounded-full border border-blue-300 dark:border-blue-700 object-cover"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <div className="w-5 h-5 rounded-full bg-blue-800 dark:bg-blue-700 text-white text-[10px] font-black flex items-center justify-center">
+                        {getUserInitials(user)}
+                      </div>
+                    )}
+                    <div className="text-left hidden sm:block">
+                      <span className="text-xs font-bold text-blue-950 dark:text-blue-100 block max-w-[130px] truncate leading-tight">
+                        {getUserDisplayName(user)}
+                      </span>
+                      <span className={`text-[9px] font-semibold block leading-tight ${
+                        isPinUser(user)
+                          ? 'text-blue-700 dark:text-blue-300'
+                          : 'text-emerald-700 dark:text-emerald-400'
+                      }`}>
+                        {isPinUser(user) ? 'Standard User' : 'Admin'}
+                      </span>
+                    </div>
+                  </button>
+                  <button
+                    id="header-signout-btn"
+                    type="button"
+                    onClick={onSignOut}
+                    className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
+                    title="Sign Out of CAFM Session"
+                  >
+                    <LogOut className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  id="header-signin-btn"
+                  type="button"
+                  onClick={onSignIn}
+                  className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-bold text-blue-900 dark:text-blue-200 bg-white dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/60 border border-blue-300 dark:border-blue-700 rounded-lg transition-all shadow-2xs hover:shadow-xs cursor-pointer active:scale-95"
+                  title="Sign in with your 6-digit PIN as a Team Member or with Google for Admin access"
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                  <span>Sign In</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+  );
+};

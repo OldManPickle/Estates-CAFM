@@ -1,0 +1,6 @@
+{
+  "name": "Goodenough College Asset & PPM Tracker",
+  "description": "Estate infrastructure asset and planned preventative maintenance (PPM) tracker supporting 52-week PPM Compliance Matrix, automated frequency roll-over engine, immutable audit trail, SFG20 statutory tiers, BSRIA risk scoring, Purchase Order management, Goods Receipt Notes, and two-way invoice reconciliation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

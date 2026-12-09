@@ -1,0 +1,683 @@
+{
+  "entities": {
+    "Asset": {
+      "title": "Asset",
+      "description": "Goodenough College physical or parent MEP/CAFM asset with compliance and PPM schedule attributes",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique identifier for the asset document"
+        },
+        "assetCode": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "CAFM reference or asset code"
+        },
+        "assetDescription": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Descriptive equipment title and specifications"
+        },
+        "building": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Building location (e.g., London House, William Goodenough House)"
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Floor, room, plant room, or roof area"
+        },
+        "assetSystem": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "System classification (e.g., Heating & Boilers, Ventilation, Lifts)"
+        },
+        "assetStatus": {
+          "type": "string",
+          "enum": ["Active", "Under Repair", "Decommissioned", "Redundant", "Inactive"],
+          "description": "Operational lifecycle status"
+        },
+        "assetGroup": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Grouping type (e.g. Physical Asset, Parent Eyebolts)"
+        },
+        "isVirtualParent": {
+          "type": "boolean",
+          "description": "Flag indicating virtual system header parent"
+        },
+        "assetQuantity": {
+          "type": "number",
+          "description": "Asset unit count"
+        },
+        "sfg20Tier": {
+          "type": "string",
+          "enum": ["Statutory", "Mandatory", "Discretionary"],
+          "description": "Compliance priority level under SFG20 standard"
+        },
+        "sfg20Code": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "SFG20 maintenance schedule classification code"
+        },
+        "bsriaRisk": {
+          "type": "string",
+          "enum": ["Critical", "High", "Medium", "Low"],
+          "description": "BSRIA BG 22/2012 risk ranking"
+        },
+        "bsriaScore": {
+          "type": "number",
+          "description": "Numeric risk matrix score"
+        },
+        "costCentre": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Accounting cost centre"
+        },
+        "ppmFrequency": {
+          "type": "string",
+          "enum": [
+            "Daily",
+            "Weekly",
+            "Monthly",
+            "Bi-Monthly",
+            "Quarterly",
+            "Semi-Annual",
+            "Annual",
+            "2-Year",
+            "3-Year",
+            "5-Year",
+            "None"
+          ],
+          "description": "Scheduled Planned Preventative Maintenance frequency"
+        },
+        "lastCompletedDate": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Date of last completed maintenance (YYYY-MM-DD)"
+        },
+        "nextDueDate": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Upcoming scheduled maintenance due date (YYYY-MM-DD)"
+        },
+        "assignedTo": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Assigned internal team or specialist external contractor"
+        },
+        "permitRequired": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Safe systems of work permit requirement (e.g., Roof Permit, Hot Work)"
+        },
+        "estimatedHours": {
+          "type": "number",
+          "description": "Estimated labor hours per PPM cycle"
+        },
+        "maintenanceNotes": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Operational commentary, task guidelines, and access requirements"
+        },
+        "clocOwner": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Clear Lines of Communication responsible lead"
+        },
+        "maintenanceLogs": {
+          "type": "array",
+          "description": "Historical audit log entries of completed servicing"
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp of the last revision"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Email or identifier of last user who modified the record"
+        },
+        "orgId": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Organization isolation identifier (goodenough)"
+        }
+      },
+      "required": ["id", "assetCode", "assetDescription", "building", "assetSystem", "assetStatus"]
+    },
+    "Contractor": {
+      "title": "Contractor",
+      "description": "Approved specialist trade contractor or equipment supplier",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique contractor identifier"
+        },
+        "companyName": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Registered company or trading name"
+        },
+        "tradeCategory": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Primary trade discipline (e.g., HVAC, Electrical, Lifts)"
+        },
+        "accountNumber": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Goodenough College account or finance code"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Active", "Inactive", "Suspended"],
+          "description": "Vendor approval status"
+        },
+        "primaryContactName": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Account manager or technical lead contact name"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Primary service or helpdesk email address"
+        },
+        "officePhone": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Standard business hours telephone number"
+        },
+        "emergencyPhone": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "24/7 Out-of-hours emergency hotline for urgent dispatch"
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Physical headquarters or depot address"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Operating notes, equipment specialisms, and contract nuances"
+        },
+        "slaLevel": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Service level agreement tier (e.g., 2hr Emergency Callout)"
+        },
+        "insuranceExpiry": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Public and employer liability insurance expiry date"
+        },
+        "contractRenewalDate": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Scheduled contract review date"
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp when first registered"
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp of latest update"
+        },
+        "orgId": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Organization isolation identifier (goodenough)"
+        }
+      },
+      "required": ["id", "companyName", "tradeCategory", "accountNumber", "status"]
+    },
+    "TestConnection": {
+      "title": "TestConnection",
+      "description": "Connectivity test document",
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Connection status string"
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Timestamp"
+        }
+      }
+    },
+    "Snapshot": {
+      "title": "Snapshot",
+      "description": "Database snapshot backup with assets, contractors, and timestamp",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique snapshot identifier"
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "File name containing the current snapshot date"
+        },
+        "snapshotDate": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Snapshot date (YYYY-MM-DD)"
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp when snapshot was captured"
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Snapshot schema version"
+        },
+        "organization": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Organization name"
+        },
+        "assetsCount": {
+          "type": "number",
+          "description": "Total number of assets included in snapshot"
+        },
+        "contractorsCount": {
+          "type": "number",
+          "description": "Total number of contractors included in snapshot"
+        },
+        "fileSizeBytes": {
+          "type": "number",
+          "description": "Approximate file size in bytes"
+        },
+        "target": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Backup destination target (browser_storage, cloud_json, firestore_cloud)"
+        },
+        "triggeredBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "User or automated trigger that created this snapshot"
+        },
+        "autoTriggered": {
+          "type": "boolean",
+          "description": "Whether snapshot was triggered automatically"
+        },
+        "orgId": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Organization isolation identifier (goodenough)"
+        },
+        "backupType": {
+          "type": "string",
+          "enum": ["all", "full", "assets", "ppm_schedule", "contractors", "changelog"],
+          "description": "Scope of the backup snapshot"
+        },
+        "ppmScheduleCount": {
+          "type": "number",
+          "description": "Total number of PPM schedule records included in snapshot"
+        },
+        "changeLogCount": {
+          "type": "number",
+          "description": "Total number of Change Log entries included in snapshot"
+        },
+        "assets": {
+          "type": "array",
+          "description": "Full array of estate assets"
+        },
+        "contractors": {
+          "type": "array",
+          "description": "Full array of contractors and suppliers"
+        },
+        "ppmScheduleItems": {
+          "type": "array",
+          "description": "Array of isolated Planned Preventative Maintenance schedule records"
+        },
+        "changeLogEntries": {
+          "type": "array",
+          "description": "Array of isolated Estates CAFM Change Log audit entries"
+        }
+      },
+      "required": ["id", "fileName", "snapshotDate", "createdAt", "assetsCount", "contractorsCount"]
+    },
+    "PpmScheduleItem": {
+      "title": "PpmScheduleItem",
+      "description": "Standalone Planned Preventative Maintenance schedule record linked to an asset",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique identifier for the PPM schedule item (matches asset document ID)"
+        },
+        "assetId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Referenced asset identifier"
+        },
+        "assetCode": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "CAFM reference code"
+        },
+        "assetDescription": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Equipment description"
+        },
+        "building": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Building location"
+        },
+        "assetSystem": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "System classification"
+        },
+        "ppmFrequency": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "PPM frequency (Annual, Quarterly, Monthly, etc.)"
+        },
+        "nextDueDate": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Upcoming scheduled maintenance date (YYYY-MM-DD)"
+        },
+        "lastCompletedDate": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Last service date (YYYY-MM-DD)"
+        },
+        "assignedTo": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Assigned contractor or internal team"
+        },
+        "estimatedHours": {
+          "type": "number",
+          "description": "Estimated labor hours"
+        },
+        "sfg20Code": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "SFG20 standard schedule code"
+        },
+        "sfg20Tier": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "SFG20 compliance tier"
+        },
+        "maintenanceNotes": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Maintenance notes"
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp of last update"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "User email or identifier"
+        },
+        "orgId": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Organization isolation identifier (goodenough)"
+        }
+      },
+      "required": ["id", "assetId", "assetCode"]
+    },
+    "ChangeLogEntry": {
+      "title": "ChangeLogEntry",
+      "description": "Audit log record capturing user-attributed changes across all CAFM users",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique change log entry identifier"
+        },
+        "timestamp": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Human-readable UK date-time timestamp"
+        },
+        "isoTimestamp": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO 8601 timestamp for chronological sorting"
+        },
+        "userName": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Formatted identity of the user who performed the change"
+        },
+        "action": {
+          "type": "string",
+          "enum": ["create", "clone", "update", "delete", "batch_edit", "sfg20_assign", "reset", "export"],
+          "description": "Action classification"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Short summary title of the change"
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Detailed description of the change"
+        },
+        "assetCode": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Optional related asset code"
+        },
+        "count": {
+          "type": "number",
+          "description": "Optional count of affected records"
+        },
+        "orgId": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Organization isolation identifier (goodenough)"
+        }
+      },
+      "required": ["id", "timestamp", "action", "title", "details"]
+    },
+    "PersonalJob": {
+      "title": "PersonalJob",
+      "description": "Private per-user personal job item isolated to the authenticated ownerUid across Aware, Started, Ongoing, and Completed stages",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique personal job identifier"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Immutable Firebase Auth UID of the owning team member"
+        },
+        "ownerName": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Display name of the owning team member"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Short descriptive title for the personal job"
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["aware", "started", "ongoing", "completed"],
+          "description": "Workflow stage in the Personal Job Tracker"
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["Low", "Medium", "High", "Urgent"],
+          "description": "Job priority severity"
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Optional target due date (YYYY-MM-DD)"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Optional personal notes or follow-up details"
+        },
+        "linkedAssetId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional CAFM asset document ID reference"
+        },
+        "linkedAssetCode": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Optional CAFM asset code reference"
+        },
+        "linkedBuilding": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional campus building reference"
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO 8601 creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO 8601 last update timestamp"
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO 8601 completion timestamp when moved to Completed"
+        }
+      },
+      "required": ["id", "ownerUid", "ownerName", "title", "stage", "priority", "createdAt", "updatedAt"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Authorized team member entry for 6-digit PIN sign-in roster managed exclusively by administrators",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique sanitized team member document identifier"
+        },
+        "username": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9._\\-]+$",
+          "description": "Lowercase login handle mapped to synthetic @ppm-tracker.local account"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Full display name of the registered team member"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["standard"],
+          "description": "Portal access role"
+        },
+        "jobTitle": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional department role or job title"
+        },
+        "hasPinConfigured": {
+          "type": "boolean",
+          "description": "Indicates whether an initial 6-digit PIN has been provisioned"
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO 8601 creation timestamp"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Administrator display name who registered this team member"
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO 8601 last update timestamp"
+        }
+      },
+      "required": ["id", "username", "name", "role", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/assets/{assetId}": {
+      "schema": "Asset",
+      "description": "Collection of Goodenough College MEP and CAFM assets with PPM schedule data"
+    },
+    "/contractors/{contractorId}": {
+      "schema": "Contractor",
+      "description": "Collection of approved specialist contractors, suppliers, and emergency escalation hotlines"
+    },
+    "/ppm_schedules/{scheduleId}": {
+      "schema": "PpmScheduleItem",
+      "description": "Collection of standalone Planned Preventative Maintenance schedules and Next Service Dates"
+    },
+    "/changelog/{changeId}": {
+      "schema": "ChangeLogEntry",
+      "description": "Shared Estates CAFM Change Log recording modifications from all users"
+    },
+    "/personal_jobs/{jobId}": {
+      "schema": "PersonalJob",
+      "description": "Private per-user personal job tracker isolated strictly by ownerUid"
+    },
+    "/team_members/{memberId}": {
+      "schema": "TeamMember",
+      "description": "Authorized team members roster for PIN sign-in, writable exclusively by administrators"
+    },
+    "/snapshots/{snapshotId}": {
+      "schema": "Snapshot",
+      "description": "Collection of automated and manual database snapshots and cloud backups"
+    },
+    "/test/{testId}": {
+      "schema": "TestConnection",
+      "description": "System connectivity validation document"
+    }
+  }
+}

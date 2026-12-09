@@ -1,0 +1,353 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default Deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'cjvasta@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidAsset(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.assetCode is string && data.assetCode.size() <= 64
+        && data.assetDescription is string && data.assetDescription.size() <= 500
+        && data.building is string && data.building.size() <= 128
+        && data.assetSystem is string && data.assetSystem.size() <= 128
+        && data.assetStatus in ['Active', 'Under Repair', 'Decommissioned', 'Redundant', 'Inactive']
+        && (!('location' in data) || (data.location is string && data.location.size() <= 256))
+        && (!('assetGroup' in data) || (data.assetGroup is string && data.assetGroup.size() <= 128))
+        && (!('isVirtualParent' in data) || data.isVirtualParent is bool)
+        && (!('assetQuantity' in data) || data.assetQuantity is number)
+        && (!('sfg20Tier' in data) || data.sfg20Tier in ['Statutory', 'Mandatory', 'Discretionary'])
+        && (!('sfg20Code' in data) || (data.sfg20Code is string && data.sfg20Code.size() <= 32))
+        && (!('bsriaRisk' in data) || data.bsriaRisk in ['Critical', 'High', 'Medium', 'Low'])
+        && (!('bsriaScore' in data) || data.bsriaScore is number)
+        && (!('costCentre' in data) || (data.costCentre is string && data.costCentre.size() <= 64))
+        && (!('ppmFrequency' in data) || data.ppmFrequency in ['Daily', 'Weekly', 'Monthly', 'Bi-Monthly', 'Quarterly', 'Semi-Annual', 'Annual', '2-Year', '3-Year', '5-Year', 'None'])
+        && (!('lastCompletedDate' in data) || (data.lastCompletedDate is string && data.lastCompletedDate.size() <= 32))
+        && (!('nextDueDate' in data) || (data.nextDueDate is string && data.nextDueDate.size() <= 32))
+        && (!('assignedTo' in data) || (data.assignedTo is string && data.assignedTo.size() <= 128))
+        && (!('permitRequired' in data) || (data.permitRequired is string && data.permitRequired.size() <= 128))
+        && (!('estimatedHours' in data) || data.estimatedHours is number)
+        && (!('maintenanceNotes' in data) || (data.maintenanceNotes is string && data.maintenanceNotes.size() <= 2000))
+        && (!('clocOwner' in data) || (data.clocOwner is string && data.clocOwner.size() <= 128))
+        && (!('maintenanceLogs' in data) || data.maintenanceLogs is list)
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
+        && (!('orgId' in data) || (data.orgId is string && data.orgId.size() <= 64));
+    }
+
+    function isValidContractor(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.companyName is string && data.companyName.size() <= 256
+        && data.tradeCategory is string && data.tradeCategory.size() <= 128
+        && data.accountNumber is string && data.accountNumber.size() <= 64
+        && data.status in ['Active', 'Inactive', 'Suspended']
+        && (!('primaryContactName' in data) || (data.primaryContactName is string && data.primaryContactName.size() <= 128))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 128))
+        && (!('officePhone' in data) || (data.officePhone is string && data.officePhone.size() <= 64))
+        && (!('emergencyPhone' in data) || (data.emergencyPhone is string && data.emergencyPhone.size() <= 64))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 500))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000))
+        && (!('slaLevel' in data) || (data.slaLevel is string && data.slaLevel.size() <= 128))
+        && (!('insuranceExpiry' in data) || (data.insuranceExpiry is string && data.insuranceExpiry.size() <= 32))
+        && (!('contractRenewalDate' in data) || (data.contractRenewalDate is string && data.contractRenewalDate.size() <= 32))
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
+        && (!('orgId' in data) || (data.orgId is string && data.orgId.size() <= 64));
+    }
+
+    function isValidSnapshot(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.fileName is string && data.fileName.size() <= 128
+        && data.snapshotDate is string && data.snapshotDate.size() <= 32
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.assetsCount is number
+        && data.contractorsCount is number
+        && (!('version' in data) || (data.version is string && data.version.size() <= 32))
+        && (!('organization' in data) || (data.organization is string && data.organization.size() <= 128))
+        && (!('fileSizeBytes' in data) || data.fileSizeBytes is number)
+        && (!('target' in data) || (data.target is string && data.target.size() <= 64))
+        && (!('backupType' in data) || data.backupType in ['all', 'full', 'assets', 'ppm_schedule', 'contractors', 'changelog'])
+        && (!('ppmScheduleCount' in data) || data.ppmScheduleCount is number)
+        && (!('changeLogCount' in data) || data.changeLogCount is number)
+        && (!('triggeredBy' in data) || (data.triggeredBy is string && data.triggeredBy.size() <= 128))
+        && (!('autoTriggered' in data) || data.autoTriggered is bool)
+        && (!('orgId' in data) || (data.orgId is string && data.orgId.size() <= 64))
+        && (!('assets' in data) || data.assets is list)
+        && (!('contractors' in data) || data.contractors is list)
+        && (!('ppmScheduleItems' in data) || data.ppmScheduleItems is list)
+        && (!('changeLogEntries' in data) || data.changeLogEntries is list);
+    }
+
+    function isValidPpmScheduleItem(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.assetId is string && data.assetId.size() <= 128
+        && data.assetCode is string && data.assetCode.size() <= 64
+        && (!('assetDescription' in data) || (data.assetDescription is string && data.assetDescription.size() <= 500))
+        && (!('building' in data) || (data.building is string && data.building.size() <= 128))
+        && (!('assetSystem' in data) || (data.assetSystem is string && data.assetSystem.size() <= 128))
+        && (!('ppmFrequency' in data) || (data.ppmFrequency is string && data.ppmFrequency.size() <= 32))
+        && (!('nextDueDate' in data) || (data.nextDueDate is string && data.nextDueDate.size() <= 32))
+        && (!('lastCompletedDate' in data) || (data.lastCompletedDate is string && data.lastCompletedDate.size() <= 32))
+        && (!('assignedTo' in data) || (data.assignedTo is string && data.assignedTo.size() <= 128))
+        && (!('estimatedHours' in data) || data.estimatedHours is number)
+        && (!('sfg20Code' in data) || (data.sfg20Code is string && data.sfg20Code.size() <= 32))
+        && (!('sfg20Tier' in data) || (data.sfg20Tier is string && data.sfg20Tier.size() <= 32))
+        && (!('maintenanceNotes' in data) || (data.maintenanceNotes is string && data.maintenanceNotes.size() <= 2000))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
+        && (!('orgId' in data) || (data.orgId is string && data.orgId.size() <= 64));
+    }
+
+    function isValidCallout(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.referenceNumber is string && data.referenceNumber.size() <= 64
+        && data.calloutDateTime is string && data.calloutDateTime.size() <= 64
+        && data.contractorId is string && data.contractorId.size() <= 128
+        && data.contractorName is string && data.contractorName.size() <= 256
+        && data.assetId is string && data.assetId.size() <= 128
+        && data.assetCode is string && data.assetCode.size() <= 64
+        && data.defectDescription is string && data.defectDescription.size() <= 3000
+        && data.priority in ['Emergency', 'Urgent', 'Routine']
+        && data.status in ['active', 'ongoing', 'closed']
+        && (!('contractorPhone' in data) || (data.contractorPhone is string && data.contractorPhone.size() <= 64))
+        && (!('tradeCategory' in data) || (data.tradeCategory is string && data.tradeCategory.size() <= 128))
+        && (!('assetDescription' in data) || (data.assetDescription is string && data.assetDescription.size() <= 500))
+        && (!('building' in data) || (data.building is string && data.building.size() <= 128))
+        && (!('location' in data) || (data.location is string && data.location.size() <= 256))
+        && (!('assetSystem' in data) || (data.assetSystem is string && data.assetSystem.size() <= 128))
+        && (!('contractorAttended' in data) || data.contractorAttended is bool)
+        && (!('isResolved' in data) || data.isResolved is bool)
+        && (!('attendedDateTime' in data) || (data.attendedDateTime is string && data.attendedDateTime.size() <= 64))
+        && (!('attendingEngineerName' in data) || (data.attendingEngineerName is string && data.attendingEngineerName.size() <= 128))
+        && (!('engineerNotes' in data) || (data.engineerNotes is string && data.engineerNotes.size() <= 3000))
+        && (!('unresolvedReason' in data) || (data.unresolvedReason is string && data.unresolvedReason.size() <= 2000))
+        && (!('partsRequired' in data) || (data.partsRequired is string && data.partsRequired.size() <= 2000))
+        && (!('temporaryMitigations' in data) || (data.temporaryMitigations is string && data.temporaryMitigations.size() <= 2000))
+        && (!('nextScheduledVisit' in data) || (data.nextScheduledVisit is string && data.nextScheduledVisit.size() <= 64))
+        && (!('resolvedDateTime' in data) || (data.resolvedDateTime is string && data.resolvedDateTime.size() <= 64))
+        && (!('resolutionNotes' in data) || (data.resolutionNotes is string && data.resolutionNotes.size() <= 3000))
+        && (!('signedOffBy' in data) || (data.signedOffBy is string && data.signedOffBy.size() <= 128))
+        && (!('loggedBy' in data) || (data.loggedBy is string && data.loggedBy.size() <= 128))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
+        && (!('orgId' in data) || (data.orgId is string && data.orgId.size() <= 64));
+    }
+
+    function isValidChangeLogEntry(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.timestamp is string && data.timestamp.size() <= 64
+        && data.action in ['create', 'clone', 'update', 'delete', 'batch_edit', 'sfg20_assign', 'reset', 'export']
+        && data.title is string && data.title.size() <= 300
+        && data.details is string && data.details.size() <= 4000
+        && (!('isoTimestamp' in data) || (data.isoTimestamp is string && data.isoTimestamp.size() <= 64))
+        && (!('userName' in data) || (data.userName is string && data.userName.size() <= 128))
+        && (!('assetCode' in data) || (data.assetCode is string && data.assetCode.size() <= 64))
+        && (!('count' in data) || data.count is number)
+        && (!('orgId' in data) || (data.orgId is string && data.orgId.size() <= 64));
+    }
+
+    function isValidPersonalJob(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'ownerName', 'title', 'stage', 'priority', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'ownerName', 'title', 'stage', 'priority',
+          'dueDate', 'notes', 'linkedAssetId', 'linkedAssetCode', 'linkedBuilding',
+          'createdAt', 'updatedAt', 'completedAt'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.stage in ['aware', 'started', 'ongoing', 'completed']
+        && data.priority in ['Low', 'Medium', 'High', 'Urgent']
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+        && (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 32))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000))
+        && (!('linkedAssetId' in data) || (data.linkedAssetId is string && data.linkedAssetId.size() <= 128))
+        && (!('linkedAssetCode' in data) || (data.linkedAssetCode is string && data.linkedAssetCode.size() <= 64))
+        && (!('linkedBuilding' in data) || (data.linkedBuilding is string && data.linkedBuilding.size() <= 128))
+        && (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() <= 64));
+    }
+
+    function isValidTeamMember(data) {
+      return data.keys().hasAll(['id', 'username', 'name', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'username', 'name', 'role', 'jobTitle', 'hasPinConfigured',
+          'createdAt', 'createdBy', 'updatedAt'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 64
+        && data.username.matches('^[a-z0-9._\\-]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 128
+        && data.role in ['standard']
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+        && (!('jobTitle' in data) || (data.jobTitle is string && data.jobTitle.size() <= 128))
+        && (!('hasPinConfigured' in data) || data.hasPinConfigured is bool)
+        && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128));
+    }
+
+    // Assets Collection - Goodenough College MEP & PPM schedules
+    match /assets/{assetId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn()
+        && isValidId(assetId)
+        && isValidAsset(incoming())
+        && incoming().id == assetId;
+      allow update: if isSignedIn()
+        && isValidId(assetId)
+        && isValidAsset(incoming())
+        && incoming().id == existing().id;
+      allow delete: if isSignedIn() && isValidId(assetId);
+    }
+
+    // PPM Schedules Collection - Dedicated PPM schedule cloud backup & sync
+    match /ppm_schedules/{scheduleId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn()
+        && isValidId(scheduleId)
+        && isValidPpmScheduleItem(incoming())
+        && incoming().id == scheduleId;
+      allow update: if isSignedIn()
+        && isValidId(scheduleId)
+        && isValidPpmScheduleItem(incoming())
+        && incoming().id == existing().id;
+      allow delete: if isSignedIn() && isValidId(scheduleId);
+    }
+
+    // Contractors & Suppliers Collection
+    match /contractors/{contractorId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn()
+        && isValidId(contractorId)
+        && isValidContractor(incoming())
+        && incoming().id == contractorId;
+      allow update: if isSignedIn()
+        && isValidId(contractorId)
+        && isValidContractor(incoming())
+        && incoming().id == existing().id;
+      allow delete: if isSignedIn() && isValidId(contractorId);
+    }
+
+    // Database Snapshots Collection (Automated and manual backups)
+    match /snapshots/{snapshotId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn()
+        && isValidId(snapshotId)
+        && isValidSnapshot(incoming())
+        && incoming().id == snapshotId;
+      allow update: if isSignedIn()
+        && isValidId(snapshotId)
+        && isValidSnapshot(incoming())
+        && incoming().id == existing().id;
+      allow delete: if isSignedIn() && isValidId(snapshotId);
+    }
+
+    // Reactive Maintenance Callout Log Collection
+    match /callouts/{calloutId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn()
+        && isValidId(calloutId)
+        && isValidCallout(incoming())
+        && incoming().id == calloutId;
+      allow update: if isSignedIn()
+        && isValidId(calloutId)
+        && isValidCallout(incoming())
+        && incoming().id == existing().id;
+      allow delete: if isSignedIn() && isValidId(calloutId);
+    }
+
+    // Shared Estates CAFM Change Log Collection (all users' changes synced globally)
+    match /changelog/{changeId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn()
+        && isValidId(changeId)
+        && isValidChangeLogEntry(incoming())
+        && incoming().id == changeId;
+      allow update: if isSignedIn()
+        && isValidId(changeId)
+        && isValidChangeLogEntry(incoming())
+        && incoming().id == existing().id;
+      allow delete: if isSignedIn() && isValidId(changeId);
+    }
+
+    // Private Personal Job Tracker Collection (strictly isolated per authenticated ownerUid)
+    match /personal_jobs/{jobId} {
+      allow get: if isSignedIn()
+        && isValidId(jobId)
+        && existing().ownerUid == request.auth.uid;
+      allow list: if isSignedIn()
+        && existing().ownerUid == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(jobId)
+        && isValidPersonalJob(incoming())
+        && incoming().id == jobId
+        && incoming().ownerUid == request.auth.uid;
+      allow update: if isSignedIn()
+        && isValidId(jobId)
+        && isValidPersonalJob(incoming())
+        && existing().ownerUid == request.auth.uid
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isSignedIn()
+        && isValidId(jobId)
+        && existing().ownerUid == request.auth.uid;
+    }
+
+    // Team Members Roster (non-PII display names & handles for login dropdown; Admin-only mutations)
+    match /team_members/{memberId} {
+      allow get: if isValidId(memberId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(memberId)
+        && isValidTeamMember(incoming())
+        && incoming().id == memberId;
+      allow update: if isAdmin()
+        && isValidId(memberId)
+        && isValidTeamMember(incoming())
+        && incoming().id == existing().id
+        && incoming().username == existing().username
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(memberId);
+    }
+
+    // Connectivity test endpoint
+    match /test/{testId} {
+      allow read: if true;
+      allow write: if isSignedIn() && isValidId(testId);
+    }
+  }
+}

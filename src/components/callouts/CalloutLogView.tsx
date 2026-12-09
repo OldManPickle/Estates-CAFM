@@ -1,0 +1,1124 @@
+import React, { useState, useMemo } from 'react';
+import { 
+  PhoneCall, 
+  Wrench, 
+  AlertTriangle, 
+  CheckCircle2, 
+  Clock, 
+  Search, 
+  Plus, 
+  Download, 
+  Building2, 
+  Filter, 
+  MapPin, 
+  Calendar, 
+  User, 
+  Eye, 
+  Edit3, 
+  Trash2, 
+  Package, 
+  ShieldAlert, 
+  ExternalLink,
+  ChevronRight,
+  Flame,
+  ArrowUpRight,
+  X,
+  Layers,
+  RotateCcw,
+  Table as TableIcon,
+  LayoutGrid
+} from 'lucide-react';
+import { CalloutRecord, CalloutStatus, CalloutPriority, AssetItem, ContractorSupplier } from '../../types';
+import { DEFAULT_BUILDINGS, isUnassignedBuilding } from '../../utils/assetSystems';
+import { MonthlyCalloutChart } from './MonthlyCalloutChart';
+
+interface CalloutLogViewProps {
+  callouts: CalloutRecord[];
+  onOpenNewCallout: () => void;
+  onOpenUpdateModal: (callout: CalloutRecord) => void;
+  onOpenDetailModal: (callout: CalloutRecord) => void;
+  onDeleteCallout: (id: string) => void;
+  onResetSampleCallouts?: () => void;
+  contractors: ContractorSupplier[];
+  assets: AssetItem[];
+  buildings?: string[];
+}
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+
+const EXCLUDED_BUILDINGS = new Set([
+  'Goodenough Club',
+  'Mecklenburgh Square Grounds',
+  'Estate Overheads',
+  'London House Kitchen',
+]);
+
+export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
+  callouts,
+  onOpenNewCallout,
+  onOpenUpdateModal,
+  onOpenDetailModal,
+  onDeleteCallout,
+  onResetSampleCallouts,
+  contractors,
+  assets,
+  buildings,
+}) => {
+  // Navigation Tabs: 'all' | 'active' | 'ongoing' | 'closed'
+  const [activeTab, setActiveTab] = useState<'all' | CalloutStatus>('all');
+
+  // View format: structured Table or expanded Cards (defaults to table)
+  const [viewFormat, setViewFormat] = useState<'table' | 'cards'>('table');
+
+  // Year and Month Filter (from chart or controls)
+  const [selectedYear, setSelectedYear] = useState<number>(2026);
+  const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
+
+  // Search & Secondary Filters
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [selectedBuilding, setSelectedBuilding] = useState<string>('all');
+  const [selectedPriority, setSelectedPriority] = useState<string>('all');
+  const [selectedContractor, setSelectedContractor] = useState<string>('all');
+
+  // All buildings matching the Register's Location & Asset Hierarchy BUILDING dropdown
+  const availableBuildings = useMemo(() => {
+    if (buildings && buildings.length > 0) {
+      return buildings;
+    }
+    const set = new Set<string>(DEFAULT_BUILDINGS.filter((b) => !EXCLUDED_BUILDINGS.has(b)));
+    for (const a of assets) {
+      if (a.building && !EXCLUDED_BUILDINGS.has(a.building) && !isUnassignedBuilding(a.building)) {
+        set.add(a.building);
+      }
+    }
+    return Array.from(set).sort();
+  }, [buildings, assets]);
+
+  // Callouts in the selected year (for baseline count & stats)
+  const calloutsInYear = useMemo(() => {
+    return callouts.filter((c) => {
+      const d = new Date(c.calloutDateTime);
+      return d.getFullYear() === selectedYear;
+    });
+  }, [callouts, selectedYear]);
+
+  // Overall counts for tabs (filtered by selected month if active)
+  const basePool = useMemo(() => {
+    if (selectedMonth === null) return calloutsInYear;
+    return calloutsInYear.filter((c) => new Date(c.calloutDateTime).getMonth() === selectedMonth);
+  }, [calloutsInYear, selectedMonth]);
+
+  const totalTabCount = basePool.length;
+
+  const { activeCount, ongoingCount, closedCount } = useMemo(() => {
+    let active = 0;
+    let ongoing = 0;
+    let closed = 0;
+    for (const c of basePool) {
+      if (c.status === 'active') active++;
+      else if (c.status === 'ongoing') ongoing++;
+      else if (c.status === 'closed') closed++;
+    }
+    return { activeCount: active, ongoingCount: ongoing, closedCount: closed };
+  }, [basePool]);
+
+  // Overall total callouts across all years
+  const allTimeTotal = callouts.length;
+  const { allTimeActive, allTimeOngoing, allTimeClosed } = useMemo(() => {
+    let active = 0;
+    let ongoing = 0;
+    let closed = 0;
+    for (const c of callouts) {
+      if (c.status === 'active') active++;
+      else if (c.status === 'ongoing') ongoing++;
+      else if (c.status === 'closed') closed++;
+    }
+    return { allTimeActive: active, allTimeOngoing: ongoing, allTimeClosed: closed };
+  }, [callouts]);
+
+  // Filtered list based on active tab, month filter, and search criteria
+  const filteredCallouts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+
+    return basePool
+      .filter((c) => {
+        // Tab filter
+        if (activeTab !== 'all' && c.status !== activeTab) return false;
+
+        // Secondary dropdown filters
+        if (selectedBuilding !== 'all') {
+          if (selectedBuilding === 'UNASSIGNED') {
+            if (!isUnassignedBuilding(c.building)) return false;
+          } else if (selectedBuilding.toLowerCase() === 'london house') {
+            const bLower = (c.building || '').trim().toLowerCase();
+            if (bLower !== 'london house' && bLower !== 'london house kitchen') return false;
+          } else if (c.building !== selectedBuilding) {
+            return false;
+          }
+        }
+        if (selectedPriority !== 'all' && c.priority !== selectedPriority) return false;
+        if (selectedContractor !== 'all' && c.contractorId !== selectedContractor) return false;
+
+        // Text search (early return if empty, otherwise search string fields)
+        if (q) {
+          return (
+            c.referenceNumber.toLowerCase().includes(q) ||
+            c.assetCode.toLowerCase().includes(q) ||
+            c.assetDescription.toLowerCase().includes(q) ||
+            c.contractorName.toLowerCase().includes(q) ||
+            c.defectDescription.toLowerCase().includes(q) ||
+            Boolean(c.attendingEngineerName?.toLowerCase().includes(q)) ||
+            Boolean(c.location?.toLowerCase().includes(q)) ||
+            Boolean(c.unresolvedReason?.toLowerCase().includes(q))
+          );
+        }
+        return true;
+      })
+      .sort((a, b) => new Date(b.calloutDateTime).getTime() - new Date(a.calloutDateTime).getTime());
+  }, [basePool, activeTab, searchQuery, selectedBuilding, selectedPriority, selectedContractor]);
+
+  // Export Callout log to CSV
+  const handleExportCsv = () => {
+    const headers = [
+      'Reference',
+      'Status',
+      'Priority',
+      'Callout Date Time',
+      'Asset Code',
+      'Asset Description',
+      'Building',
+      'Location',
+      'Contractor',
+      'Trade',
+      'Contractor Phone',
+      'Defect Description',
+      'Contractor Attended',
+      'Attended Date Time',
+      'Attending Engineer',
+      'Engineer Notes',
+      'Unresolved Reason',
+      'Parts Required',
+      'Temporary Mitigations',
+      'Next Scheduled Visit',
+      'Resolved Date Time',
+      'Resolution Notes',
+      'Signed Off By',
+      'Logged By'
+    ];
+
+    const rows = filteredCallouts.map((c) => [
+      `"${c.referenceNumber}"`,
+      `"${c.status}"`,
+      `"${c.priority}"`,
+      `"${c.calloutDateTime}"`,
+      `"${c.assetCode}"`,
+      `"${c.assetDescription.replace(/"/g, '""')}"`,
+      `"${c.building}"`,
+      `"${(c.location || '').replace(/"/g, '""')}"`,
+      `"${c.contractorName.replace(/"/g, '""')}"`,
+      `"${c.tradeCategory || ''}"`,
+      `"${c.contractorPhone || ''}"`,
+      `"${c.defectDescription.replace(/"/g, '""')}"`,
+      `"${c.contractorAttended ? 'Yes' : 'No'}"`,
+      `"${c.attendedDateTime || ''}"`,
+      `"${(c.attendingEngineerName || '').replace(/"/g, '""')}"`,
+      `"${(c.engineerNotes || '').replace(/"/g, '""')}"`,
+      `"${(c.unresolvedReason || '').replace(/"/g, '""')}"`,
+      `"${(c.partsRequired || '').replace(/"/g, '""')}"`,
+      `"${(c.temporaryMitigations || '').replace(/"/g, '""')}"`,
+      `"${c.nextScheduledVisit || ''}"`,
+      `"${c.resolvedDateTime || ''}"`,
+      `"${(c.resolutionNotes || '').replace(/"/g, '""')}"`,
+      `"${c.signedOffBy || ''}"`,
+      `"${c.loggedBy}"`
+    ]);
+
+    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    const monthSuffix = selectedMonth !== null ? `_${MONTH_NAMES[selectedMonth]}` : '';
+    link.setAttribute('download', `goodenough_callouts_${selectedYear}${monthSuffix}_${activeTab}_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  return (
+    <div className="space-y-6 animate-fadeIn">
+      {/* Top Header & Actions */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+              Reactive Estates Engineering
+            </span>
+            <span className="text-xs text-slate-400 font-medium">
+              Goodenough College CAFM
+            </span>
+          </div>
+          <h1 className="text-2xl font-black text-slate-950 dark:text-white tracking-tight flex items-center gap-2.5">
+            <PhoneCall className="w-6 h-6 text-blue-600 dark:text-blue-400" />
+            Contractor Callout & Defect Log
+          </h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
+            Track reactive contractor dispatch, on-site engineer attendance, diagnostic findings, ongoing unresolved parts orders, and job completion sign-offs.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+          {onResetSampleCallouts && (
+            <button
+              type="button"
+              onClick={onResetSampleCallouts}
+              className="px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-750 border border-slate-300 dark:border-slate-700 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              title="Reset and reload all 75 realistic sample callouts across 2026"
+            >
+              <RotateCcw className="w-4 h-4 text-slate-500" />
+              Restore 75 Callouts
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-750 border border-slate-300 dark:border-slate-700 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
+            title="Export Callout Register to CSV"
+          >
+            <Download className="w-4 h-4 text-slate-500" />
+            Export CSV
+          </button>
+          <button
+            type="button"
+            onClick={onOpenNewCallout}
+            className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition flex items-center gap-2 cursor-pointer shadow-xs hover:shadow"
+          >
+            <Plus className="w-4 h-4" />
+            Log New Callout
+          </button>
+        </div>
+      </div>
+
+      {/* 4 Summary Metric Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        {/* Total Callouts */}
+        <div 
+          onClick={() => setActiveTab('all')}
+          className={`p-4 rounded-xl border transition cursor-pointer shadow-2xs ${
+            activeTab === 'all'
+              ? 'bg-slate-100/80 dark:bg-slate-800 border-slate-400 dark:border-slate-600 ring-2 ring-slate-400/20'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850'
+          }`}
+        >
+          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
+            <span className="text-xs font-bold uppercase tracking-wider">Total Callouts</span>
+            <PhoneCall className="w-4 h-4 text-slate-400" />
+          </div>
+          <div className="text-2xl font-black text-slate-900 dark:text-white font-mono">
+            {allTimeTotal}
+          </div>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+            {selectedYear}: {calloutsInYear.length} recorded reactive jobs
+          </p>
+        </div>
+
+        {/* Active Dispatched */}
+        <div 
+          onClick={() => setActiveTab('active')}
+          className={`p-4 rounded-xl border transition cursor-pointer shadow-2xs ${
+            activeTab === 'active'
+              ? 'bg-blue-50/80 dark:bg-blue-950/40 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/20'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850'
+          }`}
+        >
+          <div className="flex items-center justify-between text-blue-700 dark:text-blue-300 mb-2">
+            <span className="text-xs font-bold uppercase tracking-wider">Active Dispatched</span>
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-blue-600"></span>
+            </span>
+          </div>
+          <div className="text-2xl font-black text-blue-900 dark:text-blue-200 font-mono">
+            {allTimeActive}
+          </div>
+          <p className="text-[11px] text-blue-700/80 dark:text-blue-300/80 mt-1 font-medium">
+            Awaiting contractor attendance
+          </p>
+        </div>
+
+        {/* Ongoing Issues (Attended but Unresolved) */}
+        <div 
+          onClick={() => setActiveTab('ongoing')}
+          className={`p-4 rounded-xl border transition cursor-pointer shadow-2xs ${
+            activeTab === 'ongoing'
+              ? 'bg-amber-50/80 dark:bg-amber-950/40 border-amber-400 dark:border-amber-700 ring-2 ring-amber-500/20'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850'
+          }`}
+        >
+          <div className="flex items-center justify-between text-amber-800 dark:text-amber-300 mb-2">
+            <span className="text-xs font-bold uppercase tracking-wider">Ongoing Issues</span>
+            <AlertTriangle className="w-4 h-4 text-amber-500" />
+          </div>
+          <div className="text-2xl font-black text-amber-950 dark:text-amber-200 font-mono">
+            {allTimeOngoing}
+          </div>
+          <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80 mt-1 font-medium">
+            Attended • Awaiting parts/return visit
+          </p>
+        </div>
+
+        {/* Closed & Resolved */}
+        <div 
+          onClick={() => setActiveTab('closed')}
+          className={`p-4 rounded-xl border transition cursor-pointer shadow-2xs ${
+            activeTab === 'closed'
+              ? 'bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-700 ring-2 ring-emerald-500/20'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850'
+          }`}
+        >
+          <div className="flex items-center justify-between text-emerald-800 dark:text-emerald-300 mb-2">
+            <span className="text-xs font-bold uppercase tracking-wider">Closed & Resolved</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+          </div>
+          <div className="text-2xl font-black text-emerald-950 dark:text-emerald-200 font-mono">
+            {allTimeClosed}
+          </div>
+          <p className="text-[11px] text-emerald-800/80 dark:text-emerald-300/80 mt-1 font-medium">
+            Signed off and returned to service
+          </p>
+        </div>
+      </div>
+
+      {/* Visual Feature: Annual Monthly Callout Distribution Stacked Bar Chart */}
+      <MonthlyCalloutChart
+        callouts={callouts}
+        selectedYear={selectedYear}
+        onSelectYear={(year) => {
+          setSelectedYear(year);
+          setSelectedMonth(null);
+        }}
+        selectedMonth={selectedMonth}
+        onSelectMonth={(month) => setSelectedMonth(month)}
+      />
+
+      {/* Navigation Tabs (All, Active, Ongoing, Closed) */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b-2 border-slate-200 dark:border-slate-800 pb-1">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+          {/* Tab 0: All Callouts */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('all')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+              activeTab === 'all'
+                ? 'bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900 shadow-xs'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-750'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            All Callouts
+            <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${
+              activeTab === 'all'
+                ? 'bg-slate-700 dark:bg-slate-300 text-white dark:text-slate-900'
+                : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+            }`}>
+              {totalTabCount}
+            </span>
+          </button>
+
+          {/* Tab 1: Active Callouts */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('active')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+              activeTab === 'active'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-750'
+            }`}
+          >
+            <span className="relative flex h-2 w-2">
+              {activeTab === 'active' && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-200 opacity-75"></span>}
+              <span className={`relative inline-flex rounded-full h-2 w-2 ${activeTab === 'active' ? 'bg-white' : 'bg-blue-500'}`}></span>
+            </span>
+            Active Callouts
+            <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${
+              activeTab === 'active' ? 'bg-blue-700 text-white' : 'bg-blue-100 dark:bg-blue-950 text-blue-900 dark:text-blue-300'
+            }`}>
+              {activeCount}
+            </span>
+          </button>
+
+          {/* Tab 2: Ongoing Issues */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('ongoing')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+              activeTab === 'ongoing'
+                ? 'bg-amber-600 text-white shadow-xs'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-750'
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5" />
+            Ongoing Issues
+            <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${
+              activeTab === 'ongoing' ? 'bg-amber-700 text-white' : 'bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-300'
+            }`}>
+              {ongoingCount}
+            </span>
+          </button>
+
+          {/* Tab 3: Closed Callouts */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('closed')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+              activeTab === 'closed'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-750'
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            Closed Callouts
+            <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${
+              activeTab === 'closed' ? 'bg-emerald-700 text-white' : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-900 dark:text-emerald-300'
+            }`}>
+              {closedCount}
+            </span>
+          </button>
+        </div>
+
+        {/* Tab Description / Scope */}
+        <span className="text-xs text-slate-500 dark:text-slate-400 font-medium hidden md:inline-block">
+          {activeTab === 'all' && `Displaying all ${selectedYear} reactive records`}
+          {activeTab === 'active' && 'Awaiting site attendance from specialist contractors'}
+          {activeTab === 'ongoing' && 'Attended defects awaiting spare parts or follow-up visits'}
+          {activeTab === 'closed' && 'Signed-off and returned to full operational service'}
+        </span>
+      </div>
+
+      {/* Month Filter Active Banner */}
+      {selectedMonth !== null && (
+        <div className="flex items-center justify-between p-3.5 rounded-xl bg-blue-50/90 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-xs text-blue-900 dark:text-blue-200 animate-fadeIn shadow-2xs">
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
+              <Calendar className="w-4 h-4" />
+            </div>
+            <div>
+              <span className="font-bold">
+                Filtered by Month: {MONTH_NAMES[selectedMonth]} {selectedYear}
+              </span>
+              <span className="text-blue-700 dark:text-blue-300 ml-2 font-mono">
+                ({filteredCallouts.length} records matching)
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedMonth(null)}
+            className="px-3 py-1 text-xs font-bold text-blue-800 dark:text-blue-200 bg-white dark:bg-slate-800 border border-blue-300 dark:border-blue-700 rounded-lg hover:bg-blue-100 dark:hover:bg-slate-700 transition cursor-pointer flex items-center gap-1.5 shadow-2xs"
+          >
+            <X className="w-3.5 h-3.5 text-blue-600" />
+            Show All Months
+          </button>
+        </div>
+      )}
+
+      {/* Filter and Search Bar */}
+      <div className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+        <div className="relative flex-1 min-w-[240px]">
+          <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={`Search ${activeTab === 'all' ? 'all' : activeTab} callouts by asset code, contractor, defect, or engineer...`}
+            className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Building Filter */}
+          <select
+            id="callout-building-filter"
+            value={selectedBuilding}
+            onChange={(e) => setSelectedBuilding(e.target.value)}
+            className="px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200 font-medium focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+          >
+            <option value="all">All Buildings</option>
+            <option value="UNASSIGNED">Unassigned Assets</option>
+            {availableBuildings.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </select>
+
+          {/* Priority Filter */}
+          <select
+            value={selectedPriority}
+            onChange={(e) => setSelectedPriority(e.target.value)}
+            className="px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200 font-medium focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+          >
+            <option value="all">All Priorities</option>
+            <option value="Emergency">Emergency</option>
+            <option value="Urgent">Urgent</option>
+            <option value="Routine">Routine</option>
+          </select>
+
+          {/* Contractor Filter */}
+          <select
+            value={selectedContractor}
+            onChange={(e) => setSelectedContractor(e.target.value)}
+            className="px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200 font-medium focus:ring-2 focus:ring-blue-500 focus:outline-hidden max-w-[160px]"
+          >
+            <option value="all">All Contractors</option>
+            {contractors.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.companyName}
+              </option>
+            ))}
+          </select>
+
+          {(searchQuery || selectedBuilding !== 'all' || selectedPriority !== 'all' || selectedContractor !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setSelectedBuilding('all');
+                setSelectedPriority('all');
+                setSelectedContractor('all');
+              }}
+              className="text-xs text-blue-600 dark:text-blue-400 font-bold hover:underline px-2 cursor-pointer"
+            >
+              Reset Filters
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Callout Log Section Header & Format Controls */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <h2 className="text-base font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
+            <span>Callout Log Register</span>
+            <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+              {filteredCallouts.length} {filteredCallouts.length === 1 ? 'record' : 'records'}
+            </span>
+          </h2>
+          {selectedMonth !== null && (
+            <div className="flex items-center gap-1.5 text-xs font-bold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 px-2.5 py-1 rounded-lg">
+              <Calendar className="w-3.5 h-3.5 text-blue-500" />
+              <span>Filtered to {MONTH_NAMES[selectedMonth]} {selectedYear}</span>
+              <button
+                type="button"
+                onClick={() => setSelectedMonth(null)}
+                className="ml-1 text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-200 cursor-pointer"
+                title="Clear month filter"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* View Switcher: Table vs Cards */}
+        <div className="flex items-center gap-2 self-end sm:self-auto">
+          <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl border border-slate-200 dark:border-slate-700">
+            <button
+              type="button"
+              onClick={() => setViewFormat('table')}
+              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition flex items-center gap-1.5 cursor-pointer ${
+                viewFormat === 'table'
+                  ? 'bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+              title="Show structured data table"
+            >
+              <TableIcon className="w-3.5 h-3.5" />
+              <span>Table View</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewFormat('cards')}
+              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition flex items-center gap-1.5 cursor-pointer ${
+                viewFormat === 'cards'
+                  ? 'bg-white dark:bg-slate-700 text-blue-700 dark:text-blue-300 shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+              title="Show detailed cards"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Cards View</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Callout List */}
+      {filteredCallouts.length === 0 ? (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-12 text-center shadow-xs">
+          <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-3 text-slate-400">
+            {activeTab === 'active' ? (
+              <PhoneCall className="w-6 h-6 text-blue-500" />
+            ) : activeTab === 'ongoing' ? (
+              <AlertTriangle className="w-6 h-6 text-amber-500" />
+            ) : activeTab === 'closed' ? (
+              <CheckCircle2 className="w-6 h-6 text-emerald-500" />
+            ) : (
+              <Layers className="w-6 h-6 text-slate-400" />
+            )}
+          </div>
+          <h3 className="text-base font-bold text-slate-900 dark:text-white">
+            No {activeTab === 'all' ? '' : activeTab} callouts found
+            {selectedMonth !== null ? ` for ${MONTH_NAMES[selectedMonth]} ${selectedYear}` : ''}
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
+            {searchQuery || selectedBuilding !== 'all' || selectedPriority !== 'all' || selectedMonth !== null
+              ? 'Try adjusting your search criteria, clearing the month filter, or resetting filters.'
+              : 'No callouts recorded in this category yet.'}
+          </p>
+          <div className="mt-4 flex items-center justify-center gap-2">
+            {selectedMonth !== null && (
+              <button
+                type="button"
+                onClick={() => setSelectedMonth(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 rounded-xl transition cursor-pointer"
+              >
+                Clear Month Filter
+              </button>
+            )}
+            {callouts.length < 75 && onResetSampleCallouts && (
+              <button
+                type="button"
+                onClick={onResetSampleCallouts}
+                className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <RotateCcw className="w-4 h-4" />
+                Restore 75 Sample Callouts
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onOpenNewCallout}
+              className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition inline-flex items-center gap-2 cursor-pointer shadow-xs"
+            >
+              <Plus className="w-4 h-4" />
+              Log New Callout
+            </button>
+          </div>
+        </div>
+      ) : viewFormat === 'table' ? (
+        /* Underlying Callout Log Table */
+        <div className="overflow-hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="bg-slate-50 dark:bg-slate-850 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                  <th className="py-3 px-3.5">Ref / Dispatched</th>
+                  <th className="py-3 px-3">Status</th>
+                  <th className="py-3 px-3">Priority</th>
+                  <th className="py-3 px-3.5">Asset Code & Description</th>
+                  <th className="py-3 px-3">Building & Location</th>
+                  <th className="py-3 px-3.5">Contractor</th>
+                  <th className="py-3 px-3.5">Defect Summary</th>
+                  <th className="py-3 px-3">Status Notes / Progress</th>
+                  <th className="py-3 px-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {filteredCallouts.map((callout) => {
+                  const calloutDate = new Date(callout.calloutDateTime);
+                  return (
+                    <tr
+                      key={callout.id}
+                      className={`hover:bg-slate-50/80 dark:hover:bg-slate-850/60 transition-colors group ${
+                        callout.status === 'ongoing'
+                          ? 'bg-amber-50/20'
+                          : callout.status === 'active'
+                          ? 'bg-blue-50/15'
+                          : ''
+                      }`}
+                    >
+                      {/* Ref & Date */}
+                      <td className="py-3 px-3.5 whitespace-nowrap">
+                        <span className="font-mono font-bold text-blue-700 dark:text-blue-400 block">
+                          {callout.referenceNumber}
+                        </span>
+                        <span className="text-[10px] text-slate-400 block mt-0.5">
+                          {calloutDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} {calloutDate.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </td>
+
+                      {/* Status */}
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded inline-flex items-center gap-1 ${
+                          callout.status === 'active'
+                            ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
+                            : callout.status === 'ongoing'
+                            ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                            : 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                        }`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${
+                            callout.status === 'active' ? 'bg-blue-600' : callout.status === 'ongoing' ? 'bg-amber-500' : 'bg-emerald-600'
+                          }`}></span>
+                          {callout.status === 'active' ? 'Active' : callout.status === 'ongoing' ? 'Ongoing' : 'Closed'}
+                        </span>
+                      </td>
+
+                      {/* Priority */}
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded ${
+                          callout.priority === 'Emergency'
+                            ? 'bg-red-100 dark:bg-red-950/60 text-red-800 dark:text-red-300 border border-red-200 dark:border-red-800'
+                            : callout.priority === 'Urgent'
+                            ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                        }`}>
+                          {callout.priority}
+                        </span>
+                      </td>
+
+                      {/* Asset Code & Description */}
+                      <td className="py-3 px-3.5 max-w-[220px]">
+                        <span className="font-mono font-bold text-slate-900 dark:text-white block truncate">
+                          {callout.assetCode}
+                        </span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate" title={callout.assetDescription}>
+                          {callout.assetDescription}
+                        </span>
+                      </td>
+
+                      {/* Building & Location */}
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className="text-slate-800 dark:text-slate-200 font-semibold block">
+                          {callout.building}
+                        </span>
+                        <span className="text-[10px] text-slate-400 block truncate max-w-[130px]" title={callout.location}>
+                          {callout.location || '—'}
+                        </span>
+                      </td>
+
+                      {/* Contractor & Trade */}
+                      <td className="py-3 px-3.5 whitespace-nowrap">
+                        <span className="text-slate-900 dark:text-white font-semibold block truncate max-w-[170px]" title={callout.contractorName}>
+                          {callout.contractorName}
+                        </span>
+                        {callout.tradeCategory && (
+                          <span className="text-[10px] text-slate-500 font-mono">
+                            {callout.tradeCategory}
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Defect Description */}
+                      <td className="py-3 px-3.5 max-w-[240px]">
+                        <p className="text-[11px] text-slate-700 dark:text-slate-300 line-clamp-2 leading-relaxed" title={callout.defectDescription}>
+                          {callout.defectDescription}
+                        </p>
+                      </td>
+
+                      {/* Progress / Mitigations */}
+                      <td className="py-3 px-3 max-w-[200px]">
+                        {callout.status === 'ongoing' ? (
+                          <div className="space-y-0.5">
+                            {callout.partsRequired && (
+                              <span className="text-[10px] text-amber-700 dark:text-amber-400 font-bold block truncate" title={callout.partsRequired}>
+                                Parts: {callout.partsRequired}
+                              </span>
+                            )}
+                            {callout.nextScheduledVisit && (
+                              <span className="text-[10px] text-blue-600 dark:text-blue-400 font-medium block">
+                                Return: {new Date(callout.nextScheduledVisit).toLocaleDateString('en-GB')}
+                              </span>
+                            )}
+                          </div>
+                        ) : callout.status === 'closed' ? (
+                          <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium block truncate" title={callout.resolutionNotes || 'Signed off'}>
+                            {callout.resolutionNotes || 'Resolved & tested'}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-slate-400 italic">
+                            {callout.contractorAttended ? 'Engineer attended' : 'Awaiting attendance'}
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Action Buttons */}
+                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onOpenDetailModal(callout)}
+                            className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                            title="View Full Callout Slip"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenUpdateModal(callout)}
+                            className="p-1.5 rounded-lg text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/60 transition cursor-pointer"
+                            title="Update Status / Attend / Close"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm(`Delete callout record ${callout.referenceNumber}?`)) {
+                                onDeleteCallout(callout.id);
+                              }
+                            }}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition cursor-pointer"
+                            title="Delete callout record"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-3.5">
+          {filteredCallouts.map((callout) => (
+            <div
+              key={callout.id}
+              className={`bg-white dark:bg-slate-900 rounded-2xl border p-4 sm:p-5 transition hover:shadow-md ${
+                callout.status === 'ongoing'
+                  ? 'border-amber-300 dark:border-amber-800/80 bg-amber-50/15'
+                  : callout.status === 'active'
+                  ? 'border-blue-200 dark:border-blue-900/60 bg-blue-50/10'
+                  : 'border-slate-200 dark:border-slate-800'
+              }`}
+            >
+              <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                {/* Left Section: Meta, Asset, Defect */}
+                <div className="flex-1 space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono font-bold text-xs text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700">
+                      {callout.referenceNumber}
+                    </span>
+
+                    {/* Status Badge */}
+                    <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded flex items-center gap-1 ${
+                      callout.status === 'active'
+                        ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
+                        : callout.status === 'ongoing'
+                        ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                        : 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                    }`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${
+                        callout.status === 'active' ? 'bg-blue-600' : callout.status === 'ongoing' ? 'bg-amber-500' : 'bg-emerald-600'
+                      }`}></span>
+                      {callout.status === 'active' ? 'Active' : callout.status === 'ongoing' ? 'Ongoing' : 'Closed'}
+                    </span>
+
+                    {/* Priority Badge */}
+                    <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded ${
+                      callout.priority === 'Emergency'
+                        ? 'bg-red-100 dark:bg-red-950/60 text-red-800 dark:text-red-300 border border-red-200 dark:border-red-800'
+                        : callout.priority === 'Urgent'
+                        ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                    }`}>
+                      {callout.priority}
+                    </span>
+
+                    <span className="text-[11px] text-slate-400">
+                      Dispatched {new Date(callout.calloutDateTime).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      • Logged by: <strong className="text-slate-600 dark:text-slate-300">{callout.loggedBy}</strong>
+                    </span>
+                  </div>
+
+                  {/* Asset Info & Defect */}
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-xs text-blue-700 dark:text-blue-400">
+                        {callout.assetCode}
+                      </span>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        {callout.assetDescription}
+                      </h3>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      <span className="flex items-center gap-1">
+                        <Building2 className="w-3.5 h-3.5 text-slate-400" />
+                        {callout.building}
+                      </span>
+                      {callout.location && (
+                        <span className="flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                          {callout.location}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Defect Description Box */}
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/80 dark:border-slate-750 text-xs text-slate-800 dark:text-slate-200 leading-relaxed font-medium">
+                    <span className="font-bold text-red-600 dark:text-red-400 mr-1.5 uppercase text-[10px] tracking-wider">
+                      Defect:
+                    </span>
+                    {callout.defectDescription}
+                  </div>
+
+                  {/* Ongoing Issues Specific Details Box */}
+                  {callout.status === 'ongoing' && (
+                    <div className="p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-amber-900 dark:text-amber-200 font-bold">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                        <span>Ongoing Engineering Investigation / Parts Pending</span>
+                      </div>
+                      {callout.unresolvedReason && (
+                        <p className="text-slate-800 dark:text-slate-200">
+                          <strong>Pending Reason:</strong> {callout.unresolvedReason}
+                        </p>
+                      )}
+                      {callout.partsRequired && (
+                        <p className="text-amber-950 dark:text-amber-300 flex items-center gap-1">
+                          <Package className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          <span><strong>Parts Ordered:</strong> {callout.partsRequired}</span>
+                        </p>
+                      )}
+                      {callout.temporaryMitigations && (
+                        <p className="text-slate-600 dark:text-slate-400">
+                          <strong>Mitigation in place:</strong> {callout.temporaryMitigations}
+                        </p>
+                      )}
+                      {callout.nextScheduledVisit && (
+                        <p className="text-blue-700 dark:text-blue-300 font-semibold flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5 text-blue-500" />
+                          <span>Next Return Attendance: {new Date(callout.nextScheduledVisit).toLocaleDateString('en-GB')}</span>
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Closed Resolution Details Box */}
+                  {callout.status === 'closed' && (
+                    <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-850 text-xs space-y-1">
+                      <div className="flex items-center justify-between font-bold text-emerald-900 dark:text-emerald-300">
+                        <span className="flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                          Resolved & Returned to Service
+                        </span>
+                        <span>
+                          {callout.resolvedDateTime ? new Date(callout.resolvedDateTime).toLocaleString('en-GB') : ''}
+                        </span>
+                      </div>
+                      {callout.resolutionNotes && (
+                        <p className="text-[11px] text-slate-700 dark:text-slate-300">
+                          {callout.resolutionNotes}
+                        </p>
+                      )}
+                      <p className="text-[10px] text-slate-500">
+                        Sign-off: <strong>{callout.signedOffBy || 'Estates Staff'}</strong>
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Right Section: Contractor Details & Action Buttons */}
+                <div className="lg:w-72 shrink-0 bg-slate-50 dark:bg-slate-850 p-3.5 rounded-xl border border-slate-200 dark:border-slate-750 flex flex-col justify-between space-y-3">
+                  <div>
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
+                      Assigned Contractor
+                    </span>
+                    <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+                      {callout.contractorName}
+                    </h4>
+                    {callout.contractorPhone && (
+                      <p className="text-xs font-bold text-blue-600 dark:text-blue-400 mt-0.5">
+                        Tel: {callout.contractorPhone}
+                      </p>
+                    )}
+                    {callout.tradeCategory && (
+                      <span className="inline-block mt-1 text-[10px] font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-700 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-600">
+                        {callout.tradeCategory}
+                      </span>
+                    )}
+
+                    {/* Attendance status badge */}
+                    <div className="mt-2.5 pt-2 border-t border-slate-200 dark:border-slate-700">
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <User className="w-3.5 h-3.5 text-slate-400" />
+                        {callout.contractorAttended ? (
+                          <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                            Attended: {callout.attendingEngineerName || 'Engineer'}
+                          </span>
+                        ) : (
+                          <span className="font-semibold text-amber-600 dark:text-amber-400">
+                            Awaiting Site Attendance
+                          </span>
+                        )}
+                      </div>
+                      {callout.attendedDateTime && (
+                        <span className="text-[10px] text-slate-400 block pl-5">
+                          {new Date(callout.attendedDateTime).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Action Buttons */}
+                  <div className="space-y-1.5 pt-2 border-t border-slate-200 dark:border-slate-700">
+                    <button
+                      type="button"
+                      onClick={() => onOpenUpdateModal(callout)}
+                      className={`w-full py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs ${
+                        callout.status === 'active'
+                          ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                          : callout.status === 'ongoing'
+                          ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                          : 'bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-650 text-slate-800 dark:text-slate-200'
+                      }`}
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      {callout.status === 'active'
+                        ? 'Record Attendance & Notes'
+                        : callout.status === 'ongoing'
+                        ? 'Update / Mark Resolved'
+                        : 'Edit Sign-Off'}
+                    </button>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onOpenDetailModal(callout)}
+                        className="flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 transition flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        Full Slip
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm(`Delete callout record ${callout.referenceNumber}?`)) {
+                            onDeleteCallout(callout.id);
+                          }
+                        }}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition cursor-pointer"
+                        title="Delete callout record"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,336 @@
+export type SFG20Tier = 'Statutory' | 'Mandatory' | 'Discretionary';
+
+export type BSRIARisk = 'Critical' | 'High' | 'Medium' | 'Low';
+
+export type PPMFrequency = 
+  | 'Daily'
+  | 'Weekly'
+  | 'Monthly'
+  | 'Bi-Monthly'
+  | 'Quarterly'
+  | 'Semi-Annual'
+  | 'Annual'
+  | '2-Year'
+  | '3-Year'
+  | '5-Year'
+  | 'None';
+
+export type AssetStatus = 'Active' | 'Under Repair' | 'Decommissioned' | 'Redundant' | 'Inactive';
+
+export interface MaintenanceLogEntry {
+  id: string;
+  completedDate: string; // YYYY-MM-DD
+  notes: string;
+  performedBy?: string; // Technician or Contractor name
+  workOrderNumber?: string; // CAFM / WO Ref
+  conditionFound?: string; // Satisfactory, Remediated, Follow-up Required, etc.
+  createdAt?: string; // ISO Timestamp
+}
+
+export interface AssetItem {
+  id: string; // Unique identifier or asset code
+  assetCode: string;
+  assetDescription: string;
+  building: string;
+  location: string;
+  assetSystem: string;
+  assetStatus: AssetStatus;
+  assetGroup: string; // e.g., 'Physical Asset', 'Parent Eyebolts', 'Parent Asset', 'System Header'
+  isVirtualParent: boolean; // Computed flag: true if virtual parent category
+  assetQuantity: number;
+  
+  // CAFM & Compliance Fields
+  sfg20Tier: SFG20Tier;
+  sfg20Code?: string; // e.g. 'ACCE', 'ACON', 'BFAB', 'CATE', 'COMB', 'CONT', 'HEAT', 'MNGT', 'PUBH', 'SECU', 'WATR', 'VENT', 'ZZ'
+  bsriaRisk: BSRIARisk;
+  bsriaScore?: number; // 1 to 25 or 1 to 5
+  costCentre?: string;
+  
+  // PPM Scheduling Fields (Stored/Editable)
+  ppmFrequency: PPMFrequency;
+  lastCompletedDate?: string; // YYYY-MM-DD
+  nextDueDate?: string; // YYYY-MM-DD
+  assignedTo?: string; // e.g. "In-House Estates", "PTS Lifts Ltd", "Aqua Legionella UK"
+  permitRequired?: string; // e.g. "Roof Permit (WAH)", "Hot Work", "Confined Space", "None"
+  estimatedHours?: number;
+  maintenanceNotes?: string;
+  clocOwner?: string; // Clear Lines of Communication Lead
+  
+  // Historical Maintenance Logs
+  maintenanceLogs?: MaintenanceLogEntry[];
+  
+  updatedAt?: string;
+}
+
+export interface FilterState {
+  searchQuery: string;
+  building: string;
+  location: string;
+  assetSystem: string;
+  sfg20Tier: string;
+  sfg20Code: string;
+  bsriaRisk: string;
+  assetStatus: string;
+  assetGroupFilter: 'all' | 'physical_only' | 'parents_only';
+  ppmFrequency: string;
+  ppmDueStatus: 'all' | 'overdue' | 'due_30_days' | 'scheduled' | 'unscheduled';
+  costCentre: string;
+  assignedContractor?: string;
+}
+
+export type ContractorStatus = 'Active' | 'Inactive' | 'Suspended';
+
+export type ContractorTrade = 
+  | 'HVAC'
+  | 'Electrical'
+  | 'Plumbing'
+  | 'Cleaning'
+  | 'Lifts & Escalators'
+  | 'Fire & Security'
+  | 'Fall Protection & Access'
+  | 'Water Hygiene & Legionella'
+  | 'Building Fabric & Roofing'
+  | 'Catering & Kitchen Equipment'
+  | 'Pest Control'
+  | 'Waste & Environmental'
+  | 'General Building Services'
+  | string;
+
+export interface ContractorSupplier {
+  id: string; // Unique ID, e.g. "CON-001"
+  
+  // Company Profile
+  companyName: string;
+  tradeCategory: ContractorTrade;
+  accountNumber: string;
+  status: ContractorStatus;
+
+  // Contact Information
+  primaryContactName: string;
+  email: string;
+  officePhone: string;
+  emergencyPhone: string; // 24/7 Out-of-Hours Emergency Number
+
+  // Operational Metadata
+  address?: string;
+  notes?: string;
+  slaLevel?: string; // e.g. "Gold - 2hr Emergency Callout"
+  insuranceExpiry?: string; // YYYY-MM-DD
+  contractRenewalDate?: string; // YYYY-MM-DD
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ContractorFilterState {
+  searchQuery: string;
+  tradeCategory: string;
+  status: string;
+  hasEmergencyNumber: boolean;
+}
+
+export interface SummaryStats {
+  totalAssets: number;
+  totalPhysicalAssets: number;
+  totalParentCategories: number;
+  statutoryAssets: number;
+  mandatoryAssets: number;
+  discretionaryAssets: number;
+  activePPMs: number;
+  overduePPMs: number;
+  dueSoonPPMs: number; // Next 30 days
+  totalQuantity: number;
+  highRiskCount: number;
+}
+
+export interface AppChangeLogEntry {
+  version: string;
+  date: string;
+  title: string;
+  badge: string;
+  type: 'feature' | 'enhancement' | 'compliance' | 'foundation';
+  summary: string;
+  keyChanges: {
+    category: string;
+    items: string[];
+  }[];
+}
+
+export interface SessionChangeLogEntry {
+  id: string;
+  timestamp: string;
+  isoTimestamp?: string;
+  userName?: string;
+  action: 'create' | 'clone' | 'update' | 'delete' | 'batch_edit' | 'sfg20_assign' | 'reset' | 'export';
+  title: string;
+  details: string;
+  assetCode?: string;
+  count?: number;
+  orgId?: string;
+}
+
+export type SnapshotTarget = 'browser_storage' | 'cloud_json' | 'both' | 'firestore_cloud';
+
+export type BackupType = 'all' | 'assets' | 'ppm_schedule' | 'contractors' | 'changelog';
+
+export interface PpmScheduleItem {
+  id: string; // Document ID, matches asset ID
+  assetId: string;
+  assetCode: string;
+  assetDescription: string;
+  building: string;
+  assetSystem: string;
+  location?: string;
+  ppmFrequency: PPMFrequency;
+  nextDueDate: string; // YYYY-MM-DD
+  lastCompletedDate?: string;
+  assignedTo?: string;
+  estimatedHours?: number;
+  sfg20Code?: string;
+  sfg20Tier?: SFG20Tier;
+  maintenanceNotes?: string;
+  updatedAt?: string;
+  updatedBy?: string;
+  orgId?: string;
+}
+
+export interface DatabaseSnapshot {
+  id: string;
+  fileName: string;
+  snapshotDate: string; // YYYY-MM-DD
+  createdAt: string; // ISO string
+  version: string;
+  organization: string;
+  backupType?: BackupType; // 'all' | 'assets' | 'ppm_schedule' | 'contractors' | 'changelog'
+  assetsCount: number;
+  contractorsCount: number;
+  ppmScheduleCount?: number;
+  changeLogCount?: number;
+  fileSizeBytes?: number;
+  target: SnapshotTarget;
+  triggeredBy: string;
+  autoTriggered?: boolean;
+  stats?: SummaryStats;
+  assets: AssetItem[];
+  contractors: ContractorSupplier[];
+  ppmScheduleItems?: PpmScheduleItem[];
+  changeLogEntries?: SessionChangeLogEntry[];
+  metadata?: {
+    appVersion?: string;
+    exportedFrom?: string;
+    environment?: string;
+    backupScope?: string;
+  };
+}
+
+export type PPMGroupCategory =
+  | 'Heating & Boilers'
+  | 'Chillers & Cooling'
+  | 'Life Safety & Compliance'
+  | 'Ventilation & Air Handling'
+  | 'Water Hygiene & L8'
+  | 'Vertical Transportation (LOLER)'
+  | 'Electrical & Distribution'
+  | 'Commercial Catering & Gas'
+  | 'Roof Safety & Fall Arrest'
+  | 'Security & Access Control'
+  | 'BMS & Controls'
+  | 'Building Fabric & Estates';
+
+export interface PPMTaskRecord {
+  asset_id: string;
+  asset_type: string;
+  group_category: PPMGroupCategory | string;
+  task_frequency: PPMFrequency | string;
+  scheduled_month: number; // 1 to 12
+  scheduled_week_num: number; // 1 to 52
+  target_date: string; // YYYY-MM-DD
+  
+  // CAFM & Estates context
+  id: string;
+  asset_code: string;
+  asset_description: string;
+  building: string;
+  location: string;
+  asset_status?: AssetStatus;
+  next_service_date?: string;
+  sfg20_tier: SFG20Tier;
+  sfg20_code?: string;
+  bsria_risk: BSRIARisk;
+  assigned_to?: string;
+  permit_required?: string;
+  estimated_hours?: number;
+  is_major_annual?: boolean;
+}
+
+export type CalloutPriority = 'Emergency' | 'Urgent' | 'Routine';
+export type CalloutStatus = 'active' | 'ongoing' | 'closed';
+
+export interface CalloutRecord {
+  id: string; // e.g. CAL-2026-0042
+  referenceNumber: string;
+  calloutDateTime: string; // ISO date-time string when callout was made
+  contractorId: string;
+  contractorName: string;
+  contractorPhone?: string;
+  tradeCategory?: string;
+  assetId: string;
+  assetCode: string;
+  assetDescription: string;
+  building: string;
+  location?: string;
+  assetSystem?: string;
+  defectDescription: string;
+  priority: CalloutPriority;
+  contractorAttended: boolean;
+  attendedDateTime?: string;
+  attendingEngineerName?: string;
+  engineerNotes?: string;
+  isResolved: boolean;
+  status: CalloutStatus;
+  unresolvedReason?: string;
+  partsRequired?: string;
+  temporaryMitigations?: string;
+  nextScheduledVisit?: string;
+  resolvedDateTime?: string;
+  resolutionNotes?: string;
+  signedOffBy?: string;
+  loggedBy: string;
+  updatedAt: string;
+  updatedBy: string;
+  orgId?: string;
+}
+
+export type PersonalJobStage = 'aware' | 'started' | 'ongoing' | 'completed';
+
+export type PersonalJobPriority = 'Low' | 'Medium' | 'High' | 'Urgent';
+
+export interface PersonalJob {
+  id: string;
+  ownerUid: string;
+  ownerName: string;
+  title: string;
+  stage: PersonalJobStage;
+  priority: PersonalJobPriority;
+  dueDate?: string; // YYYY-MM-DD
+  notes?: string;
+  linkedAssetId?: string;
+  linkedAssetCode?: string;
+  linkedBuilding?: string;
+  createdAt: string; // ISO 8601 timestamp
+  updatedAt: string; // ISO 8601 timestamp
+  completedAt?: string; // ISO 8601 timestamp
+}
+
+export interface ManagedTeamMember {
+  id: string; // Sanitized Firestore document ID (e.g. margarita-miller)
+  username: string; // Lowercase login handle (e.g. margarita.miller -> margarita.miller@ppm-tracker.local)
+  name: string; // Full display name
+  role: 'standard';
+  jobTitle?: string;
+  hasPinConfigured?: boolean;
+  createdAt: string; // ISO 8601 timestamp
+  createdBy?: string;
+  updatedAt: string; // ISO 8601 timestamp
+}
+
+

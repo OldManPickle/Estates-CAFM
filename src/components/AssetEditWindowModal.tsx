@@ -1,0 +1,1643 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { AssetItem, SFG20Tier, BSRIARisk, PPMFrequency, AssetStatus, MaintenanceLogEntry, ContractorSupplier } from '../types';
+import { STANDARD_ASSET_SYSTEMS, DEFAULT_BUILDINGS, toNaturalLanguageSystem, getSystemCoverage } from '../utils/assetSystems';
+import { SFG20_CODES, getSFG20Meaning, getSFG20Code, formatSFG20Label, inferSFG20Frequency, getSFG20FrequencyExplanation } from '../utils/sfg20Codes';
+import { generateSingleAssetPdf } from '../utils/pdfGenerator';
+import { ConfirmationDialog } from './ConfirmationDialog';
+import { findMatchingContractor, doesAssetMatchContractor } from '../utils/storage';
+import { 
+  X, 
+  Calendar, 
+  Clock, 
+  ShieldAlert, 
+  User, 
+  CheckCircle2, 
+  Maximize2, 
+  Minimize2, 
+  Layers, 
+  Building, 
+  MapPin, 
+  Wrench, 
+  Tag, 
+  FileText, 
+  AlertTriangle,
+  Flame,
+  Check,
+  History,
+  Plus,
+  Trash2,
+  ClipboardList,
+  CalendarCheck2,
+  AlertCircle,
+  FileCheck2,
+  QrCode,
+  Copy,
+  Building2,
+  PhoneCall,
+  Phone
+} from 'lucide-react';
+
+interface AssetEditWindowModalProps {
+  asset: AssetItem | null;
+  isOpen: boolean;
+  onClose: () => void;
+  onSave: (updatedAsset: AssetItem) => void;
+  onDelete?: (id: string) => void;
+  availableBuildings?: string[];
+  availableSystems?: string[];
+  onOpenQRSticker?: (asset: AssetItem) => void;
+  onOpenPassport?: (asset: AssetItem) => void;
+  onCloneAsset?: (asset: AssetItem) => void;
+  contractors?: ContractorSupplier[];
+  existingAssets?: AssetItem[];
+}
+
+const DEFAULT_EMPTY_ASSET: AssetItem = {
+  id: '',
+  assetCode: '',
+  assetDescription: '',
+  building: '',
+  location: '',
+  assetSystem: 'General Estate Equipment',
+  assetStatus: 'Active',
+  assetGroup: 'Physical Asset',
+  isVirtualParent: false,
+  assetQuantity: 1,
+  sfg20Tier: 'Discretionary',
+  bsriaRisk: 'Medium',
+  ppmFrequency: 'Quarterly',
+  assignedTo: 'In-House Maintenance',
+  permitRequired: 'None',
+  estimatedHours: 1,
+};
+
+export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
+  asset,
+  isOpen,
+  onClose,
+  onSave,
+  onDelete,
+  availableBuildings = [],
+  availableSystems = [],
+  onOpenQRSticker,
+  onOpenPassport,
+  onCloneAsset,
+  contractors = [],
+  existingAssets = [],
+}) => {
+  const [formData, setFormData] = useState<AssetItem>(() => asset ? { ...asset } : { ...DEFAULT_EMPTY_ASSET });
+  const [activeTab, setActiveTab] = useState<'details' | 'ppm' | 'compliance' | 'cloc' | 'logs'>('details');
+  const [isMaximized, setIsMaximized] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deletingLogId, setDeletingLogId] = useState<string | null>(null);
+  const [isCustomBuilding, setIsCustomBuilding] = useState<boolean>(false);
+  const [isCustomSystem, setIsCustomSystem] = useState<boolean>(false);
+  const [isConfirmModalOpen, setIsConfirmModalOpen] = useState<boolean>(false);
+
+  // New Maintenance Log Entry Draft State
+  const [newLogDate, setNewLogDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [newLogNotes, setNewLogNotes] = useState<string>('');
+  const [newLogPerformedBy, setNewLogPerformedBy] = useState<string>('');
+  const [newLogWO, setNewLogWO] = useState<string>('');
+  const [newLogCondition, setNewLogCondition] = useState<string>('Satisfactory / Pass');
+  const [syncLastCompletedDate, setSyncLastCompletedDate] = useState<boolean>(true);
+  const [logValidationErr, setLogValidationErr] = useState<string>('');
+
+  useEffect(() => {
+    if (asset) {
+      setFormData({
+        ...asset,
+        assetSystem: toNaturalLanguageSystem(asset.assetSystem),
+      });
+      setActiveTab('details');
+      setSaveSuccess(false);
+      setShowDeleteConfirm(false);
+      setDeletingLogId(null);
+      setIsCustomBuilding(false);
+      setIsCustomSystem(false);
+      setNewLogDate(new Date().toISOString().split('T')[0]);
+      setNewLogNotes('');
+      setNewLogPerformedBy(asset.assignedTo || '');
+      setNewLogWO('');
+      setNewLogCondition('Satisfactory / Pass');
+      setSyncLastCompletedDate(true);
+      setLogValidationErr('');
+    }
+  }, [asset]);
+
+  const handleChange = (field: keyof AssetItem, value: any) => {
+    setFormData((prev) => ({
+      ...prev,
+      [field]: value,
+    }));
+  };
+
+  // Quick Date Helpers for Path of Least Resistance (PLR) operational efficiency
+  const setQuickDate = (monthsToAdd: number) => {
+    const d = new Date();
+    d.setMonth(d.getMonth() + monthsToAdd);
+    const dateStr = d.toISOString().split('T')[0];
+    handleChange('nextDueDate', dateStr);
+  };
+
+  const handleSetToday = () => {
+    const today = new Date().toISOString().split('T')[0];
+    handleChange('nextDueDate', today);
+  };
+
+  // Add a new Maintenance Log Entry to the asset
+  const handleAddLogEntry = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newLogNotes.trim()) {
+      setLogValidationErr('Please enter maintenance notes or description of work performed.');
+      return;
+    }
+    if (!newLogDate) {
+      setLogValidationErr('Please select a completion date.');
+      return;
+    }
+
+    setLogValidationErr('');
+
+    const newEntry: MaintenanceLogEntry = {
+      id: `log-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      completedDate: newLogDate,
+      notes: newLogNotes.trim(),
+      performedBy: newLogPerformedBy.trim() || formData.assignedTo || 'In-House Estates',
+      workOrderNumber: newLogWO.trim() || undefined,
+      conditionFound: newLogCondition || 'Satisfactory / Pass',
+      createdAt: new Date().toISOString(),
+    };
+
+    const currentLogs = formData.maintenanceLogs || [];
+    const updatedLogs = [newEntry, ...currentLogs];
+
+    setFormData((prev) => ({
+      ...prev,
+      maintenanceLogs: updatedLogs,
+      ...(syncLastCompletedDate ? { lastCompletedDate: newLogDate } : {}),
+    }));
+
+    // Reset draft fields
+    setNewLogNotes('');
+    setNewLogWO('');
+  };
+
+  // Remove a maintenance log entry
+  const handleDeleteLogEntry = (logId: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      maintenanceLogs: (prev.maintenanceLogs || []).filter((l) => l.id !== logId),
+    }));
+    setDeletingLogId(null);
+  };
+
+  // Quick helper to sync an existing log date to the asset's Last Completed Date
+  const handleSyncExistingLogDate = (dateStr: string) => {
+    handleChange('lastCompletedDate', dateStr);
+  };
+
+
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsConfirmModalOpen(true);
+  };
+
+  const executeCommitSave = () => {
+    setIsConfirmModalOpen(false);
+    onSave({
+      ...formData,
+      assetSystem: toNaturalLanguageSystem(formData.assetSystem),
+      updatedAt: new Date().toISOString(),
+    });
+    setSaveSuccess(true);
+    setTimeout(() => {
+      onClose();
+    }, 400);
+  };
+
+  const handleExecuteDelete = () => {
+    if (onDelete) {
+      onDelete(formData.id);
+      onClose();
+    }
+  };
+
+  const EXCLUDED_BUILDINGS = new Set(['Goodenough Club', 'Mecklenburgh Square Grounds', 'Estate Overheads', 'London House Kitchen']);
+
+  const buildingOptions = Array.from(new Set([
+    ...DEFAULT_BUILDINGS,
+    ...availableBuildings,
+    formData.building
+  ].filter((b) => Boolean(b) && !EXCLUDED_BUILDINGS.has(b) && b.trim().toLowerCase() !== 'unassigned'))).sort();
+
+  // Auto-populate locations based on selected building
+  const availableLocationsForBuilding = useMemo(() => {
+    if (!existingAssets || existingAssets.length === 0) return [];
+    const activeBldg = (formData.building || '').trim().toLowerCase();
+    const set = new Set<string>();
+    existingAssets.forEach((a) => {
+      const aBldg = (a.building || '').trim().toLowerCase();
+      if ((!activeBldg || aBldg === activeBldg) && a.location && a.location.trim()) {
+        const loc = a.location.trim();
+        if (loc.toLowerCase() !== 'estate overheads' && loc.toLowerCase() !== 'estate overhead') {
+          set.add(loc);
+        }
+      }
+    });
+    return Array.from(set).sort();
+  }, [existingAssets, formData.building]);
+
+  // Combined Natural Language System Presets
+  const systemOptions = Array.from(new Set([
+    ...STANDARD_ASSET_SYSTEMS,
+    ...availableSystems.map(toNaturalLanguageSystem),
+    toNaturalLanguageSystem(formData.assetSystem)
+  ].filter(Boolean))).sort();
+
+  const logCount = formData.maintenanceLogs?.length || 0;
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const in30DaysStr = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const isAssetOverdue = Boolean(formData.nextDueDate && formData.nextDueDate < todayStr);
+  const isAssetDueSoon = Boolean(formData.nextDueDate && formData.nextDueDate >= todayStr && formData.nextDueDate <= in30DaysStr);
+
+  if (!isOpen || !asset) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/70 backdrop-blur-xs overflow-y-auto animate-fadeIn">
+      <div 
+        className={`bg-white rounded-lg shadow-2xl border-2 border-slate-300 w-full overflow-hidden flex flex-col transition-all duration-200 ${
+          isMaximized 
+            ? 'fixed inset-2 sm:inset-4 max-w-none h-[calc(100vh-1rem)] sm:h-[calc(100vh-2rem)]' 
+            : 'max-w-4xl max-h-[90vh] my-auto'
+        }`}
+      >
+        
+        {/* Window Title Bar - Bold CAFM Header */}
+        <div className="bg-blue-900 text-white px-4 sm:px-6 py-3.5 flex items-start justify-between gap-3 border-b-2 border-blue-950 shrink-0">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            <div className="p-2 rounded bg-blue-800 text-white shrink-0 font-bold mt-0.5">
+              <Wrench className="w-5 h-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap mb-1">
+                <span className="text-[11px] font-black uppercase tracking-wider text-blue-300">
+                  Asset Info &amp; PPM Editor
+                </span>
+                <span className="font-mono text-xs px-2 py-0.5 rounded font-black bg-blue-950 text-blue-200 border border-blue-800 uppercase">
+                  {formData.assetCode || 'NEW ASSET'}
+                </span>
+                {formData.isVirtualParent && (
+                  <span className="text-[10px] bg-purple-900 text-purple-200 border border-purple-700 px-2 py-0.5 rounded font-black uppercase">
+                    Virtual Parent
+                  </span>
+                )}
+                {isAssetOverdue && (
+                  <span className="text-[10px] bg-red-600 text-white font-black px-2 py-0.5 rounded uppercase border border-red-400 flex items-center gap-1 shadow-2xs">
+                    <AlertTriangle className="w-3 h-3 text-white shrink-0" />
+                    <span>OVERDUE PPM</span>
+                  </span>
+                )}
+                {isAssetDueSoon && (
+                  <span className="text-[10px] bg-yellow-400 text-yellow-950 font-black px-2 py-0.5 rounded uppercase border border-yellow-500 flex items-center gap-1 shadow-2xs">
+                    <Clock className="w-3 h-3 text-yellow-950 shrink-0" />
+                    <span>DUE IN &le;30 DAYS</span>
+                  </span>
+                )}
+              </div>
+              <h2 className="text-sm sm:text-base font-black tracking-tight text-white uppercase break-words leading-tight">
+                {formData.assetDescription || 'Unnamed Asset'}
+              </h2>
+            </div>
+          </div>
+          
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              id="btn-export-single-asset-pdf"
+              onClick={() => generateSingleAssetPdf(formData)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-blue-900 bg-blue-100 hover:bg-white rounded transition-colors uppercase tracking-wider"
+              title="Export Asset Compliance Passport & Audit PDF"
+            >
+              <FileCheck2 className="w-3.5 h-3.5 text-blue-800" />
+              <span className="hidden sm:inline">Export PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsMaximized(!isMaximized)}
+              className="text-slate-300 hover:text-white p-1.5 rounded hover:bg-blue-800 transition-colors"
+              title={isMaximized ? "Restore Window" : "Maximize Window"}
+            >
+              {isMaximized ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-slate-300 hover:text-white p-1.5 rounded hover:bg-blue-800 transition-colors"
+              title="Close Window"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Tab Navigation Toolbar */}
+        <div className="bg-slate-100 border-b-2 border-slate-200 px-4 sm:px-6 py-2 flex items-center justify-between gap-3 overflow-x-auto shrink-0 select-none no-scrollbar">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveTab('details')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'details'
+                  ? 'bg-blue-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <Tag className="w-3.5 h-3.5 shrink-0" />
+              <span>1. Asset Info &amp; CAFM</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('ppm')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'ppm'
+                  ? 'bg-blue-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span>2. PPM Scheduling</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('compliance')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'compliance'
+                  ? 'bg-blue-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+              <span>3. SFG20 &amp; BSRIA</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('cloc')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'cloc'
+                  ? 'bg-blue-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <User className="w-3.5 h-3.5 shrink-0" />
+              <span>4. CLOC &amp; Permits</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('logs')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'logs'
+                  ? 'bg-blue-900 text-white shadow-xs'
+                  : 'text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <History className="w-3.5 h-3.5 shrink-0" />
+              <span>5. Maintenance Log</span>
+              {logCount > 0 && (
+                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black shrink-0 ${
+                  activeTab === 'logs' ? 'bg-blue-700 text-white' : 'bg-blue-200 text-blue-900'
+                }`}>
+                  {logCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          <div className="hidden lg:flex items-center gap-2 text-[11px] font-bold text-slate-500 uppercase shrink-0 whitespace-nowrap">
+            <span>Building: <strong className="text-slate-800">{formData.building}</strong></span>
+            <span>•</span>
+            <span>Tier: <strong className="text-slate-800">{formData.sfg20Tier}</strong></span>
+          </div>
+        </div>
+
+        {/* Modal Form Body */}
+        <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 text-xs text-slate-700">
+          
+          {/* TAB 1: ASSET DETAILS & CAFM */}
+          {activeTab === 'details' && (
+            <div className="space-y-5 animate-fadeIn">
+              
+              <div className="border-b-2 border-slate-100 pb-2">
+                <h3 className="text-xs font-black uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
+                  <Tag className="w-4 h-4 text-blue-700" />
+                  Asset Identification &amp; CAFM Metadata
+                </h3>
+                <p className="text-[11px] text-slate-400 font-bold uppercase mt-0.5">
+                  Core equipment specifications from Concept / MRI Evolution
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                
+                {/* Asset Code */}
+                <div>
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                    Asset Code / Tag *
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.assetCode}
+                    onChange={(e) => handleChange('assetCode', e.target.value)}
+                    required
+                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 font-mono text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    placeholder="E.G. AHU-01"
+                  />
+                </div>
+
+                {/* Status */}
+                <div>
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                    Asset Status *
+                  </label>
+                  <select
+                    value={formData.assetStatus}
+                    onChange={(e) => handleChange('assetStatus', e.target.value as AssetStatus)}
+                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                  >
+                    <option value="Active">ACTIVE</option>
+                    <option value="Under Repair">UNDER REPAIR</option>
+                    <option value="Decommissioned">DECOMMISSIONED</option>
+                    <option value="Redundant">REDUNDANT</option>
+                    <option value="Inactive">INACTIVE</option>
+                  </select>
+                </div>
+
+                {/* Quantity */}
+                <div>
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                    Asset Quantity
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={formData.assetQuantity || 1}
+                    onChange={(e) => handleChange('assetQuantity', parseInt(e.target.value) || 1)}
+                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                  />
+                </div>
+
+                {/* Description */}
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                    Asset Description *
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.assetDescription}
+                    onChange={(e) => handleChange('assetDescription', e.target.value)}
+                    required
+                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    placeholder="E.G. MAIN BUILDING AIR HANDLING UNIT 1 SUPPLY & EXTRACT"
+                  />
+                </div>
+
+                {/* Building */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase">
+                      Building / Premise *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setIsCustomBuilding(!isCustomBuilding)}
+                      className="text-[10px] font-bold text-blue-700 hover:text-blue-900 underline uppercase cursor-pointer"
+                    >
+                      {isCustomBuilding ? '← Choose from List' : '+ Custom Premise'}
+                    </button>
+                  </div>
+
+                  {isCustomBuilding ? (
+                    <input
+                      type="text"
+                      value={formData.building}
+                      onChange={(e) => handleChange('building', e.target.value)}
+                      required
+                      className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                      placeholder="E.G. NEW RESIDENTIAL BLOCK"
+                      autoFocus
+                    />
+                  ) : (
+                    <select
+                      id="asset-building-select"
+                      value={!formData.building || formData.building.trim().toLowerCase() === 'unassigned' ? 'Unassigned' : formData.building}
+                      onChange={(e) => {
+                        if (e.target.value === '__custom__') {
+                          setIsCustomBuilding(true);
+                        } else {
+                          handleChange('building', e.target.value);
+                        }
+                      }}
+                      required
+                      className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 text-xs font-bold uppercase focus:border-blue-700 outline-none cursor-pointer"
+                    >
+                      <option value="Unassigned">UNASSIGNED (AWAITING ALLOCATION)</option>
+                      {buildingOptions.map((b) => (
+                        <option key={b} value={b}>
+                          {b.toUpperCase()}
+                        </option>
+                      ))}
+                      <option value="__custom__">+ ENTER CUSTOM PREMISE...</option>
+                    </select>
+                  )}
+                </div>
+
+                {/* Location */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase">
+                      Location / Room / Area *
+                    </label>
+                    {availableLocationsForBuilding.length > 0 && (
+                      <span className="text-[10px] text-blue-700 font-bold">
+                        {availableLocationsForBuilding.length} in premise
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    list="locations-datalist-edit-asset"
+                    value={formData.location}
+                    onChange={(e) => handleChange('location', e.target.value)}
+                    required
+                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    placeholder="E.G. ROOF PLANT ROOM"
+                  />
+                  <datalist id="locations-datalist-edit-asset">
+                    {availableLocationsForBuilding.map((loc) => (
+                      <option key={loc} value={loc} />
+                    ))}
+                  </datalist>
+                </div>
+
+                {/* Asset System */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase">
+                      Asset System / Discipline *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setIsCustomSystem(!isCustomSystem)}
+                      className="text-[10px] font-bold text-blue-700 hover:text-blue-900 underline uppercase cursor-pointer"
+                    >
+                      {isCustomSystem ? '← Choose from List' : '+ Custom Discipline'}
+                    </button>
+                  </div>
+
+                  {isCustomSystem ? (
+                    <input
+                      type="text"
+                      value={formData.assetSystem}
+                      onChange={(e) => handleChange('assetSystem', e.target.value)}
+                      onBlur={(e) => handleChange('assetSystem', toNaturalLanguageSystem(e.target.value))}
+                      required
+                      className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 text-xs font-semibold focus:border-blue-700 outline-none"
+                      placeholder="e.g. Renewables & Solar PV"
+                      autoFocus
+                    />
+                  ) : (
+                    <select
+                      id="asset-system-select"
+                      value={formData.assetSystem}
+                      onChange={(e) => {
+                        if (e.target.value === '__custom__') {
+                          setIsCustomSystem(true);
+                        } else {
+                          handleChange('assetSystem', toNaturalLanguageSystem(e.target.value));
+                        }
+                      }}
+                      required
+                      className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 text-xs font-semibold focus:border-blue-700 outline-none cursor-pointer"
+                    >
+                      <option value="" disabled>Select an Asset System / Discipline</option>
+                      {systemOptions.map((s) => (
+                        <option key={s} value={s} title={`Covers: ${getSystemCoverage(s)}`}>
+                          {s}
+                        </option>
+                      ))}
+                      <option value="__custom__">+ Enter Custom Discipline...</option>
+                    </select>
+                  )}
+                  {formData.assetSystem && (
+                    <div className="mt-1 px-2.5 py-1 bg-slate-50 border border-slate-200 rounded text-[11px] text-slate-600">
+                      <span className="font-bold text-slate-700">Covers: </span>
+                      <span>{getSystemCoverage(formData.assetSystem)}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Asset Group */}
+                <div>
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                    Asset Group / Hierarchy Tag
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.assetGroup || ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      handleChange('assetGroup', val);
+                      if (val.toLowerCase().includes('parent') || val.toLowerCase().includes('group') || val.toLowerCase().includes('header')) {
+                        handleChange('isVirtualParent', true);
+                      }
+                    }}
+                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    placeholder="E.G. PHYSICAL ASSET, PARENT EYEBOLTS"
+                  />
+                </div>
+
+                {/* Cost Centre */}
+                <div>
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                    Cost Centre
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.costCentre || ''}
+                    onChange={(e) => handleChange('costCentre', e.target.value)}
+                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 font-mono text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    placeholder="E.G. CC-101 ESTATES"
+                  />
+                </div>
+
+                {/* Virtual Parent Checkbox */}
+                <div className="flex items-center gap-2 pt-6">
+                  <input
+                    type="checkbox"
+                    id="isVirtualParent"
+                    checked={formData.isVirtualParent}
+                    onChange={(e) => handleChange('isVirtualParent', e.target.checked)}
+                    className="rounded border-2 border-slate-300 text-purple-700 focus:ring-purple-600 cursor-pointer w-4 h-4"
+                  />
+                  <label htmlFor="isVirtualParent" className="text-xs font-black uppercase tracking-wider text-purple-900 cursor-pointer">
+                    Virtual Parent Category (Exclude from physical load)
+                  </label>
+                </div>
+
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: PPM SCHEDULING */}
+          {activeTab === 'ppm' && (
+            <div className="space-y-5 animate-fadeIn">
+              
+              <div className="border-b-2 border-slate-100 pb-2">
+                <h3 className="text-xs font-black uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
+                  <Clock className="w-4 h-4 text-blue-700" />
+                  Planned Preventative Maintenance (PPM) Scheduling
+                </h3>
+                <p className="text-[11px] text-slate-400 font-bold uppercase mt-0.5">
+                  Frequency intervals, forecast due dates, and PLR operational presets
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                
+                {/* PPM Frequency */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase">
+                      PPM Frequency Interval *
+                    </label>
+                    <span className="text-[10px] font-bold text-blue-700 uppercase">SFG20 Standard</span>
+                  </div>
+                  <select
+                    value={formData.ppmFrequency}
+                    onChange={(e) => handleChange('ppmFrequency', e.target.value as PPMFrequency)}
+                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                  >
+                    <option value="Daily">DAILY</option>
+                    <option value="Weekly">WEEKLY</option>
+                    <option value="Monthly">MONTHLY</option>
+                    <option value="Bi-Monthly">BI-MONTHLY (EVERY 2 MONTHS)</option>
+                    <option value="Quarterly">QUARTERLY (EVERY 3 MONTHS)</option>
+                    <option value="Semi-Annual">SEMI-ANNUAL (EVERY 6 MONTHS)</option>
+                    <option value="Annual">ANNUAL (EVERY 12 MONTHS)</option>
+                    <option value="2-Year">2-YEAR INTERVAL</option>
+                    <option value="3-Year">3-YEAR INTERVAL</option>
+                    <option value="5-Year">5-YEAR INTERVAL</option>
+                    <option value="None">NONE (REACTIVE ONLY)</option>
+                  </select>
+
+                  {/* SFG20 Recommendation Badge */}
+                  {(() => {
+                    const sfgRec = inferSFG20Frequency(formData.assetDescription, formData.assetSystem, formData.assetGroup, formData.sfg20Code, formData.sfg20Tier);
+                    const isMatches = formData.ppmFrequency === sfgRec;
+                    return (
+                      <div className="mt-1.5 p-2 bg-slate-50 border border-slate-200 rounded text-[10px] flex items-center justify-between gap-2">
+                        <span className="text-slate-600 font-bold">
+                          SFG20 Guideline: <strong className="text-blue-900">{sfgRec.toUpperCase()}</strong>
+                        </span>
+                        {!isMatches ? (
+                          <button
+                            type="button"
+                            onClick={() => handleChange('ppmFrequency', sfgRec)}
+                            className="px-2 py-0.5 bg-blue-700 hover:bg-blue-800 text-white font-black rounded text-[9px] uppercase transition cursor-pointer"
+                          >
+                            Apply SFG20
+                          </button>
+                        ) : (
+                          <span className="text-emerald-700 font-black text-[9px] uppercase flex items-center gap-0.5">
+                            <Check className="w-3 h-3" /> Aligned
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {/* Next Due Date */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase">
+                      Next Due Date *
+                    </label>
+                    {isAssetOverdue && (
+                      <span className="text-[10px] font-black text-red-700 bg-red-100 border border-red-300 px-1.5 py-0.2 rounded uppercase animate-pulse">
+                        OVERDUE
+                      </span>
+                    )}
+                    {isAssetDueSoon && (
+                      <span className="text-[10px] font-black text-yellow-950 bg-yellow-300 border border-yellow-500 px-1.5 py-0.2 rounded uppercase">
+                        DUE &le;30 DAYS
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    type="date"
+                    value={formData.nextDueDate || ''}
+                    onChange={(e) => handleChange('nextDueDate', e.target.value)}
+                    className={`w-full px-3 py-2 bg-white border-2 rounded-lg text-slate-800 text-xs font-bold focus:border-blue-700 outline-none ${
+                      isAssetOverdue 
+                        ? 'border-red-400 bg-red-50/30' 
+                        : isAssetDueSoon 
+                        ? 'border-yellow-400 bg-yellow-50/30' 
+                        : 'border-slate-200'
+                    }`}
+                  />
+                </div>
+
+                {/* Last Completed Date */}
+                <div>
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                    Last Completed Date
+                  </label>
+                  <input
+                    type="date"
+                    value={formData.lastCompletedDate || ''}
+                    onChange={(e) => handleChange('lastCompletedDate', e.target.value)}
+                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold focus:border-blue-700 outline-none"
+                  />
+                </div>
+
+                {/* Estimated Labour Hours */}
+                <div>
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                    Estimated Labour Time (Hours)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    value={formData.estimatedHours || ''}
+                    onChange={(e) => handleChange('estimatedHours', parseFloat(e.target.value) || undefined)}
+                    placeholder="E.G. 2.5"
+                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                  />
+                </div>
+
+              </div>
+
+              {/* PLR Quick Presets Box */}
+              <div className="p-4 bg-emerald-50 border-2 border-emerald-200 rounded-lg space-y-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-black uppercase text-emerald-950 tracking-wider">
+                    PLR Path of Least Resistance: Quick Due Date Presets
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap pt-1">
+                  <button
+                    type="button"
+                    onClick={handleSetToday}
+                    className="px-3 py-1.5 bg-white hover:bg-emerald-100 text-emerald-900 border-2 border-emerald-300 rounded text-xs font-black uppercase transition-colors"
+                  >
+                    Set to Today
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuickDate(1)}
+                    className="px-3 py-1.5 bg-white hover:bg-emerald-100 text-emerald-900 border-2 border-emerald-300 rounded text-xs font-black uppercase transition-colors"
+                  >
+                    +1 Month
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuickDate(3)}
+                    className="px-3 py-1.5 bg-white hover:bg-emerald-100 text-emerald-900 border-2 border-emerald-300 rounded text-xs font-black uppercase transition-colors"
+                  >
+                    +3 Months (Quarterly)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuickDate(6)}
+                    className="px-3 py-1.5 bg-white hover:bg-emerald-100 text-emerald-900 border-2 border-emerald-300 rounded text-xs font-black uppercase transition-colors"
+                  >
+                    +6 Months (Semi-Annual)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuickDate(12)}
+                    className="px-3 py-1.5 bg-white hover:bg-emerald-100 text-emerald-900 border-2 border-emerald-300 rounded text-xs font-black uppercase transition-colors"
+                  >
+                    +1 Year (Annual)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleChange('nextDueDate', '');
+                    }}
+                    className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-800 border-2 border-rose-300 rounded text-xs font-black uppercase transition-colors"
+                    title="Clear the next service date to remove this asset from the active PPM schedule"
+                  >
+                    Clear / Delete Schedule
+                  </button>
+                </div>
+              </div>
+
+            </div>
+          )}
+
+          {/* TAB 3: SFG20 & BSRIA COMPLIANCE */}
+          {activeTab === 'compliance' && (
+            <div className="space-y-5 animate-fadeIn">
+              
+              <div className="border-b-2 border-slate-100 pb-2">
+                <h3 className="text-xs font-black uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
+                  <ShieldAlert className="w-4 h-4 text-red-600" />
+                  SFG20 Compliance Tier &amp; BSRIA Risk Framework
+                </h3>
+                <p className="text-[11px] text-slate-400 font-bold uppercase mt-0.5">
+                  Statutory obligations, health &amp; safety mandates, and risk criticality
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                
+                {/* SFG20 Tier */}
+                <div className="p-4 bg-slate-50 border-2 border-slate-200 rounded-lg space-y-3">
+                  <div>
+                    <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                      SFG20 Compliance Tier *
+                    </label>
+                    <select
+                      value={formData.sfg20Tier}
+                      onChange={(e) => handleChange('sfg20Tier', e.target.value as SFG20Tier)}
+                      className="w-full px-3 py-2 bg-white border-2 border-slate-300 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    >
+                      <option value="Statutory">STATUTORY (RED - LEGAL REQUIREMENT)</option>
+                      <option value="Mandatory">MANDATORY (ORANGE - BUSINESS CRITICAL)</option>
+                      <option value="Discretionary">DISCRETIONARY (BLUE - GOOD PRACTICE)</option>
+                    </select>
+                  </div>
+
+                  <div className="text-[11px] font-medium text-slate-600 leading-relaxed bg-white p-3 rounded border border-slate-200">
+                    {formData.sfg20Tier === 'Statutory' && (
+                      <span className="text-red-900 font-bold">
+                        🚨 Statutory: Legally mandated inspection under UK Law (LOLER, Gas Safety, BS 5839 Fire, ACOP L8 Legionella, BS 5266 Emergency Lighting).
+                      </span>
+                    )}
+                    {formData.sfg20Tier === 'Mandatory' && (
+                      <span className="text-orange-900 font-bold">
+                        ⚠️ Mandatory: Critical to warranty, business continuity, and operational efficiency (AHU Filters, Chillers, Booster Pumps).
+                      </span>
+                    )}
+                    {formData.sfg20Tier === 'Discretionary' && (
+                      <span className="text-blue-900 font-bold">
+                        ℹ️ Discretionary: Good practice maintenance for longevity, aesthetics, and non-critical assets.
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* SFG20 Schedule Code & Discipline */}
+                <div className="p-4 bg-slate-50 border-2 border-slate-200 rounded-lg space-y-3">
+                  <div>
+                    <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                      SFG20 Schedule Code &amp; Discipline *
+                    </label>
+                    <select
+                      value={formData.sfg20Code || getSFG20Code(formData.assetSystem)}
+                      onChange={(e) => handleChange('sfg20Code', e.target.value)}
+                      className="w-full px-3 py-2 bg-white border-2 border-slate-300 rounded-lg text-slate-800 text-xs font-bold focus:border-blue-700 outline-none"
+                    >
+                      {SFG20_CODES.map((item) => (
+                        <option key={item.code} value={item.code}>
+                          {item.code} — {item.meaning}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="text-[11px] font-medium text-slate-700 leading-relaxed bg-white p-3 rounded border border-slate-200">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="font-bold text-slate-500 uppercase text-[10px]">Active Schedule:</span>
+                      <span className="px-2 py-0.5 bg-blue-100 text-blue-900 rounded font-mono font-black text-xs">
+                        {formData.sfg20Code || getSFG20Code(formData.assetSystem)}
+                      </span>
+                    </div>
+                    <p className="text-slate-900 font-bold">
+                      {getSFG20Meaning(formData.sfg20Code || formData.assetSystem)}
+                    </p>
+                  </div>
+                </div>
+
+                {/* BSRIA Risk */}
+                <div className="p-4 bg-slate-50 border-2 border-slate-200 rounded-lg space-y-3">
+                  <div>
+                    <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                      BSRIA Criticality Risk Rating *
+                    </label>
+                    <select
+                      value={formData.bsriaRisk}
+                      onChange={(e) => {
+                        const r = e.target.value as BSRIARisk;
+                        const scores: Record<BSRIARisk, number> = { Critical: 5, High: 4, Medium: 3, Low: 1 };
+                        handleChange('bsriaRisk', r);
+                        handleChange('bsriaScore', scores[r]);
+                      }}
+                      className="w-full px-3 py-2 bg-white border-2 border-slate-300 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    >
+                      <option value="Critical">CRITICAL (SCORE 5 - SINGLE POINT OF FAILURE)</option>
+                      <option value="High">HIGH (SCORE 4 - SIGNIFICANT OPERATIONAL IMPACT)</option>
+                      <option value="Medium">MEDIUM (SCORE 3 - MODERATE IMPACT)</option>
+                      <option value="Low">LOW (SCORE 1-2 - LOW IMPACT)</option>
+                    </select>
+                  </div>
+
+                  <div className="text-[11px] font-bold text-slate-700 bg-white p-3 rounded border border-slate-200 flex items-center justify-between">
+                    <span>BSRIA Criticality Score:</span>
+                    <span className="font-mono text-sm font-black text-blue-900">
+                      {formData.bsriaScore || (formData.bsriaRisk === 'Critical' ? 5 : formData.bsriaRisk === 'High' ? 4 : formData.bsriaRisk === 'Medium' ? 3 : 1)} / 5
+                    </span>
+                  </div>
+                </div>
+
+              </div>
+
+            </div>
+          )}
+
+          {/* TAB 4: CLOC OPERATIONAL OWNERSHIP & PERMITS */}
+          {activeTab === 'cloc' && (
+            <div className="space-y-5 animate-fadeIn">
+              
+              <div className="border-b-2 border-slate-100 pb-2">
+                <h3 className="text-xs font-black uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
+                  <User className="w-4 h-4 text-blue-700" />
+                  Operational Ownership &amp; Permitting (CLOC Framework)
+                </h3>
+                <p className="text-[11px] text-slate-400 font-bold uppercase mt-0.5">
+                  Clear Lines of Communication, contractor assignments, and Health &amp; Safety permits
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                
+                {/* Assigned Contractor / Technician */}
+                <div className="sm:col-span-2 lg:col-span-2 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase">
+                      Assigned Contractor / Supplier *
+                    </label>
+                    <span className="text-[10px] font-bold text-blue-700 uppercase">
+                      Approved Network
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {/* Contractor Select */}
+                    <select
+                      id="asset-contractor-select"
+                      value={
+                        findMatchingContractor(formData.assignedTo, contractors)?.companyName ||
+                        (doesAssetMatchContractor(formData.assignedTo, 'In-House Estates')
+                          ? 'In-House Estates'
+                          : formData.assignedTo
+                          ? '__CUSTOM__'
+                          : '')
+                      }
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '__CUSTOM__') {
+                          // Keep existing custom value or set empty
+                          if (
+                            doesAssetMatchContractor(formData.assignedTo, 'In-House Estates') ||
+                            findMatchingContractor(formData.assignedTo, contractors)
+                          ) {
+                            handleChange('assignedTo', '');
+                          }
+                        } else {
+                          handleChange('assignedTo', val);
+                        }
+                      }}
+                      className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 text-xs font-bold uppercase focus:border-blue-700 outline-none cursor-pointer"
+                    >
+                      <option value="">-- UNASSIGNED --</option>
+                      <option value="In-House Estates">IN-HOUSE ESTATES TEAM</option>
+                      <optgroup label="Approved Contractors &amp; Suppliers">
+                        {contractors.map((c) => (
+                          <option key={c.id} value={c.companyName}>
+                            {c.companyName} [{c.tradeCategory}] ({c.status})
+                          </option>
+                        ))}
+                      </optgroup>
+                      <option value="__CUSTOM__">+ ENTER CUSTOM CONTRACTOR</option>
+                    </select>
+
+                    {/* Custom Contractor Input */}
+                    <input
+                      id="asset-contractor-custom-input"
+                      type="text"
+                      value={formData.assignedTo || ''}
+                      onChange={(e) => handleChange('assignedTo', e.target.value)}
+                      placeholder="Or specify custom vendor name..."
+                      className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    />
+                  </div>
+
+                  {/* Matched Contractor Info Box */}
+                  {(() => {
+                    const matchedContractor = findMatchingContractor(formData.assignedTo, contractors);
+                    if (!matchedContractor) return null;
+
+                    const isSuspended = matchedContractor.status === 'Suspended';
+
+                    return (
+                      <div className={`p-3 rounded-lg border-2 space-y-2 text-xs transition-all ${
+                        isSuspended 
+                          ? 'bg-amber-50 border-amber-300 text-amber-950' 
+                          : 'bg-slate-50 border-slate-200 text-slate-800'
+                      }`}>
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-2">
+                            <Building2 className="w-4 h-4 text-blue-800" />
+                            <span className="font-black text-slate-900 uppercase">
+                              {matchedContractor.companyName}
+                            </span>
+                            <span className="px-1.5 py-0.2 rounded font-mono text-[10px] font-bold bg-white border border-slate-300">
+                              {matchedContractor.accountNumber}
+                            </span>
+                          </div>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                            matchedContractor.status === 'Active'
+                              ? 'bg-emerald-100 text-emerald-950 border border-emerald-300'
+                              : matchedContractor.status === 'Suspended'
+                              ? 'bg-amber-200 text-amber-950 border border-amber-400 animate-pulse'
+                              : 'bg-slate-200 text-slate-800 border border-slate-300'
+                          }`}>
+                            {matchedContractor.status}
+                          </span>
+                        </div>
+
+                        {isSuspended && (
+                          <div className="text-[11px] font-black text-amber-900 flex items-center gap-1.5">
+                            <AlertTriangle className="w-3.5 h-3.5 text-amber-700" />
+                            <span>Warning: This contractor is currently suspended from estate operations!</span>
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] pt-1 border-t border-slate-200/60">
+                          <div className="flex items-center gap-1.5 text-slate-700">
+                            <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span>Contact: <strong className="text-slate-900">{matchedContractor.primaryContactName}</strong></span>
+                          </div>
+                          <div className="flex items-center gap-1.5 text-slate-700">
+                            <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span>Office: <strong className="font-mono text-slate-900">{matchedContractor.officePhone}</strong></span>
+                          </div>
+                        </div>
+
+                        {/* 24/7 Out-of-Hours Line */}
+                        <div className="p-2 rounded bg-red-50 border border-red-200 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <PhoneCall className="w-3.5 h-3.5 text-red-600 animate-pulse" />
+                            <span className="text-[10px] font-black uppercase tracking-wider text-red-900">
+                              24/7 Emergency Hotline: <strong className="font-mono text-xs">{matchedContractor.emergencyPhone}</strong>
+                            </span>
+                          </div>
+                          <a
+                            href={`tel:${matchedContractor.emergencyPhone.replace(/\s+/g, '')}`}
+                            className="px-2 py-0.5 bg-red-700 hover:bg-red-800 text-white rounded text-[10px] font-black uppercase shadow-2xs"
+                          >
+                            Call Line
+                          </a>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {/* Permit Required */}
+                <div>
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                    Health &amp; Safety Permit Requirement
+                  </label>
+                  <select
+                    value={formData.permitRequired || 'None'}
+                    onChange={(e) => handleChange('permitRequired', e.target.value)}
+                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                  >
+                    <option value="None">NONE REQUIRED</option>
+                    <option value="Roof Permit (WAH)">ROOF PERMIT (WORKING AT HEIGHT)</option>
+                    <option value="Hot Work">HOT WORK PERMIT</option>
+                    <option value="Confined Space">CONFINED SPACE PERMIT</option>
+                    <option value="Lift Motor Room Access">LIFT MOTOR ROOM ACCESS</option>
+                    <option value="LV Switchroom Authorisation">LV SWITCHROOM AUTHORISATION</option>
+                    <option value="Gas Permit">GAS WORK PERMIT</option>
+                  </select>
+                </div>
+
+                {/* CLOC Owner */}
+                <div>
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                    CLOC Lead Officer
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.clocOwner || ''}
+                    onChange={(e) => handleChange('clocOwner', e.target.value)}
+                    placeholder="E.G. ESTATES COMPLIANCE LEAD"
+                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                  />
+                </div>
+
+              </div>
+
+              {/* Maintenance Notes & Statutory References */}
+              <div>
+                <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                  Compliance Specifications, Task Protocol &amp; Statutory Notes
+                </label>
+                <textarea
+                  rows={4}
+                  value={formData.maintenanceNotes || ''}
+                  onChange={(e) => handleChange('maintenanceNotes', e.target.value)}
+                  placeholder="Reference statutory legislation (e.g. LOLER 1998 Regulation 9, BS 5839-1, ACOP L8), RAMS references, access keys, or task steps..."
+                  className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-medium focus:border-blue-700 outline-none leading-relaxed"
+                />
+              </div>
+
+            </div>
+          )}
+
+          {/* TAB 5: MAINTENANCE LOG */}
+          {activeTab === 'logs' && (
+            <div className="space-y-6 animate-fadeIn">
+              
+              {/* Header */}
+              <div className="border-b-2 border-slate-100 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-black uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
+                    <History className="w-4 h-4 text-blue-700" />
+                    Asset Maintenance History &amp; Completion Log
+                  </h3>
+                  <p className="text-[11px] text-slate-400 font-bold uppercase mt-0.5">
+                    Audit trail of completed PPMs, inspections, statutory sign-offs, and corrective repairs
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded border border-slate-200">
+                    Total Records: <strong className="text-slate-800">{logCount}</strong>
+                  </span>
+                  {formData.lastCompletedDate && (
+                    <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200">
+                      Last Serviced: <strong>{formData.lastCompletedDate}</strong>
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Add New Maintenance Log Entry Card */}
+              <div className="p-4 bg-slate-50 border-2 border-slate-200 rounded-lg space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                    <Plus className="w-3.5 h-3.5 text-blue-700" />
+                    Record Completed Service / Maintenance Event
+                  </span>
+                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                    Appended to Asset History
+                  </span>
+                </div>
+
+                {logValidationErr && (
+                  <div className="p-2.5 bg-red-50 border-2 border-red-200 text-red-700 rounded text-xs font-bold flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                    <span>{logValidationErr}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  
+                  {/* Completion Date */}
+                  <div>
+                    <label className="block text-[10px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                      Completion Date *
+                    </label>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="date"
+                        value={newLogDate}
+                        onChange={(e) => setNewLogDate(e.target.value)}
+                        required
+                        className="w-full px-2.5 py-1.5 bg-white border-2 border-slate-300 rounded text-slate-900 text-xs font-bold outline-none focus:border-blue-700"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setNewLogDate(new Date().toISOString().split('T')[0])}
+                        className="px-2 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded text-[10px] font-bold uppercase shrink-0 transition-colors"
+                        title="Set to today"
+                      >
+                        Today
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Performed By */}
+                  <div>
+                    <label className="block text-[10px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                      Technician / Contractor
+                    </label>
+                    <input
+                      type="text"
+                      value={newLogPerformedBy}
+                      onChange={(e) => setNewLogPerformedBy(e.target.value)}
+                      placeholder={formData.assignedTo || "e.g. In-House Mechanical Team"}
+                      className="w-full px-2.5 py-1.5 bg-white border-2 border-slate-300 rounded text-slate-900 text-xs font-bold uppercase outline-none focus:border-blue-700"
+                    />
+                  </div>
+
+                  {/* Condition / Outcome */}
+                  <div>
+                    <label className="block text-[10px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                      Condition / Status
+                    </label>
+                    <select
+                      value={newLogCondition}
+                      onChange={(e) => setNewLogCondition(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-white border-2 border-slate-300 rounded text-slate-900 text-xs font-bold uppercase outline-none focus:border-blue-700"
+                    >
+                      <option value="Satisfactory / Pass">SATISFACTORY / PASS</option>
+                      <option value="Statutory Certified">STATUTORY CERTIFIED</option>
+                      <option value="Defect Remediated">DEFECT REMEDIATED</option>
+                      <option value="Advisory / Monitored">ADVISORY / MONITORED</option>
+                      <option value="Requires Follow-up">REQUIRES FOLLOW-UP</option>
+                    </select>
+                  </div>
+
+                  {/* Work Order / Reference */}
+                  <div>
+                    <label className="block text-[10px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                      Work Order / Cert Ref
+                    </label>
+                    <input
+                      type="text"
+                      value={newLogWO}
+                      onChange={(e) => setNewLogWO(e.target.value)}
+                      placeholder="e.g. WO-2026-904"
+                      className="w-full px-2.5 py-1.5 bg-white border-2 border-slate-300 rounded text-slate-900 text-xs font-mono font-bold uppercase outline-none focus:border-blue-700"
+                    />
+                  </div>
+
+                </div>
+
+                {/* Notes Input */}
+                <div>
+                  <label className="block text-[10px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                    Maintenance Notes &amp; Observations *
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={newLogNotes}
+                    onChange={(e) => setNewLogNotes(e.target.value)}
+                    placeholder="Enter details of work carried out, parts replaced, statutory test figures (e.g. pressure, temperature, insulation resistance), or technician notes..."
+                    className="w-full px-3 py-2 bg-white border-2 border-slate-300 rounded text-slate-900 text-xs font-medium outline-none focus:border-blue-700 leading-relaxed"
+                  />
+                </div>
+
+                {/* Bottom Action Row */}
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pt-1 border-t border-slate-200">
+                  <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={syncLastCompletedDate}
+                      onChange={(e) => setSyncLastCompletedDate(e.target.checked)}
+                      className="rounded border-2 border-slate-300 text-blue-700 focus:ring-blue-600 w-4 h-4 cursor-pointer"
+                    />
+                    <span>Update Asset&apos;s &apos;Last Completed Date&apos; to match this entry ({newLogDate})</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={handleAddLogEntry}
+                    className="px-4 py-2 bg-blue-900 hover:bg-blue-950 text-white rounded text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-xs"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Log Entry</span>
+                  </button>
+                </div>
+
+              </div>
+
+              {/* Historical Logs List */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                    <ClipboardList className="w-4 h-4 text-blue-700" />
+                    Historical Service Entries ({logCount})
+                  </h4>
+                </div>
+
+                {logCount === 0 ? (
+                  <div className="p-8 text-center bg-slate-50 border-2 border-dashed border-slate-200 rounded-lg text-slate-500 space-y-2">
+                    <History className="w-8 h-8 text-slate-300 mx-auto" />
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                      No Maintenance Logs Recorded Yet
+                    </p>
+                    <p className="text-[11px] text-slate-400 max-w-md mx-auto">
+                      Use the form above to add completed PPM tasks, statutory inspection certs, or repair records to this asset&apos;s history.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {(formData.maintenanceLogs || []).map((log, index) => {
+                      const isCurrentLastCompleted = formData.lastCompletedDate === log.completedDate;
+                      
+                      let badgeColor = 'bg-slate-100 text-slate-800 border-slate-300';
+                      if (log.conditionFound?.toLowerCase().includes('pass') || log.conditionFound?.toLowerCase().includes('satisfactory')) {
+                        badgeColor = 'bg-emerald-50 text-emerald-900 border-emerald-300';
+                      } else if (log.conditionFound?.toLowerCase().includes('cert')) {
+                        badgeColor = 'bg-blue-50 text-blue-900 border-blue-300';
+                      } else if (log.conditionFound?.toLowerCase().includes('remediat') || log.conditionFound?.toLowerCase().includes('repair')) {
+                        badgeColor = 'bg-cyan-50 text-cyan-900 border-cyan-300';
+                      } else if (log.conditionFound?.toLowerCase().includes('follow') || log.conditionFound?.toLowerCase().includes('advis')) {
+                        badgeColor = 'bg-amber-50 text-amber-900 border-amber-300';
+                      }
+
+                      return (
+                        <div 
+                          key={log.id || index}
+                          className="bg-white border-2 border-slate-200 hover:border-slate-300 rounded-lg p-3.5 transition-all shadow-2xs space-y-2.5"
+                        >
+                          {/* Log Header */}
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono text-xs font-black text-blue-950 flex items-center gap-1.5 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+                                <Calendar className="w-3.5 h-3.5 text-blue-700" />
+                                {log.completedDate}
+                              </span>
+
+                              {log.conditionFound && (
+                                <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded border ${badgeColor}`}>
+                                  {log.conditionFound}
+                                </span>
+                              )}
+
+                              {log.workOrderNumber && (
+                                <span className="font-mono text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                                  Ref: {log.workOrderNumber}
+                                </span>
+                              )}
+
+                              {isCurrentLastCompleted && (
+                                <span className="text-[10px] font-black uppercase text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300 flex items-center gap-1">
+                                  <Check className="w-3 h-3" />
+                                  Current Last Completed
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              {!isCurrentLastCompleted && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSyncExistingLogDate(log.completedDate)}
+                                  className="text-[10px] font-bold text-blue-700 hover:text-blue-900 hover:underline uppercase"
+                                  title="Set this date as the asset's Last Completed Date"
+                                >
+                                  Set as Last Completed
+                                </button>
+                              )}
+
+                              {deletingLogId === log.id ? (
+                                <div className="flex items-center gap-1 bg-red-50 border border-red-200 px-2 py-0.5 rounded animate-fadeIn">
+                                  <span className="text-[10px] font-bold text-red-800 uppercase">Remove?</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteLogEntry(log.id)}
+                                    className="text-[10px] font-black text-white bg-red-600 hover:bg-red-700 px-1.5 py-0.5 rounded uppercase"
+                                  >
+                                    Yes
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeletingLogId(null)}
+                                    className="text-[10px] font-bold text-slate-600 hover:text-slate-900 px-1 py-0.5 uppercase"
+                                  >
+                                    No
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setDeletingLogId(log.id)}
+                                  className="text-slate-400 hover:text-red-600 p-1 rounded transition-colors"
+                                  title="Delete log entry"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Performed By & Notes */}
+                          <div className="space-y-1">
+                            {log.performedBy && (
+                              <div className="text-[11px] font-bold text-slate-500 uppercase flex items-center gap-1">
+                                <User className="w-3 h-3 text-slate-400" />
+                                <span>Technician: <strong className="text-slate-700">{log.performedBy}</strong></span>
+                              </div>
+                            )}
+                            <div className="text-xs text-slate-800 font-medium leading-relaxed bg-slate-50/70 p-2.5 rounded border border-slate-100 whitespace-pre-wrap">
+                              {log.notes}
+                            </div>
+                          </div>
+
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+            </div>
+          )}
+
+          {/* Footer Actions Toolbar */}
+          <div className="pt-4 border-t-2 border-slate-200 flex flex-col gap-3 shrink-0">
+            
+            {showDeleteConfirm ? (
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 w-full bg-red-50 border-2 border-red-300 p-3.5 rounded-lg animate-fadeIn">
+                <div className="flex items-center gap-2.5 text-red-900 text-xs font-bold">
+                  <AlertTriangle className="w-5 h-5 text-red-600 shrink-0" />
+                  <div>
+                    <span>Permanently delete asset <strong className="font-mono text-red-950 font-black">{formData.assetCode}</strong> ({formData.assetDescription})?</span>
+                    <p className="text-[11px] text-red-700 font-medium mt-0.5">This will remove this asset and its maintenance logs from the register.</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0 justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setShowDeleteConfirm(false)}
+                    className="px-3.5 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border-2 border-slate-300 rounded-lg transition-colors uppercase cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    id="confirm-delete-asset-btn"
+                    onClick={handleExecuteDelete}
+                    className="px-4 py-2 text-xs font-black text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors shadow-xs flex items-center gap-1.5 uppercase tracking-wider cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>Yes, Delete Asset</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 w-full">
+                <div className="flex items-center gap-2">
+                  {onDelete && (
+                    <button
+                      type="button"
+                      id="btn-delete-asset-open"
+                      onClick={() => setShowDeleteConfirm(true)}
+                      className="px-3.5 py-2 text-xs font-bold text-red-600 hover:text-red-800 hover:bg-red-50 border-2 border-red-200 hover:border-red-300 rounded-lg transition-colors uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete Asset</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    id="btn-footer-export-single-pdf"
+                    onClick={() => generateSingleAssetPdf(formData)}
+                    className="px-3.5 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border-2 border-slate-300 hover:border-slate-400 rounded-lg transition-colors uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
+                    title="Export Asset Compliance Passport & Audit PDF"
+                  >
+                    <FileCheck2 className="w-3.5 h-3.5 text-red-700" />
+                    <span>PDF Audit</span>
+                  </button>
+
+                  {onOpenQRSticker && (
+                    <button
+                      type="button"
+                      id="btn-footer-qr-sticker"
+                      onClick={() => onOpenQRSticker(formData)}
+                      className="px-3.5 py-2 text-xs font-bold text-blue-900 bg-cyan-50 hover:bg-cyan-100 border-2 border-cyan-300 hover:border-cyan-400 rounded-lg transition-colors uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
+                      title="Generate & Print QR Code Sticker for Physical Tagging"
+                    >
+                      <QrCode className="w-3.5 h-3.5 text-blue-900" />
+                      <span>QR Sticker Tag</span>
+                    </button>
+                  )}
+
+                  {onCloneAsset && (
+                    <button
+                      type="button"
+                      id="btn-footer-clone-asset"
+                      onClick={() => onCloneAsset(formData)}
+                      className="px-3.5 py-2 text-xs font-bold text-slate-900 bg-emerald-100 hover:bg-emerald-200 border-2 border-emerald-400 hover:border-emerald-500 rounded-lg transition-colors uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                      title="Duplicate & clone this asset into a new record"
+                    >
+                      <Copy className="w-3.5 h-3.5 text-emerald-800" />
+                      <span>Clone Asset</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border-2 border-slate-200 hover:border-slate-300 rounded-lg transition-colors uppercase tracking-wider cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+
+                  <button
+                    type="submit"
+                    id="btn-save-asset-window"
+                    className="px-5 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors shadow-xs flex items-center gap-1.5 uppercase tracking-wider cursor-pointer"
+                  >
+                    {saveSuccess ? (
+                      <>
+                        <Check className="w-4 h-4 text-emerald-300" />
+                        <span>Saved to Register!</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>Save &amp; Update Asset</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+          </div>
+
+        </form>
+
+      </div>
+
+      {/* Reusable Confirmation Dialog with Before/After Diff */}
+      <ConfirmationDialog<AssetItem>
+        isOpen={isConfirmModalOpen}
+        title="Review & Confirm Asset Changes"
+        subtitle="Please review the modified attributes before updating the register."
+        targetLabel={`${formData.assetCode} - ${formData.assetDescription || 'Asset'}`}
+        entityType="asset"
+        originalData={asset}
+        newData={{
+          ...formData,
+          assetSystem: toNaturalLanguageSystem(formData.assetSystem),
+        }}
+        onConfirm={executeCommitSave}
+        onCancel={() => setIsConfirmModalOpen(false)}
+        confirmLabel="YES, Apply Changes"
+        cancelLabel="NO, Return to Editing"
+      />
+    </div>
+  );
+};
+

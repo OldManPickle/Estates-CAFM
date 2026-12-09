@@ -1,0 +1,774 @@
+import React, { useState, useEffect } from 'react';
+import { AssetItem, SFG20Tier, BSRIARisk, ContractorSupplier, CalloutRecord } from '../types';
+import { toNaturalLanguageSystem, getSystemCoverage } from '../utils/assetSystems';
+import { getSFG20Meaning, getSFG20Code, inferSFG20Frequency, getSFG20FrequencyExplanation } from '../utils/sfg20Codes';
+import { generateSingleAssetPdf } from '../utils/pdfGenerator';
+import { generateQrDataUrl, getAssetScanUrl } from '../utils/qrCodeGenerator';
+import { findMatchingContractor } from '../utils/storage';
+import {
+  X,
+  QrCode,
+  Calendar,
+  Clock,
+  ShieldAlert,
+  User,
+  CheckCircle2,
+  AlertTriangle,
+  Building,
+  MapPin,
+  Wrench,
+  FileCheck2,
+  Copy,
+  Check,
+  Printer,
+  Edit3,
+  ExternalLink,
+  ShieldCheck,
+  Flame,
+  Zap,
+  Info,
+  CalendarCheck2,
+  Building2,
+  PhoneCall,
+  Phone,
+  Mail
+} from 'lucide-react';
+
+interface AssetPassportModalProps {
+  asset: AssetItem | null;
+  isOpen: boolean;
+  onClose: () => void;
+  onOpenEdit?: (asset: AssetItem) => void;
+  onOpenFullEditor?: (asset: AssetItem) => void;
+  onOpenStickerPrint?: (asset: AssetItem) => void;
+  contractors?: ContractorSupplier[];
+  onOpenContractorPassport?: (contractor: ContractorSupplier) => void;
+  callouts?: CalloutRecord[];
+  onOpenCalloutModal?: (callout: CalloutRecord) => void;
+  onLogNewCallout?: (asset: AssetItem) => void;
+}
+
+export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
+  asset,
+  isOpen,
+  onClose,
+  onOpenEdit,
+  onOpenFullEditor,
+  onOpenStickerPrint,
+  contractors = [],
+  onOpenContractorPassport,
+  callouts = [],
+  onOpenCalloutModal,
+  onLogNewCallout,
+}) => {
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
+  const [copiedCode, setCopiedCode] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (asset) {
+      const scanUrl = getAssetScanUrl(asset.id);
+      generateQrDataUrl(scanUrl, 260).then(setQrDataUrl);
+    }
+  }, [asset]);
+
+  if (!isOpen || !asset) return null;
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const isOverdue = Boolean(asset.nextDueDate && asset.nextDueDate < todayStr);
+  const in30DaysStr = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const isDueSoon = Boolean(asset.nextDueDate && asset.nextDueDate >= todayStr && asset.nextDueDate <= in30DaysStr);
+
+  const sfgCode = asset.sfg20Code || getSFG20Code(asset.assetSystem);
+  const sfgMeaning = getSFG20Meaning(asset.sfg20Code || asset.assetSystem);
+  const sfgRecFreq = inferSFG20Frequency(asset.assetDescription, asset.assetSystem, asset.assetGroup, asset.sfg20Code, asset.sfg20Tier);
+  const sfgFreqExplanation = getSFG20FrequencyExplanation(sfgRecFreq, asset.sfg20Code);
+  const scanUrl = getAssetScanUrl(asset.id);
+
+  const handleCopyLink = () => {
+    navigator.clipboard.writeText(scanUrl);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
+  };
+
+  const handleCopyCode = () => {
+    navigator.clipboard.writeText(asset.assetCode);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
+  };
+
+  // Render SFG20 Criticality Tier Badge
+  const renderTierBadge = (tier: SFG20Tier) => {
+    switch (tier) {
+      case 'Statutory':
+        return (
+          <span className="inline-flex items-center gap-1 px-3 py-1 bg-red-100 text-red-800 rounded-md text-xs font-black tracking-wider uppercase border border-red-200">
+            <Flame className="w-3.5 h-3.5 fill-red-600 text-red-600" />
+            <span>STATUTORY COMPLIANCE (RED)</span>
+          </span>
+        );
+      case 'Mandatory':
+        return (
+          <span className="inline-flex items-center gap-1 px-3 py-1 bg-orange-100 text-orange-800 rounded-md text-xs font-black tracking-wider uppercase border border-orange-200">
+            <ShieldAlert className="w-3.5 h-3.5 text-orange-600" />
+            <span>MANDATORY / BUSINESS CRITICAL (PINK)</span>
+          </span>
+        );
+      default:
+        return (
+          <span className="inline-flex items-center gap-1 px-3 py-1 bg-slate-100 text-slate-700 rounded-md text-xs font-black tracking-wider uppercase border border-slate-300">
+            <ShieldCheck className="w-3.5 h-3.5 text-slate-500" />
+            <span>DISCRETIONARY / LONGEVITY (GREEN)</span>
+          </span>
+        );
+    }
+  };
+
+  // Render BSRIA Risk Badge
+  const renderRiskBadge = (risk: BSRIARisk, score?: number) => {
+    switch (risk) {
+      case 'Critical':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-black bg-red-700 text-white uppercase tracking-wider">
+            CRITICAL RISK (SCORE: {score || 5}/5)
+          </span>
+        );
+      case 'High':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-black bg-orange-600 text-white uppercase tracking-wider">
+            HIGH RISK (SCORE: {score || 4}/5)
+          </span>
+        );
+      case 'Medium':
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-black bg-amber-500 text-white uppercase tracking-wider">
+            MEDIUM RISK (SCORE: {score || 3}/5)
+          </span>
+        );
+      default:
+        return (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-black bg-emerald-700 text-white uppercase tracking-wider">
+            LOW RISK (SCORE: {score || 2}/5)
+          </span>
+        );
+    }
+  };
+
+  return (
+    <div
+      id="asset-passport-modal-overlay"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/75 backdrop-blur-xs overflow-y-auto animate-fadeIn"
+    >
+      <div 
+        id="asset-passport-modal-card"
+        className="bg-white rounded-xl shadow-2xl border-2 border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-scaleUp text-slate-900 my-auto"
+      >
+        {/* Top Header */}
+        <div
+          id="asset-passport-modal-header"
+          className="bg-blue-900 text-white px-5 py-4 flex items-center justify-between gap-3 border-b-4 border-blue-950"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-blue-800 flex items-center justify-center border border-blue-700 shadow-inner">
+              <QrCode className="w-6 h-6 text-cyan-300" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-black tracking-widest text-blue-200 uppercase bg-blue-950/60 px-2 py-0.5 rounded border border-blue-700">
+                  ESTATES CAFM • READ-ONLY PASSPORT
+                </span>
+                <span className="text-[10px] font-bold text-emerald-300 flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3" /> Live Verified
+                </span>
+              </div>
+              <h2 className="text-base sm:text-lg font-black tracking-tight text-white flex items-center gap-2 mt-0.5">
+                {asset.assetCode}
+                <button
+                  type="button"
+                  onClick={handleCopyCode}
+                  className="no-print text-blue-300 hover:text-white p-0.5 transition cursor-pointer"
+                  title="Copy Asset Code"
+                >
+                  {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              </h2>
+            </div>
+          </div>
+
+          <div className="no-print flex items-center gap-2">
+            <button
+              type="button"
+              id="passport-copy-link-btn"
+              onClick={handleCopyLink}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-800 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition border border-blue-700 cursor-pointer shadow-xs"
+              title="Copy mobile QR scan link"
+            >
+              {copiedLink ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Link Copied!</span>
+                </>
+              ) : (
+                <>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Share Scan Link</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 text-blue-200 hover:text-white hover:bg-blue-800 rounded-lg transition cursor-pointer"
+              title="Close Asset Passport"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Modal Body - Scrollable */}
+        <div
+          id="asset-passport-modal-body"
+          className="p-5 sm:p-6 overflow-y-auto space-y-6 flex-1 bg-slate-50"
+        >
+          
+          {/* Overdue Warning Banner if applicable */}
+          {isOverdue && (
+            <div className="passport-print-section bg-red-50 border-2 border-red-300 rounded-xl p-4 flex items-start gap-3 text-red-900 shadow-xs animate-pulse">
+              <AlertTriangle className="w-5 h-5 text-red-700 shrink-0 mt-0.5" />
+              <div>
+                <h4 className="text-xs font-black uppercase tracking-wider text-red-800">
+                  STATUTORY / PPM MAINTENANCE OVERDUE
+                </h4>
+                <p className="text-xs text-red-700 mt-0.5">
+                  Scheduled Next Due Date was <strong className="font-bold">{asset.nextDueDate}</strong>. Immediate inspection or contractor sign-off is required to maintain college compliance.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Active Callout Alert Banner */}
+          {(() => {
+            const linkedCallouts = callouts.filter(
+              (c) => c.assetId === asset.id || c.assetCode === asset.assetCode
+            );
+            const activeCallout = linkedCallouts.find((c) => c.status === 'active');
+            const ongoingCallout = linkedCallouts.find((c) => c.status === 'ongoing');
+
+            if (activeCallout) {
+              return (
+                <div className="bg-rose-50 border-2 border-rose-400 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-rose-950 shadow-xs animate-pulse">
+                  <div className="flex items-start gap-3">
+                    <PhoneCall className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-black uppercase tracking-wider text-rose-900 bg-rose-200 px-2 py-0.5 rounded border border-rose-300">
+                          Active Callout Dispatched: {activeCallout.referenceNumber}
+                        </span>
+                        <span className="text-[11px] font-bold text-rose-800">
+                          Priority: {activeCallout.priority}
+                        </span>
+                      </div>
+                      <p className="text-xs font-bold text-rose-950 mt-1">
+                        {activeCallout.defectDescription}
+                      </p>
+                      <p className="text-[11px] text-rose-800 mt-0.5">
+                        Contractor: <strong>{activeCallout.contractorName}</strong> &bull; Dispatched: {new Date(activeCallout.calloutDateTime).toLocaleString('en-GB')}
+                      </p>
+                    </div>
+                  </div>
+                  {onOpenCalloutModal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenCalloutModal(activeCallout);
+                      }}
+                      className="no-print px-3 py-1.5 bg-rose-700 hover:bg-rose-800 text-white rounded-lg text-xs font-black uppercase tracking-wider shrink-0 transition cursor-pointer shadow-2xs"
+                    >
+                      View Callout
+                    </button>
+                  )}
+                </div>
+              );
+            }
+
+            if (ongoingCallout) {
+              return (
+                <div className="bg-amber-50 border-2 border-amber-400 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-950 shadow-xs">
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-black uppercase tracking-wider text-amber-900 bg-amber-200 px-2 py-0.5 rounded border border-amber-300">
+                          Ongoing Defect / Return Required: {ongoingCallout.referenceNumber}
+                        </span>
+                        <span className="text-[11px] font-bold text-amber-800">
+                          Attended by: {ongoingCallout.attendingEngineerName || ongoingCallout.contractorName}
+                        </span>
+                      </div>
+                      <p className="text-xs font-bold text-amber-950 mt-1">
+                        {ongoingCallout.defectDescription}
+                      </p>
+                      {ongoingCallout.unresolvedReason && (
+                        <p className="text-[11px] text-amber-900 mt-0.5">
+                          <strong>Reason Unresolved:</strong> {ongoingCallout.unresolvedReason}
+                          {ongoingCallout.partsRequired ? ` • Parts: ${ongoingCallout.partsRequired}` : ''}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  {onOpenCalloutModal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenCalloutModal(ongoingCallout);
+                      }}
+                      className="no-print px-3 py-1.5 bg-amber-700 hover:bg-amber-800 text-white rounded-lg text-xs font-black uppercase tracking-wider shrink-0 transition cursor-pointer shadow-2xs"
+                    >
+                      View Defect
+                    </button>
+                  )}
+                </div>
+              );
+            }
+
+            return null;
+          })()}
+
+          {/* Top Info Grid: Asset Description & QR Sticker Preview */}
+          <div className="passport-print-section bg-white rounded-xl border-2 border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+            <div className="space-y-2 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                {renderTierBadge(asset.sfg20Tier)}
+                {renderRiskBadge(asset.bsriaRisk, asset.bsriaScore)}
+                <span className={`px-2.5 py-0.5 rounded text-xs font-black uppercase tracking-wider ${
+                  asset.assetStatus === 'Active' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-200 text-slate-800'
+                }`}>
+                  {asset.assetStatus}
+                </span>
+              </div>
+
+              <h1 className="text-lg sm:text-xl font-black text-slate-900 leading-tight">
+                {asset.assetDescription}
+              </h1>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-1.5 gap-x-4 text-xs pt-2">
+                <div className="flex items-center gap-2 text-slate-700">
+                  <Building className="w-4 h-4 text-blue-700 shrink-0" />
+                  <span><strong>Building:</strong> {asset.building}</span>
+                </div>
+                <div className="flex items-center gap-2 text-slate-700">
+                  <MapPin className="w-4 h-4 text-red-700 shrink-0" />
+                  <span><strong>Location:</strong> {asset.location}</span>
+                </div>
+                <div className="flex items-center gap-2 text-slate-700">
+                  <Wrench className="w-4 h-4 text-slate-600 shrink-0" />
+                  <span><strong>System:</strong> {toNaturalLanguageSystem(asset.assetSystem)}</span>
+                </div>
+                <div className="flex items-center gap-2 text-slate-700">
+                  <User className="w-4 h-4 text-slate-600 shrink-0" />
+                  <span><strong>CLOC Lead:</strong> {asset.clocOwner || 'Estates Responsible Person'}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Live QR Tag Badge */}
+            <div className="shrink-0 flex flex-col items-center p-3 bg-slate-50 border-2 border-slate-200 rounded-xl shadow-2xs text-center w-full md:w-auto">
+              {qrDataUrl ? (
+                <img 
+                  src={qrDataUrl} 
+                  alt={`QR Code for ${asset.assetCode}`} 
+                  className="w-28 h-28 border border-slate-200 rounded-lg shadow-2xs bg-white p-1" 
+                />
+              ) : (
+                <div className="w-28 h-28 bg-slate-200 animate-pulse rounded-lg flex items-center justify-center">
+                  <QrCode className="w-8 h-8 text-slate-400" />
+                </div>
+              )}
+              <span className="text-[10px] font-black text-blue-900 uppercase tracking-widest mt-1.5">
+                Scan for Mobile
+              </span>
+              {onOpenStickerPrint && (
+                <button
+                  type="button"
+                  onClick={() => onOpenStickerPrint(asset)}
+                  className="no-print mt-1 text-[10px] font-bold text-blue-700 hover:text-blue-900 underline cursor-pointer"
+                >
+                  Print Tag Sticker
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* PPM Maintenance & Statutory Compliance Card */}
+          <div className="passport-print-section bg-white rounded-xl border-2 border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+            <div className="flex items-center justify-between border-b-2 border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <CalendarCheck2 className="w-5 h-5 text-blue-800" />
+                <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider">
+                  Planned Preventative Maintenance (PPM) Schedule
+                </h3>
+              </div>
+              <span className="text-xs font-bold text-blue-800 bg-blue-50 px-2.5 py-1 rounded border border-blue-200">
+                SFG20 Standard: {sfgCode}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="bg-slate-50 rounded-lg p-3 border border-slate-200">
+                <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">
+                  PPM Frequency
+                </span>
+                <span className="text-base font-black text-slate-900 block mt-0.5">
+                  {asset.ppmFrequency}
+                </span>
+                <span className="text-[10px] text-slate-500 font-medium">
+                  {asset.ppmFrequency === sfgRecFreq ? '✓ Standard Compliant' : `SFG20 Baseline: ${sfgRecFreq}`}
+                </span>
+              </div>
+
+              <div className={`rounded-lg p-3 border ${
+                isOverdue ? 'bg-red-50 border-red-300' : isDueSoon ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'
+              }`}>
+                <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">
+                  Next Due Date
+                </span>
+                <span className={`text-base font-black block mt-0.5 ${
+                  isOverdue ? 'text-red-700' : isDueSoon ? 'text-amber-800' : 'text-slate-900'
+                }`}>
+                  {asset.nextDueDate || 'Not Scheduled'}
+                </span>
+                <span className="text-[10px] font-bold">
+                  {isOverdue ? '⚠️ Overdue' : isDueSoon ? '⏳ Due within 30 days' : 'On Schedule'}
+                </span>
+              </div>
+
+              <div className="bg-slate-50 rounded-lg p-3 border border-slate-200">
+                <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">
+                  Last Completed
+                </span>
+                <span className="text-base font-black text-slate-900 block mt-0.5">
+                  {asset.lastCompletedDate || 'Initial Baseline'}
+                </span>
+                <span className="text-[10px] text-slate-500 font-medium">
+                  Prior service log
+                </span>
+              </div>
+
+              <div className="bg-slate-50 rounded-lg p-3 border border-slate-200">
+                <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">
+                  Assigned Team / Contractor
+                </span>
+                <span className="text-xs font-black text-slate-900 block mt-1 truncate" title={asset.assignedTo}>
+                  {asset.assignedTo || 'In-House Estates'}
+                </span>
+                <span className="text-[10px] text-slate-500 font-medium">
+                  Est. Hours: {asset.estimatedHours || 1} hr
+                </span>
+              </div>
+            </div>
+
+            {/* Additional Safety / Notes */}
+            <div className="bg-blue-50/70 border border-blue-200 rounded-lg p-3 text-xs space-y-1 text-slate-800">
+              <div className="flex items-center gap-2 text-blue-900 font-bold">
+                <Info className="w-3.5 h-3.5 text-blue-700" />
+                <span>SFG20 Guidance &amp; Task Scope ({sfgCode}: {sfgMeaning})</span>
+              </div>
+              <p className="text-slate-700 text-xs leading-relaxed">
+                {sfgFreqExplanation}
+                {asset.maintenanceNotes && ` Special Instructions: ${asset.maintenanceNotes}`}
+              </p>
+              {asset.permitRequired && asset.permitRequired !== 'None' && (
+                <div className="pt-1 flex items-center gap-1.5 text-red-800 font-black text-[11px]">
+                  <AlertTriangle className="w-3 h-3 text-red-600" />
+                  <span>Permit to Work Required: {asset.permitRequired}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Approved Contractor & 24/7 Emergency Escalation Card */}
+          {(() => {
+            const matchedContractor = findMatchingContractor(asset.assignedTo, contractors);
+            if (!matchedContractor) return null;
+
+            const isSuspended = matchedContractor.status === 'Suspended';
+
+            return (
+              <div 
+                id="passport-contractor-card"
+                className={`passport-print-section rounded-xl border-2 p-4 sm:p-5 shadow-xs space-y-3 transition-all ${
+                  isSuspended 
+                    ? 'bg-amber-50/70 border-amber-300' 
+                    : 'bg-white border-slate-200'
+                }`}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b-2 border-slate-100 pb-3">
+                  <div className="flex items-center gap-2">
+                    <Building2 className="w-5 h-5 text-blue-800" />
+                    <div>
+                      <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider">
+                        Assigned Maintenance Contractor &amp; Escalation
+                      </h3>
+                      <p className="text-[11px] text-slate-500 font-medium">
+                        Approved service provider contracted for this equipment asset
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono text-xs font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                      Ref: {matchedContractor.accountNumber}
+                    </span>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                      matchedContractor.status === 'Active'
+                        ? 'bg-emerald-100 text-emerald-950 border border-emerald-300'
+                        : matchedContractor.status === 'Suspended'
+                        ? 'bg-amber-200 text-amber-950 border border-amber-400'
+                        : 'bg-slate-200 text-slate-800 border border-slate-300'
+                    }`}>
+                      {matchedContractor.status}
+                    </span>
+                    {onOpenContractorPassport && (
+                      <button
+                        id="passport-view-contractor-info-btn"
+                        type="button"
+                        onClick={() => onOpenContractorPassport(matchedContractor)}
+                        className="no-print px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 rounded-md text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition cursor-pointer"
+                        title="View full contractor information passport"
+                      >
+                        <Building2 className="w-3 h-3 text-blue-700" />
+                        <span>Contractor Information</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 pt-1">
+                  <div>
+                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
+                      Company / Trade
+                    </span>
+                    <span className="text-xs font-black text-slate-900 uppercase block mt-0.5">
+                      {matchedContractor.companyName}
+                    </span>
+                    <span className="text-[10px] font-bold text-blue-800 bg-blue-50 px-1.5 py-0.2 rounded border border-blue-200 inline-block mt-1">
+                      {matchedContractor.tradeCategory}
+                    </span>
+                  </div>
+
+                  <div>
+                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
+                      Primary Contact &amp; Office
+                    </span>
+                    <div className="flex items-center gap-1 text-xs font-bold text-slate-800 mt-0.5">
+                      <User className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{matchedContractor.primaryContactName}</span>
+                    </div>
+                    <div className="flex items-center gap-1 text-xs text-slate-600 mt-1">
+                      <Phone className="w-3.5 h-3.5 text-slate-400" />
+                      <a 
+                        href={`tel:${matchedContractor.officePhone.replace(/\s+/g, '')}`}
+                        className="font-mono hover:text-blue-800 hover:underline"
+                      >
+                        {matchedContractor.officePhone}
+                      </a>
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-2 md:col-span-1">
+                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">
+                      Service Agreement (SLA)
+                    </span>
+                    <span className="text-xs font-bold text-slate-800 block mt-0.5">
+                      {matchedContractor.slaLevel || 'Standard Terms'}
+                    </span>
+                    {matchedContractor.email && (
+                      <a 
+                        href={`mailto:${matchedContractor.email}`}
+                        className="text-[11px] text-blue-700 hover:underline flex items-center gap-1 mt-1 truncate"
+                      >
+                        <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span className="truncate">{matchedContractor.email}</span>
+                      </a>
+                    )}
+                  </div>
+                </div>
+
+                {/* 24/7 Out-of-Hours Line Banner */}
+                <div className="bg-red-50 border-2 border-red-200 rounded-lg p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 mt-2">
+                  <div className="flex items-center gap-2">
+                    <PhoneCall className="w-4 h-4 text-red-600 animate-pulse shrink-0" />
+                    <div>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-red-900 block">
+                        24/7 Out-of-Hours Emergency Escalation Line
+                      </span>
+                      <span className="font-mono text-sm font-black text-red-950">
+                        {matchedContractor.emergencyPhone}
+                      </span>
+                    </div>
+                  </div>
+
+                  <a
+                    href={`tel:${matchedContractor.emergencyPhone.replace(/\s+/g, '')}`}
+                    className="no-print px-3 py-1.5 bg-red-700 hover:bg-red-800 text-white rounded-lg text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-2xs transition active:scale-95 cursor-pointer"
+                  >
+                    <PhoneCall className="w-3.5 h-3.5" />
+                    <span>Call Emergency Line</span>
+                  </a>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Historical Maintenance Logs & Service Records */}
+          <div className="passport-print-section bg-white rounded-xl border-2 border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between border-b-2 border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <FileCheck2 className="w-5 h-5 text-emerald-700" />
+                <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider">
+                  Maintenance History &amp; Service Records
+                </h3>
+              </div>
+              <span className="text-xs font-bold text-slate-600">
+                {asset.maintenanceLogs && asset.maintenanceLogs.length > 0
+                  ? `${asset.maintenanceLogs.length} Logged Record(s)`
+                  : 'Baseline Register'}
+              </span>
+            </div>
+
+            {asset.maintenanceLogs && asset.maintenanceLogs.length > 0 ? (
+              <div className="divide-y divide-slate-200 border rounded-lg border-slate-200 overflow-hidden">
+                {asset.maintenanceLogs.map((log) => (
+                  <div key={log.id} className="p-3.5 bg-white hover:bg-slate-50 transition text-xs space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 font-black text-slate-900">
+                        <Calendar className="w-3.5 h-3.5 text-blue-700" />
+                        <span>{log.completedDate}</span>
+                        {log.workOrderNumber && (
+                          <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded font-mono text-[10px]">
+                            WO #{log.workOrderNumber}
+                          </span>
+                        )}
+                      </div>
+                      <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        {log.conditionFound || 'Satisfactory'}
+                      </span>
+                    </div>
+
+                    <p className="text-slate-800 font-medium leading-relaxed">
+                      {log.notes}
+                    </p>
+
+                    {log.performedBy && (
+                      <div className="flex items-center gap-1.5 text-[10px] text-slate-500 font-bold uppercase">
+                        <User className="w-3 h-3 text-slate-400" />
+                        <span>Signed by: {log.performedBy}</span>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-6 text-center bg-slate-50 rounded-lg border border-dashed border-slate-300">
+                <Calendar className="w-8 h-8 text-slate-400 mx-auto mb-2 opacity-50" />
+                <p className="text-xs font-bold text-slate-700">No prior maintenance logs recorded in this session.</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  The initial baseline schedule commences in June 2026. Use the CAFM Editor to log completed PPM work orders.
+                </p>
+              </div>
+            )}
+          </div>
+
+        </div>
+
+        {/* Footer Actions */}
+        <div
+          id="asset-passport-modal-footer"
+          className="no-print p-4 bg-white border-t-2 border-slate-200 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              id="passport-print-page-btn"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-black text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition uppercase tracking-wider cursor-pointer shadow-2xs"
+              title="Print this Asset Passport for physical documentation"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Print Passport</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => generateSingleAssetPdf(asset)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-black text-red-800 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition uppercase tracking-wider cursor-pointer shadow-2xs"
+            >
+              <FileCheck2 className="w-3.5 h-3.5" />
+              <span>Download PDF Passport</span>
+            </button>
+
+            {onOpenStickerPrint && (
+              <button
+                type="button"
+                onClick={() => onOpenStickerPrint(asset)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-black text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition uppercase tracking-wider cursor-pointer shadow-2xs"
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                <span>Print QR Sticker</span>
+              </button>
+            )}
+
+            {onLogNewCallout && (
+              <button
+                type="button"
+                id="passport-log-callout-btn"
+                onClick={() => {
+                  onClose();
+                  onLogNewCallout(asset);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-black text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition uppercase tracking-wider cursor-pointer shadow-2xs"
+                title="Log emergency or urgent contractor callout for this asset"
+              >
+                <PhoneCall className="w-3.5 h-3.5 text-rose-700" />
+                <span>Log Callout</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {(onOpenEdit || onOpenFullEditor) && (
+              <button
+                type="button"
+                id="passport-open-editor-btn"
+                onClick={() => {
+                  onClose();
+                  if (onOpenFullEditor) {
+                    onOpenFullEditor(asset);
+                  } else if (onOpenEdit) {
+                    onOpenEdit(asset);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-black text-white bg-blue-800 hover:bg-blue-900 rounded-lg transition uppercase tracking-wider cursor-pointer shadow-xs"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>Open in CAFM Editor</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-xs font-bold text-slate-700 hover:text-slate-900 bg-white border-2 border-slate-200 hover:border-slate-300 rounded-lg transition uppercase cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  );
+};
