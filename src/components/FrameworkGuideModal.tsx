@@ -27,7 +27,7 @@ export const FrameworkGuideModal: React.FC<FrameworkGuideModalProps> = ({
             <div>
               <h2 className="text-base font-black tracking-tight uppercase">Estates Standards &amp; CAFM Alignment</h2>
               <p className="text-xs font-bold text-slate-300 mt-0.5 uppercase tracking-wider">
-                Goodenough College CLOC &amp; PLR Frameworks, SFG20 Compliance, and MRI Evolution
+                Estates CAFM CLOC &amp; PLR Frameworks, SFG20 Compliance, and MRI Evolution
               </p>
             </div>
           </div>

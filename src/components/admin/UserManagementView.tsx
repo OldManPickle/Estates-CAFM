@@ -10,19 +10,26 @@ import {
   CheckCircle2,
   RotateCcw,
   Lock,
+  Building2,
+  Copy,
+  Check,
+  Shield,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
-import { ManagedTeamMember } from '../../types';
+import { CompanyMemberRole, CompanyRecord, ManagedTeamMember } from '../../types';
 import {
   formatTeamUsernameFromName,
   getUserDisplayName,
   getUserInitials,
+  extractPinUsername,
 } from '../../utils/userAuth';
+import { DEFAULT_COMPANY_ID } from '../../utils/companyContext';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 export interface AddTeamMemberInput {
   name: string;
   username: string;
+  role: CompanyMemberRole;
   jobTitle?: string;
   initialPin?: string;
 }
@@ -30,9 +37,14 @@ export interface AddTeamMemberInput {
 interface UserManagementViewProps {
   currentUser: User | null;
   isAdmin: boolean;
+  isSuperAdmin?: boolean;
+  activeCompany?: CompanyRecord | null;
   teamMembers: ManagedTeamMember[];
-  onAddUser: (input: AddTeamMemberInput) => Promise<{ pinStatus: 'created' | 'already_exists' | 'self_setup' }>;
+  onAddUser: (
+    input: AddTeamMemberInput
+  ) => Promise<{ pinStatus: 'created' | 'already_exists' | 'self_setup' }>;
   onRemoveUser: (member: ManagedTeamMember) => Promise<void>;
+  onUpdateUserRole?: (member: ManagedTeamMember, role: CompanyMemberRole) => Promise<void>;
   onRestoreDefaults?: () => Promise<void>;
 }
 
@@ -50,22 +62,30 @@ function formatUkDate(iso?: string): string {
 export const UserManagementView: React.FC<UserManagementViewProps> = ({
   currentUser,
   isAdmin,
+  isSuperAdmin = false,
+  activeCompany,
   teamMembers,
   onAddUser,
   onRemoveUser,
+  onUpdateUserRole,
   onRestoreDefaults,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
   const [isRestoringDefaults, setIsRestoringDefaults] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(
+    null
+  );
 
   // Add User Modal Form State
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [hasEditedUsername, setHasEditedUsername] = useState(false);
+  const [role, setRole] = useState<CompanyMemberRole>('standard');
   const [jobTitle, setJobTitle] = useState('');
   const [initialPin, setInitialPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
@@ -80,19 +100,44 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
     }
   }, [fullName, hasEditedUsername]);
 
+  const currentPinUsername = extractPinUsername(currentUser?.email)?.toLowerCase() || null;
+  const companyDisplayName = activeCompany?.name || 'Current Company';
+  const companyCode = activeCompany?.code || '';
+  const isDefaultCompany = !activeCompany || activeCompany.id === DEFAULT_COMPANY_ID;
+
   const filteredMembers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return teamMembers;
     return teamMembers.filter((m) => {
-      const hay = [m.name, m.username, m.jobTitle || '', m.createdBy || ''].join(' ').toLowerCase();
+      const hay = [
+        m.name,
+        m.username,
+        m.jobTitle || '',
+        m.role === 'company_admin' ? 'company admin' : 'standard user',
+        m.createdBy || '',
+      ]
+        .join(' ')
+        .toLowerCase();
       return hay.includes(q);
     });
   }, [teamMembers, searchQuery]);
+
+  const handleCopyCompanyCode = async () => {
+    if (!companyCode) return;
+    try {
+      await navigator.clipboard.writeText(companyCode);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      setFeedback({ type: 'error', message: `Company Code: ${companyCode}` });
+    }
+  };
 
   const resetAddForm = () => {
     setFullName('');
     setUsername('');
     setHasEditedUsername(false);
+    setRole('standard');
     setJobTitle('');
     setInitialPin('');
     setConfirmPin('');
@@ -127,16 +172,20 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
       return;
     }
     if (cleanedUsername.length < 2 || !/^[a-z0-9._-]+$/.test(cleanedUsername)) {
-      setFormError('Sign-in handle must be at least 2 characters using lowercase letters, numbers, dots, underscores, or hyphens.');
+      setFormError(
+        'Sign-in handle must be at least 2 characters using lowercase letters, numbers, dots, underscores, or hyphens.'
+      );
       return;
     }
     if (teamMembers.some((m) => m.username.toLowerCase() === cleanedUsername)) {
-      setFormError(`A user with sign-in handle "${cleanedUsername}" already exists.`);
+      setFormError(`A user with sign-in handle "${cleanedUsername}" already exists in ${companyDisplayName}.`);
       return;
     }
     if (initialPin.length > 0 || confirmPin.length > 0) {
       if (initialPin.length !== 6 || !/^\d{6}$/.test(initialPin)) {
-        setFormError('Initial PIN must be exactly 6 numeric digits (or leave both PIN fields blank for first-time self-setup).');
+        setFormError(
+          'Initial PIN must be exactly 6 numeric digits (or leave both PIN fields blank for first-time self-setup).'
+        );
         return;
       }
       if (initialPin !== confirmPin) {
@@ -150,24 +199,49 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
       const result = await onAddUser({
         name: trimmedName,
         username: cleanedUsername,
+        role,
         jobTitle: jobTitle.trim() || undefined,
         initialPin: initialPin.length === 6 ? initialPin : undefined,
       });
 
+      const roleText = role === 'company_admin' ? ' as a Company Admin' : '';
       const detailMsg =
         result.pinStatus === 'created'
-          ? `${trimmedName} was added and their 6-digit PIN is active immediately.`
+          ? `${trimmedName} was added to ${companyDisplayName}${roleText} and their 6-digit PIN is active immediately.`
           : result.pinStatus === 'already_exists'
-          ? `${trimmedName} was added to the roster (existing PIN credentials retained).`
-          : `${trimmedName} was added and can create their 6-digit PIN on first sign-in.`;
+          ? `${trimmedName} was added to ${companyDisplayName}${roleText} (existing PIN credentials retained).`
+          : `${trimmedName} was added to ${companyDisplayName}${roleText} and can create their 6-digit PIN on first sign-in.`;
 
       setFeedback({ type: 'success', message: detailMsg });
       setIsAddModalOpen(false);
       resetAddForm();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Unable to add team member. Please try again.';
+      const msg =
+        err instanceof Error ? err.message : 'Unable to add team member. Please try again.';
       setFormError(msg);
       setIsSubmitting(false);
+    }
+  };
+
+  const handleRoleToggle = async (member: ManagedTeamMember) => {
+    if (!onUpdateUserRole) return;
+    const nextRole: CompanyMemberRole =
+      member.role === 'company_admin' ? 'standard' : 'company_admin';
+    setUpdatingRoleId(member.id);
+    setFeedback(null);
+    try {
+      await onUpdateUserRole(member, nextRole);
+      setFeedback({
+        type: 'success',
+        message: `${member.name} is now a ${
+          nextRole === 'company_admin' ? 'Company Admin' : 'Standard User'
+        } in ${companyDisplayName}.`,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unable to update user role.';
+      setFeedback({ type: 'error', message: msg });
+    } finally {
+      setUpdatingRoleId(null);
     }
   };
 
@@ -179,10 +253,11 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
       setConfirmRemoveId(null);
       setFeedback({
         type: 'success',
-        message: `${member.name} has been removed from the Estates portal sign-in roster.`,
+        message: `${member.name} has been removed from ${companyDisplayName} and their access has been revoked.`,
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Unable to remove team member. Please try again.';
+      const msg =
+        err instanceof Error ? err.message : 'Unable to remove team member. Please try again.';
       setFeedback({ type: 'error', message: msg });
     } finally {
       setRemovingId(null);
@@ -200,7 +275,8 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
         message: 'Default Estates team members restored to the roster.',
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Could not restore default team members.';
+      const msg =
+        err instanceof Error ? err.message : 'Could not restore default team members.';
       setFeedback({ type: 'error', message: msg });
     } finally {
       setIsRestoringDefaults(false);
@@ -217,7 +293,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
           Administrator Access Required
         </h2>
         <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-1 leading-relaxed">
-          Only the signed-in Google Administrator account can add or remove Estates portal users.
+          Only a Company Administrator or Platform Super Admin can add, promote, or remove users in this company workspace.
         </p>
       </section>
     );
@@ -225,6 +301,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
 
   const adminName = getUserDisplayName(currentUser);
   const adminEmail = currentUser?.email || 'Administrator Account';
+  const showSuperAdminRow = isSuperAdmin && !searchQuery.trim();
 
   return (
     <section id="admin-user-management-view" className="space-y-4">
@@ -234,17 +311,19 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
-                User Management
+                {companyDisplayName} &mdash; Users
               </h2>
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Admin Only</span>
+                <span>{isSuperAdmin ? 'Super Admin' : 'Company Admin'}</span>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums">{teamMembers.length} active team {teamMembers.length === 1 ? 'member' : 'members'}</span>
+                <span className="font-mono tabular-nums">
+                  {teamMembers.length} active {teamMembers.length === 1 ? 'user' : 'users'}
+                </span>
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Add or remove team members permitted to sign in with a 6-digit PIN. Updates sync immediately to the portal sign-in screen and revoke access for removed accounts.
+              Manage users permitted to sign in to {companyDisplayName}. Users only ever see data inside this company workspace.
             </p>
           </div>
 
@@ -256,10 +335,43 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition shadow-2xs cursor-pointer whitespace-nowrap shrink-0"
             >
               <UserPlus className="w-4 h-4" />
-              <span>Add User</span>
+              <span>Add User to Company</span>
             </button>
           </div>
         </div>
+
+        {/* Company Sign-In Onboarding Code Bar */}
+        {companyCode && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60">
+            <div className="flex items-center gap-2.5 text-xs text-blue-950 dark:text-blue-200">
+              <Building2 className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
+              <span>
+                Share private Company Code{' '}
+                <strong className="font-mono tracking-wider px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200">
+                  {companyCode}
+                </strong>{' '}
+                with new staff so they can sign in under <strong>{companyDisplayName}</strong>.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleCopyCompanyCode}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-blue-800 dark:text-blue-200 bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-slate-800 border border-blue-200 dark:border-blue-800 rounded-md transition cursor-pointer shrink-0 self-start sm:self-auto"
+            >
+              {copiedCode ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy Code</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
 
         {/* Search Toolbar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
@@ -270,7 +382,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search team members by name, handle, or role..."
+              placeholder="Search users by name, handle, or role..."
               className="w-full pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-blue-600 transition"
             />
             {searchQuery && (
@@ -286,10 +398,10 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
           </div>
 
           <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
-            <span>Administrator:</span>
+            <span>Signed in as:</span>
             <span className="font-semibold text-slate-800 dark:text-slate-200">{adminName}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono text-[11px]">{adminEmail}</span>
+            <span className="font-mono text-[11px]">{isSuperAdmin ? adminEmail : 'Company Admin'}</span>
           </div>
         </div>
       </div>
@@ -326,10 +438,11 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
         <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-            Authorized Portal Users
+            Authorized Company Users
           </h3>
           <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            Showing {filteredMembers.length + (searchQuery.trim() ? 0 : 1)} {filteredMembers.length + (searchQuery.trim() ? 0 : 1) === 1 ? 'account' : 'accounts'}
+            Showing {filteredMembers.length + (showSuperAdminRow ? 1 : 0)}{' '}
+            {filteredMembers.length + (showSuperAdminRow ? 1 : 0) === 1 ? 'account' : 'accounts'}
           </span>
         </div>
 
@@ -345,8 +458,8 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
-              {/* Protected Admin Account Row */}
-              {!searchQuery.trim() && (
+              {/* Protected Super Admin Account Row (only visible to Super Admin) */}
+              {showSuperAdminRow && (
                 <tr className="bg-slate-50/40 dark:bg-slate-800/20">
                   <td className="py-3 px-4 sm:px-5">
                     <div className="flex items-center gap-3">
@@ -367,7 +480,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                           {adminName}
                         </div>
                         <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                          Primary Administrator
+                          Platform Super Administrator
                         </div>
                       </div>
                     </div>
@@ -376,15 +489,19 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                     {adminEmail}
                   </td>
                   <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-300">
-                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">Admin</span>
-                    <span className="mx-1.5 text-slate-400" aria-hidden="true">·</span>
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                      Super Admin
+                    </span>
+                    <span className="mx-1.5 text-slate-400" aria-hidden="true">
+                      ·
+                    </span>
                     <span>Google Sign-In</span>
                   </td>
                   <td className="py-3 px-4 font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                     Protected
                   </td>
                   <td className="py-3 px-4 sm:px-5 text-right text-xs text-slate-400 dark:text-slate-500">
-                    System Admin
+                    All Companies
                   </td>
                 </tr>
               )}
@@ -395,13 +512,13 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                   <td colSpan={5} className="py-10 px-5 text-center">
                     <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
                       {searchQuery.trim()
-                        ? 'No team members match your search.'
-                        : 'No PIN team members are currently registered.'}
+                        ? 'No users match your search.'
+                        : `No users are registered in ${companyDisplayName} yet.`}
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                       {searchQuery.trim()
                         ? 'Try a different name or handle.'
-                        : 'Add a team member so they can sign in using a 6-digit PIN.'}
+                        : 'Add users so they can sign in using your Company Code and a 6-digit PIN.'}
                     </p>
                     {!searchQuery.trim() && (
                       <div className="mt-4 flex items-center justify-center gap-2.5">
@@ -413,7 +530,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                           <UserPlus className="w-3.5 h-3.5" />
                           <span>Add User</span>
                         </button>
-                        {onRestoreDefaults && (
+                        {isDefaultCompany && onRestoreDefaults && (
                           <button
                             type="button"
                             onClick={handleRestoreDefaultsClick}
@@ -421,7 +538,9 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition cursor-pointer"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
-                            <span>{isRestoringDefaults ? 'Restoring...' : 'Restore Default Team'}</span>
+                            <span>
+                              {isRestoringDefaults ? 'Restoring...' : 'Restore Default Team'}
+                            </span>
                           </button>
                         )}
                       </div>
@@ -432,6 +551,11 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                 filteredMembers.map((member) => {
                   const isConfirming = confirmRemoveId === member.id;
                   const isRemoving = removingId === member.id;
+                  const isUpdatingRole = updatingRoleId === member.id;
+                  const isSelf =
+                    Boolean(currentPinUsername) &&
+                    member.username.toLowerCase() === currentPinUsername;
+                  const isMemberCompanyAdmin = member.role === 'company_admin';
 
                   return (
                     <tr
@@ -440,12 +564,23 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                     >
                       <td className="py-3 px-4 sm:px-5">
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300 text-xs font-bold flex items-center justify-center shrink-0">
+                          <div
+                            className={`w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
+                              isMemberCompanyAdmin
+                                ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                                : 'bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300'
+                            }`}
+                          >
                             {getUserInitials(member.name)}
                           </div>
                           <div className="min-w-0">
-                            <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                              {member.name}
+                            <div className="font-semibold text-slate-900 dark:text-slate-100 truncate flex items-center gap-1.5">
+                              <span>{member.name}</span>
+                              {isSelf && (
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300">
+                                  You
+                                </span>
+                              )}
                             </div>
                             {member.jobTitle && (
                               <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
@@ -461,16 +596,30 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                       </td>
 
                       <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-300">
-                        <span className="font-medium text-blue-700 dark:text-blue-400">Standard User</span>
-                        <span className="mx-1.5 text-slate-400" aria-hidden="true">·</span>
+                        <span
+                          className={`font-semibold ${
+                            isMemberCompanyAdmin
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-blue-700 dark:text-blue-400'
+                          }`}
+                        >
+                          {isMemberCompanyAdmin ? 'Company Admin' : 'Standard User'}
+                        </span>
+                        <span className="mx-1.5 text-slate-400" aria-hidden="true">
+                          ·
+                        </span>
                         <span>6-Digit PIN</span>
                       </td>
 
                       <td className="py-3 px-4 text-xs text-slate-500 dark:text-slate-400">
-                        <span className="font-mono tabular-nums">{formatUkDate(member.createdAt)}</span>
+                        <span className="font-mono tabular-nums">
+                          {formatUkDate(member.createdAt)}
+                        </span>
                         {member.createdBy && (
                           <>
-                            <span className="mx-1.5" aria-hidden="true">·</span>
+                            <span className="mx-1.5" aria-hidden="true">
+                              ·
+                            </span>
                             <span>{member.createdBy}</span>
                           </>
                         )}
@@ -500,15 +649,45 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                             </button>
                           </div>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmRemoveId(member.id)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer whitespace-nowrap"
-                            title={`Remove ${member.name} from Estates portal`}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Remove</span>
-                          </button>
+                          <div className="inline-flex items-center justify-end gap-1">
+                            {onUpdateUserRole && !isSelf && (
+                              <button
+                                type="button"
+                                disabled={isUpdatingRole}
+                                onClick={() => handleRoleToggle(member)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition cursor-pointer whitespace-nowrap disabled:opacity-50"
+                                title={
+                                  isMemberCompanyAdmin
+                                    ? 'Change to Standard User'
+                                    : 'Promote to Company Admin'
+                                }
+                              >
+                                <Shield className="w-3.5 h-3.5" />
+                                <span>
+                                  {isUpdatingRole
+                                    ? 'Updating...'
+                                    : isMemberCompanyAdmin
+                                    ? 'Make Standard'
+                                    : 'Make Admin'}
+                                </span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              disabled={isSelf}
+                              onClick={() => setConfirmRemoveId(member.id)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
+                              title={
+                                isSelf
+                                  ? 'You cannot remove your own active account'
+                                  : `Remove ${member.name} from ${companyDisplayName}`
+                              }
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Remove</span>
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -534,10 +713,10 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
-                  Add Team Member
+                  Add User to {companyDisplayName}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Authorize a new Estates team member to sign in via 6-digit PIN.
+                  Authorize a team member to sign in via Company Code and a 6-digit PIN.
                 </p>
               </div>
               <button
@@ -622,6 +801,49 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                 </div>
               </div>
 
+              {/* Access Role Selector */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Company Access Level
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setRole('standard')}
+                    className={`p-3 rounded-lg border text-left transition cursor-pointer ${
+                      role === 'standard'
+                        ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-500 ring-1 ring-blue-500'
+                        : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-slate-900 dark:text-white">
+                      Standard User
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Manage assets, compliance, contractors, callouts, and private My Jobs.
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setRole('company_admin')}
+                    className={`p-3 rounded-lg border text-left transition cursor-pointer ${
+                      role === 'company_admin'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 ring-1 ring-emerald-500'
+                        : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      <span>Company Admin</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Full company access plus adding/removing users and managing company backups.
+                    </div>
+                  </button>
+                </div>
+              </div>
+
               {/* Optional Initial 6-Digit PIN */}
               <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
                 <div className="flex items-start gap-2">
@@ -631,7 +853,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                       Initial 6-Digit PIN <span className="font-normal text-slate-400">(Optional)</span>
                     </div>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                      Leave blank so the team member sets their own 6-digit PIN on first sign-in, or enter one now to pre-activate their account.
+                      Leave blank so the user sets their own 6-digit PIN on first sign-in, or enter one now to pre-activate their account.
                     </p>
                   </div>
                 </div>
@@ -694,7 +916,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition shadow-2xs cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
-                  <span>{isSubmitting ? 'Adding User...' : 'Add Team Member'}</span>
+                  <span>{isSubmitting ? 'Adding User...' : 'Add User'}</span>
                 </button>
               </div>
             </form>

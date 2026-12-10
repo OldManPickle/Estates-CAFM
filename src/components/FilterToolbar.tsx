@@ -56,7 +56,7 @@ const DEFAULT_KNOWN_COST_CENTRES = [
   'EST-HOLDING-2026',
 ];
 
-export const FilterToolbar: React.FC<FilterToolbarProps> = ({
+export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
   filters,
   onFilterChange,
   onResetFilters,
@@ -473,7 +473,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                 id="filter-building-select"
                 value={filters.building.toUpperCase() === 'UNASSIGNED' ? 'UNASSIGNED' : filters.building}
                 onChange={(e) => handleBuildingChange(e.target.value)}
-                title={filters.building ? `Selected Building: ${filters.building}` : 'Filter by college building or hall'}
+                title={filters.building ? `Selected Building: ${filters.building}` : 'Filter by building or zone'}
                 className={`w-full h-8 py-1 pl-2.5 pr-7 bg-white dark:bg-slate-800 border rounded-md font-semibold text-xs transition-colors outline-none truncate ${
                   filters.building 
                     ? 'border-blue-700 dark:border-blue-500 text-blue-900 dark:text-blue-200 bg-blue-50/60 dark:bg-blue-950/60 ring-1 ring-blue-700/20 dark:ring-blue-500/20 font-bold' 
@@ -636,7 +636,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                 id="filter-cost-centre-select"
                 value={filters.costCentre}
                 onChange={(e) => update('costCentre', e.target.value)}
-                title={filters.costCentre ? `Cost Centre: ${filters.costCentre}` : 'Filter by College budget / general ledger cost centre'}
+                title={filters.costCentre ? `Cost Centre: ${filters.costCentre}` : 'Filter by Estates budget / general ledger cost centre'}
                 className={`w-full h-8 py-1 pl-2.5 pr-7 bg-white dark:bg-slate-800 border rounded-md font-semibold text-xs transition-colors outline-none truncate ${
                   filters.costCentre
                     ? 'border-blue-700 dark:border-blue-500 text-blue-900 dark:text-blue-200 bg-blue-50/60 dark:bg-blue-950/60 ring-1 ring-blue-700/20 dark:ring-blue-500/20 font-bold'
@@ -660,19 +660,19 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
           id="filter-group-compliance" 
           className={`rounded-lg border px-3 py-2 transition-all ${
             complianceActiveCount > 0 
-              ? 'bg-amber-50/40 border-amber-200' 
-              : 'bg-slate-50/60 border-slate-200/80'
+              ? 'bg-amber-50/40 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800' 
+              : 'bg-slate-50/60 dark:bg-slate-800/40 border-slate-200/80 dark:border-slate-800'
           }`}
         >
           {/* Group Header Bar with Title & Specific Clear All */}
-          <div className="flex items-center justify-between pb-1.5 border-b border-slate-200/70">
+          <div className="flex items-center justify-between pb-1.5 border-b border-slate-200/70 dark:border-slate-800">
             <div className="flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-amber-700" />
-              <span className="text-[11px] font-black uppercase tracking-wider text-slate-800">
-                Compliance & Risk Standards (SFG20 / BSRIA)
+              <ShieldCheck className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
+              <span className="text-[11px] font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                Compliance &amp; Risk Standards (SFG20 / BSRIA)
               </span>
               {complianceActiveCount > 0 && (
-                <span className="px-1.5 py-0.5 text-[9px] font-black bg-amber-600 text-white rounded-full">
+                <span className="px-1.5 py-0.5 text-[9px] font-black bg-amber-600 dark:bg-amber-500 text-white rounded-full">
                   {complianceActiveCount} active
                 </span>
               )}
@@ -683,7 +683,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                 id="clear-compliance-group-btn"
                 type="button"
                 onClick={handleClearComplianceGroup}
-                className="inline-flex items-center gap-1 text-[10px] font-black text-amber-800 hover:text-amber-950 bg-white hover:bg-amber-100/70 border border-amber-300 px-2 py-0.5 rounded shadow-2xs transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 text-[10px] font-black text-amber-800 dark:text-amber-300 hover:text-amber-950 dark:hover:text-amber-100 bg-white dark:bg-slate-800 hover:bg-amber-100/70 dark:hover:bg-amber-900/50 border border-amber-300 dark:border-amber-700 px-2 py-0.5 rounded shadow-2xs transition-colors cursor-pointer"
                 title="Clear all filters in Compliance & Risk Standards"
               >
                 <RotateCcw className="w-2.5 h-2.5" />
@@ -698,7 +698,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
             {/* 1. SFG20 Discipline */}
             <div>
               <div className="flex items-center justify-between mb-0.5">
-                <label className="text-[10px] font-bold tracking-wider text-slate-600 uppercase truncate">
+                <label className="text-[10px] font-bold tracking-wider text-slate-600 dark:text-slate-400 uppercase truncate">
                   SFG20 Discipline
                 </label>
                 {filters.sfg20Code && (
@@ -706,7 +706,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                     id="clear-filter-sfg20-code"
                     type="button"
                     onClick={() => update('sfg20Code', '')}
-                    className="text-[9px] font-black text-amber-700 hover:text-red-700 p-0.5"
+                    className="text-[9px] font-black text-amber-700 dark:text-amber-400 hover:text-red-700 dark:hover:text-red-400 p-0.5 cursor-pointer"
                     title="Clear SFG20 discipline filter"
                   >
                     <X className="w-2.5 h-2.5" />
@@ -718,10 +718,10 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                 value={filters.sfg20Code}
                 onChange={(e) => update('sfg20Code', e.target.value)}
                 title={filters.sfg20Code ? `SFG20 Discipline: ${SFG20_CODES.find(c => c.code === filters.sfg20Code)?.meaning || filters.sfg20Code}` : 'Filter by SFG20 standard schedule code and discipline'}
-                className={`w-full h-8 py-1 pl-2.5 pr-7 bg-white border rounded-md font-semibold text-xs transition-colors outline-none truncate ${
+                className={`w-full h-8 py-1 pl-2.5 pr-7 bg-white dark:bg-slate-800 border rounded-md font-semibold text-xs transition-colors outline-none truncate ${
                   filters.sfg20Code
-                    ? 'border-amber-600 text-amber-950 bg-amber-50/60 ring-1 ring-amber-600/20 font-bold'
-                    : 'border-slate-300 text-slate-800 hover:border-slate-400 focus:border-amber-600'
+                    ? 'border-amber-600 dark:border-amber-500 text-amber-950 dark:text-amber-200 bg-amber-50/60 dark:bg-amber-950/60 ring-1 ring-amber-600/20 dark:ring-amber-500/20 font-bold'
+                    : 'border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-600 focus:border-amber-600'
                 }`}
               >
                 <option value="">All SFG20 Disciplines ({SFG20_CODES.length})</option>
@@ -736,7 +736,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
             {/* 2. SFG20 Compliance Tier */}
             <div>
               <div className="flex items-center justify-between mb-0.5">
-                <label className="text-[10px] font-bold tracking-wider text-slate-600 uppercase truncate">
+                <label className="text-[10px] font-bold tracking-wider text-slate-600 dark:text-slate-400 uppercase truncate">
                   SFG20 Compliance Tier
                 </label>
                 {filters.sfg20Tier && (
@@ -744,7 +744,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                     id="clear-filter-sfg20-tier"
                     type="button"
                     onClick={() => update('sfg20Tier', '')}
-                    className="text-[9px] font-black text-amber-700 hover:text-red-700 p-0.5"
+                    className="text-[9px] font-black text-amber-700 dark:text-amber-400 hover:text-red-700 dark:hover:text-red-400 p-0.5 cursor-pointer"
                     title="Clear compliance tier filter"
                   >
                     <X className="w-2.5 h-2.5" />
@@ -756,10 +756,10 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                 value={filters.sfg20Tier}
                 onChange={(e) => update('sfg20Tier', e.target.value)}
                 title={filters.sfg20Tier ? `SFG20 Tier: ${filters.sfg20Tier}` : 'Filter by statutory or mandatory compliance tier'}
-                className={`w-full h-8 py-1 pl-2.5 pr-7 bg-white border rounded-md font-semibold text-xs transition-colors outline-none truncate ${
+                className={`w-full h-8 py-1 pl-2.5 pr-7 bg-white dark:bg-slate-800 border rounded-md font-semibold text-xs transition-colors outline-none truncate ${
                   filters.sfg20Tier
-                    ? 'border-amber-600 text-amber-950 bg-amber-50/60 ring-1 ring-amber-600/20 font-bold'
-                    : 'border-slate-300 text-slate-800 hover:border-slate-400 focus:border-amber-600'
+                    ? 'border-amber-600 dark:border-amber-500 text-amber-950 dark:text-amber-200 bg-amber-50/60 dark:bg-amber-950/60 ring-1 ring-amber-600/20 dark:ring-amber-500/20 font-bold'
+                    : 'border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-600 focus:border-amber-600'
                 }`}
               >
                 <option value="">All Compliance Tiers</option>
@@ -772,7 +772,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
             {/* 3. BSRIA Risk Rating */}
             <div>
               <div className="flex items-center justify-between mb-0.5">
-                <label className="text-[10px] font-bold tracking-wider text-slate-600 uppercase truncate">
+                <label className="text-[10px] font-bold tracking-wider text-slate-600 dark:text-slate-400 uppercase truncate">
                   BSRIA Risk Rating
                 </label>
                 {filters.bsriaRisk && (
@@ -780,7 +780,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                     id="clear-filter-bsria-risk"
                     type="button"
                     onClick={() => update('bsriaRisk', '')}
-                    className="text-[9px] font-black text-amber-700 hover:text-red-700 p-0.5"
+                    className="text-[9px] font-black text-amber-700 dark:text-amber-400 hover:text-red-700 dark:hover:text-red-400 p-0.5 cursor-pointer"
                     title="Clear BSRIA risk filter"
                   >
                     <X className="w-2.5 h-2.5" />
@@ -792,10 +792,10 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                 value={filters.bsriaRisk}
                 onChange={(e) => update('bsriaRisk', e.target.value)}
                 title={filters.bsriaRisk ? `BSRIA Risk: ${filters.bsriaRisk}` : 'Filter by BSRIA BG 22/2012 risk level'}
-                className={`w-full h-8 py-1 pl-2.5 pr-7 bg-white border rounded-md font-semibold text-xs transition-colors outline-none truncate ${
+                className={`w-full h-8 py-1 pl-2.5 pr-7 bg-white dark:bg-slate-800 border rounded-md font-semibold text-xs transition-colors outline-none truncate ${
                   filters.bsriaRisk
-                    ? 'border-amber-600 text-amber-950 bg-amber-50/60 ring-1 ring-amber-600/20 font-bold'
-                    : 'border-slate-300 text-slate-800 hover:border-slate-400 focus:border-amber-600'
+                    ? 'border-amber-600 dark:border-amber-500 text-amber-950 dark:text-amber-200 bg-amber-50/60 dark:bg-amber-950/60 ring-1 ring-amber-600/20 dark:ring-amber-500/20 font-bold'
+                    : 'border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-600 focus:border-amber-600'
                 }`}
               >
                 <option value="">All Risk Levels</option>
@@ -816,19 +816,19 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
           id="filter-group-ppm" 
           className={`rounded-lg border px-3 py-2 transition-all ${
             ppmActiveCount > 0 
-              ? 'bg-emerald-50/40 border-emerald-200' 
-              : 'bg-slate-50/60 border-slate-200/80'
+              ? 'bg-emerald-50/40 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800' 
+              : 'bg-slate-50/60 dark:bg-slate-800/40 border-slate-200/80 dark:border-slate-800'
           }`}
         >
           {/* Group Header Bar with Title & Specific Clear All */}
-          <div className="flex items-center justify-between pb-1.5 border-b border-slate-200/70">
+          <div className="flex items-center justify-between pb-1.5 border-b border-slate-200/70 dark:border-slate-800">
             <div className="flex items-center gap-1.5">
-              <CalendarClock className="w-3.5 h-3.5 text-emerald-700" />
-              <span className="text-[11px] font-black uppercase tracking-wider text-slate-800">
-                PPM Schedules & Contractor Operations
+              <CalendarClock className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+              <span className="text-[11px] font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                PPM Schedules &amp; Contractor Operations
               </span>
               {ppmActiveCount > 0 && (
-                <span className="px-1.5 py-0.5 text-[9px] font-black bg-emerald-600 text-white rounded-full">
+                <span className="px-1.5 py-0.5 text-[9px] font-black bg-emerald-600 dark:bg-emerald-500 text-white rounded-full">
                   {ppmActiveCount} active
                 </span>
               )}
@@ -839,7 +839,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                 id="clear-ppm-group-btn"
                 type="button"
                 onClick={handleClearPpmGroup}
-                className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-800 hover:text-emerald-950 bg-white hover:bg-emerald-100/70 border border-emerald-300 px-2 py-0.5 rounded shadow-2xs transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-emerald-100 bg-white dark:bg-slate-800 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/50 border border-emerald-300 dark:border-emerald-700 px-2 py-0.5 rounded shadow-2xs transition-colors cursor-pointer"
                 title="Clear all filters in PPM Schedules & Contractor Operations"
               >
                 <RotateCcw className="w-2.5 h-2.5" />
@@ -854,7 +854,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
             {/* 1. PPM Schedule Status */}
             <div>
               <div className="flex items-center justify-between mb-0.5">
-                <label className="text-[10px] font-bold tracking-wider text-slate-600 uppercase truncate">
+                <label className="text-[10px] font-bold tracking-wider text-slate-600 dark:text-slate-400 uppercase truncate">
                   PPM Due Status
                 </label>
                 {filters.ppmDueStatus && filters.ppmDueStatus !== 'all' && (
@@ -862,7 +862,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                     id="clear-filter-ppm-status"
                     type="button"
                     onClick={() => update('ppmDueStatus', 'all')}
-                    className="text-[9px] font-black text-emerald-700 hover:text-red-700 p-0.5"
+                    className="text-[9px] font-black text-emerald-700 dark:text-emerald-400 hover:text-red-700 dark:hover:text-red-400 p-0.5 cursor-pointer"
                     title="Clear PPM due status filter"
                   >
                     <X className="w-2.5 h-2.5" />
@@ -874,10 +874,10 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                 value={filters.ppmDueStatus}
                 onChange={(e) => update('ppmDueStatus', e.target.value)}
                 title={filters.ppmDueStatus ? `PPM Status: ${filters.ppmDueStatus}` : 'Filter by PPM maintenance due status'}
-                className={`w-full h-8 py-1 pl-2.5 pr-7 bg-white border rounded-md font-semibold text-xs transition-colors outline-none truncate ${
+                className={`w-full h-8 py-1 pl-2.5 pr-7 bg-white dark:bg-slate-800 border rounded-md font-semibold text-xs transition-colors outline-none truncate ${
                   filters.ppmDueStatus && filters.ppmDueStatus !== 'all'
-                    ? 'border-emerald-600 text-emerald-950 bg-emerald-50/60 ring-1 ring-emerald-600/20 font-bold'
-                    : 'border-slate-300 text-slate-800 hover:border-slate-400 focus:border-emerald-600'
+                    ? 'border-emerald-600 dark:border-emerald-500 text-emerald-950 dark:text-emerald-200 bg-emerald-50/60 dark:bg-emerald-950/60 ring-1 ring-emerald-600/20 dark:ring-emerald-500/20 font-bold'
+                    : 'border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-600 focus:border-emerald-600'
                 }`}
               >
                 <option value="all">All Schedules</option>
@@ -891,7 +891,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
             {/* 2. PPM Frequency (SFG20 Standard) */}
             <div>
               <div className="flex items-center justify-between mb-0.5">
-                <label className="text-[10px] font-bold tracking-wider text-slate-600 uppercase truncate">
+                <label className="text-[10px] font-bold tracking-wider text-slate-600 dark:text-slate-400 uppercase truncate">
                   PPM Frequency
                 </label>
                 {filters.ppmFrequency && (
@@ -899,7 +899,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                     id="clear-filter-frequency"
                     type="button"
                     onClick={() => update('ppmFrequency', '')}
-                    className="text-[9px] font-black text-emerald-700 hover:text-red-700 p-0.5"
+                    className="text-[9px] font-black text-emerald-700 dark:text-emerald-400 hover:text-red-700 dark:hover:text-red-400 p-0.5 cursor-pointer"
                     title="Clear frequency filter"
                   >
                     <X className="w-2.5 h-2.5" />
@@ -911,10 +911,10 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                 value={filters.ppmFrequency}
                 onChange={(e) => update('ppmFrequency', e.target.value)}
                 title={filters.ppmFrequency ? `PPM Frequency: ${filters.ppmFrequency}` : 'Filter by SFG20 maintenance frequency'}
-                className={`w-full h-8 py-1 pl-2.5 pr-7 bg-white border rounded-md font-semibold text-xs transition-colors outline-none truncate ${
+                className={`w-full h-8 py-1 pl-2.5 pr-7 bg-white dark:bg-slate-800 border rounded-md font-semibold text-xs transition-colors outline-none truncate ${
                   filters.ppmFrequency
-                    ? 'border-emerald-600 text-emerald-950 bg-emerald-50/60 ring-1 ring-emerald-600/20 font-bold'
-                    : 'border-slate-300 text-slate-800 hover:border-slate-400 focus:border-emerald-600'
+                    ? 'border-emerald-600 dark:border-emerald-500 text-emerald-950 dark:text-emerald-200 bg-emerald-50/60 dark:bg-emerald-950/60 ring-1 ring-emerald-600/20 dark:ring-emerald-500/20 font-bold'
+                    : 'border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-600 focus:border-emerald-600'
                 }`}
               >
                 <option value="">All Frequencies</option>
@@ -935,7 +935,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
             {/* 3. Assigned Contractor / CAFM Supplier */}
             <div>
               <div className="flex items-center justify-between mb-0.5">
-                <label className="text-[10px] font-bold tracking-wider text-slate-600 uppercase truncate flex items-center gap-1">
+                <label className="text-[10px] font-bold tracking-wider text-slate-600 dark:text-slate-400 uppercase truncate flex items-center gap-1">
                   <span>Assigned Contractor</span>
                 </label>
                 {filters.assignedContractor && (
@@ -943,7 +943,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                     id="clear-filter-contractor"
                     type="button"
                     onClick={() => update('assignedContractor', '')}
-                    className="text-[9px] font-black text-emerald-700 hover:text-red-700 p-0.5"
+                    className="text-[9px] font-black text-emerald-700 dark:text-emerald-400 hover:text-red-700 dark:hover:text-red-400 p-0.5 cursor-pointer"
                     title="Clear contractor filter"
                   >
                     <X className="w-2.5 h-2.5" />
@@ -955,10 +955,10 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                 value={filters.assignedContractor || ''}
                 onChange={(e) => update('assignedContractor', e.target.value)}
                 title={filters.assignedContractor ? `Contractor: ${filters.assignedContractor}` : 'Filter by assigned contractor or supplier'}
-                className={`w-full h-8 py-1 pl-2.5 pr-7 bg-white border rounded-md font-semibold text-xs transition-colors outline-none truncate ${
+                className={`w-full h-8 py-1 pl-2.5 pr-7 bg-white dark:bg-slate-800 border rounded-md font-semibold text-xs transition-colors outline-none truncate ${
                   filters.assignedContractor
-                    ? 'border-emerald-600 text-emerald-950 bg-emerald-50/60 ring-1 ring-emerald-600/20 font-bold'
-                    : 'border-slate-300 text-slate-800 hover:border-slate-400 focus:border-emerald-600'
+                    ? 'border-emerald-600 dark:border-emerald-500 text-emerald-950 dark:text-emerald-200 bg-emerald-50/60 dark:bg-emerald-950/60 ring-1 ring-emerald-600/20 dark:ring-emerald-500/20 font-bold'
+                    : 'border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-600 focus:border-emerald-600'
                 }`}
               >
                 <option value="">All Contractors</option>
@@ -978,26 +978,26 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
       </div>
 
       {/* Results Bar & Active Filter Pills */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-2.5 border-t-2 border-slate-100 text-xs text-slate-500 font-bold uppercase tracking-wider gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-2.5 border-t-2 border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider gap-2">
         <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-slate-700">
-            SHOWING <strong className="text-blue-900 font-black">{totalFiltered}</strong> OF <strong className="text-slate-800 font-black">{totalAssets}</strong> RECORDS
+          <span className="text-slate-700 dark:text-slate-300 tabular-nums">
+            SHOWING <strong className="text-blue-900 dark:text-blue-400 font-black">{totalFiltered}</strong> OF <strong className="text-slate-800 dark:text-slate-200 font-black">{totalAssets}</strong> RECORDS
           </span>
 
           {filters.assetGroupFilter === 'physical_only' && (
-            <span className="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-black border border-slate-200">
+            <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded font-black border border-slate-200 dark:border-slate-700">
               PHYSICAL ONLY
             </span>
           )}
 
           {/* Active Criteria Dismissible Chips */}
           {filters.building && (
-            <span className="inline-flex items-center gap-1 text-[10px] bg-blue-100 text-blue-900 px-2 py-0.5 rounded font-black border border-blue-200">
+            <span className="inline-flex items-center gap-1 text-[10px] bg-blue-100 dark:bg-blue-950/70 text-blue-900 dark:text-blue-200 px-2 py-0.5 rounded font-black border border-blue-200 dark:border-blue-800">
               <span>BLDG: {filters.building}</span>
               <button
                 type="button"
                 onClick={() => handleBuildingChange('')}
-                className="hover:text-red-700 cursor-pointer"
+                className="hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
                 title="Remove building filter"
               >
                 <X className="w-2.5 h-2.5" />
@@ -1006,12 +1006,12 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
           )}
 
           {filters.location && (
-            <span className="inline-flex items-center gap-1 text-[10px] bg-blue-100 text-blue-900 px-2 py-0.5 rounded font-black border border-blue-200">
+            <span className="inline-flex items-center gap-1 text-[10px] bg-blue-100 dark:bg-blue-950/70 text-blue-900 dark:text-blue-200 px-2 py-0.5 rounded font-black border border-blue-200 dark:border-blue-800">
               <span>LOC: {filters.location}</span>
               <button
                 type="button"
                 onClick={() => update('location', '')}
-                className="hover:text-red-700 cursor-pointer"
+                className="hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
                 title="Remove location filter"
               >
                 <X className="w-2.5 h-2.5" />
@@ -1020,12 +1020,12 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
           )}
 
           {filters.assetSystem && (
-            <span className="inline-flex items-center gap-1 text-[10px] bg-blue-100 text-blue-900 px-2 py-0.5 rounded font-black border border-blue-200">
+            <span className="inline-flex items-center gap-1 text-[10px] bg-blue-100 dark:bg-blue-950/70 text-blue-900 dark:text-blue-200 px-2 py-0.5 rounded font-black border border-blue-200 dark:border-blue-800">
               <span>SYS: {filters.assetSystem}</span>
               <button
                 type="button"
                 onClick={() => update('assetSystem', '')}
-                className="hover:text-red-700 cursor-pointer"
+                className="hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
                 title="Remove system filter"
               >
                 <X className="w-2.5 h-2.5" />
@@ -1034,12 +1034,12 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
           )}
 
           {filters.assetStatus && (
-            <span className="inline-flex items-center gap-1 text-[10px] bg-blue-100 text-blue-900 px-2 py-0.5 rounded font-black border border-blue-200">
+            <span className="inline-flex items-center gap-1 text-[10px] bg-blue-100 dark:bg-blue-950/70 text-blue-900 dark:text-blue-200 px-2 py-0.5 rounded font-black border border-blue-200 dark:border-blue-800">
               <span>STATUS: {filters.assetStatus}</span>
               <button
                 type="button"
                 onClick={() => update('assetStatus', '')}
-                className="hover:text-red-700 cursor-pointer"
+                className="hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
                 title="Remove status filter"
               >
                 <X className="w-2.5 h-2.5" />
@@ -1048,12 +1048,12 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
           )}
 
           {filters.costCentre && (
-            <span className="inline-flex items-center gap-1 text-[10px] bg-blue-100 text-blue-900 px-2 py-0.5 rounded font-black border border-blue-200">
+            <span className="inline-flex items-center gap-1 text-[10px] bg-blue-100 dark:bg-blue-950/70 text-blue-900 dark:text-blue-200 px-2 py-0.5 rounded font-black border border-blue-200 dark:border-blue-800">
               <span>CC: {filters.costCentre}</span>
               <button
                 type="button"
                 onClick={() => update('costCentre', '')}
-                className="hover:text-red-700 cursor-pointer"
+                className="hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
                 title="Remove cost centre filter"
               >
                 <X className="w-2.5 h-2.5" />
@@ -1062,12 +1062,12 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
           )}
 
           {filters.sfg20Code && (
-            <span className="inline-flex items-center gap-1 text-[10px] bg-amber-100 text-amber-900 px-2 py-0.5 rounded font-black border border-amber-300">
+            <span className="inline-flex items-center gap-1 text-[10px] bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 px-2 py-0.5 rounded font-black border border-amber-300 dark:border-amber-800">
               <span>SFG20: {filters.sfg20Code}</span>
               <button
                 type="button"
                 onClick={() => update('sfg20Code', '')}
-                className="hover:text-red-700 cursor-pointer"
+                className="hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
                 title="Remove SFG20 discipline filter"
               >
                 <X className="w-2.5 h-2.5" />
@@ -1076,12 +1076,12 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
           )}
 
           {filters.sfg20Tier && (
-            <span className="inline-flex items-center gap-1 text-[10px] bg-amber-100 text-amber-900 px-2 py-0.5 rounded font-black border border-amber-300">
+            <span className="inline-flex items-center gap-1 text-[10px] bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 px-2 py-0.5 rounded font-black border border-amber-300 dark:border-amber-800">
               <span>TIER: {filters.sfg20Tier}</span>
               <button
                 type="button"
                 onClick={() => update('sfg20Tier', '')}
-                className="hover:text-red-700 cursor-pointer"
+                className="hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
                 title="Remove tier filter"
               >
                 <X className="w-2.5 h-2.5" />
@@ -1090,12 +1090,12 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
           )}
 
           {filters.bsriaRisk && (
-            <span className="inline-flex items-center gap-1 text-[10px] bg-amber-100 text-amber-900 px-2 py-0.5 rounded font-black border border-amber-300">
+            <span className="inline-flex items-center gap-1 text-[10px] bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 px-2 py-0.5 rounded font-black border border-amber-300 dark:border-amber-800">
               <span>RISK: {filters.bsriaRisk}</span>
               <button
                 type="button"
                 onClick={() => update('bsriaRisk', '')}
-                className="hover:text-red-700 cursor-pointer"
+                className="hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
                 title="Remove risk filter"
               >
                 <X className="w-2.5 h-2.5" />
@@ -1104,12 +1104,12 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
           )}
 
           {filters.ppmDueStatus && filters.ppmDueStatus !== 'all' && (
-            <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded font-black border border-emerald-300">
+            <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 px-2 py-0.5 rounded font-black border border-emerald-300 dark:border-emerald-800">
               <span>PPM: {filters.ppmDueStatus}</span>
               <button
                 type="button"
                 onClick={() => update('ppmDueStatus', 'all')}
-                className="hover:text-red-700 cursor-pointer"
+                className="hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
                 title="Remove PPM status filter"
               >
                 <X className="w-2.5 h-2.5" />
@@ -1118,12 +1118,12 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
           )}
 
           {filters.ppmFrequency && (
-            <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded font-black border border-emerald-300">
+            <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 px-2 py-0.5 rounded font-black border border-emerald-300 dark:border-emerald-800">
               <span>FREQ: {filters.ppmFrequency}</span>
               <button
                 type="button"
                 onClick={() => update('ppmFrequency', '')}
-                className="hover:text-red-700 cursor-pointer"
+                className="hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
                 title="Remove frequency filter"
               >
                 <X className="w-2.5 h-2.5" />
@@ -1132,12 +1132,12 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
           )}
 
           {filters.assignedContractor && (
-            <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded font-black border border-emerald-300">
+            <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 px-2 py-0.5 rounded font-black border border-emerald-300 dark:border-emerald-800">
               <span>VENDOR: {filters.assignedContractor}</span>
               <button
                 type="button"
                 onClick={() => update('assignedContractor', '')}
-                className="hover:text-red-700 cursor-pointer"
+                className="hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
                 title="Remove contractor filter"
               >
                 <X className="w-2.5 h-2.5" />
@@ -1150,7 +1150,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
           <button
             id="clear-all-filters-btn"
             onClick={onResetFilters}
-            className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-300 hover:border-red-300 rounded-md text-xs font-black transition-colors uppercase tracking-wider shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-red-50 dark:hover:bg-red-950/50 text-slate-700 dark:text-slate-300 hover:text-red-700 dark:hover:text-red-400 border border-slate-300 dark:border-slate-700 hover:border-red-300 dark:hover:border-red-800 rounded-md text-xs font-black transition-colors uppercase tracking-wider shrink-0 cursor-pointer"
             title="Reset all filter criteria"
           >
             <RotateCcw className="w-3 h-3" />
@@ -1161,4 +1161,6 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
 
     </div>
   );
-};
+});
+
+FilterToolbar.displayName = 'FilterToolbar';

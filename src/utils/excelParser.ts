@@ -400,7 +400,7 @@ function parseExcelDate(val: any): string | undefined {
 /**
  * Exports current assets with PPM schedules, SFG20, BSRIA & sanitized fields back into .xlsx
  */
-export function exportToExcel(assets: AssetItem[], filename = 'Goodenough_College_Asset_PPM_Register_2026.xlsx') {
+export function exportToExcel(assets: AssetItem[], filename = 'Estates_CAFM_Asset_PPM_Register_2026.xlsx') {
   const exportData = assets.map((a) => ({
     'Asset Code': a.assetCode,
     'Asset Description': a.assetDescription,
@@ -470,7 +470,7 @@ export function exportToExcel(assets: AssetItem[], filename = 'Goodenough_Colleg
 /**
  * Exports current assets with PPM schedules, SFG20, BSRIA & sanitized fields into RFC-4180 compliant .csv format
  */
-export function exportToCsv(assets: AssetItem[], filename = 'Goodenough_College_Asset_PPM_Register_2026.csv') {
+export function exportToCsv(assets: AssetItem[], filename = 'Estates_CAFM_Asset_PPM_Register_2026.csv') {
   const exportData = assets.map((a) => ({
     'Asset Code': a.assetCode,
     'Asset Description': a.assetDescription,

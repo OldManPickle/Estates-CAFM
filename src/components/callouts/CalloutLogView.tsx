@@ -31,6 +31,7 @@ import {
 import { CalloutRecord, CalloutStatus, CalloutPriority, AssetItem, ContractorSupplier } from '../../types';
 import { DEFAULT_BUILDINGS, isUnassignedBuilding } from '../../utils/assetSystems';
 import { MonthlyCalloutChart } from './MonthlyCalloutChart';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 interface CalloutLogViewProps {
   callouts: CalloutRecord[];
@@ -82,6 +83,9 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
   const [selectedBuilding, setSelectedBuilding] = useState<string>('all');
   const [selectedPriority, setSelectedPriority] = useState<string>('all');
   const [selectedContractor, setSelectedContractor] = useState<string>('all');
+  const [calloutToDelete, setCalloutToDelete] = useState<CalloutRecord | null>(null);
+
+  useBodyScrollLock(Boolean(calloutToDelete));
 
   // All buildings matching the Register's Location & Asset Hierarchy BUILDING dropdown
   const availableBuildings = useMemo(() => {
@@ -242,7 +246,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
     const link = document.createElement('a');
     link.setAttribute('href', url);
     const monthSuffix = selectedMonth !== null ? `_${MONTH_NAMES[selectedMonth]}` : '';
-    link.setAttribute('download', `goodenough_callouts_${selectedYear}${monthSuffix}_${activeTab}_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `Estates_CAFM_Callouts_${selectedYear}${monthSuffix}_${activeTab}_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -258,7 +262,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
               Reactive Estates Engineering
             </span>
             <span className="text-xs text-slate-400 font-medium">
-              Goodenough College CAFM
+              Estates CAFM
             </span>
           </div>
           <h1 className="text-2xl font-black text-slate-950 dark:text-white tracking-tight flex items-center gap-2.5">
@@ -866,11 +870,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              if (window.confirm(`Delete callout record ${callout.referenceNumber}?`)) {
-                                onDeleteCallout(callout.id);
-                              }
-                            }}
+                            onClick={() => setCalloutToDelete(callout)}
                             className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition cursor-pointer"
                             title="Delete callout record"
                           >
@@ -1101,11 +1101,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          if (window.confirm(`Delete callout record ${callout.referenceNumber}?`)) {
-                            onDeleteCallout(callout.id);
-                          }
-                        }}
+                        onClick={() => setCalloutToDelete(callout)}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition cursor-pointer"
                         title="Delete callout record"
                       >
@@ -1117,6 +1113,76 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Callout Deletion Confirmation Modal */}
+      {calloutToDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn overscroll-contain"
+          onClick={() => setCalloutToDelete(null)}
+        >
+          <div
+            className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border-2 border-slate-200 dark:border-slate-700 w-full max-w-md overflow-hidden animate-scaleUp"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-red-700 text-white px-5 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle className="w-5 h-5 text-white" />
+                <h3 className="text-sm font-black uppercase tracking-wider">Delete Callout Record</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCalloutToDelete(null)}
+                className="text-red-100 hover:text-white p-1 rounded cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <p className="text-xs text-slate-700 dark:text-slate-300 font-bold leading-relaxed">
+                Are you sure you want to permanently delete this contractor callout record?
+              </p>
+
+              <div className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-3.5 text-xs space-y-1.5 font-semibold">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 dark:text-slate-400 uppercase text-[10px]">Reference:</span>
+                  <span className="font-mono text-blue-900 dark:text-blue-400 font-black">{calloutToDelete.referenceNumber}</span>
+                </div>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-slate-500 dark:text-slate-400 uppercase text-[10px]">Asset:</span>
+                  <span className="text-slate-900 dark:text-slate-100 text-right">{calloutToDelete.assetCode} — {calloutToDelete.assetDescription}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 dark:text-slate-400 uppercase text-[10px]">Contractor:</span>
+                  <span className="text-slate-700 dark:text-slate-300">{calloutToDelete.contractorName}</span>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-700 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setCalloutToDelete(null)}
+                  className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors uppercase cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  id="btn-confirm-callout-delete"
+                  onClick={() => {
+                    onDeleteCallout(calloutToDelete.id);
+                    setCalloutToDelete(null);
+                  }}
+                  className="px-4 py-2 text-xs font-black text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors shadow-xs flex items-center gap-1.5 uppercase tracking-wider cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>Delete Record</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

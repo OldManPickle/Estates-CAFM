@@ -274,7 +274,7 @@ export const MonthTasksModal: React.FC<MonthTasksModalProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Goodenough_College_PPM_${monthName}_${year}.csv`;
+    link.download = `Estates_CAFM_PPM_${monthName}_${year}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

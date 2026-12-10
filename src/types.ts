@@ -170,7 +170,44 @@ export interface SessionChangeLogEntry {
 
 export type SnapshotTarget = 'browser_storage' | 'cloud_json' | 'both' | 'firestore_cloud';
 
-export type BackupType = 'all' | 'assets' | 'ppm_schedule' | 'contractors' | 'changelog';
+export type BackupSectionKey =
+  | 'register'
+  | 'compliance_risk'
+  | 'contractors'
+  | 'callouts'
+  | 'my_jobs'
+  | 'changelog'
+  | 'users';
+
+export type BackupType =
+  | 'all'
+  | BackupSectionKey
+  | 'assets'
+  | 'ppm_schedule'
+  | 'full';
+
+export interface ComplianceRiskSnapshotItem {
+  id: string;
+  assetId: string;
+  assetCode: string;
+  assetDescription?: string;
+  building?: string;
+  assetSystem?: string;
+  sfg20Tier: SFG20Tier;
+  sfg20Code?: string;
+  bsriaRisk: BSRIARisk;
+  bsriaScore?: number;
+  ppmFrequency: PPMFrequency;
+  lastCompletedDate?: string;
+  nextDueDate?: string;
+  assignedTo?: string;
+  permitRequired?: string;
+  estimatedHours?: number;
+  maintenanceNotes?: string;
+  clocOwner?: string;
+  maintenanceLogs?: MaintenanceLogEntry[];
+  updatedAt?: string;
+}
 
 export interface PpmScheduleItem {
   id: string; // Document ID, matches asset ID
@@ -200,11 +237,19 @@ export interface DatabaseSnapshot {
   createdAt: string; // ISO string
   version: string;
   organization: string;
-  backupType?: BackupType; // 'all' | 'assets' | 'ppm_schedule' | 'contractors' | 'changelog'
+  companyId?: string;
+  backupType?: BackupType;
+  includedSections?: BackupSectionKey[];
+  ownerUid?: string;
+  ownerName?: string;
   assetsCount: number;
   contractorsCount: number;
   ppmScheduleCount?: number;
+  complianceRiskCount?: number;
+  calloutsCount?: number;
+  personalJobsCount?: number;
   changeLogCount?: number;
+  usersCount?: number;
   fileSizeBytes?: number;
   target: SnapshotTarget;
   triggeredBy: string;
@@ -213,7 +258,11 @@ export interface DatabaseSnapshot {
   assets: AssetItem[];
   contractors: ContractorSupplier[];
   ppmScheduleItems?: PpmScheduleItem[];
+  complianceRiskItems?: ComplianceRiskSnapshotItem[];
+  callouts?: CalloutRecord[];
+  personalJobs?: PersonalJob[];
   changeLogEntries?: SessionChangeLogEntry[];
+  teamMembers?: ManagedTeamMember[];
   metadata?: {
     appVersion?: string;
     exportedFrom?: string;
@@ -308,6 +357,7 @@ export interface PersonalJob {
   id: string;
   ownerUid: string;
   ownerName: string;
+  companyId?: string;
   title: string;
   stage: PersonalJobStage;
   priority: PersonalJobPriority;
@@ -321,16 +371,60 @@ export interface PersonalJob {
   completedAt?: string; // ISO 8601 timestamp
 }
 
+export type CompanyStatus = 'active' | 'suspended';
+
+export type CompanyMemberRole = 'standard' | 'company_admin';
+
+export type PortalAccessRole = 'super_admin' | 'company_admin' | 'standard' | 'guest';
+
+export interface CompanyRecord {
+  id: string; // 'goodenough' for primary default company, or 'co-<slug>-<rand>'
+  name: string;
+  code: string; // Normalized uppercase private access code (e.g. 'ESTATES-HQ')
+  status: CompanyStatus;
+  industry?: string;
+  notes?: string;
+  createdAt: string;
+  createdBy?: string;
+  updatedAt: string;
+}
+
+export interface CompanyCodeLookup {
+  code: string;
+  companyId: string;
+  companyName: string;
+  status: CompanyStatus;
+  updatedAt: string;
+}
+
+export interface UserMembershipRecord {
+  uid: string;
+  companyId: string;
+  memberId: string;
+  username: string;
+  displayName: string;
+  role: CompanyMemberRole;
+  status: 'active' | 'revoked';
+  email?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ManagedTeamMember {
   id: string; // Sanitized Firestore document ID (e.g. margarita-miller)
-  username: string; // Lowercase login handle (e.g. margarita.miller -> margarita.miller@ppm-tracker.local)
+  username: string; // Lowercase login handle (e.g. margarita.miller)
   name: string; // Full display name
-  role: 'standard';
+  role: CompanyMemberRole;
+  companyId?: string;
+  authUid?: string; // Linked Firebase Auth UID for immediate membership revocation
+  email?: string; // Optional Google email for Google-linked Company Admins
+  status?: 'active' | 'suspended';
   jobTitle?: string;
   hasPinConfigured?: boolean;
   createdAt: string; // ISO 8601 timestamp
   createdBy?: string;
   updatedAt: string; // ISO 8601 timestamp
 }
+
 
 

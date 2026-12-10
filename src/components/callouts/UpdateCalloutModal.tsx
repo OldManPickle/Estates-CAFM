@@ -428,7 +428,7 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
-                    Goodenough Staff Sign-Off <span className="text-red-500">*</span>
+                    Estates Staff Sign-Off <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"

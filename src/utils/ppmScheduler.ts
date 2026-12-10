@@ -845,7 +845,7 @@ export function exportPpmScheduleToCsv(tasks: PPMTaskRecord[], year: number): vo
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.setAttribute('href', url);
-  link.setAttribute('download', `Goodenough_College_52_Week_PPM_Schedule_${year}.csv`);
+  link.setAttribute('download', `Estates_CAFM_52_Week_PPM_Schedule_${year}.csv`);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

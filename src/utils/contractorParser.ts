@@ -374,7 +374,7 @@ export function downloadContractorSampleTemplate(format: 'xlsx' | 'csv' = 'xlsx'
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', 'Goodenough_College_Contractor_Import_Template.csv');
+    link.setAttribute('download', 'Estates_CAFM_Contractor_Import_Template.csv');
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -400,6 +400,6 @@ export function downloadContractorSampleTemplate(format: 'xlsx' | 'csv' = 'xlsx'
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Contractor_Template');
-    XLSX.writeFile(wb, 'Goodenough_College_Contractor_Import_Template.xlsx');
+    XLSX.writeFile(wb, 'Estates_CAFM_Contractor_Import_Template.xlsx');
   }
 }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Cloud,
   CheckCircle2,
@@ -11,32 +11,50 @@ import {
   LogIn,
   X,
   ShieldCheck,
-  Radio,
   Calendar,
-  FileJson,
   HardDrive,
   Trash2,
   RotateCcw,
   Upload,
   ArrowDownToLine,
   Check,
-  Clock,
   Layers,
   AlertTriangle,
   Users,
-  CalendarRange,
+  ShieldAlert,
   Building2,
-  Filter,
-  AlertOctagon,
-  ExternalLink,
+  PhoneCall,
+  ClipboardList,
   History,
+  UserCog,
+  Lock,
+  AlertOctagon,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { getUserDisplayName, getUserRoleLabel } from '../utils/userAuth';
-import { AssetItem, BackupType, ContractorSupplier, DatabaseSnapshot, SessionChangeLogEntry, SnapshotTarget } from '../types';
 import {
+  AssetItem,
+  BackupSectionKey,
+  BackupType,
+  CalloutRecord,
+  ContractorSupplier,
+  DatabaseSnapshot,
+  ManagedTeamMember,
+  PersonalJob,
+  SessionChangeLogEntry,
+  SnapshotTarget,
+} from '../types';
+import {
+  BACKUP_SECTIONS,
+  BACKUP_SECTION_MAP,
   formatDateForFileName,
   generateSnapshotFileName,
+  getAvailableSectionsInSnapshot,
+  getBackupScopeLabel,
+  getSnapshotSectionRecordCount,
+  getSnapshotSummaryText,
+  normalizeBackupScope,
+  buildCombinedLatestSnapshot,
   triggerDatabaseSnapshot,
   downloadSnapshotJsonFile,
   getStoredSnapshots,
@@ -57,6 +75,7 @@ interface CloudSyncModalProps {
   isOpen: boolean;
   onClose: () => void;
   user: User | null;
+  isAdmin: boolean;
   cloudSyncStatus: 'connected' | 'syncing' | 'disconnected' | 'error' | 'quota_exceeded';
   cloudAssetsCount: number;
   localAssetsCount: number;
@@ -64,12 +83,18 @@ interface CloudSyncModalProps {
   localContractorsCount: number;
   cloudPpmCount: number;
   localPpmCount: number;
+  cloudCalloutsCount: number;
+  cloudPersonalJobsCount: number;
   cloudChangeLogsCount?: number;
+  cloudUsersCount: number;
   lastCloudSyncTime: Date | null;
   errorMessage?: string | null;
   assets: AssetItem[];
   contractors: ContractorSupplier[];
+  callouts: CalloutRecord[];
+  personalJobs: PersonalJob[];
   changeLogs: SessionChangeLogEntry[];
+  teamMembers: ManagedTeamMember[];
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onPushToCloud: () => Promise<void>;
@@ -80,27 +105,68 @@ interface CloudSyncModalProps {
   onPullAssetsFromCloud: () => Promise<void>;
   onPushContractorsToCloud: () => Promise<void>;
   onPullContractorsFromCloud: () => Promise<void>;
+  onPushCalloutsToCloud: () => Promise<void>;
+  onPullCalloutsFromCloud: () => Promise<void>;
+  onPushPersonalJobsToCloud: () => Promise<void>;
+  onPullPersonalJobsFromCloud: () => Promise<void>;
   onPushChangeLogsToCloud?: () => Promise<void>;
   onPullChangeLogsFromCloud?: () => Promise<void>;
-  onRestoreSnapshot: (snapshot: DatabaseSnapshot) => void;
+  onPushUsersToCloud: () => Promise<void>;
+  onPullUsersFromCloud: () => Promise<void>;
+  onRestoreSnapshot: (snapshot: DatabaseSnapshot, selectedSections?: BackupSectionKey[]) => void;
   onPurgeAll?: () => Promise<{ onlinePurged: boolean; countSummary: string }>;
 }
 
-const getSnapshotScope = (snap: DatabaseSnapshot): BackupType => {
-  if (snap.backupType) return snap.backupType;
-  if (snap.changeLogCount && !snap.assetsCount && !snap.ppmScheduleCount && !snap.contractorsCount) {
-    return 'changelog';
+type HistoryFilterOption = 'everything' | 'all' | BackupSectionKey;
+
+const getSectionIcon = (section: 'all' | BackupSectionKey) => {
+  switch (section) {
+    case 'register':
+      return Building2;
+    case 'compliance_risk':
+      return ShieldAlert;
+    case 'contractors':
+      return Users;
+    case 'callouts':
+      return PhoneCall;
+    case 'my_jobs':
+      return ClipboardList;
+    case 'changelog':
+      return History;
+    case 'users':
+      return UserCog;
+    default:
+      return Layers;
   }
-  if (snap.ppmScheduleCount && !snap.assetsCount) {
-    return 'ppm_schedule';
+};
+
+const formatDateTime = (iso?: string) => {
+  if (!iso) return '—';
+  try {
+    return new Date(iso).toLocaleString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return iso;
   }
-  return 'all';
+};
+
+const formatBytes = (bytes?: number) => {
+  if (!bytes || bytes <= 0) return '—';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 };
 
 export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   isOpen,
   onClose,
   user,
+  isAdmin,
   cloudSyncStatus,
   cloudAssetsCount,
   localAssetsCount,
@@ -108,12 +174,18 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   localContractorsCount,
   cloudPpmCount,
   localPpmCount,
+  cloudCalloutsCount,
+  cloudPersonalJobsCount,
   cloudChangeLogsCount = 0,
+  cloudUsersCount,
   lastCloudSyncTime,
   errorMessage,
   assets,
   contractors,
+  callouts,
+  personalJobs,
   changeLogs,
+  teamMembers,
   onSignIn,
   onSignOut,
   onPushToCloud,
@@ -124,36 +196,37 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   onPullAssetsFromCloud,
   onPushContractorsToCloud,
   onPullContractorsFromCloud,
+  onPushCalloutsToCloud,
+  onPullCalloutsFromCloud,
+  onPushPersonalJobsToCloud,
+  onPullPersonalJobsFromCloud,
   onPushChangeLogsToCloud,
   onPullChangeLogsFromCloud,
+  onPushUsersToCloud,
+  onPullUsersFromCloud,
   onRestoreSnapshot,
   onPurgeAll,
 }) => {
   const [activeTab, setActiveTab] = useState<'snapshots' | 'cloud_sync'>('snapshots');
-  const [selectedBackupScope, setSelectedBackupScope] = useState<BackupType>('ppm_schedule');
-  const [historyFilterScope, setHistoryFilterScope] = useState<'all' | BackupType>('all');
+  const [selectedBackupScope, setSelectedBackupScope] = useState<'all' | BackupSectionKey>('register');
+  const [historyFilter, setHistoryFilter] = useState<HistoryFilterOption>('everything');
 
-  // Push / Pull loading states
-  const [isPushingAll, setIsPushingAll] = useState(false);
-  const [isPullingAll, setIsPullingAll] = useState(false);
-  const [isPushingPpm, setIsPushingPpm] = useState(false);
-  const [isPullingPpm, setIsPullingPpm] = useState(false);
-  const [isPushingAssets, setIsPushingAssets] = useState(false);
-  const [isPullingAssets, setIsPullingAssets] = useState(false);
-  const [isPushingContractors, setIsPushingContractors] = useState(false);
-  const [isPullingContractors, setIsPullingContractors] = useState(false);
-  const [isPushingChangeLogs, setIsPushingChangeLogs] = useState(false);
-  const [isPullingChangeLogs, setIsPullingChangeLogs] = useState(false);
-
+  // Sync loading states keyed by section + 'all'
+  const [syncingAction, setSyncingAction] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
 
-  // Snapshot manager states
+  // Snapshot repository states
   const [storedSnapshots, setStoredSnapshots] = useState<DatabaseSnapshot[]>([]);
+  const [isLoadingSnapshots, setIsLoadingSnapshots] = useState(false);
   const [isCreatingSnapshot, setIsCreatingSnapshot] = useState(false);
   const [snapshotTargetActive, setSnapshotTargetActive] = useState<SnapshotTarget | null>(null);
   const [autoSnapshotSetting, setAutoSnapshotSetting] = useState<boolean>(() => isAutoSnapshotEnabled());
   const [autoPurgeSetting, setAutoPurgeSetting] = useState<boolean>(() => isAutoPurgeEnabled());
+  const [confirmClearLocal, setConfirmClearLocal] = useState(false);
+
+  // Selective restore sub-modal state
   const [restoreConfirmSnapshot, setRestoreConfirmSnapshot] = useState<DatabaseSnapshot | null>(null);
+  const [restoreSelectedSections, setRestoreSelectedSections] = useState<BackupSectionKey[]>([]);
   const [isImporting, setIsImporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -162,246 +235,167 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   const [purgeConfirmInput, setPurgeConfirmInput] = useState('');
   const [isPurging, setIsPurging] = useState(false);
 
-  const todayStr = formatDateForFileName(new Date());
-  const previewFileName = generateSnapshotFileName(new Date(), false, selectedBackupScope);
-  const lastAutoDate = getLastAutoSnapshotDate();
-  const hasSnapshotToday = lastAutoDate === todayStr || storedSnapshots.some((s) => s.snapshotDate === todayStr);
+  const ownerUid = user?.uid || null;
+  const ownerDisplayName = user ? getUserDisplayName(user) : 'Estates Staff';
 
-  // Load stored snapshots on mount or when modal opens
+  const myOwnedJobsCount = useMemo(
+    () => (ownerUid ? personalJobs.filter((j) => j.ownerUid === ownerUid).length : 0),
+    [personalJobs, ownerUid]
+  );
+
+  // Keep selected backup scope valid if admin privileges change
+  useEffect(() => {
+    if (!isAdmin && selectedBackupScope === 'users') {
+      setSelectedBackupScope('register');
+    }
+    if (!isAdmin && historyFilter === 'users') {
+      setHistoryFilter('everything');
+    }
+  }, [isAdmin, selectedBackupScope, historyFilter]);
+
+  const refreshSnapshots = async () => {
+    setIsLoadingSnapshots(true);
+    try {
+      const local = await getStoredSnapshots({ ownerUid, isAdmin });
+      if (user) {
+        try {
+          const cloudSnaps = await fetchSnapshotsFromCloud({ ownerUid: user.uid, isAdmin });
+          const map = new Map<string, DatabaseSnapshot>();
+          cloudSnaps.forEach((s) => map.set(s.id, s));
+          local.forEach((s) => {
+            if (!map.has(s.id)) map.set(s.id, s);
+          });
+          setStoredSnapshots(
+            Array.from(map.values()).sort(
+              (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+            )
+          );
+          return;
+        } catch (err) {
+          console.warn('Could not fetch cloud snapshots, falling back to local:', err);
+        }
+      }
+      setStoredSnapshots(local);
+    } finally {
+      setIsLoadingSnapshots(false);
+    }
+  };
+
   useEffect(() => {
     if (isOpen) {
       refreshSnapshots();
       setAutoSnapshotSetting(isAutoSnapshotEnabled());
       setAutoPurgeSetting(isAutoPurgeEnabled());
+      setConfirmClearLocal(false);
     }
-  }, [isOpen]);
+  }, [isOpen, user?.uid, isAdmin]);
 
-  const refreshSnapshots = async () => {
-    const local = await getStoredSnapshots();
-    if (user) {
-      try {
-        const cloudSnaps = await fetchSnapshotsFromCloud();
-        const map = new Map<string, DatabaseSnapshot>();
-        cloudSnaps.forEach((s) => map.set(s.id, s));
-        local.forEach((s) => {
-          if (!map.has(s.id)) map.set(s.id, s);
-        });
-        setStoredSnapshots(
-          Array.from(map.values()).sort(
-            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-          )
-        );
-        return;
-      } catch (err) {
-        console.warn('Could not fetch cloud snapshots, falling back to local:', err);
-      }
-    }
-    setStoredSnapshots(local);
-  };
+  const combinedLatestResult = useMemo(
+    () => buildCombinedLatestSnapshot(storedSnapshots, { ownerUid, isAdmin }),
+    [storedSnapshots, ownerUid, isAdmin]
+  );
+
+  const filteredSnapshots = useMemo(() => {
+    if (historyFilter === 'everything') return storedSnapshots;
+    return storedSnapshots.filter((snap) => normalizeBackupScope(snap) === historyFilter);
+  }, [storedSnapshots, historyFilter]);
+
+  const todayStr = formatDateForFileName(new Date());
+  const previewFileName = generateSnapshotFileName(new Date(), false, selectedBackupScope);
+  const lastAutoDate = getLastAutoSnapshotDate();
+  const hasSnapshotToday = lastAutoDate === todayStr || storedSnapshots.some((s) => s.snapshotDate === todayStr);
 
   if (!isOpen) return null;
 
-  // Filtered snapshot history list
-  const filteredSnapshots = storedSnapshots.filter((s) => {
-    if (historyFilterScope === 'all') return true;
-    return getSnapshotScope(s) === historyFilterScope;
-  });
-
-  // Dedicated push and pull handlers
-  const handlePushAll = async () => {
-    setIsPushingAll(true);
-    setActionNotice(null);
-    try {
-      await onPushToCloud();
-      setActionNotice({
-        type: 'success',
-        message: 'Successfully uploaded all local assets, PPM schedules, and contractors to Firebase Cloud DB.',
-      });
-    } catch (err) {
-      setActionNotice({
-        type: 'error',
-        message: `Failed to upload to cloud: ${err instanceof Error ? err.message : String(err)}`,
-      });
-    } finally {
-      setIsPushingAll(false);
+  const getLocalCountForScope = (scope: 'all' | BackupSectionKey): string => {
+    switch (scope) {
+      case 'register':
+        return `${localAssetsCount} assets`;
+      case 'compliance_risk':
+        return `${localPpmCount} scheduled`;
+      case 'contractors':
+        return `${localContractorsCount} contractors`;
+      case 'callouts':
+        return `${callouts.length} callouts`;
+      case 'my_jobs':
+        return `${myOwnedJobsCount} private jobs`;
+      case 'changelog':
+        return `${changeLogs.length} events`;
+      case 'users':
+        return `${teamMembers.length} users`;
+      default:
+        return isAdmin ? 'All 7 sections' : '6 permitted sections';
     }
   };
 
-  const handlePullAll = async () => {
-    setIsPullingAll(true);
-    setActionNotice(null);
+  const getCloudDestinationHint = (scope: 'all' | BackupSectionKey): string => {
+    if (scope === 'my_jobs') return '/personal_job_snapshots (private to your account)';
+    if (scope === 'users') return '/admin_snapshots (Administrators only)';
+    if (scope === 'all') return 'Shared /snapshots + isolated private & admin collections';
+    return '/snapshots (shared Estates CAFM repository)';
+  };
+
+  const openRestoreConfirm = (snapshot: DatabaseSnapshot) => {
+    const available = getAvailableSectionsInSnapshot(snapshot, {
+      isAdmin,
+      ownerUid,
+      allowImportedPrivate: true,
+    });
+    if (available.length === 0) {
+      setActionNotice({
+        type: 'error',
+        message:
+          snapshot.backupType === 'users' && !isAdmin
+            ? 'Only an Estates Administrator can restore a Users roster backup.'
+            : 'This backup does not contain any sections permitted for your account.',
+      });
+      return;
+    }
+    setRestoreConfirmSnapshot(snapshot);
+    setRestoreSelectedSections(available);
+  };
+
+  const toggleRestoreSection = (section: BackupSectionKey) => {
+    setRestoreSelectedSections((prev) =>
+      prev.includes(section) ? prev.filter((s) => s !== section) : [...prev, section]
+    );
+  };
+
+  const handleConfirmRestore = () => {
+    if (!restoreConfirmSnapshot || restoreSelectedSections.length === 0) return;
     try {
-      await onPullFromCloud();
+      onRestoreSnapshot(restoreConfirmSnapshot, restoreSelectedSections);
+      const sectionNames = restoreSelectedSections.map((s) => BACKUP_SECTION_MAP[s].label).join(', ');
       setActionNotice({
         type: 'success',
-        message: 'Successfully pulled all assets, PPM schedules, and contractors from Firebase Cloud DB.',
+        message: `Restored ${sectionNames} from "${restoreConfirmSnapshot.fileName}".`,
       });
+      setRestoreConfirmSnapshot(null);
+      setRestoreSelectedSections([]);
     } catch (err) {
       setActionNotice({
         type: 'error',
-        message: `Failed to pull from cloud: ${err instanceof Error ? err.message : String(err)}`,
+        message: `Restore failed: ${err instanceof Error ? err.message : String(err)}`,
       });
-    } finally {
-      setIsPullingAll(false);
     }
   };
 
-  const handlePushPpm = async () => {
-    setIsPushingPpm(true);
-    setActionNotice(null);
-    try {
-      await onPushPpmToCloud();
-      setActionNotice({
-        type: 'success',
-        message: `Successfully synchronized ${localPpmCount} PPM Schedule service dates to Cloud DB (/ppm_schedules).`,
-      });
-    } catch (err) {
-      setActionNotice({
-        type: 'error',
-        message: `Failed to sync PPM schedule to cloud: ${err instanceof Error ? err.message : String(err)}`,
-      });
-    } finally {
-      setIsPushingPpm(false);
-    }
-  };
-
-  const handlePullPpm = async () => {
-    setIsPullingPpm(true);
-    setActionNotice(null);
-    try {
-      await onPullPpmFromCloud();
-      setActionNotice({
-        type: 'success',
-        message: 'Successfully pulled latest PPM schedules from Cloud DB and refreshed Next Service Dates.',
-      });
-    } catch (err) {
-      setActionNotice({
-        type: 'error',
-        message: `Failed to pull PPM schedule from cloud: ${err instanceof Error ? err.message : String(err)}`,
-      });
-    } finally {
-      setIsPullingPpm(false);
-    }
-  };
-
-  const handlePushAssets = async () => {
-    setIsPushingAssets(true);
-    setActionNotice(null);
-    try {
-      await onPushAssetsToCloud();
-      setActionNotice({
-        type: 'success',
-        message: `Successfully synced ${localAssetsCount} Asset Register records to Cloud DB (/assets).`,
-      });
-    } catch (err) {
-      setActionNotice({
-        type: 'error',
-        message: `Failed to sync assets to cloud: ${err instanceof Error ? err.message : String(err)}`,
-      });
-    } finally {
-      setIsPushingAssets(false);
-    }
-  };
-
-  const handlePullAssets = async () => {
-    setIsPullingAssets(true);
-    setActionNotice(null);
-    try {
-      await onPullAssetsFromCloud();
-      setActionNotice({
-        type: 'success',
-        message: 'Successfully pulled latest Asset Register records from Cloud DB.',
-      });
-    } catch (err) {
-      setActionNotice({
-        type: 'error',
-        message: `Failed to pull assets from cloud: ${err instanceof Error ? err.message : String(err)}`,
-      });
-    } finally {
-      setIsPullingAssets(false);
-    }
-  };
-
-  const handlePushContractors = async () => {
-    setIsPushingContractors(true);
-    setActionNotice(null);
-    try {
-      await onPushContractorsToCloud();
-      setActionNotice({
-        type: 'success',
-        message: `Successfully synced ${localContractorsCount} Contractors to Cloud DB (/contractors).`,
-      });
-    } catch (err) {
-      setActionNotice({
-        type: 'error',
-        message: `Failed to sync contractors to cloud: ${err instanceof Error ? err.message : String(err)}`,
-      });
-    } finally {
-      setIsPushingContractors(false);
-    }
-  };
-
-  const handlePullContractors = async () => {
-    setIsPullingContractors(true);
-    setActionNotice(null);
-    try {
-      await onPullContractorsFromCloud();
-      setActionNotice({
-        type: 'success',
-        message: 'Successfully pulled latest Contractors from Cloud DB.',
-      });
-    } catch (err) {
-      setActionNotice({
-        type: 'error',
-        message: `Failed to pull contractors from cloud: ${err instanceof Error ? err.message : String(err)}`,
-      });
-    } finally {
-      setIsPullingContractors(false);
-    }
-  };
-
-  const handlePushChangeLogs = async () => {
-    if (!onPushChangeLogsToCloud) return;
-    setIsPushingChangeLogs(true);
-    setActionNotice(null);
-    try {
-      await onPushChangeLogsToCloud();
-      setActionNotice({
-        type: 'success',
-        message: `Successfully synced ${changeLogs.length} Change Log audit events to Cloud DB (/changelog).`,
-      });
-    } catch (err) {
-      setActionNotice({
-        type: 'error',
-        message: `Failed to sync Change Log to cloud: ${err instanceof Error ? err.message : String(err)}`,
-      });
-    } finally {
-      setIsPushingChangeLogs(false);
-    }
-  };
-
-  const handlePullChangeLogs = async () => {
-    if (!onPullChangeLogsFromCloud) return;
-    setIsPullingChangeLogs(true);
-    setActionNotice(null);
-    try {
-      await onPullChangeLogsFromCloud();
-      setActionNotice({
-        type: 'success',
-        message: 'Successfully pulled latest all-user Change Log entries from Cloud DB.',
-      });
-    } catch (err) {
-      setActionNotice({
-        type: 'error',
-        message: `Failed to pull Change Log from cloud: ${err instanceof Error ? err.message : String(err)}`,
-      });
-    } finally {
-      setIsPullingChangeLogs(false);
-    }
-  };
-
-  // Trigger manual snapshot with selected scope and current date as file name
   const handleTriggerSnapshot = async (target: SnapshotTarget) => {
+    if (selectedBackupScope === 'users' && !isAdmin) {
+      setActionNotice({
+        type: 'error',
+        message: 'Only an Estates Administrator can create a Users roster backup.',
+      });
+      return;
+    }
+    if (selectedBackupScope === 'my_jobs' && !ownerUid) {
+      setActionNotice({
+        type: 'error',
+        message: 'Sign in to back up your private My Jobs board.',
+      });
+      return;
+    }
+
     setIsCreatingSnapshot(true);
     setSnapshotTargetActive(target);
     setActionNotice(null);
@@ -409,41 +403,39 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
       const snapshot = await triggerDatabaseSnapshot({
         assets,
         contractors,
+        callouts,
+        personalJobs,
         changeLogs,
+        teamMembers: isAdmin ? teamMembers : [],
         target,
         backupType: selectedBackupScope,
         userEmail: user?.email,
+        ownerUid,
+        ownerName: ownerDisplayName,
+        isAdmin,
         includeTimeInFileName: storedSnapshots.some((s) => s.fileName === previewFileName),
         onSaveToCloud: user ? saveSnapshotToCloud : undefined,
       });
 
       await refreshSnapshots();
 
-      let targetLabel = '';
-      if (target === 'cloud_json') targetLabel = 'downloaded as Cloud JSON file';
-      else if (target === 'browser_storage') targetLabel = 'saved to Browser Storage';
-      else if (target === 'both') targetLabel = 'saved to Browser Storage and downloaded as Cloud JSON file';
-      else if (target === 'firestore_cloud') targetLabel = 'uploaded to Firestore Cloud collection';
-
-      const scopeName =
-        selectedBackupScope === 'ppm_schedule'
-          ? `PPM Schedule (${snapshot.ppmScheduleCount || 0} scheduled assets)`
-          : selectedBackupScope === 'assets'
-          ? `Asset Register (${snapshot.assetsCount} assets)`
-          : selectedBackupScope === 'contractors'
-          ? `Contractors (${snapshot.contractorsCount} vendors)`
-          : selectedBackupScope === 'changelog'
-          ? `Change Log (${snapshot.changeLogCount || 0} audit events)`
-          : `Full Database (${snapshot.assetsCount} assets, ${snapshot.contractorsCount} contractors)`;
+      const targetLabel =
+        target === 'cloud_json'
+          ? 'downloaded as JSON'
+          : target === 'browser_storage'
+          ? 'saved to browser storage'
+          : target === 'both'
+          ? 'saved locally, uploaded to cloud, and downloaded'
+          : 'uploaded to Firebase Cloud DB';
 
       setActionNotice({
         type: 'success',
-        message: `Backup created: "${snapshot.fileName}" [${scopeName}] ${targetLabel}.`,
+        message: `Backup created: "${snapshot.fileName}" (${getBackupScopeLabel(selectedBackupScope)}) — ${targetLabel}.`,
       });
     } catch (err) {
       setActionNotice({
         type: 'error',
-        message: `Backup creation failed: ${err instanceof Error ? err.message : String(err)}`,
+        message: `Backup failed: ${err instanceof Error ? err.message : String(err)}`,
       });
     } finally {
       setIsCreatingSnapshot(false);
@@ -451,43 +443,11 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
     }
   };
 
-  const handleToggleAutoSnapshot = (checked: boolean) => {
-    setAutoSnapshotSetting(checked);
-    setAutoSnapshotEnabled(checked);
-    setActionNotice({
-      type: 'info',
-      message: checked
-        ? 'Automatic daily snapshot enabled. Backups will trigger with the current date filename on startup.'
-        : 'Automatic daily snapshot disabled. Manual backups remain available.',
-    });
-  };
-
-  const handleToggleAutoPurge = async (checked: boolean) => {
-    setAutoPurgeSetting(checked);
-    setAutoPurgeEnabled(checked);
-    if (checked) {
-      const purgedCount = await purgeOldSnapshots(AUTO_PURGE_RETENTION_LIMIT);
-      await refreshSnapshots();
-      setActionNotice({
-        type: 'info',
-        message:
-          purgedCount > 0
-            ? `Auto-Purge enabled: Retained the ${AUTO_PURGE_RETENTION_LIMIT} most recent daily backups (${purgedCount} older backup${purgedCount > 1 ? 's' : ''} purged).`
-            : `Auto-Purge enabled: Configured to keep only the ${AUTO_PURGE_RETENTION_LIMIT} most recent daily backups to prevent browser storage overflow.`,
-      });
-    } else {
-      setActionNotice({
-        type: 'info',
-        message: 'Auto-Purge disabled. Standard backup history will be retained.',
-      });
-    }
-  };
-
   const handleDeleteSnapshot = async (snapshot: DatabaseSnapshot) => {
     await deleteSnapshotFromBrowserStorage(snapshot.id);
     if (user) {
       try {
-        await deleteSnapshotFromCloud(snapshot.id);
+        await deleteSnapshotFromCloud(snapshot);
       } catch (err) {
         console.warn('Failed to delete snapshot from cloud DB:', err);
       }
@@ -495,82 +455,18 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
     await refreshSnapshots();
     setActionNotice({
       type: 'info',
-      message: `Backup "${snapshot.fileName}" removed from storage.`,
+      message: `Backup "${snapshot.fileName}" deleted.`,
     });
   };
 
-  const handleClearAllSnapshots = async () => {
-    if (window.confirm('Are you sure you want to clear all stored backups from browser memory?')) {
-      await clearAllStoredSnapshots();
-      await refreshSnapshots();
-      setActionNotice({
-        type: 'info',
-        message: 'All stored backups have been removed from browser storage.',
-      });
-    }
-  };
-
-  const handleExecutePurge = async () => {
-    if (purgeConfirmInput.trim() !== 'PURGE') return;
-    setIsPurging(true);
-    setActionNotice(null);
-    try {
-      if (onPurgeAll) {
-        const result = await onPurgeAll();
-        await refreshSnapshots();
-        setStoredSnapshots([]);
-        setActionNotice({
-          type: 'success',
-          message: result.onlinePurged
-            ? `Complete System Purge Successful: All online cloud and local backups, assets, schedules, and contractors have been permanently cleared. ${result.countSummary}`
-            : 'Complete System Purge Successful: All local backups, assets, schedules, and contractors have been permanently cleared.',
-        });
-      } else {
-        await clearAllStoredSnapshots();
-        await refreshSnapshots();
-        setStoredSnapshots([]);
-        setActionNotice({
-          type: 'success',
-          message: 'All local backups, assets, schedules, and contractors have been purged.',
-        });
-      }
-      setIsPurgeModalOpen(false);
-      setPurgeConfirmInput('');
-    } catch (err) {
-      setActionNotice({
-        type: 'error',
-        message: `Purge operation failed: ${err instanceof Error ? err.message : String(err)}`,
-      });
-    } finally {
-      setIsPurging(false);
-    }
-  };
-
-  const handleConfirmRestore = () => {
-    if (!restoreConfirmSnapshot) return;
-    try {
-      onRestoreSnapshot(restoreConfirmSnapshot);
-      const scope = getSnapshotScope(restoreConfirmSnapshot);
-      let msg = `Database successfully restored from backup "${restoreConfirmSnapshot.fileName}".`;
-      if (scope === 'ppm_schedule') {
-        msg = `PPM Schedule restored from backup "${restoreConfirmSnapshot.fileName}". Updated service dates and frequencies.`;
-      } else if (scope === 'contractors') {
-        msg = `Contractors directory restored from backup "${restoreConfirmSnapshot.fileName}".`;
-      } else if (scope === 'changelog') {
-        msg = `Estates CAFM Change Log restored from backup "${restoreConfirmSnapshot.fileName}".`;
-      }
-
-      setActionNotice({
-        type: 'success',
-        message: msg,
-      });
-      setRestoreConfirmSnapshot(null);
-    } catch (err) {
-      setActionNotice({
-        type: 'error',
-        message: `Restore failed: ${err instanceof Error ? err.message : String(err)}`,
-      });
-    }
+  const handleClearLocalSnapshots = async () => {
+    await clearAllStoredSnapshots();
+    setConfirmClearLocal(false);
+    await refreshSnapshots();
+    setActionNotice({
+      type: 'info',
+      message: 'Local browser backup cache cleared. Cloud backups remain intact.',
+    });
   };
 
   const handleFileImport = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -588,14 +484,14 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
         const validation = validateSnapshotData(parsed);
 
         if (!validation.valid || !validation.snapshot) {
-          throw new Error(validation.error || 'Invalid backup snapshot file format.');
+          throw new Error(validation.error || 'Invalid Estates CAFM backup JSON format.');
         }
 
-        setRestoreConfirmSnapshot(validation.snapshot);
+        openRestoreConfirm(validation.snapshot);
       } catch (err) {
         setActionNotice({
           type: 'error',
-          message: `Failed to parse backup file: ${err instanceof Error ? err.message : String(err)}`,
+          message: `Could not import backup: ${err instanceof Error ? err.message : String(err)}`,
         });
       } finally {
         setIsImporting(false);
@@ -612,42 +508,230 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
     reader.readAsText(file);
   };
 
+  const handleToggleAutoSnapshot = (checked: boolean) => {
+    setAutoSnapshotSetting(checked);
+    setAutoSnapshotEnabled(checked);
+    setActionNotice({
+      type: 'info',
+      message: checked
+        ? 'Daily automatic local backup enabled.'
+        : 'Daily automatic local backup disabled.',
+    });
+  };
+
+  const handleToggleAutoPurge = async (checked: boolean) => {
+    setAutoPurgeSetting(checked);
+    setAutoPurgeEnabled(checked);
+    if (checked) {
+      const purgedCount = await purgeOldSnapshots(AUTO_PURGE_RETENTION_LIMIT * 4);
+      await refreshSnapshots();
+      setActionNotice({
+        type: 'info',
+        message:
+          purgedCount > 0
+            ? `Auto-purge enabled: pruned ${purgedCount} oldest local backup${purgedCount === 1 ? '' : 's'}.`
+            : 'Auto-purge enabled to keep local browser storage tidy.',
+      });
+    } else {
+      setActionNotice({
+        type: 'info',
+        message: 'Auto-purge disabled.',
+      });
+    }
+  };
+
+  const handleExecutePurge = async () => {
+    if (purgeConfirmInput.trim() !== 'PURGE') return;
+    setIsPurging(true);
+    setActionNotice(null);
+    try {
+      if (onPurgeAll) {
+        const result = await onPurgeAll();
+        await refreshSnapshots();
+        setStoredSnapshots([]);
+        setActionNotice({
+          type: 'success',
+          message: result.onlinePurged
+            ? `System purge completed: ${result.countSummary}`
+            : 'System purge completed: local data and backups cleared.',
+        });
+      } else {
+        await clearAllStoredSnapshots();
+        await refreshSnapshots();
+        setStoredSnapshots([]);
+        setActionNotice({
+          type: 'success',
+          message: 'Local backups and cached records cleared.',
+        });
+      }
+      setIsPurgeModalOpen(false);
+      setPurgeConfirmInput('');
+    } catch (err) {
+      setActionNotice({
+        type: 'error',
+        message: `Purge failed: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    } finally {
+      setIsPurging(false);
+    }
+  };
+
+  const runLiveSync = async (key: string, fn: () => Promise<void>, successMessage: string) => {
+    setSyncingAction(key);
+    setActionNotice(null);
+    try {
+      await fn();
+      setActionNotice({ type: 'success', message: successMessage });
+    } catch (err) {
+      setActionNotice({
+        type: 'error',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setSyncingAction(null);
+    }
+  };
+
+  const liveSyncRows: Array<{
+    key: BackupSectionKey;
+    label: string;
+    collection: string;
+    localCount: number;
+    cloudCount: number;
+    unit: string;
+    privatePerUser?: boolean;
+    adminOnly?: boolean;
+    disabled?: boolean;
+    onPush: () => Promise<void>;
+    onPull: () => Promise<void>;
+  }> = [
+    {
+      key: 'register',
+      label: 'Register',
+      collection: '/assets',
+      localCount: localAssetsCount,
+      cloudCount: cloudAssetsCount,
+      unit: 'assets',
+      onPush: onPushAssetsToCloud,
+      onPull: onPullAssetsFromCloud,
+    },
+    {
+      key: 'compliance_risk',
+      label: 'Compliance & Risk Intelligence',
+      collection: '/ppm_schedules',
+      localCount: localPpmCount,
+      cloudCount: cloudPpmCount,
+      unit: 'scheduled',
+      onPush: onPushPpmToCloud,
+      onPull: onPullPpmFromCloud,
+    },
+    {
+      key: 'contractors',
+      label: 'Contractors',
+      collection: '/contractors',
+      localCount: localContractorsCount,
+      cloudCount: cloudContractorsCount,
+      unit: 'contractors',
+      onPush: onPushContractorsToCloud,
+      onPull: onPullContractorsFromCloud,
+    },
+    {
+      key: 'callouts',
+      label: 'Callouts',
+      collection: '/callouts',
+      localCount: callouts.length,
+      cloudCount: cloudCalloutsCount,
+      unit: 'callouts',
+      onPush: onPushCalloutsToCloud,
+      onPull: onPullCalloutsFromCloud,
+    },
+    {
+      key: 'my_jobs',
+      label: 'My Jobs',
+      collection: '/personal_jobs',
+      localCount: myOwnedJobsCount,
+      cloudCount: cloudPersonalJobsCount,
+      unit: 'jobs',
+      privatePerUser: true,
+      disabled: !user,
+      onPush: onPushPersonalJobsToCloud,
+      onPull: onPullPersonalJobsFromCloud,
+    },
+    {
+      key: 'changelog',
+      label: 'Change Log',
+      collection: '/changelog',
+      localCount: changeLogs.length,
+      cloudCount: cloudChangeLogsCount,
+      unit: 'events',
+      onPush: async () => {
+        if (onPushChangeLogsToCloud) await onPushChangeLogsToCloud();
+      },
+      onPull: async () => {
+        if (onPullChangeLogsFromCloud) await onPullChangeLogsFromCloud();
+      },
+    },
+    {
+      key: 'users',
+      label: 'Users',
+      collection: '/team_members',
+      localCount: teamMembers.length,
+      cloudCount: cloudUsersCount,
+      unit: 'users',
+      adminOnly: true,
+      disabled: !isAdmin,
+      onPush: onPushUsersToCloud,
+      onPull: onPullUsersFromCloud,
+    },
+  ];
+
+  const restoreAvailableSections = restoreConfirmSnapshot
+    ? getAvailableSectionsInSnapshot(restoreConfirmSnapshot, {
+        isAdmin,
+        ownerUid,
+        allowImportedPrivate: true,
+      })
+    : [];
+  const restoreHasLockedUsers = Boolean(
+    restoreConfirmSnapshot &&
+      !isAdmin &&
+      restoreConfirmSnapshot.teamMembers &&
+      restoreConfirmSnapshot.teamMembers.length > 0
+  );
+
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="cloud-sync-modal-title"
     >
       <div
         id="cloud-sync-modal"
-        className="bg-white border-2 border-slate-300 rounded-xl shadow-2xl max-w-4xl w-full p-5 sm:p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150 max-h-[92vh] flex flex-col"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden text-slate-900 dark:text-slate-100"
       >
         {/* Header */}
-        <div className="flex items-start justify-between border-b border-slate-200 pb-3 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-lg bg-blue-900 text-white shrink-0 shadow-xs">
-              <Database className="w-6 h-6" />
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 bg-white dark:bg-slate-900">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2 rounded-lg bg-slate-900 dark:bg-slate-800 text-white shrink-0">
+              <Database className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-lg font-black text-slate-900 uppercase tracking-tight">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h3 id="cloud-sync-modal-title" className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
                   Cloud Backups &amp; Data Sync
                 </h3>
-                <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-purple-100 text-purple-900 border border-purple-200">
-                  Separated Backups
+                <span className="text-xs text-slate-500 dark:text-slate-400 font-normal">
+                  Estates CAFM · 7 individual sections
                 </span>
-                {user && (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-900 border border-emerald-200 flex items-center gap-1">
-                    <Check className="w-3 h-3" /> Live Firebase
-                  </span>
-                )}
               </div>
-              <p className="text-xs text-slate-500 font-medium">
-                Independent cloud sync &amp; backups for PPM Schedule, Asset Register, Contractors, and Change Log
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                Create, restore, or live-sync individual sections or the complete database
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="flex items-center gap-2 shrink-0">
             <button
               id="btn-open-purge-modal"
               type="button"
@@ -655,16 +739,17 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 setPurgeConfirmInput('');
                 setIsPurgeModalOpen(true);
               }}
-              className="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-300 text-red-700 hover:text-red-900 text-xs font-black uppercase tracking-wider transition flex items-center gap-1.5 cursor-pointer shadow-2xs hover:border-red-500"
-              title="Purge all online cloud and local backups, assets, schedules, and contractors"
+              className="px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-950/60 text-red-700 dark:text-red-300 text-xs font-medium transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              title="Permanently purge all cloud and local data"
             >
-              <Trash2 className="w-3.5 h-3.5 text-red-600" />
+              <Trash2 className="w-3.5 h-3.5" />
               <span>Purge</span>
             </button>
             <button
               id="btn-close-cloud-sync-modal"
+              type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
               aria-label="Close modal"
             >
               <X className="w-5 h-5" />
@@ -672,405 +757,289 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex border-b border-slate-200 gap-2 shrink-0">
-          <button
-            id="tab-snapshots"
-            type="button"
-            onClick={() => setActiveTab('snapshots')}
-            className={`pb-2.5 px-3 text-xs font-black uppercase tracking-wider transition-colors flex items-center gap-2 cursor-pointer border-b-2 ${
-              activeTab === 'snapshots'
-                ? 'border-blue-900 text-blue-900'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <Calendar className="w-4 h-4" />
-            <span>Database Backups &amp; Snapshots ({storedSnapshots.length})</span>
-          </button>
-          <button
-            id="tab-cloud-sync"
-            type="button"
-            onClick={() => setActiveTab('cloud_sync')}
-            className={`pb-2.5 px-3 text-xs font-black uppercase tracking-wider transition-colors flex items-center gap-2 cursor-pointer border-b-2 ${
-              activeTab === 'cloud_sync'
-                ? 'border-blue-900 text-blue-900'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <Cloud className="w-4 h-4" />
-            <span>Live Cloud Synchronization</span>
-            {user && cloudSyncStatus === 'connected' && (
-              <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
-            )}
-          </button>
+        {/* Tab Bar */}
+        <div className="px-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 shrink-0 bg-slate-50/60 dark:bg-slate-900/80">
+          <div className="flex items-center gap-1">
+            <button
+              id="tab-snapshots"
+              type="button"
+              onClick={() => setActiveTab('snapshots')}
+              className={`py-2.5 px-3 text-xs font-medium transition flex items-center gap-2 cursor-pointer border-b-2 whitespace-nowrap shrink-0 ${
+                activeTab === 'snapshots'
+                  ? 'border-blue-700 dark:border-blue-400 text-blue-800 dark:text-blue-300'
+                  : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <Calendar className="w-4 h-4" />
+              <span>Database Backups</span>
+              <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+                ({storedSnapshots.length})
+              </span>
+            </button>
+            <button
+              id="tab-cloud-sync"
+              type="button"
+              onClick={() => setActiveTab('cloud_sync')}
+              className={`py-2.5 px-3 text-xs font-medium transition flex items-center gap-2 cursor-pointer border-b-2 whitespace-nowrap shrink-0 ${
+                activeTab === 'cloud_sync'
+                  ? 'border-blue-700 dark:border-blue-400 text-blue-800 dark:text-blue-300'
+                  : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <Cloud className="w-4 h-4" />
+              <span>Live Cloud Sync</span>
+              {user && cloudSyncStatus === 'connected' && (
+                <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" title="Connected to Firestore" />
+              )}
+            </button>
+          </div>
+
+          <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+            <span>{todayStr}</span>
+            <span>·</span>
+            <span>{hasSnapshotToday ? 'Backed up today' : 'No backup today'}</span>
+          </div>
         </div>
 
-        {/* Notification Alert Banner */}
-        {actionNotice && (
+        {/* Inline Status Notice */}
+        {(actionNotice || errorMessage) && (
           <div
             id="snapshot-action-notice"
-            className={`p-3 rounded-lg text-xs flex items-start gap-2 border shrink-0 ${
-              actionNotice.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                : actionNotice.type === 'error'
-                ? 'bg-red-50 border-red-200 text-red-900'
-                : 'bg-blue-50 border-blue-200 text-blue-900'
+            className={`mx-5 mt-3 px-3.5 py-2.5 rounded-lg text-xs flex items-start justify-between gap-3 border shrink-0 ${
+              actionNotice?.type === 'success'
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-200'
+                : actionNotice?.type === 'error' || (!actionNotice && errorMessage)
+                ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800/60 text-red-900 dark:text-red-200'
+                : 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800/60 text-blue-900 dark:text-blue-200'
             }`}
           >
-            {actionNotice.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700 mt-0.5" />
-            ) : actionNotice.type === 'error' ? (
-              <AlertCircle className="w-4 h-4 shrink-0 text-red-700 mt-0.5" />
-            ) : (
-              <ShieldCheck className="w-4 h-4 shrink-0 text-blue-700 mt-0.5" />
+            <div className="flex items-start gap-2">
+              {actionNotice?.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400 mt-0.5" />
+              ) : actionNotice?.type === 'error' || (!actionNotice && errorMessage) ? (
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-600 dark:text-red-400 mt-0.5" />
+              ) : (
+                <ShieldCheck className="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400 mt-0.5" />
+              )}
+              <span>{actionNotice?.message || errorMessage}</span>
+            </div>
+            {actionNotice && (
+              <button
+                type="button"
+                onClick={() => setActionNotice(null)}
+                className="text-current opacity-60 hover:opacity-100 cursor-pointer"
+                aria-label="Dismiss notice"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             )}
-            <span className="font-medium">{actionNotice.message}</span>
           </div>
         )}
 
-        {/* Tab 1: Database Snapshots & Backups */}
+        {/* TAB 1: DATABASE BACKUPS & SNAPSHOTS */}
         {activeTab === 'snapshots' && (
-          <div className="overflow-y-auto space-y-4 pr-1 flex-1">
-            {/* Step 1: Select Backup Scope (Separate PPM vs Asset List vs Contractors) */}
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+          <div className="p-5 overflow-y-auto space-y-5 flex-1">
+            {/* Step 1: Backup Scope Picker */}
+            <section className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                  <Filter className="w-3.5 h-3.5 text-blue-900" />
-                  Select Backup Scope (Kept Strictly Separate):
-                </span>
-                <span className="px-2 py-0.5 bg-blue-900 text-white rounded text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5" />
-                  Today: {todayStr}
+                <div>
+                  <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                    Create a Backup
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Choose an individual section or back up all sections at once.
+                  </p>
+                </div>
+                <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700">
+                  {previewFileName}
                 </span>
               </div>
 
-              {/* 5 Scope Selector Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-                {/* 1. PPM Schedule Backup */}
-                <button
-                  type="button"
-                  onClick={() => setSelectedBackupScope('ppm_schedule')}
-                  className={`p-3 rounded-lg border-2 text-left transition cursor-pointer flex flex-col justify-between ${
-                    selectedBackupScope === 'ppm_schedule'
-                      ? 'border-purple-600 bg-purple-50/70 text-purple-950 shadow-xs'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="p-1.5 rounded-md bg-purple-100 text-purple-800">
-                      <CalendarRange className="w-4 h-4" />
-                    </span>
-                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-purple-200/80 text-purple-900">
-                      SEPARATE
-                    </span>
-                  </div>
-                  <div className="mt-2">
-                    <p className="text-xs font-black uppercase tracking-tight">PPM Schedule</p>
-                    <p className="text-[11px] text-slate-500 mt-0.5 font-medium leading-snug">
-                      Next service dates, frequencies &amp; task assignments only
-                    </p>
-                  </div>
-                  <span className="mt-2 text-[10px] font-bold text-purple-800 font-mono">
-                    {localPpmCount} scheduled items
-                  </span>
-                </button>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {/* Individual 7 sections */}
+                {BACKUP_SECTIONS.map((sec) => {
+                  const Icon = getSectionIcon(sec.key);
+                  const isLockedAdmin = Boolean(sec.adminOnly && !isAdmin);
+                  const isSelected = selectedBackupScope === sec.key;
 
-                {/* 2. Asset List Backup */}
-                <button
-                  type="button"
-                  onClick={() => setSelectedBackupScope('assets')}
-                  className={`p-3 rounded-lg border-2 text-left transition cursor-pointer flex flex-col justify-between ${
-                    selectedBackupScope === 'assets'
-                      ? 'border-blue-600 bg-blue-50/70 text-blue-950 shadow-xs'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="p-1.5 rounded-md bg-blue-100 text-blue-800">
-                      <Building2 className="w-4 h-4" />
-                    </span>
-                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-blue-200/80 text-blue-900">
-                      SEPARATE
-                    </span>
-                  </div>
-                  <div className="mt-2">
-                    <p className="text-xs font-black uppercase tracking-tight">Asset Register</p>
-                    <p className="text-[11px] text-slate-500 mt-0.5 font-medium leading-snug">
-                      CAFM equipment catalog, locations, BSRIA &amp; SFG20 codes
-                    </p>
-                  </div>
-                  <span className="mt-2 text-[10px] font-bold text-blue-800 font-mono">
-                    {localAssetsCount} assets
-                  </span>
-                </button>
+                  return (
+                    <button
+                      key={sec.key}
+                      id={`btn-scope-${sec.key}`}
+                      type="button"
+                      disabled={isLockedAdmin}
+                      onClick={() => setSelectedBackupScope(sec.key)}
+                      className={`p-3 rounded-lg border text-left transition flex flex-col justify-between gap-2 ${
+                        isLockedAdmin
+                          ? 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 opacity-55 cursor-not-allowed'
+                          : isSelected
+                          ? 'border-blue-600 dark:border-blue-500 bg-blue-50/70 dark:bg-blue-950/30 ring-1 ring-blue-600/20 cursor-pointer'
+                          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`p-1.5 rounded-md ${
+                            isSelected
+                              ? 'bg-blue-600 text-white'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          <Icon className="w-4 h-4" />
+                        </span>
+                        {sec.privatePerUser && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            <Lock className="w-3 h-3" /> Private
+                          </span>
+                        )}
+                        {sec.adminOnly && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                            <Lock className="w-3 h-3" /> Admin
+                          </span>
+                        )}
+                      </div>
 
-                {/* 3. Contractors Backup */}
-                <button
-                  type="button"
-                  onClick={() => setSelectedBackupScope('contractors')}
-                  className={`p-3 rounded-lg border-2 text-left transition cursor-pointer flex flex-col justify-between ${
-                    selectedBackupScope === 'contractors'
-                      ? 'border-amber-600 bg-amber-50/70 text-amber-950 shadow-xs'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="p-1.5 rounded-md bg-amber-100 text-amber-800">
-                      <Users className="w-4 h-4" />
-                    </span>
-                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-900">
-                      SEPARATE
-                    </span>
-                  </div>
-                  <div className="mt-2">
-                    <p className="text-xs font-black uppercase tracking-tight">Contractors</p>
-                    <p className="text-[11px] text-slate-500 mt-0.5 font-medium leading-snug">
-                      Specialist trades, accounts, SLAs &amp; emergency hotlines
-                    </p>
-                  </div>
-                  <span className="mt-2 text-[10px] font-bold text-amber-800 font-mono">
-                    {localContractorsCount} vendors
-                  </span>
-                </button>
+                      <div>
+                        <p className="text-xs font-semibold text-slate-900 dark:text-white leading-snug">
+                          {sec.label}
+                        </p>
+                        <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-0.5">
+                          {isLockedAdmin ? 'Administrators only' : getLocalCountForScope(sec.key)}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
 
-                {/* 4. Estates CAFM Change Log Backup */}
+                {/* All Sections tile */}
                 <button
-                  id="btn-scope-changelog"
-                  type="button"
-                  onClick={() => setSelectedBackupScope('changelog')}
-                  className={`p-3 rounded-lg border-2 text-left transition cursor-pointer flex flex-col justify-between ${
-                    selectedBackupScope === 'changelog'
-                      ? 'border-indigo-600 bg-indigo-50/70 text-indigo-950 shadow-xs'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="p-1.5 rounded-md bg-indigo-100 text-indigo-800">
-                      <History className="w-4 h-4" />
-                    </span>
-                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-indigo-200/80 text-indigo-900">
-                      SEPARATE
-                    </span>
-                  </div>
-                  <div className="mt-2">
-                    <p className="text-xs font-black uppercase tracking-tight">Change Log</p>
-                    <p className="text-[11px] text-slate-500 mt-0.5 font-medium leading-snug">
-                      All-user audit trail, timestamps &amp; modification history
-                    </p>
-                  </div>
-                  <span className="mt-2 text-[10px] font-bold text-indigo-800 font-mono">
-                    {changeLogs.length} events
-                  </span>
-                </button>
-
-                {/* 5. Complete System Backup */}
-                <button
+                  id="btn-scope-all"
                   type="button"
                   onClick={() => setSelectedBackupScope('all')}
-                  className={`p-3 rounded-lg border-2 text-left transition cursor-pointer flex flex-col justify-between ${
+                  className={`p-3 rounded-lg border text-left transition flex flex-col justify-between gap-2 cursor-pointer ${
                     selectedBackupScope === 'all'
-                      ? 'border-emerald-600 bg-emerald-50/70 text-emerald-950 shadow-xs'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                      ? 'border-blue-600 dark:border-blue-500 bg-blue-50/70 dark:bg-blue-950/30 ring-1 ring-blue-600/20'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="p-1.5 rounded-md bg-emerald-100 text-emerald-800">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`p-1.5 rounded-md ${
+                        selectedBackupScope === 'all'
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
                       <Layers className="w-4 h-4" />
                     </span>
-                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-200/80 text-emerald-900">
-                      FULL
+                    <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                      Complete
                     </span>
                   </div>
-                  <div className="mt-2">
-                    <p className="text-xs font-black uppercase tracking-tight">Complete System</p>
-                    <p className="text-[11px] text-slate-500 mt-0.5 font-medium leading-snug">
-                      All assets, PPM schedules, contractors &amp; change log
+                  <div>
+                    <p className="text-xs font-semibold text-slate-900 dark:text-white leading-snug">
+                      All Sections
+                    </p>
+                    <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-0.5">
+                      {getLocalCountForScope('all')}
                     </p>
                   </div>
-                  <span className="mt-2 text-[10px] font-bold text-emerald-800 font-mono">
-                    All Entities
-                  </span>
                 </button>
               </div>
 
-              {/* Dynamic Target File Name Preview */}
-              <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-slate-700">Generated File Name:</span>
-                  <code className="bg-white border border-slate-300 px-2 py-0.5 rounded text-xs font-mono font-black text-blue-950 shadow-2xs">
-                    {previewFileName}
-                  </code>
+              {/* Save Action Row */}
+              <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="text-xs text-slate-600 dark:text-slate-300 space-y-0.5">
+                  <p className="font-medium text-slate-900 dark:text-white">
+                    Scope: {getBackupScopeLabel(selectedBackupScope)}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Cloud target: <span className="font-mono">{getCloudDestinationHint(selectedBackupScope)}</span>
+                  </p>
                 </div>
-                <span className="text-[11px] text-slate-500 font-medium">
-                  {selectedBackupScope === 'ppm_schedule' && 'Only extracts PPM schedule data, preserving asset & contractor separation'}
-                  {selectedBackupScope === 'assets' && 'Only extracts asset register data, excluding contractors'}
-                  {selectedBackupScope === 'contractors' && 'Only extracts contractor vendor records'}
-                  {selectedBackupScope === 'changelog' && 'Only extracts Estates CAFM Change Log audit events from all users'}
-                  {selectedBackupScope === 'all' && 'Comprehensive full-database snapshot'}
-                </span>
-              </div>
-            </div>
 
-            {/* Trigger Actions for Selected Scope */}
-            <div>
-              <p className="text-[11px] font-black text-slate-500 uppercase tracking-wider mb-2">
-                Export / Save Selected Backup ({selectedBackupScope.replace('_', ' ').toUpperCase()})
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                {/* 1. Cloud JSON File */}
-                <button
-                  id="btn-snapshot-cloud-json"
-                  type="button"
-                  onClick={() => handleTriggerSnapshot('cloud_json')}
-                  disabled={isCreatingSnapshot}
-                  className="p-3 rounded-lg border-2 border-blue-900 bg-blue-950 text-white hover:bg-blue-900 transition flex flex-col items-start gap-1.5 cursor-pointer shadow-xs disabled:opacity-50 text-left group"
-                >
-                  <div className="flex items-center justify-between w-full">
-                    <span className="p-1.5 bg-blue-900 rounded-md text-white group-hover:scale-105 transition-transform">
-                      <DownloadCloud className="w-4 h-4" />
-                    </span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 bg-blue-800 text-blue-100 rounded">
-                      .JSON
-                    </span>
-                  </div>
-                  <span className="text-xs font-black uppercase tracking-wider mt-1">
-                    Download Cloud JSON
-                  </span>
-                  <span className="text-[11px] text-blue-200">
-                    Exports {previewFileName}
-                  </span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {user && (
+                    <button
+                      id="btn-snapshot-firestore"
+                      type="button"
+                      onClick={() => handleTriggerSnapshot('firestore_cloud')}
+                      disabled={isCreatingSnapshot}
+                      className="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-medium transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                    >
+                      <UploadCloud className="w-3.5 h-3.5" />
+                      <span>
+                        {isCreatingSnapshot && snapshotTargetActive === 'firestore_cloud'
+                          ? 'Uploading...'
+                          : 'Save to Cloud DB'}
+                      </span>
+                    </button>
+                  )}
 
-                {/* 2. Browser Storage */}
-                <button
-                  id="btn-snapshot-browser-storage"
-                  type="button"
-                  onClick={() => handleTriggerSnapshot('browser_storage')}
-                  disabled={isCreatingSnapshot}
-                  className="p-3 rounded-lg border-2 border-slate-300 bg-white text-slate-800 hover:bg-slate-50 hover:border-slate-400 transition flex flex-col items-start gap-1.5 cursor-pointer shadow-xs disabled:opacity-50 text-left group"
-                >
-                  <div className="flex items-center justify-between w-full">
-                    <span className="p-1.5 bg-slate-100 border border-slate-200 rounded-md text-slate-700 group-hover:scale-105 transition-transform">
-                      <HardDrive className="w-4 h-4 text-slate-700" />
-                    </span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">
-                      LOCAL
-                    </span>
-                  </div>
-                  <span className="text-xs font-black uppercase tracking-wider mt-1 text-slate-900">
-                    Browser Storage (IndexedDB)
-                  </span>
-                  <span className="text-[11px] text-slate-500">
-                    Saves backup point into local browser memory
-                  </span>
-                </button>
-
-                {/* 3. Dual Backup */}
-                <button
-                  id="btn-snapshot-both"
-                  type="button"
-                  onClick={() => handleTriggerSnapshot('both')}
-                  disabled={isCreatingSnapshot}
-                  className="p-3 rounded-lg border-2 border-emerald-700 bg-emerald-800 text-white hover:bg-emerald-700 transition flex flex-col items-start gap-1.5 cursor-pointer shadow-xs disabled:opacity-50 text-left group"
-                >
-                  <div className="flex items-center justify-between w-full">
-                    <span className="p-1.5 bg-emerald-700 rounded-md text-white group-hover:scale-105 transition-transform">
-                      <ShieldCheck className="w-4 h-4" />
-                    </span>
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 bg-emerald-900 text-emerald-100 rounded">
-                      DUAL
-                    </span>
-                  </div>
-                  <span className="text-xs font-black uppercase tracking-wider mt-1">
-                    Dual Backup (Both)
-                  </span>
-                  <span className="text-[11px] text-emerald-100">
-                    Saves locally AND downloads JSON file
-                  </span>
-                </button>
-              </div>
-
-              {/* Firestore Cloud Snapshot Option if signed in */}
-              {user && (
-                <div className="mt-2.5 flex items-center justify-between p-2.5 bg-purple-50/80 border border-purple-200 rounded-lg">
-                  <div className="flex items-center gap-2">
-                    <Cloud className="w-4 h-4 text-purple-900" />
-                    <span className="text-xs font-bold text-purple-900">
-                      Sync to Firebase Firestore /snapshots Collection:
-                    </span>
-                  </div>
                   <button
-                    id="btn-snapshot-firestore"
+                    id="btn-snapshot-cloud-json"
                     type="button"
-                    onClick={() => handleTriggerSnapshot('firestore_cloud')}
+                    onClick={() => handleTriggerSnapshot('cloud_json')}
                     disabled={isCreatingSnapshot}
-                    className="px-2.5 py-1 rounded bg-purple-900 hover:bg-purple-800 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-medium transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
                   >
-                    <UploadCloud className="w-3.5 h-3.5" />
-                    <span>Upload {selectedBackupScope.replace('_', ' ').toUpperCase()} Backup to Cloud DB</span>
+                    <DownloadCloud className="w-3.5 h-3.5" />
+                    <span>Download JSON</span>
+                  </button>
+
+                  <button
+                    id="btn-snapshot-browser-storage"
+                    type="button"
+                    onClick={() => handleTriggerSnapshot('browser_storage')}
+                    disabled={isCreatingSnapshot}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-medium transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                  >
+                    <HardDrive className="w-3.5 h-3.5" />
+                    <span>Save Locally</span>
+                  </button>
+
+                  <button
+                    id="btn-snapshot-both"
+                    type="button"
+                    onClick={() => handleTriggerSnapshot('both')}
+                    disabled={isCreatingSnapshot}
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 text-xs font-medium transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>Save All Targets</span>
                   </button>
                 </div>
-              )}
-            </div>
+              </div>
+            </section>
 
-            {/* Saved Backups Repository Table with Scope Filter */}
-            <div className="space-y-2.5 pt-2 border-t border-slate-200">
+            {/* Step 2: Saved Backups Repository */}
+            <section className="space-y-3 pt-4 border-t border-slate-200 dark:border-slate-800">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <p className="text-[11px] font-black text-slate-500 uppercase tracking-wider">
-                    Saved Backups Repository ({storedSnapshots.length})
+                <div>
+                  <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                    Saved Backups Repository
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Restore any individual backup, cherry-pick sections from an All backup, or restore all latest backups together.
                   </p>
-                  {/* Scope filter pills */}
-                  <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[10px] font-bold">
-                    <button
-                      type="button"
-                      onClick={() => setHistoryFilterScope('all')}
-                      className={`px-2 py-0.5 rounded cursor-pointer ${
-                        historyFilterScope === 'all' ? 'bg-white text-blue-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                    >
-                      All
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setHistoryFilterScope('ppm_schedule')}
-                      className={`px-2 py-0.5 rounded cursor-pointer ${
-                        historyFilterScope === 'ppm_schedule' ? 'bg-purple-600 text-white shadow-2xs' : 'text-slate-500 hover:text-purple-800'
-                      }`}
-                    >
-                      PPM
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setHistoryFilterScope('assets')}
-                      className={`px-2 py-0.5 rounded cursor-pointer ${
-                        historyFilterScope === 'assets' ? 'bg-blue-600 text-white shadow-2xs' : 'text-slate-500 hover:text-blue-800'
-                      }`}
-                    >
-                      Assets
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setHistoryFilterScope('contractors')}
-                      className={`px-2 py-0.5 rounded cursor-pointer ${
-                        historyFilterScope === 'contractors' ? 'bg-amber-600 text-white shadow-2xs' : 'text-slate-500 hover:text-amber-800'
-                      }`}
-                    >
-                      Contractors
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setHistoryFilterScope('changelog')}
-                      className={`px-2 py-0.5 rounded cursor-pointer ${
-                        historyFilterScope === 'changelog' ? 'bg-indigo-600 text-white shadow-2xs' : 'text-slate-500 hover:text-indigo-800'
-                      }`}
-                    >
-                      Change Log
-                    </button>
-                  </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {combinedLatestResult.snapshot && (
+                    <button
+                      id="btn-restore-all-latest"
+                      type="button"
+                      onClick={() => openRestoreConfirm(combinedLatestResult.snapshot!)}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-medium transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                      title="Combine the latest available backup for each section and restore all or selected sections"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>
+                        Restore All Latest ({combinedLatestResult.snapshot.includedSections?.length || 0})
+                      </span>
+                    </button>
+                  )}
+
                   <input
                     type="file"
                     ref={fileInputRef}
@@ -1083,768 +1052,619 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={isImporting}
-                    className="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
-                    title="Import backup from external JSON file"
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <Upload className="w-3 h-3 text-slate-600" />
-                    <span>{isImporting ? 'Reading...' : 'Import Backup JSON'}</span>
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{isImporting ? 'Reading...' : 'Import JSON'}</span>
                   </button>
-                  {storedSnapshots.length > 0 && (
+
+                  {storedSnapshots.length > 0 && !confirmClearLocal && (
                     <button
                       type="button"
-                      onClick={handleClearAllSnapshots}
-                      className="px-2 py-1 rounded text-slate-600 hover:bg-slate-100 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
-                      title="Clear local backup history from browser"
+                      onClick={() => setConfirmClearLocal(true)}
+                      className="px-2.5 py-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-red-700 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium transition cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      <Trash2 className="w-3 h-3 text-slate-500" />
-                      <span>Clear Backups</span>
+                      Clear Local
                     </button>
                   )}
-                  <button
-                    id="btn-tab-purge-all"
-                    type="button"
-                    onClick={() => {
-                      setPurgeConfirmInput('');
-                      setIsPurgeModalOpen(true);
-                    }}
-                    className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-700 text-white text-xs font-black uppercase tracking-wider transition flex items-center gap-1 cursor-pointer shadow-xs"
-                    title="Purge all backups, assets, schedules, and contractors (online & local)"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                    <span>Purge</span>
-                  </button>
+                  {confirmClearLocal && (
+                    <div className="flex items-center gap-1.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 px-2.5 py-1 rounded-lg">
+                      <span className="text-[11px] text-red-800 dark:text-red-200">Clear browser cache?</span>
+                      <button
+                        type="button"
+                        onClick={handleClearLocalSnapshots}
+                        className="text-[11px] font-semibold text-red-700 dark:text-red-300 underline cursor-pointer"
+                      >
+                        Confirm
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClearLocal(false)}
+                        className="text-[11px] text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer ml-1"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {filteredSnapshots.length === 0 ? (
-                <div className="text-center py-6 border-2 border-dashed border-slate-200 rounded-lg bg-slate-50/50">
-                  <Database className="w-8 h-8 mx-auto text-slate-300 mb-1" />
-                  <p className="text-xs font-bold text-slate-700">No backups found for this scope</p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Select a scope above and click "Download Cloud JSON" or "Browser Storage" to create one.
+              {/* Filter Bar */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {(
+                  [
+                    { key: 'everything', label: 'All Backups' },
+                    { key: 'all', label: 'All Sections' },
+                    ...BACKUP_SECTIONS.filter((s) => !s.adminOnly || isAdmin).map((s) => ({
+                      key: s.key as HistoryFilterOption,
+                      label: s.shortLabel,
+                    })),
+                  ] as Array<{ key: HistoryFilterOption; label: string }>
+                ).map((item) => {
+                  const count =
+                    item.key === 'everything'
+                      ? storedSnapshots.length
+                      : storedSnapshots.filter((s) => normalizeBackupScope(s) === item.key).length;
+                  const active = historyFilter === item.key;
+
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => setHistoryFilter(item.key)}
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer whitespace-nowrap shrink-0 border ${
+                        active
+                          ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
+                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {item.label}{' '}
+                      <span className="font-mono tabular-nums opacity-75">({count})</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Repository List */}
+              {isLoadingSnapshots ? (
+                <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 rounded-lg">
+                  <RefreshCw className="w-4 h-4 animate-spin inline mr-2" />
+                  Loading cloud and local backups...
+                </div>
+              ) : filteredSnapshots.length === 0 ? (
+                <div className="p-8 text-center border border-dashed border-slate-300 dark:border-slate-700 rounded-lg space-y-1">
+                  <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                    No backups found for this filter.
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Select a section above and save a backup, or import an existing JSON snapshot.
                   </p>
                 </div>
               ) : (
-                <div className="border border-slate-200 rounded-lg overflow-hidden max-h-56 overflow-y-auto">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead className="bg-slate-100 text-slate-600 font-bold uppercase text-[10px] tracking-wider sticky top-0 z-10">
-                      <tr>
-                        <th className="p-2.5">Backup Scope</th>
-                        <th className="p-2.5">File Name</th>
-                        <th className="p-2.5">Date &amp; Time</th>
-                        <th className="p-2.5">Records</th>
-                        <th className="p-2.5 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 bg-white">
-                      {filteredSnapshots.map((snap) => {
-                        const scope = getSnapshotScope(snap);
-                        return (
-                          <tr key={snap.id} className="hover:bg-slate-50 transition-colors">
-                            <td className="p-2.5">
-                              {scope === 'ppm_schedule' ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-purple-100 text-purple-900 border border-purple-200">
-                                  <CalendarRange className="w-3 h-3" /> PPM Schedule
-                                </span>
-                              ) : scope === 'assets' ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-900 border border-blue-200">
-                                  <Building2 className="w-3 h-3" /> Asset List
-                                </span>
-                              ) : scope === 'contractors' ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-200">
-                                  <Users className="w-3 h-3" /> Contractors
-                                </span>
-                              ) : scope === 'changelog' ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-indigo-100 text-indigo-900 border border-indigo-200">
-                                  <History className="w-3 h-3" /> Change Log
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-900 border border-emerald-200">
-                                  <Layers className="w-3 h-3" /> Full Database
-                                </span>
-                              )}
-                            </td>
-                            <td className="p-2.5 font-mono text-[11px] font-bold text-slate-900">
-                              <span className="truncate max-w-[200px] block" title={snap.fileName}>
+                <div className="border border-slate-200 dark:border-slate-800 rounded-lg divide-y divide-slate-200 dark:divide-slate-800 overflow-hidden">
+                  {filteredSnapshots.map((snap) => {
+                    const scope = normalizeBackupScope(snap);
+                    const ScopeIcon = getSectionIcon(scope);
+                    const isPrivate = scope === 'my_jobs';
+                    const isUsersScope = scope === 'users';
+                    const isCloud = snap.target === 'firestore_cloud' || snap.target === 'both';
+
+                    return (
+                      <div
+                        key={snap.id}
+                        className="px-3.5 py-2.5 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                      >
+                        <div className="flex items-start gap-3 min-w-0">
+                          <span className="p-1.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0 mt-0.5">
+                            <ScopeIcon className="w-4 h-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                                {getBackupScopeLabel(scope)}
+                              </span>
+                              <span className="text-slate-300 dark:text-slate-700">·</span>
+                              <span className="font-mono text-xs text-slate-600 dark:text-slate-300 truncate max-w-[260px] sm:max-w-xs" title={snap.fileName}>
                                 {snap.fileName}
                               </span>
-                            </td>
-                            <td className="p-2.5 text-slate-600 text-[11px]">
-                              <div>{snap.snapshotDate}</div>
-                              <span className="text-[10px] text-slate-400">
-                                {new Date(snap.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                              </span>
-                            </td>
-                            <td className="p-2.5 text-slate-700 text-[11px]">
-                              {scope === 'ppm_schedule' ? (
-                                <span className="font-bold text-purple-900">{snap.ppmScheduleCount || snap.ppmScheduleItems?.length || 0} tasks</span>
-                              ) : scope === 'contractors' ? (
-                                <span className="font-bold text-amber-900">{snap.contractorsCount} vendors</span>
-                              ) : scope === 'assets' ? (
-                                <span className="font-bold text-blue-900">{snap.assetsCount} assets</span>
-                              ) : scope === 'changelog' ? (
-                                <span className="font-bold text-indigo-900">{snap.changeLogCount ?? snap.changeLogEntries?.length ?? 0} events</span>
-                              ) : (
-                                <span>
-                                  <strong className="text-slate-900">{snap.assetsCount}</strong> assets • <strong className="text-slate-900">{snap.contractorsCount}</strong> vendors
+                              {isPrivate && (
+                                <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                  <Lock className="w-3 h-3" /> Private
                                 </span>
                               )}
-                            </td>
-                            <td className="p-2.5 text-right">
-                              <div className="flex items-center justify-end gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    downloadSnapshotJsonFile(snap);
-                                    setActionNotice({
-                                      type: 'success',
-                                      message: `Downloaded backup JSON file: ${snap.fileName}`,
-                                    });
-                                  }}
-                                  className="p-1.5 rounded hover:bg-slate-100 text-blue-800 hover:text-blue-950 transition cursor-pointer"
-                                  title="Download JSON file"
-                                >
-                                  <ArrowDownToLine className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setRestoreConfirmSnapshot(snap)}
-                                  className="p-1.5 rounded hover:bg-emerald-50 text-emerald-700 hover:text-emerald-900 transition cursor-pointer"
-                                  title="Restore from this backup"
-                                >
-                                  <RotateCcw className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteSnapshot(snap)}
-                                  className="p-1.5 rounded hover:bg-red-50 text-slate-400 hover:text-red-700 transition cursor-pointer"
-                                  title="Delete backup"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                              {isUsersScope && (
+                                <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400">
+                                  <Lock className="w-3 h-3" /> Admin
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 font-mono tabular-nums">
+                              <span>{formatDateTime(snap.createdAt)}</span>
+                              <span>·</span>
+                              <span className="font-sans">{getSnapshotSummaryText(snap, isAdmin)}</span>
+                              <span>·</span>
+                              <span className="font-sans">{isCloud ? 'Cloud DB' : 'Browser Local'}</span>
+                              {snap.fileSizeBytes ? (
+                                <>
+                                  <span>·</span>
+                                  <span>{formatBytes(snap.fileSizeBytes)}</span>
+                                </>
+                              ) : null}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                          <button
+                            type="button"
+                            onClick={() => downloadSnapshotJsonFile(snap)}
+                            className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-medium transition flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            title="Download JSON file"
+                          >
+                            <ArrowDownToLine className="w-3.5 h-3.5" />
+                            <span>JSON</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openRestoreConfirm(snap)}
+                            className="px-2.5 py-1 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-xs font-medium transition flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            title="Restore this backup"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Restore</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSnapshot(snap)}
+                            className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition cursor-pointer"
+                            title="Delete backup"
+                            aria-label={`Delete ${snap.fileName}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
-            </div>
 
-            {/* Automated Retention Settings */}
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex items-center gap-2">
-                <label className="relative inline-flex items-center cursor-pointer">
+              {/* Automation Settings Footer */}
+              <div className="pt-2 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
-                    id="toggle-auto-snapshot"
                     type="checkbox"
                     checked={autoSnapshotSetting}
                     onChange={(e) => handleToggleAutoSnapshot(e.target.checked)}
-                    className="sr-only peer"
+                    className="rounded border-slate-300 dark:border-slate-600 text-blue-700 focus:ring-blue-600"
                   />
-                  <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-900"></div>
+                  <span>Automatic daily browser backup on first open</span>
                 </label>
-                <span className="font-bold text-slate-700">Auto-trigger daily backup on startup</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <label className="relative inline-flex items-center cursor-pointer">
+
+                <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
-                    id="toggle-auto-purge"
                     type="checkbox"
                     checked={autoPurgeSetting}
                     onChange={(e) => handleToggleAutoPurge(e.target.checked)}
-                    className="sr-only peer"
+                    className="rounded border-slate-300 dark:border-slate-600 text-blue-700 focus:ring-blue-600"
                   />
-                  <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-900"></div>
+                  <span>Auto-prune older local backups</span>
                 </label>
-                <span className="font-bold text-slate-700">Auto-purge older than 7 daily backups</span>
               </div>
-            </div>
+            </section>
           </div>
         )}
 
-        {/* Tab 2: Live Cloud Sync (Firebase Firestore) */}
+        {/* TAB 2: LIVE CLOUD SYNCHRONIZATION */}
         {activeTab === 'cloud_sync' && (
-          <div className="overflow-y-auto space-y-4 pr-1 flex-1">
-            {/* Status Indicator Banner */}
-            <div
-              className={`p-3.5 rounded-lg border flex items-center justify-between gap-3 ${
-                user && cloudSyncStatus === 'connected'
-                  ? 'bg-emerald-50/80 border-emerald-300 text-emerald-900'
-                  : cloudSyncStatus === 'syncing'
-                  ? 'bg-blue-50/80 border-blue-300 text-blue-900'
-                  : cloudSyncStatus === 'quota_exceeded'
-                  ? 'bg-amber-50/90 border-amber-300 text-amber-950'
-                  : cloudSyncStatus === 'error'
-                  ? 'bg-red-50/80 border-red-300 text-red-900'
-                  : 'bg-amber-50/80 border-amber-300 text-amber-900'
-              }`}
-            >
-              <div className="flex items-center gap-2.5">
-                {user && cloudSyncStatus === 'connected' ? (
-                  <div className="relative flex h-3 w-3">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-600"></span>
-                  </div>
-                ) : cloudSyncStatus === 'syncing' ? (
-                  <RefreshCw className="w-4 h-4 text-blue-700 animate-spin" />
-                ) : cloudSyncStatus === 'quota_exceeded' ? (
-                  <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
-                ) : (
-                  <Radio className="w-4 h-4 text-amber-700" />
-                )}
-                <div>
-                  <p className="text-xs font-black uppercase tracking-wider">
-                    {user && cloudSyncStatus === 'connected'
-                      ? 'Real-Time Multi-Entity Synchronization Active'
-                      : cloudSyncStatus === 'syncing'
-                      ? 'Syncing with Firestore...'
-                      : cloudSyncStatus === 'quota_exceeded'
-                      ? 'Free Daily Quota Exceeded • Local Storage Mode Active'
-                      : cloudSyncStatus === 'error'
-                      ? 'Connection Error'
-                      : 'Cloud Database Ready • Sign In Required'}
-                  </p>
-                  <p className="text-[11px] font-medium opacity-90">
-                    {cloudSyncStatus === 'quota_exceeded'
-                      ? 'Firestore daily read limit reached on Spark free tier. All data is securely preserved and operating in offline browser storage.'
-                      : user
-                      ? `Signed in as ${getUserDisplayName(user)} (${getUserRoleLabel(user)}${user.email ? ' • ' + user.email : ''})`
-                      : 'Sign in with your 6-digit PIN or Google Account to enable independent cloud sync for PPM Schedule, Assets, and Contractors.'}
-                  </p>
+          <div className="p-5 overflow-y-auto space-y-4 flex-1">
+            {/* Connection & Account Bar */}
+            <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`w-2.5 h-2.5 rounded-full ${
+                      cloudSyncStatus === 'connected'
+                        ? 'bg-emerald-500'
+                        : cloudSyncStatus === 'syncing'
+                        ? 'bg-blue-500'
+                        : cloudSyncStatus === 'error' || cloudSyncStatus === 'quota_exceeded'
+                        ? 'bg-red-500'
+                        : 'bg-slate-400'
+                    }`}
+                  />
+                  <span className="text-sm font-semibold text-slate-900 dark:text-white">
+                    {user ? ownerDisplayName : 'Not signed in'}
+                  </span>
+                  {user && (
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      · {getUserRoleLabel(user)}
+                    </span>
+                  )}
                 </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                  {lastCloudSyncTime
+                    ? `Last synced ${formatDateTime(lastCloudSyncTime.toISOString())}`
+                    : 'Not synced in this session'}
+                </p>
               </div>
 
-              <div>
+              <div className="flex items-center gap-2 shrink-0">
                 {user ? (
                   <button
                     type="button"
                     onClick={onSignOut}
-                    className="px-2.5 py-1 rounded bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
-                    <LogOut className="w-3.5 h-3.5 text-slate-500" />
+                    <LogOut className="w-3.5 h-3.5" />
                     <span>Sign Out</span>
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={onSignIn}
-                    className="px-3 py-1.5 rounded-lg bg-blue-800 hover:bg-blue-900 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    className="px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-medium transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <LogIn className="w-3.5 h-3.5" />
-                    <span>Sign In to CAFM</span>
+                    <span>Sign In to Sync</span>
                   </button>
                 )}
               </div>
             </div>
 
-            {/* Quota Exceeded Callout with Direct Upgrade Link */}
-            {cloudSyncStatus === 'quota_exceeded' && (
-              <div className="p-3 bg-amber-50 border border-amber-300 rounded-lg flex items-center justify-between gap-3 text-xs text-amber-950 animate-fadeIn">
-                <div className="space-y-0.5">
-                  <p className="font-bold">Need continuous real-time cloud sync?</p>
-                  <p className="text-[11px] text-amber-800">
-                    Free quota resets tomorrow morning. To eliminate daily read limits, enable billing on your Firebase project.
-                  </p>
-                </div>
-                <a
-                  href="https://console.firebase.google.com/project/local-alchemy-b07pf/firestore/databases/ai-studio-goodenoughcolleg-a4fd536f-6929-4f6f-8d21-932e940519ab/data?openUpgradeDialog=true"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-bold bg-amber-700 hover:bg-amber-800 text-white shrink-0 transition"
-                >
-                  <span>Upgrade Dialog</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
-            )}
-
-            {errorMessage && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <div>
-                  <strong className="font-bold">Sync Error: </strong>
-                  <span>{errorMessage}</span>
-                </div>
-              </div>
-            )}
-
-            {/* 3 Dedicated Cloud Synchronization Panels */}
-            <div className="space-y-3">
-              <p className="text-[11px] font-black text-slate-500 uppercase tracking-wider">
-                Independent Cloud Synchronizations (Push &amp; Pull Individually)
-              </p>
-
-              {/* 1. PPM Schedule Dedicated Cloud Sync */}
-              <div className="p-4 bg-purple-50/60 border-2 border-purple-200 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div className="flex items-start gap-3">
-                  <div className="p-2.5 rounded-lg bg-purple-600 text-white shrink-0 mt-0.5 shadow-xs">
-                    <CalendarRange className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-xs font-black uppercase tracking-wide text-purple-950">
-                        1. PPM Schedule Cloud Backup &amp; Sync
-                      </h4>
-                      <span className="px-1.5 py-0.5 bg-purple-200/80 text-purple-900 text-[10px] font-mono font-bold rounded">
-                        /ppm_schedules
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 mt-0.5">
-                      Syncs planned service dates, frequencies, contractor assignments, and estimated hours without affecting asset registers or contractor profiles.
-                    </p>
-                    <div className="flex items-center gap-3 mt-1.5 text-[11px] font-bold">
-                      <span className="text-purple-900 font-mono">
-                        Local: {localPpmCount} scheduled items
-                      </span>
-                      <span className="text-slate-300">•</span>
-                      <span className="text-purple-700 font-mono">
-                        Cloud: {user && cloudSyncStatus === 'connected' ? `${cloudPpmCount} in /ppm_schedules` : '—'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handlePushPpm}
-                    disabled={isPushingPpm || !user}
-                    className="px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 disabled:opacity-50 text-white text-xs font-black uppercase tracking-wider transition flex items-center gap-1.5 cursor-pointer shadow-xs"
-                    title="Push local PPM schedules to /ppm_schedules collection"
-                  >
-                    <UploadCloud className="w-3.5 h-3.5" />
-                    <span>{isPushingPpm ? 'Pushing...' : 'Sync PPM to Cloud'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handlePullPpm}
-                    disabled={isPullingPpm || !user}
-                    className="px-3 py-1.5 rounded-lg bg-white hover:bg-purple-100 border border-purple-300 text-purple-900 text-xs font-bold uppercase transition flex items-center gap-1.5 cursor-pointer shadow-2xs disabled:opacity-50"
-                    title="Pull PPM schedule records from cloud"
-                  >
-                    <DownloadCloud className="w-3.5 h-3.5" />
-                    <span>{isPullingPpm ? 'Pulling...' : 'Pull PPM'}</span>
-                  </button>
-                </div>
+            {/* 7-Section Individual Sync Table */}
+            <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+              <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 grid grid-cols-12 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <span className="col-span-5">Section</span>
+                <span className="col-span-2 text-right">Local</span>
+                <span className="col-span-2 text-right">Cloud</span>
+                <span className="col-span-3 text-right">Actions</span>
               </div>
 
-              {/* 2. Asset Register Dedicated Cloud Sync */}
-              <div className="p-4 bg-blue-50/60 border-2 border-blue-200 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div className="flex items-start gap-3">
-                  <div className="p-2.5 rounded-lg bg-blue-800 text-white shrink-0 mt-0.5 shadow-xs">
-                    <Building2 className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-xs font-black uppercase tracking-wide text-blue-950">
-                        2. Asset Register Cloud Backup &amp; Sync
-                      </h4>
-                      <span className="px-1.5 py-0.5 bg-blue-200/80 text-blue-900 text-[10px] font-mono font-bold rounded">
-                        /assets
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 mt-0.5">
-                      Syncs physical equipment registry, buildings, systems, locations, BSRIA risk scores, and SFG20 tiers.
-                    </p>
-                    <div className="flex items-center gap-3 mt-1.5 text-[11px] font-bold">
-                      <span className="text-blue-900 font-mono">
-                        Local: {localAssetsCount} assets
-                      </span>
-                      <span className="text-slate-300">•</span>
-                      <span className="text-blue-700 font-mono">
-                        Cloud: {user && cloudSyncStatus === 'connected' ? `${cloudAssetsCount} in /assets` : '—'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
+              <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                {liveSyncRows.map((row) => {
+                  const Icon = getSectionIcon(row.key);
+                  const pushKey = `push-${row.key}`;
+                  const pullKey = `pull-${row.key}`;
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handlePushAssets}
-                    disabled={isPushingAssets || !user}
-                    className="px-3 py-1.5 rounded-lg bg-blue-800 hover:bg-blue-900 disabled:opacity-50 text-white text-xs font-black uppercase tracking-wider transition flex items-center gap-1.5 cursor-pointer shadow-xs"
-                    title="Push local assets to /assets collection"
-                  >
-                    <UploadCloud className="w-3.5 h-3.5" />
-                    <span>{isPushingAssets ? 'Pushing...' : 'Sync Assets to Cloud'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handlePullAssets}
-                    disabled={isPullingAssets || !user}
-                    className="px-3 py-1.5 rounded-lg bg-white hover:bg-blue-100 border border-blue-300 text-blue-900 text-xs font-bold uppercase transition flex items-center gap-1.5 cursor-pointer shadow-2xs disabled:opacity-50"
-                    title="Pull assets from cloud"
-                  >
-                    <DownloadCloud className="w-3.5 h-3.5" />
-                    <span>{isPullingAssets ? 'Pulling...' : 'Pull Assets'}</span>
-                  </button>
-                </div>
-              </div>
+                  return (
+                    <div
+                      key={row.key}
+                      className={`px-4 py-3 grid grid-cols-1 sm:grid-cols-12 items-center gap-2.5 bg-white dark:bg-slate-900 ${
+                        row.disabled ? 'opacity-60' : ''
+                      }`}
+                    >
+                      <div className="sm:col-span-5 flex items-center gap-2.5 min-w-0">
+                        <span className="p-1.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+                          <Icon className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                              {row.label}
+                            </span>
+                            {row.privatePerUser && (
+                              <span className="inline-flex items-center gap-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                <Lock className="w-3 h-3" /> Private
+                              </span>
+                            )}
+                            {row.adminOnly && (
+                              <span className="inline-flex items-center gap-0.5 text-[11px] text-amber-700 dark:text-amber-400">
+                                <Lock className="w-3 h-3" /> Admin
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                            {row.collection}
+                          </span>
+                        </div>
+                      </div>
 
-              {/* 3. Contractors Dedicated Cloud Sync */}
-              <div className="p-4 bg-amber-50/60 border-2 border-amber-200 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div className="flex items-start gap-3">
-                  <div className="p-2.5 rounded-lg bg-amber-600 text-white shrink-0 mt-0.5 shadow-xs">
-                    <Users className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-xs font-black uppercase tracking-wide text-amber-950">
-                        3. Contractors &amp; Suppliers Cloud Sync
-                      </h4>
-                      <span className="px-1.5 py-0.5 bg-amber-200/80 text-amber-900 text-[10px] font-mono font-bold rounded">
-                        /contractors
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 mt-0.5">
-                      Syncs specialist contractor directory, SLA tiers, insurance renewal records, and 24/7 emergency dispatch hotlines.
-                    </p>
-                    <div className="flex items-center gap-3 mt-1.5 text-[11px] font-bold">
-                      <span className="text-amber-900 font-mono">
-                        Local: {localContractorsCount} contractors
-                      </span>
-                      <span className="text-slate-300">•</span>
-                      <span className="text-amber-700 font-mono">
-                        Cloud: {user && cloudSyncStatus === 'connected' ? `${cloudContractorsCount} in /contractors` : '—'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handlePushContractors}
-                    disabled={isPushingContractors || !user}
-                    className="px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 disabled:opacity-50 text-white text-xs font-black uppercase tracking-wider transition flex items-center gap-1.5 cursor-pointer shadow-xs"
-                    title="Push local contractors to /contractors collection"
-                  >
-                    <UploadCloud className="w-3.5 h-3.5" />
-                    <span>{isPushingContractors ? 'Pushing...' : 'Sync Contractors'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handlePullContractors}
-                    disabled={isPullingContractors || !user}
-                    className="px-3 py-1.5 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold uppercase transition flex items-center gap-1.5 cursor-pointer shadow-2xs disabled:opacity-50"
-                    title="Pull contractors from cloud"
-                  >
-                    <DownloadCloud className="w-3.5 h-3.5" />
-                    <span>{isPullingContractors ? 'Pulling...' : 'Pull Contractors'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* 4. Estates CAFM Change Log Dedicated Cloud Sync */}
-              {onPushChangeLogsToCloud && onPullChangeLogsFromCloud && (
-                <div className="p-4 bg-indigo-50/60 border-2 border-indigo-200 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <div className="p-2.5 rounded-lg bg-indigo-600 text-white shrink-0 mt-0.5 shadow-xs">
-                      <History className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h4 className="text-xs font-black uppercase tracking-wide text-indigo-950">
-                          4. Estates CAFM Change Log Cloud Sync
-                        </h4>
-                        <span className="px-1.5 py-0.5 bg-indigo-200/80 text-indigo-900 text-[10px] font-mono font-bold rounded">
-                          /changelog
+                      <div className="sm:col-span-2 flex sm:justify-end items-center justify-between text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                        <span className="sm:hidden font-sans text-slate-500">Local:</span>
+                        <span>
+                          {row.localCount} <span className="font-sans text-[11px] text-slate-400">{row.unit}</span>
                         </span>
                       </div>
-                      <p className="text-xs text-slate-600 mt-0.5">
-                        Syncs all-user modification audit trails, timestamps, and user attributions across every signed-in team member.
-                      </p>
-                      <div className="flex items-center gap-3 mt-1.5 text-[11px] font-bold">
-                        <span className="text-indigo-900 font-mono">
-                          Local: {changeLogs.length} audit events
-                        </span>
-                        <span className="text-slate-300">•</span>
-                        <span className="text-indigo-700 font-mono">
-                          Cloud: {user && cloudSyncStatus === 'connected' ? `${cloudChangeLogsCount} in /changelog` : '—'}
+
+                      <div className="sm:col-span-2 flex sm:justify-end items-center justify-between text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                        <span className="sm:hidden font-sans text-slate-500">Cloud:</span>
+                        <span>
+                          {row.cloudCount} <span className="font-sans text-[11px] text-slate-400">{row.unit}</span>
                         </span>
                       </div>
+
+                      <div className="sm:col-span-3 flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          disabled={Boolean(row.disabled || syncingAction)}
+                          onClick={() =>
+                            runLiveSync(
+                              pushKey,
+                              row.onPush,
+                              `Pushed ${row.label} (${row.localCount} ${row.unit}) to Firebase Cloud DB.`
+                            )
+                          }
+                          className="px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium transition flex items-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                          title={`Push ${row.label} to Cloud DB`}
+                        >
+                          <UploadCloud className="w-3.5 h-3.5" />
+                          <span>{syncingAction === pushKey ? 'Pushing...' : 'Push'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(row.disabled || !user || syncingAction)}
+                          onClick={() =>
+                            runLiveSync(
+                              pullKey,
+                              row.onPull,
+                              `Pulled latest ${row.label} from Firebase Cloud DB.`
+                            )
+                          }
+                          className="px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium transition flex items-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                          title={`Pull ${row.label} from Cloud DB`}
+                        >
+                          <DownloadCloud className="w-3.5 h-3.5" />
+                          <span>{syncingAction === pullKey ? 'Pulling...' : 'Pull'}</span>
+                        </button>
+                      </div>
                     </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={handlePushChangeLogs}
-                      disabled={isPushingChangeLogs || !user}
-                      className="px-3 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 disabled:opacity-50 text-white text-xs font-black uppercase tracking-wider transition flex items-center gap-1.5 cursor-pointer shadow-xs"
-                      title="Push local change log entries to /changelog collection"
-                    >
-                      <UploadCloud className="w-3.5 h-3.5" />
-                      <span>{isPushingChangeLogs ? 'Pushing...' : 'Sync Change Log'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handlePullChangeLogs}
-                      disabled={isPullingChangeLogs || !user}
-                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-100 border border-indigo-300 text-indigo-900 text-xs font-bold uppercase transition flex items-center gap-1.5 cursor-pointer shadow-2xs disabled:opacity-50"
-                      title="Pull all-user change log entries from cloud"
-                    >
-                      <DownloadCloud className="w-3.5 h-3.5" />
-                      <span>{isPullingChangeLogs ? 'Pulling...' : 'Pull Change Log'}</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Comprehensive All-in-One Cloud Push & Pull */}
-            {user && (
-              <div className="p-3.5 bg-slate-100 border border-slate-300 rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div>
-                  <span className="font-bold text-slate-900">Synchronize All Cloud Collections At Once: </span>
-                  <span className="text-slate-600">Simultaneously pushes or pulls PPM Schedules, Assets, Contractors, and Change Log.</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handlePushAll}
-                    disabled={isPushingAll}
-                    className="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-black uppercase tracking-wider transition flex items-center gap-1.5 cursor-pointer shadow-xs"
-                  >
-                    <UploadCloud className="w-3.5 h-3.5" />
-                    <span>{isPushingAll ? 'Uploading All...' : 'Sync All to Cloud'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handlePullAll}
-                    disabled={isPullingAll}
-                    className="px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-200 border border-slate-300 text-slate-800 text-xs font-bold uppercase transition flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <DownloadCloud className="w-3.5 h-3.5" />
-                    <span>{isPullingAll ? 'Pulling All...' : 'Pull All from Cloud'}</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Bottom Danger Zone: Permanent System Purge */}
-        <div className="pt-2.5 border-t-2 border-red-100 shrink-0">
-          <div className="p-3 bg-red-50/70 border border-red-200 rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 bg-red-100 text-red-700 rounded-lg shrink-0">
-                <AlertOctagon className="w-4 h-4" />
-              </div>
-              <div>
-                <span className="font-black text-red-950 uppercase tracking-tight">
-                  Danger Zone: Complete System Purge
-                </span>
-                <p className="text-[11px] text-red-800 font-medium">
-                  Permanently delete all backups both online and local, clearing all assets, PPM schedules, and contractors.
-                </p>
+                  );
+                })}
               </div>
             </div>
-            <button
-              id="btn-footer-purge"
-              type="button"
-              onClick={() => {
-                setPurgeConfirmInput('');
-                setIsPurgeModalOpen(true);
-              }}
-              className="px-3.5 py-1.5 bg-red-600 hover:bg-red-700 active:scale-95 text-white rounded-lg text-xs font-black uppercase tracking-wider transition flex items-center gap-1.5 cursor-pointer shadow-xs"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Purge All Data &amp; Backups</span>
-            </button>
-          </div>
-        </div>
 
-        {/* Purge Confirmation Sub-Modal */}
-        {isPurgeModalOpen && (
-          <div className="fixed inset-0 z-70 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white border-2 border-red-600 rounded-xl shadow-2xl max-w-lg w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
-              <div className="flex items-start gap-3">
-                <div className="p-2.5 rounded-xl bg-red-100 text-red-700 shrink-0">
-                  <AlertOctagon className="w-7 h-7" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest bg-red-600 text-white">
-                      DESTRUCTIVE
-                    </span>
-                    <span className="text-[11px] font-bold text-red-700 uppercase tracking-wider">
-                      IRREVERSIBLE ACTION
-                    </span>
-                  </div>
-                  <h4 className="text-base font-black text-slate-900 uppercase mt-0.5">
-                    Permanent System Purge
-                  </h4>
-                  <p className="text-xs text-slate-600 mt-1 font-medium">
-                    This will delete all backups both online and local, and will clear all assets, schedules, and contractors.
-                  </p>
-                </div>
-              </div>
-
-              {/* What will be purged checklist */}
-              <div className="bg-red-50/70 border-2 border-red-200 rounded-xl p-3.5 space-y-2 text-xs text-red-950">
-                <p className="font-black uppercase tracking-wider text-[11px] text-red-900">
-                  The following data will be permanently wiped:
+            {/* Full Sync Controls */}
+            <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs text-slate-600 dark:text-slate-300">
+                <p className="font-semibold text-slate-900 dark:text-white">
+                  Full Database Synchronization
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-semibold">
-                  <div className="flex items-center gap-1.5">
-                    <Trash2 className="w-3.5 h-3.5 text-red-600 shrink-0" />
-                    <span>All Online Backups (/snapshots)</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Trash2 className="w-3.5 h-3.5 text-red-600 shrink-0" />
-                    <span>All Local Backups (IndexedDB)</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Trash2 className="w-3.5 h-3.5 text-red-600 shrink-0" />
-                    <span>All Assets (/assets &amp; local)</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Trash2 className="w-3.5 h-3.5 text-red-600 shrink-0" />
-                    <span>All PPM Schedules (/ppm_schedules)</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Trash2 className="w-3.5 h-3.5 text-red-600 shrink-0" />
-                    <span>All Contractors &amp; Suppliers (/contractors &amp; local)</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Trash2 className="w-3.5 h-3.5 text-red-600 shrink-0" />
-                    <span>All Change Log Entries (/changelog &amp; local)</span>
-                  </div>
-                </div>
-                {user ? (
-                  <p className="text-[10px] text-red-800 pt-1 border-t border-red-200 font-bold">
-                    Connected to Firebase: Online Firestore database collections will be purged immediately.
-                  </p>
-                ) : (
-                  <p className="text-[10px] text-amber-800 pt-1 border-t border-amber-200 font-bold">
-                    Notice: You are not currently signed in with Google. All local backups, assets, schedules, and contractors will be purged. Sign in if you also want to purge online cloud data.
-                  </p>
-                )}
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Sync all {isAdmin ? '7' : '6 permitted'} sections in one step. My Jobs syncs privately to your account.
+                </p>
               </div>
-
-              {/* Safety Confirmation Input */}
-              <div className="space-y-1.5">
-                <label htmlFor="input-confirm-purge" className="block text-xs font-black uppercase tracking-wider text-slate-800">
-                  Type <span className="text-red-700 font-mono font-black">PURGE</span> to confirm deletion:
-                </label>
-                <input
-                  id="input-confirm-purge"
-                  type="text"
-                  value={purgeConfirmInput}
-                  onChange={(e) => setPurgeConfirmInput(e.target.value)}
-                  placeholder="Type PURGE here..."
-                  className="w-full px-3 py-2 text-xs font-bold font-mono uppercase bg-slate-50 border-2 border-slate-300 rounded-lg focus:bg-white focus:border-red-600 outline-none text-slate-900"
-                  autoFocus
-                />
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsPurgeModalOpen(false);
-                    setPurgeConfirmInput('');
-                  }}
-                  disabled={isPurging}
-                  className="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-100 transition cursor-pointer"
+                  disabled={Boolean(syncingAction)}
+                  onClick={() =>
+                    runLiveSync(
+                      'push-all',
+                      onPushToCloud,
+                      'Pushed all permitted sections to Firebase Cloud DB.'
+                    )
+                  }
+                  className="px-3.5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-medium transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
-                  Cancel
+                  <UploadCloud className="w-4 h-4" />
+                  <span>{syncingAction === 'push-all' ? 'Pushing All...' : 'Push All to Cloud'}</span>
                 </button>
                 <button
-                  id="btn-confirm-purge-execute"
                   type="button"
-                  onClick={handleExecutePurge}
-                  disabled={purgeConfirmInput.trim() !== 'PURGE' || isPurging}
-                  className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-black uppercase tracking-wider transition cursor-pointer shadow-xs flex items-center gap-1.5"
+                  disabled={Boolean(!user || syncingAction)}
+                  onClick={() =>
+                    runLiveSync(
+                      'pull-all',
+                      onPullFromCloud,
+                      'Pulled all permitted sections from Firebase Cloud DB.'
+                    )
+                  }
+                  className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-medium transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
-                  {isPurging ? (
-                    <>
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      <span>Purging All Data...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Permanently Purge Everything</span>
-                    </>
-                  )}
+                  <DownloadCloud className="w-4 h-4" />
+                  <span>{syncingAction === 'pull-all' ? 'Pulling All...' : 'Pull All from Cloud'}</span>
                 </button>
               </div>
             </div>
           </div>
         )}
 
-        {/* Restore Confirmation Dialog Sub-Modal */}
+        {/* Selective Restore Confirmation Sub-Modal */}
         {restoreConfirmSnapshot && (
-          <div className="fixed inset-0 z-60 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white border-2 border-amber-400 rounded-xl shadow-2xl max-w-md w-full p-5 space-y-4 animate-in fade-in zoom-in-95 duration-150">
-              <div className="flex items-start gap-3">
-                <div className="p-2 rounded-lg bg-amber-100 text-amber-900 shrink-0">
-                  <AlertTriangle className="w-6 h-6" />
+          <div
+            className="fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl max-w-lg w-full overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-400">
+                    <RotateCcw className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                      Confirm Backup Restore
+                    </h4>
+                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate max-w-xs">
+                      {restoreConfirmSnapshot.fileName}
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="text-base font-black text-slate-900 uppercase">
-                    Restore from {restoreConfirmSnapshot.backupType === 'ppm_schedule' ? 'PPM Schedule' : restoreConfirmSnapshot.backupType === 'contractors' ? 'Contractors' : restoreConfirmSnapshot.backupType === 'assets' ? 'Asset Register' : restoreConfirmSnapshot.backupType === 'changelog' ? 'Change Log' : 'Database'} Backup?
-                  </h4>
-                  <p className="text-xs text-slate-600 mt-1">
-                    {restoreConfirmSnapshot.backupType === 'ppm_schedule'
-                      ? 'This will update next service dates and PPM frequencies on existing assets without overwriting or deleting non-PPM asset data.'
-                      : restoreConfirmSnapshot.backupType === 'contractors'
-                      ? 'This will update your contractor directory without affecting the asset list or PPM schedule.'
-                      : restoreConfirmSnapshot.backupType === 'assets'
-                      ? 'This will restore asset register records in browser storage.'
-                      : restoreConfirmSnapshot.backupType === 'changelog'
-                      ? 'This will restore recorded Estates CAFM Change Log audit events without altering assets, PPM schedules, or contractors.'
-                      : 'This will replace current assets and contractors with this complete snapshot.'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs space-y-1.5">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">File Name:</span>
-                  <span className="font-mono font-bold text-slate-900 truncate max-w-[200px]">
-                    {restoreConfirmSnapshot.fileName}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Backup Scope:</span>
-                  <span className="font-bold text-blue-900 uppercase">
-                    {restoreConfirmSnapshot.backupType || 'Full System'}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Records in Backup:</span>
-                  <span className="font-bold text-slate-900 font-mono">
-                    {restoreConfirmSnapshot.backupType === 'changelog'
-                      ? `${restoreConfirmSnapshot.changeLogCount ?? restoreConfirmSnapshot.changeLogEntries?.length ?? 0} audit events`
-                      : restoreConfirmSnapshot.ppmScheduleCount
-                      ? `${restoreConfirmSnapshot.ppmScheduleCount} PPM tasks`
-                      : `${restoreConfirmSnapshot.assetsCount} assets, ${restoreConfirmSnapshot.contractorsCount} vendors`}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
                 <button
                   type="button"
                   onClick={() => setRestoreConfirmSnapshot(null)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-100 transition cursor-pointer"
+                  className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                {restoreAvailableSections.length === 1 ? (
+                  <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 space-y-1">
+                    <p className="font-semibold text-slate-900 dark:text-white">
+                      Single-section restore: {BACKUP_SECTION_MAP[restoreAvailableSections[0]].label}
+                    </p>
+                    <p>
+                      Only <strong className="font-semibold">{BACKUP_SECTION_MAP[restoreAvailableSections[0]].label}</strong>{' '}
+                      ({getSnapshotSectionRecordCount(restoreConfirmSnapshot, restoreAvailableSections[0])} records) will be restored. All other sections remain untouched.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                        Select sections to restore ({restoreSelectedSections.length}/{restoreAvailableSections.length})
+                      </span>
+                      <div className="flex items-center gap-2 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setRestoreSelectedSections(restoreAvailableSections)}
+                          className="text-blue-700 dark:text-blue-400 hover:underline font-medium cursor-pointer"
+                        >
+                          Select All
+                        </button>
+                        <span className="text-slate-300 dark:text-slate-700">|</span>
+                        <button
+                          type="button"
+                          onClick={() => setRestoreSelectedSections([])}
+                          className="text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-medium cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="border border-slate-200 dark:border-slate-800 rounded-lg divide-y divide-slate-200 dark:divide-slate-800 max-h-60 overflow-y-auto">
+                      {restoreAvailableSections.map((secKey) => {
+                        const meta = BACKUP_SECTION_MAP[secKey];
+                        const checked = restoreSelectedSections.includes(secKey);
+                        const count = getSnapshotSectionRecordCount(restoreConfirmSnapshot, secKey);
+
+                        return (
+                          <label
+                            key={secKey}
+                            className="px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleRestoreSection(secKey)}
+                                className="rounded border-slate-300 dark:border-slate-600 text-blue-700 focus:ring-blue-600"
+                              />
+                              <div className="min-w-0">
+                                <span className="text-xs font-medium text-slate-900 dark:text-white flex items-center gap-1.5">
+                                  {meta.label}
+                                  {meta.privatePerUser && (
+                                    <span className="text-[11px] text-slate-500 dark:text-slate-400 font-normal">
+                                      (Private)
+                                    </span>
+                                  )}
+                                  {meta.adminOnly && (
+                                    <span className="text-[11px] text-amber-700 dark:text-amber-400 font-normal">
+                                      (Admin)
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+                            <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                              {count} records
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {restoreSelectedSections.includes('my_jobs') && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      My Jobs is strictly private to your account and will not be logged in the shared Change Log.
+                    </span>
+                  </p>
+                )}
+
+                {restoreHasLockedUsers && (
+                  <p className="text-[11px] text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      Users roster records in this file are restricted to Estates Administrators and will be skipped.
+                    </span>
+                  </p>
+                )}
+              </div>
+
+              <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRestoreConfirmSnapshot(null)}
+                  className="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  id="btn-confirm-selective-restore"
+                  type="button"
+                  disabled={restoreSelectedSections.length === 0}
+                  onClick={handleConfirmRestore}
+                  className="px-4 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-medium transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>
+                    {restoreSelectedSections.length === restoreAvailableSections.length &&
+                    restoreAvailableSections.length > 1
+                      ? `Restore All (${restoreSelectedSections.length})`
+                      : `Restore Selected (${restoreSelectedSections.length})`}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Complete System Purge Confirmation Modal */}
+        {isPurgeModalOpen && (
+          <div
+            className="fixed inset-0 z-[60] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="bg-white dark:bg-slate-900 border border-red-300 dark:border-red-900 rounded-xl shadow-2xl max-w-md w-full overflow-hidden">
+              <div className="px-5 py-4 border-b border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 flex items-center gap-2.5">
+                <AlertOctagon className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0" />
+                <div>
+                  <h4 className="text-sm font-semibold text-red-900 dark:text-red-200">
+                    Confirm Complete System Purge
+                  </h4>
+                  <p className="text-xs text-red-700 dark:text-red-300">
+                    Permanently deletes cloud and local records &amp; backups.
+                  </p>
+                </div>
+              </div>
+              <div className="p-5 space-y-3">
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Type <strong className="font-mono text-red-700 dark:text-red-400">PURGE</strong> below to confirm permanently wiping Estates CAFM data.
+                </p>
+                <input
+                  type="text"
+                  value={purgeConfirmInput}
+                  onChange={(e) => setPurgeConfirmInput(e.target.value)}
+                  placeholder="Type PURGE"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono text-slate-900 dark:text-white focus:outline-hidden focus:border-red-600"
+                />
+              </div>
+              <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsPurgeModalOpen(false)}
+                  disabled={isPurging}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
-                  onClick={handleConfirmRestore}
-                  className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-black uppercase tracking-wider transition cursor-pointer shadow-xs"
+                  disabled={purgeConfirmInput.trim() !== 'PURGE' || isPurging}
+                  onClick={handleExecutePurge}
+                  className="px-3.5 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-medium cursor-pointer disabled:opacity-50"
                 >
-                  Confirm Restore
+                  {isPurging ? 'Purging...' : 'Confirm Purge'}
                 </button>
               </div>
             </div>

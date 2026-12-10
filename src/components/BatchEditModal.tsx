@@ -562,7 +562,7 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
               {contractorSelection === 'In-House Estates' && !clearContractor && (
                 <div className="mt-2 p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-[11px] text-blue-900 font-bold flex items-center gap-2 animate-fadeIn">
                   <UserCheck className="w-4 h-4 text-blue-700 shrink-0" />
-                  <span>Assigned to Goodenough College Internal Estates Maintenance Team &amp; Duty Engineers.</span>
+                  <span>Assigned to Estates CAFM Internal Estates Maintenance Team &amp; Duty Engineers.</span>
                 </div>
               )}
 

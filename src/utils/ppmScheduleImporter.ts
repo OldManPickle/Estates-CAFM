@@ -460,7 +460,7 @@ export async function parsePpmScheduleFile(
             (parsedFreq !== 'None' ? calculateDefaultNextDueDate(parsedFreq) : undefined);
 
           const parsedStatus = normalizeAssetStatus(rawStatus, matched?.assetStatus || 'Active');
-          const finalBuilding = rawBuilding || matched?.building || 'Goodenough College Estate';
+          const finalBuilding = rawBuilding || matched?.building || 'Estates CAFM Site';
           const finalLocation = rawLocation || matched?.location || 'Plant Room';
           const finalAssignedTo = rawAssignedTo || matched?.assignedTo;
 
@@ -746,7 +746,7 @@ export function downloadSamplePpmScheduleTemplate(): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.setAttribute('href', url);
-  link.setAttribute('download', 'Goodenough_College_PPM_Schedule_Import_Template.csv');
+  link.setAttribute('download', 'Estates_CAFM_PPM_Schedule_Import_Template.csv');
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -758,7 +758,7 @@ export function downloadSamplePpmScheduleTemplate(): void {
  */
 export function exportPpmScheduleToExcel(
   assets: AssetItem[],
-  filename = 'Goodenough_College_PPM_Compliance_Schedule_2026.xlsx'
+  filename = 'Estates_CAFM_PPM_Compliance_Schedule_2026.xlsx'
 ): void {
   const schedulableAssets = assets.filter(
     (a) => !a.isVirtualParent && a.assetStatus !== 'Decommissioned' && a.assetStatus !== 'Redundant' && a.assetStatus !== 'Inactive'
@@ -899,7 +899,7 @@ export function exportPpmScheduleToExcel(
  */
 export function exportPpmScheduleToCsv(
   assets: AssetItem[],
-  filename = 'Goodenough_College_PPM_Compliance_Schedule_2026.csv'
+  filename = 'Estates_CAFM_PPM_Compliance_Schedule_2026.csv'
 ): void {
   const schedulableAssets = assets.filter(
     (a) => !a.isVirtualParent && a.assetStatus !== 'Decommissioned' && a.assetStatus !== 'Redundant' && a.assetStatus !== 'Inactive'

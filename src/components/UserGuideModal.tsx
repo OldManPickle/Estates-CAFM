@@ -223,7 +223,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                   Statutory Duty &amp; Golden Thread Verification
                 </h4>
                 <p className="text-xs text-blue-900">
-                  The Goodenough College Estate CAFM &amp; Planned Preventative Maintenance (PPM) Tracker enforces statutory compliance under the <strong>Building Safety Act 2022</strong>, <strong>SFG20 maintenance standards</strong>, and <strong>BSRIA BG 29 risk scoring</strong>. It maintains an immutable audit trail for every asset, service schedule, and assigned contractor.
+                  The Estates CAFM &amp; Planned Preventative Maintenance (PPM) Tracker enforces statutory compliance under the <strong>Building Safety Act 2022</strong>, <strong>SFG20 maintenance standards</strong>, and <strong>BSRIA BG 29 risk scoring</strong>. It maintains an immutable audit trail for every asset, service schedule, and assigned contractor.
                 </p>
               </div>
 
@@ -331,7 +331,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                   <li>
                     Fill in the required <strong>General Details</strong>:
                     <ul className="list-disc list-inside pl-4 mt-1 space-y-0.5 text-slate-600">
-                      <li><strong>Asset Code:</strong> Must follow the Goodenough College standard format (e.g., <code className="font-mono bg-slate-100 px-1">ME-AHU-001</code>, <code className="font-mono bg-slate-100 px-1">LH-BLR-002</code>).</li>
+                      <li><strong>Asset Code:</strong> Must follow the Estates CAFM standard format (e.g., <code className="font-mono bg-slate-100 px-1">ME-AHU-001</code>, <code className="font-mono bg-slate-100 px-1">LH-BLR-002</code>).</li>
                       <li><strong>Description:</strong> Clear engineering title (e.g., <em>Air Handling Unit Supply Fan</em>).</li>
                       <li><strong>Building &amp; Floor/Room:</strong> Select from London House, William Goodenough House, The Mecklenburgh, etc.</li>
                       <li><strong>Asset System:</strong> Categorize under HVAC, Electrical, Public Health, Life Safety, Fabric, or Mechanical.</li>
@@ -478,7 +478,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                   Two-Way Assignment Workflows
                 </h4>
                 <p className="text-xs text-slate-600">
-                  Goodenough College CAFM enforces <strong>two-way relational assignment</strong>: you can assign contractors to equipment from the Asset Register, or inspect and reassign machinery from the Contractors Directory.
+                  Estates CAFM enforces <strong>two-way relational assignment</strong>: you can assign contractors to equipment from the Asset Register, or inspect and reassign machinery from the Contractors Directory.
                 </p>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -732,7 +732,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                 </h4>
                 
                 <p className="text-xs text-slate-600">
-                  The Goodenough College CAFM application uses Google Firebase Firestore for cloud persistence:
+                  The Estates CAFM application uses Google Firebase Firestore for cloud persistence:
                 </p>
 
                 <ul className="list-disc list-inside space-y-1.5 text-xs text-slate-700">
@@ -875,7 +875,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
         <div className="bg-slate-50 border-t border-slate-200 px-5 sm:px-7 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0 text-xs">
           <div className="flex items-center gap-2 text-slate-500 text-[11px]">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Goodenough College Estates CAFM Operating Standard</span>
+            <span>Estates CAFM Operating Standard</span>
             <span aria-hidden="true">&bull;</span>
             <span>Version 3.0</span>
           </div>

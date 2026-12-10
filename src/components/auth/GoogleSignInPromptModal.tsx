@@ -1,22 +1,50 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  X, 
-  Lock, 
-  Shield, 
-  AlertCircle, 
-  KeyRound, 
-  Sparkles
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import {
+  X,
+  Lock,
+  Shield,
+  AlertCircle,
+  KeyRound,
+  Sparkles,
+  Building2,
+  ArrowRight,
+  ArrowLeft,
+  CheckCircle2,
+  Users,
 } from 'lucide-react';
-import { loginWithPin, createAccountWithPin } from '../../firebase';
-import { ManagedTeamMember } from '../../types';
+import {
+  loginWithPin,
+  createAccountWithPin,
+  lookupCompanyByCode,
+  fetchTeamMembersFromCloud,
+} from '../../firebase';
+import { CompanyCodeLookup, ManagedTeamMember } from '../../types';
 import { DEFAULT_MANAGED_TEAM_MEMBERS } from '../../utils/userAuth';
+import {
+  DEFAULT_COMPANY_ID,
+  DEFAULT_COMPANY_CODE,
+  DEFAULT_COMPANY_NAME,
+  normalizeCompanyCode,
+  getRememberedCompanyCode,
+  setRememberedCompanyCode,
+} from '../../utils/companyContext';
 
 interface GoogleSignInPromptModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSignIn: () => Promise<void>;
-  onSignInWithPin?: (selectedUser: string, pin: string) => Promise<void>;
-  onCreatePin?: (selectedUser: string, pin: string) => Promise<void>;
+  onSignInWithPin?: (
+    selectedUser: string,
+    pin: string,
+    companyId: string,
+    member?: ManagedTeamMember
+  ) => Promise<void>;
+  onCreatePin?: (
+    selectedUser: string,
+    pin: string,
+    companyId: string,
+    member?: ManagedTeamMember
+  ) => Promise<void>;
   actionDescription?: string;
   isFullPage?: boolean;
   teamMembers?: ManagedTeamMember[];
@@ -31,15 +59,19 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
   onCreatePin,
   actionDescription = 'make changes to the estates database',
   isFullPage = false,
-  teamMembers,
   accessRevokedMessage,
 }) => {
-  const activeMembers = useMemo(
-    () => (teamMembers !== undefined ? teamMembers : DEFAULT_MANAGED_TEAM_MEMBERS),
-    [teamMembers]
-  );
+  // Step 1: Company Code state
+  const [step, setStep] = useState<'company' | 'user'>('company');
+  const [companyCodeInput, setCompanyCodeInput] = useState<string>(() => getRememberedCompanyCode());
+  const [rememberCode, setRememberCode] = useState<boolean>(() => Boolean(getRememberedCompanyCode()));
+  const [isLookingUpCompany, setIsLookingUpCompany] = useState<boolean>(false);
+  const [resolvedCompany, setResolvedCompany] = useState<CompanyCodeLookup | null>(null);
+  const [companyMembers, setCompanyMembers] = useState<ManagedTeamMember[]>([]);
+  const [hasAutoCheckedRemembered, setHasAutoCheckedRemembered] = useState<boolean>(false);
 
-  const [selectedUser, setSelectedUser] = useState<string>(() => activeMembers[0]?.username || '');
+  // Step 2: User & PIN state
+  const [selectedUser, setSelectedUser] = useState<string>('');
   const [pin, setPin] = useState<string>('');
   const [confirmPin, setConfirmPin] = useState<string>('');
   const [isFirstTime, setIsFirstTime] = useState<boolean>(false);
@@ -47,6 +79,120 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
   const [isSubmittingGoogle, setIsSubmittingGoogle] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
+
+  const activeMembers = useMemo(
+    () => companyMembers.filter((m) => m.status !== 'suspended'),
+    [companyMembers]
+  );
+
+  const selectedMember = useMemo(
+    () => activeMembers.find((m) => m.username === selectedUser),
+    [activeMembers, selectedUser]
+  );
+
+  const resolveCompanyAndRoster = useCallback(
+    async (rawCode: string, persistChoice: boolean, isAutoAttempt = false) => {
+      const normalized = normalizeCompanyCode(rawCode);
+      if (normalized.length < 2) {
+        if (!isAutoAttempt) {
+          setErrorMessage('Please enter your private Company Code to continue.');
+        }
+        return;
+      }
+
+      setIsLookingUpCompany(true);
+      if (!isAutoAttempt) {
+        setErrorMessage(null);
+        setSuccessNotice(null);
+      }
+
+      try {
+        let lookup = await lookupCompanyByCode(normalized);
+
+        // Graceful fallback for primary default company before first Super Admin bootstrap
+        if (!lookup && normalized === normalizeCompanyCode(DEFAULT_COMPANY_CODE)) {
+          lookup = {
+            code: DEFAULT_COMPANY_CODE,
+            companyId: DEFAULT_COMPANY_ID,
+            companyName: DEFAULT_COMPANY_NAME,
+            status: 'active',
+            updatedAt: new Date().toISOString(),
+          };
+        }
+
+        if (!lookup) {
+          if (!isAutoAttempt) {
+            setErrorMessage(
+              `No company workspace was found for code "${normalized}". Please double-check the code provided by your administrator.`
+            );
+          }
+          setStep('company');
+          return;
+        }
+
+        if (lookup.status === 'suspended') {
+          setErrorMessage(
+            `The "${lookup.companyName}" workspace is currently suspended. Please contact your platform administrator.`
+          );
+          setStep('company');
+          return;
+        }
+
+        // Load only this company's active roster
+        let members: ManagedTeamMember[] = [];
+        try {
+          members = await fetchTeamMembersFromCloud(lookup.companyId);
+        } catch {
+          members = [];
+        }
+
+        // Only the primary default company falls back to built-in default staff if not yet seeded
+        if (members.length === 0 && lookup.companyId === DEFAULT_COMPANY_ID) {
+          members = DEFAULT_MANAGED_TEAM_MEMBERS.map((m) => ({
+            ...m,
+            companyId: DEFAULT_COMPANY_ID,
+            role: m.role || 'standard',
+          }));
+        }
+
+        if (persistChoice) {
+          setRememberedCompanyCode(normalized);
+        } else {
+          setRememberedCompanyCode('');
+        }
+
+        setResolvedCompany(lookup);
+        setCompanyMembers(members);
+        const firstActive = members.find((m) => m.status !== 'suspended');
+        setSelectedUser(firstActive?.username || '');
+        setPin('');
+        setConfirmPin('');
+        setIsFirstTime(false);
+        setStep('user');
+      } catch (err: unknown) {
+        if (!isAutoAttempt) {
+          const msg =
+            err instanceof Error ? err.message : 'Unable to verify company code right now. Please try again.';
+          setErrorMessage(msg);
+        }
+      } finally {
+        setIsLookingUpCompany(false);
+      }
+    },
+    []
+  );
+
+  // Auto-resolve remembered company code once when modal opens
+  useEffect(() => {
+    if (!isOpen || hasAutoCheckedRemembered) return;
+    setHasAutoCheckedRemembered(true);
+    const savedCode = getRememberedCompanyCode();
+    if (savedCode) {
+      setCompanyCodeInput(savedCode);
+      setRememberCode(true);
+      void resolveCompanyAndRoster(savedCode, true, true);
+    }
+  }, [isOpen, hasAutoCheckedRemembered, resolveCompanyAndRoster]);
 
   useEffect(() => {
     if (activeMembers.length === 0) {
@@ -66,8 +212,24 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
 
   if (!isOpen) return null;
 
-  const currentMemberName =
-    activeMembers.find((m) => m.username === selectedUser)?.name || 'Team Member';
+  const currentMemberName = selectedMember?.name || 'Team Member';
+
+  const handleCompanySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await resolveCompanyAndRoster(companyCodeInput, rememberCode, false);
+  };
+
+  const handleSwitchCompany = () => {
+    setStep('company');
+    setResolvedCompany(null);
+    setCompanyMembers([]);
+    setSelectedUser('');
+    setPin('');
+    setConfirmPin('');
+    setIsFirstTime(false);
+    setErrorMessage(null);
+    setSuccessNotice(null);
+  };
 
   const handlePinChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const numericOnly = e.target.value.replace(/\D/g, '').slice(0, 6);
@@ -84,12 +246,22 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
   const handlePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (!resolvedCompany) {
+      setStep('company');
+      setErrorMessage('Please enter your Company Code first.');
+      return;
+    }
+
+    if (!selectedUser) {
+      setErrorMessage('Please select your user profile from this company roster.');
+      return;
+    }
+
     if (pin.length !== 6) {
       setErrorMessage('Please enter a full 6-digit numeric PIN.');
       return;
     }
 
-    // In first-time setup mode, validate that the confirmation PIN matches
     if (isFirstTime) {
       if (confirmPin.length !== 6) {
         setErrorMessage('Please confirm your 6-digit numeric PIN.');
@@ -106,18 +278,16 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
 
     try {
       if (isFirstTime) {
-        // Create new account with PIN
         if (onCreatePin) {
-          await onCreatePin(selectedUser, pin);
+          await onCreatePin(selectedUser, pin, resolvedCompany.companyId, selectedMember);
         } else {
-          await createAccountWithPin(selectedUser, pin);
+          await createAccountWithPin(selectedUser, pin, resolvedCompany.companyId);
         }
       } else {
-        // Existing user sign-in
         if (onSignInWithPin) {
-          await onSignInWithPin(selectedUser, pin);
+          await onSignInWithPin(selectedUser, pin, resolvedCompany.companyId, selectedMember);
         } else {
-          await loginWithPin(selectedUser, pin);
+          await loginWithPin(selectedUser, pin, resolvedCompany.companyId);
         }
       }
 
@@ -130,22 +300,33 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
       const msg = errorObj?.message || '';
 
       if (code === 'auth/user-not-found' || msg.includes('user-not-found')) {
-        // If account not found during login, smoothly switch to first-time creation mode!
         setIsFirstTime(true);
         setConfirmPin('');
-        setSuccessNotice(`No existing PIN found for ${currentMemberName}. Please confirm your new 6-digit PIN below.`);
+        setSuccessNotice(
+          `No existing PIN found for ${currentMemberName}. Please confirm your new 6-digit PIN below.`
+        );
       } else if (code === 'auth/email-already-in-use' || msg.includes('email-already-in-use')) {
-        // If user already exists when attempting create, switch back to login mode
         setIsFirstTime(false);
-        setErrorMessage(`An account already exists for ${currentMemberName}. Please enter your existing 6-digit PIN to sign in.`);
-      } else if (code === 'auth/wrong-password' || code === 'auth/invalid-credential' || msg.includes('invalid-credential') || msg.includes('wrong-password')) {
+        setErrorMessage(
+          `An account already exists for ${currentMemberName}. Please enter your existing 6-digit PIN to sign in.`
+        );
+      } else if (
+        code === 'auth/wrong-password' ||
+        code === 'auth/invalid-credential' ||
+        msg.includes('invalid-credential') ||
+        msg.includes('wrong-password')
+      ) {
         setErrorMessage(
           `Invalid PIN for ${currentMemberName}. Please verify your 6-digit PIN and try again — or if this is your first time signing in, click "First time signing in? Click here to create a new PIN" below.`
         );
       } else if (code === 'auth/too-many-requests' || msg.includes('too-many-requests')) {
-        setErrorMessage('Too many failed attempts. Login is temporarily locked for security. Please wait a few minutes before trying again.');
+        setErrorMessage(
+          'Too many failed attempts. Login is temporarily locked for security. Please wait a few minutes before trying again.'
+        );
       } else if (code === 'auth/operation-not-allowed' || msg.includes('operation-not-allowed')) {
-        setErrorMessage('Firebase Email/Password provider is not yet enabled in the Firebase Console. Please enable Email/Password under Authentication > Sign-in method.');
+        setErrorMessage(
+          'Firebase Email/Password provider is not yet enabled in the Firebase Console. Please enable Email/Password under Authentication > Sign-in method.'
+        );
       } else {
         setErrorMessage(msg || 'Authentication failed. Please verify your PIN and try again.');
       }
@@ -182,7 +363,7 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
       id={isFullPage ? 'login-gate-screen' : 'signin-prompt-modal'}
       className={
         isFullPage
-          ? 'min-h-screen w-full bg-slate-100 flex flex-col items-center justify-center p-4 sm:p-6'
+          ? 'min-h-screen w-full bg-slate-100 dark:bg-slate-950 flex flex-col items-center justify-center p-4 sm:p-6'
           : 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs animate-fadeIn'
       }
     >
@@ -191,7 +372,6 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
           isFullPage ? '' : 'max-h-[92vh]'
         }`}
       >
-        
         {/* Header */}
         <div className="bg-blue-900 text-white px-6 py-4 flex items-center justify-between border-b-4 border-blue-950 shrink-0">
           <div className="flex items-center gap-3">
@@ -202,10 +382,10 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
             />
             <div>
               <span className="text-[10px] font-black tracking-widest text-blue-200 uppercase">
-                Estates CAFM
+                Estates CAFM &bull; Multi-Company Portal
               </span>
               <h2 className="text-base font-black tracking-tight text-white mt-0.5">
-                {isFullPage ? 'Estates Portal Sign-In' : 'Authentication & Access Control'}
+                {isFullPage ? 'Company & User Sign-In' : 'Authentication & Access Control'}
               </h2>
             </div>
           </div>
@@ -221,26 +401,70 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
           )}
         </div>
 
+        {/* Step Indicator */}
+        <div className="px-6 py-2.5 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-[11px] font-semibold">
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold ${
+                step === 'company'
+                  ? 'bg-blue-700 text-white'
+                  : 'bg-emerald-600 text-white'
+              }`}
+            >
+              {step === 'user' ? <CheckCircle2 className="w-3.5 h-3.5" /> : '1'}
+            </span>
+            <span
+              className={
+                step === 'company'
+                  ? 'text-slate-900 dark:text-white'
+                  : 'text-emerald-700 dark:text-emerald-400'
+              }
+            >
+              Company Code
+            </span>
+          </div>
+          <div className="h-px flex-1 mx-3 bg-slate-200 dark:bg-slate-800" />
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold ${
+                step === 'user'
+                  ? 'bg-blue-700 text-white'
+                  : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              2
+            </span>
+            <span
+              className={
+                step === 'user'
+                  ? 'text-slate-900 dark:text-white'
+                  : 'text-slate-400 dark:text-slate-500'
+              }
+            >
+              User &amp; 6-Digit PIN
+            </span>
+          </div>
+        </div>
+
         {/* Modal Scrollable Body */}
         <div className="p-6 space-y-5 overflow-y-auto">
-
           {/* Context Notice */}
           <div className="p-3 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-600 dark:text-slate-300 flex items-start gap-2">
-            <Lock className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
+            <Lock className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0 mt-0.5" />
             <span>
-              {isFullPage
-                ? 'Authentication is required. Sign in as a registered team member using your 6-digit PIN.'
-                : `Sign in as a registered team member using your 6-digit PIN, or authenticate with Google for administrator access to ${actionDescription}.`}
+              {step === 'company'
+                ? 'Each company workspace is strictly isolated. Enter your private Company Code first to load your team roster.'
+                : isFullPage
+                ? 'Select your user account within your company workspace and enter your 6-digit PIN.'
+                : `Sign in with your company user profile and 6-digit PIN to ${actionDescription}.`}
             </span>
           </div>
 
-          {/* First-Time Welcome Notice */}
+          {/* Success Notice */}
           {successNotice && !errorMessage && (
             <div className="p-3.5 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-xl text-blue-900 dark:text-blue-200 text-xs flex items-start gap-2.5 animate-fadeIn">
               <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-              <div className="flex-1 font-medium leading-relaxed">
-                {successNotice}
-              </div>
+              <div className="flex-1 font-medium leading-relaxed">{successNotice}</div>
             </div>
           )}
 
@@ -248,265 +472,385 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
           {errorMessage && (
             <div className="p-3.5 bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 rounded-xl text-rose-900 dark:text-rose-200 text-xs flex items-start gap-2.5 animate-fadeIn">
               <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-              <div className="flex-1 font-medium leading-relaxed">
-                {errorMessage}
-              </div>
+              <div className="flex-1 font-medium leading-relaxed">{errorMessage}</div>
             </div>
           )}
 
-          {/* SECTION 1: Team Member PIN Login & Setup */}
-          <div className="p-5 rounded-xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/60 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded-md bg-blue-600 text-white flex items-center justify-center">
-                  <KeyRound className="w-3.5 h-3.5" />
+          {/* STEP 1: Private Company Code Entry */}
+          {step === 'company' ? (
+            <div className="p-5 rounded-xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/60 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded-md bg-blue-700 text-white flex items-center justify-center">
+                    <Building2 className="w-3.5 h-3.5" />
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Step 1: Enter Company Code
+                  </h3>
                 </div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  {isFirstTime ? 'Create New Security PIN' : 'Team Member PIN Login'}
-                </h3>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                  Private Access
+                </span>
               </div>
-              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
-                isFirstTime
-                  ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800'
-                  : 'bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800'
-              }`}>
-                {isFirstTime ? 'First-Time Setup' : 'Standard User'}
-              </span>
-            </div>
 
-            <form onSubmit={handlePinSubmit} className="space-y-3.5">
-              {/* User Dropdown */}
-              <div>
-                <label 
-                  htmlFor="pin-user-select" 
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                >
-                  Select Team Member
-                </label>
-                <div className="relative">
-                  <select
-                    id="pin-user-select"
-                    value={selectedUser}
-                    disabled={activeMembers.length === 0}
+              <form onSubmit={handleCompanySubmit} className="space-y-3.5">
+                <div>
+                  <label
+                    htmlFor="company-code-input"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    Company Code
+                  </label>
+                  <input
+                    id="company-code-input"
+                    type="text"
+                    autoFocus
+                    autoComplete="organization"
+                    maxLength={32}
+                    value={companyCodeInput}
                     onChange={(e) => {
-                      setSelectedUser(e.target.value);
-                      setPin('');
-                      setConfirmPin('');
+                      setCompanyCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''));
                       if (errorMessage) setErrorMessage(null);
                     }}
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500 focus:outline-hidden disabled:opacity-60"
-                  >
-                    {activeMembers.length === 0 ? (
-                      <option value="">No team members registered</option>
-                    ) : (
-                      activeMembers.map((member) => (
-                        <option key={member.username} value={member.username}>
-                          {member.name}
-                        </option>
-                      ))
-                    )}
-                  </select>
+                    placeholder="e.g., ESTATES-HQ"
+                    className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-mono font-bold tracking-wider uppercase text-slate-900 dark:text-slate-100 placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:normal-case focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                  />
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
+                    Provided by your Company Admin or Platform Super Admin. Company names are never listed publicly.
+                  </p>
                 </div>
-              </div>
 
-              {/* First-Time Setup vs Sign-In Field(s) */}
-              {isFirstTime ? (
-                <>
-                  {/* Create PIN Input */}
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label 
-                        htmlFor="create-pin-input" 
-                        className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
-                      >
-                        Create 6-Digit PIN
-                      </label>
-                      <span className="text-[10px] text-slate-400 font-mono">
-                        {pin.length}/6 digits
-                      </span>
-                    </div>
-                    <div className="relative">
-                      <input
-                        id="create-pin-input"
-                        type="password"
-                        inputMode="numeric"
-                        maxLength={6}
-                        pattern="[0-9]*"
-                        autoComplete="new-password"
-                        value={pin}
-                        onChange={handlePinChange}
-                        placeholder="Choose a 6-digit numeric PIN"
-                        className="w-full px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-mono tracking-widest text-slate-900 dark:text-slate-100 placeholder:text-slate-400 placeholder:tracking-normal placeholder:font-sans focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
-                      />
-                      <div className="absolute right-3 top-2.5 flex items-center gap-1">
-                        {[0, 1, 2, 3, 4, 5].map((index) => (
-                          <span
-                            key={index}
-                            className={`w-1.5 h-1.5 rounded-full transition-all ${
-                              index < pin.length
-                                ? 'bg-amber-500 scale-125'
-                                : 'bg-slate-300 dark:bg-slate-600'
-                            }`}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  </div>
+                <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={rememberCode}
+                    onChange={(e) => setRememberCode(e.target.checked)}
+                    className="rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500"
+                  />
+                  <span>Remember my Company Code on this browser</span>
+                </label>
 
-                  {/* Confirm PIN Input */}
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label 
-                        htmlFor="confirm-pin-input" 
-                        className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
-                      >
-                        Confirm 6-Digit PIN
-                      </label>
-                      <span className="text-[10px] text-slate-400 font-mono">
-                        {confirmPin.length}/6 digits
-                      </span>
-                    </div>
-                    <div className="relative">
-                      <input
-                        id="confirm-pin-input"
-                        type="password"
-                        inputMode="numeric"
-                        maxLength={6}
-                        pattern="[0-9]*"
-                        autoComplete="new-password"
-                        value={confirmPin}
-                        onChange={handleConfirmPinChange}
-                        placeholder="Re-enter your 6-digit PIN"
-                        className="w-full px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-mono tracking-widest text-slate-900 dark:text-slate-100 placeholder:text-slate-400 placeholder:tracking-normal placeholder:font-sans focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
-                      />
-                      <div className="absolute right-3 top-2.5 flex items-center gap-1">
-                        {[0, 1, 2, 3, 4, 5].map((index) => (
-                          <span
-                            key={index}
-                            className={`w-1.5 h-1.5 rounded-full transition-all ${
-                              index < confirmPin.length
-                                ? 'bg-amber-500 scale-125'
-                                : 'bg-slate-300 dark:bg-slate-600'
-                            }`}
-                          />
-                        ))}
-                      </div>
-                    </div>
+                <button
+                  id="verify-company-code-btn"
+                  type="submit"
+                  disabled={isLookingUpCompany || companyCodeInput.trim().length < 2}
+                  className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer ${
+                    companyCodeInput.trim().length >= 2 && !isLookingUpCompany
+                      ? 'bg-blue-700 hover:bg-blue-800 text-white active:scale-[0.99]'
+                      : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                  }`}
+                >
+                  {isLookingUpCompany ? (
+                    <>
+                      <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      <span>Verifying Company Workspace...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Continue to User Sign-In</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </>
+                  )}
+                </button>
+              </form>
+            </div>
+          ) : (
+            /* STEP 2: Verified Company + User Selection & 6-Digit PIN */
+            <div className="p-5 rounded-xl bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900/60 space-y-4">
+              {/* Verified Company Banner */}
+              <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-blue-200/80 dark:border-slate-700">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 flex items-center justify-center shrink-0">
+                    <Building2 className="w-4 h-4" />
                   </div>
-                </>
-              ) : (
-                /* Standard Enter PIN Input */
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label 
-                      htmlFor="pin-password-input" 
-                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
-                    >
-                      6-Digit Security PIN
-                    </label>
-                    <span className="text-[10px] text-slate-400 font-mono">
-                      {pin.length}/6 digits
-                    </span>
-                  </div>
-                  <div className="relative">
-                    <input
-                      id="pin-password-input"
-                      type="password"
-                      inputMode="numeric"
-                      maxLength={6}
-                      pattern="[0-9]*"
-                      autoComplete="current-password"
-                      value={pin}
-                      onChange={handlePinChange}
-                      placeholder="Enter 6-digit numeric PIN"
-                      className="w-full px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-mono tracking-widest text-slate-900 dark:text-slate-100 placeholder:text-slate-400 placeholder:tracking-normal placeholder:font-sans focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
-                    />
-                    <div className="absolute right-3 top-2.5 flex items-center gap-1">
-                      {[0, 1, 2, 3, 4, 5].map((index) => (
-                        <span
-                          key={index}
-                          className={`w-1.5 h-1.5 rounded-full transition-all ${
-                            index < pin.length
-                              ? 'bg-blue-600 scale-125'
-                              : 'bg-slate-300 dark:bg-slate-600'
-                          }`}
-                        />
-                      ))}
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                      {resolvedCompany?.companyName}
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                      Code: {resolvedCompany?.code}
                     </div>
                   </div>
                 </div>
-              )}
-
-              {/* Submit Button */}
-              <button
-                type="submit"
-                disabled={
-                  !selectedUser ||
-                  (isFirstTime
-                    ? pin.length !== 6 || confirmPin.length !== 6 || isSubmittingPin
-                    : pin.length !== 6 || isSubmittingPin)
-                }
-                className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer ${
-                  selectedUser && (isFirstTime ? pin.length === 6 && confirmPin.length === 6 : pin.length === 6) && !isSubmittingPin
-                    ? isFirstTime
-                      ? 'bg-amber-600 hover:bg-amber-700 text-white active:scale-[0.99]'
-                      : 'bg-blue-600 hover:bg-blue-700 text-white active:scale-[0.99]'
-                    : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
-                }`}
-              >
-                {isSubmittingPin ? (
-                  <>
-                    <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    <span>{isFirstTime ? 'Creating PIN & Setting Up...' : 'Authenticating PIN...'}</span>
-                  </>
-                ) : (
-                  <>
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>{isFirstTime ? 'Create PIN & Sign In' : 'Sign In with PIN'}</span>
-                  </>
-                )}
-              </button>
-
-              {/* Mode Toggle Link */}
-              <div className="pt-1 text-center">
                 <button
                   type="button"
-                  onClick={toggleAuthMode}
-                  className="text-[11px] font-semibold text-blue-700 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300 underline cursor-pointer"
+                  onClick={handleSwitchCompany}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-slate-800 border border-blue-200 dark:border-slate-700 rounded-md transition cursor-pointer shrink-0"
                 >
-                  {isFirstTime
-                    ? 'Already have an existing PIN? Click here to sign in'
-                    : 'First time signing in? Click here to create a new PIN'}
+                  <ArrowLeft className="w-3 h-3" />
+                  <span>Switch</span>
                 </button>
               </div>
-            </form>
-          </div>
+
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded-md bg-blue-600 text-white flex items-center justify-center">
+                    <KeyRound className="w-3.5 h-3.5" />
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    {isFirstTime ? 'Create New Security PIN' : 'Step 2: User PIN Sign-In'}
+                  </h3>
+                </div>
+                <span
+                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${
+                    isFirstTime
+                      ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800'
+                      : selectedMember?.role === 'company_admin'
+                      ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
+                      : 'bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800'
+                  }`}
+                >
+                  {isFirstTime
+                    ? 'First-Time Setup'
+                    : selectedMember?.role === 'company_admin'
+                    ? 'Company Admin'
+                    : 'Standard User'}
+                </span>
+              </div>
+
+              {activeMembers.length === 0 ? (
+                <div className="p-4 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-2">
+                  <Users className="w-6 h-6 text-slate-400 mx-auto" />
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    No users are registered in {resolvedCompany?.companyName} yet.
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Ask your Company Administrator or Platform Super Admin to add your user profile to this company.
+                  </p>
+                </div>
+              ) : (
+                <form onSubmit={handlePinSubmit} className="space-y-3.5">
+                  {/* User Dropdown */}
+                  <div>
+                    <label
+                      htmlFor="pin-user-select"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                    >
+                      Select User in {resolvedCompany?.companyName}
+                    </label>
+                    <select
+                      id="pin-user-select"
+                      value={selectedUser}
+                      disabled={activeMembers.length === 0}
+                      onChange={(e) => {
+                        setSelectedUser(e.target.value);
+                        setPin('');
+                        setConfirmPin('');
+                        if (errorMessage) setErrorMessage(null);
+                      }}
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500 focus:outline-hidden disabled:opacity-60"
+                    >
+                      {activeMembers.map((member) => (
+                        <option key={member.username} value={member.username}>
+                          {member.name}
+                          {member.role === 'company_admin' ? ' (Company Admin)' : ''}
+                          {member.jobTitle ? ` — ${member.jobTitle}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* First-Time Setup vs Sign-In Field(s) */}
+                  {isFirstTime ? (
+                    <>
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label
+                            htmlFor="create-pin-input"
+                            className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                          >
+                            Create 6-Digit PIN
+                          </label>
+                          <span className="text-[10px] text-slate-400 font-mono">
+                            {pin.length}/6 digits
+                          </span>
+                        </div>
+                        <div className="relative">
+                          <input
+                            id="create-pin-input"
+                            type="password"
+                            inputMode="numeric"
+                            maxLength={6}
+                            pattern="[0-9]*"
+                            autoComplete="new-password"
+                            value={pin}
+                            onChange={handlePinChange}
+                            placeholder="Choose a 6-digit numeric PIN"
+                            className="w-full px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-mono tracking-widest text-slate-900 dark:text-slate-100 placeholder:text-slate-400 placeholder:tracking-normal placeholder:font-sans focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                          />
+                          <div className="absolute right-3 top-2.5 flex items-center gap-1">
+                            {[0, 1, 2, 3, 4, 5].map((index) => (
+                              <span
+                                key={index}
+                                className={`w-1.5 h-1.5 rounded-full transition-all ${
+                                  index < pin.length
+                                    ? 'bg-amber-500 scale-125'
+                                    : 'bg-slate-300 dark:bg-slate-600'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label
+                            htmlFor="confirm-pin-input"
+                            className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                          >
+                            Confirm 6-Digit PIN
+                          </label>
+                          <span className="text-[10px] text-slate-400 font-mono">
+                            {confirmPin.length}/6 digits
+                          </span>
+                        </div>
+                        <div className="relative">
+                          <input
+                            id="confirm-pin-input"
+                            type="password"
+                            inputMode="numeric"
+                            maxLength={6}
+                            pattern="[0-9]*"
+                            autoComplete="new-password"
+                            value={confirmPin}
+                            onChange={handleConfirmPinChange}
+                            placeholder="Re-enter your 6-digit PIN"
+                            className="w-full px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-mono tracking-widest text-slate-900 dark:text-slate-100 placeholder:text-slate-400 placeholder:tracking-normal placeholder:font-sans focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                          />
+                          <div className="absolute right-3 top-2.5 flex items-center gap-1">
+                            {[0, 1, 2, 3, 4, 5].map((index) => (
+                              <span
+                                key={index}
+                                className={`w-1.5 h-1.5 rounded-full transition-all ${
+                                  index < confirmPin.length
+                                    ? 'bg-amber-500 scale-125'
+                                    : 'bg-slate-300 dark:bg-slate-600'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label
+                          htmlFor="pin-password-input"
+                          className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                        >
+                          6-Digit Security PIN
+                        </label>
+                        <span className="text-[10px] text-slate-400 font-mono">
+                          {pin.length}/6 digits
+                        </span>
+                      </div>
+                      <div className="relative">
+                        <input
+                          id="pin-password-input"
+                          type="password"
+                          inputMode="numeric"
+                          maxLength={6}
+                          pattern="[0-9]*"
+                          autoComplete="current-password"
+                          value={pin}
+                          onChange={handlePinChange}
+                          placeholder="Enter 6-digit numeric PIN"
+                          className="w-full px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm font-mono tracking-widest text-slate-900 dark:text-slate-100 placeholder:text-slate-400 placeholder:tracking-normal placeholder:font-sans focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                        />
+                        <div className="absolute right-3 top-2.5 flex items-center gap-1">
+                          {[0, 1, 2, 3, 4, 5].map((index) => (
+                            <span
+                              key={index}
+                              className={`w-1.5 h-1.5 rounded-full transition-all ${
+                                index < pin.length
+                                  ? 'bg-blue-600 scale-125'
+                                  : 'bg-slate-300 dark:bg-slate-600'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Submit Button */}
+                  <button
+                    type="submit"
+                    disabled={
+                      !selectedUser ||
+                      (isFirstTime
+                        ? pin.length !== 6 || confirmPin.length !== 6 || isSubmittingPin
+                        : pin.length !== 6 || isSubmittingPin)
+                    }
+                    className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer ${
+                      selectedUser &&
+                      (isFirstTime ? pin.length === 6 && confirmPin.length === 6 : pin.length === 6) &&
+                      !isSubmittingPin
+                        ? isFirstTime
+                          ? 'bg-amber-600 hover:bg-amber-700 text-white active:scale-[0.99]'
+                          : 'bg-blue-600 hover:bg-blue-700 text-white active:scale-[0.99]'
+                        : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                    }`}
+                  >
+                    {isSubmittingPin ? (
+                      <>
+                        <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        <span>
+                          {isFirstTime ? 'Creating PIN & Setting Up...' : 'Authenticating PIN...'}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>{isFirstTime ? 'Create PIN & Sign In' : 'Sign In with PIN'}</span>
+                      </>
+                    )}
+                  </button>
+
+                  {/* Mode Toggle Link */}
+                  <div className="pt-1 text-center">
+                    <button
+                      type="button"
+                      onClick={toggleAuthMode}
+                      className="text-[11px] font-semibold text-blue-700 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300 underline cursor-pointer"
+                    >
+                      {isFirstTime
+                        ? 'Already have an existing PIN? Click here to sign in'
+                        : 'First time signing in? Click here to create a new PIN'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
 
           {/* Divider */}
           <div className="relative flex items-center justify-center">
             <div className="border-t border-slate-200 dark:border-slate-800 w-full" />
             <span className="bg-white dark:bg-slate-900 px-3 text-[10px] font-bold tracking-wider text-slate-400 uppercase shrink-0">
-              OR ADMIN ACCESS
+              OR PLATFORM ADMIN ACCESS
             </span>
             <div className="border-t border-slate-200 dark:border-slate-800 w-full" />
           </div>
 
-          {/* SECTION 2: Google Admin Sign-In */}
+          {/* SECTION 2: Google Super Admin Sign-In */}
           <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-850 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 <span className="text-xs font-bold text-slate-900 dark:text-white">
-                  Admin Sign-In
+                  Platform Administrator Sign-In
                 </span>
               </div>
-              <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-                Administrator
+              <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800">
+                Super Admin
               </span>
             </div>
 
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Sign in with your authorized Google Workspace account for full administrative capabilities, backup management, and audit logs.
+              Sign in with your authorized Google account to create companies, manage company codes, and switch across workspaces.
             </p>
 
             <button
@@ -522,7 +866,6 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
                 </>
               ) : (
                 <>
-                  {/* Google G Icon */}
                   <svg className="w-3.5 h-3.5" viewBox="0 0 24 24">
                     <path
                       fill="#4285F4"
@@ -541,7 +884,7 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
                       d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
                     />
                   </svg>
-                  <span>Sign In with Google (Admin)</span>
+                  <span>Sign In with Google (Super Admin)</span>
                 </>
               )}
             </button>
@@ -550,7 +893,7 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
           {/* Footer Action */}
           {isFullPage ? (
             <div className="pt-1 text-center text-[11px] font-medium text-slate-500">
-              Protected Portal &bull; Authorized Estates Personnel Only
+              Protected Multi-Tenant Portal &bull; Authorized Personnel Only
             </div>
           ) : (
             <button
@@ -558,13 +901,11 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
               onClick={onClose}
               className="w-full py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
             >
-              Continue in Read-Only Mode
+              Cancel
             </button>
           )}
         </div>
-
       </div>
     </div>
   );
 };
-

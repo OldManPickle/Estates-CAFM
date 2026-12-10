@@ -184,13 +184,13 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
                 <h2 className="text-base sm:text-lg font-black tracking-tight text-white uppercase">
                   URGENT COMPLIANCE ALERT: {overdueCount} OVERDUE ASSETS
                 </h2>
-                <span className="bg-red-500 text-white text-[10px] px-2 py-0.5 rounded font-black uppercase tracking-wider animate-pulse">
+                <span className="bg-red-500 text-white text-[10px] px-2 py-0.5 rounded font-black uppercase tracking-wider">
                   Action Required (&gt;5 Overdue)
                 </span>
               </div>
 
               <p className="text-xs text-slate-200 font-medium max-w-2xl leading-relaxed">
-                The asset register currently detects <strong className="text-white font-black">{overdueCount} physical assets</strong> past their planned maintenance due dates. This exceeds the acceptable threshold and requires immediate work order scheduling under <strong className="text-amber-300 font-bold">Goodenough College CLOC &amp; SFG20</strong> compliance guidelines.
+                The asset register currently detects <strong className="text-white font-black">{overdueCount} physical assets</strong> past their planned maintenance due dates. This exceeds the acceptable threshold and requires immediate work order scheduling under <strong className="text-amber-300 font-bold">Estates CAFM CLOC &amp; SFG20</strong> compliance guidelines.
               </p>
 
               {/* Badges Breakdown */}

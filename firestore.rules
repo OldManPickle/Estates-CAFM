@@ -1,13 +1,26 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Default Deny catch-all
+    // =========================================================================
+    // Default Deny Catch-All
+    // =========================================================================
     match /{document=**} {
       allow read, write: if false;
     }
 
+    // =========================================================================
+    // Core Helpers & Multi-Company Tenant Isolation Predicates
+    // =========================================================================
     function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCompanyId(cid) {
+      return cid is string && cid.size() >= 2 && cid.size() <= 64 && cid.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCompanyCode(code) {
+      return code is string && code.size() >= 3 && code.size() <= 32 && code.matches('^[A-Z0-9\\-]+$');
     }
 
     function incoming() {
@@ -26,13 +39,134 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
-    function isBootstrappedAdmin() {
-      return isVerified() && request.auth.token.email == 'cjvasta@gmail.com';
+    function isSuperAdmin() {
+      return (isVerified() && request.auth.token.email == 'cjvasta@gmail.com')
+        || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
-    function isAdmin() {
-      return isBootstrappedAdmin()
-        || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    function isActiveCompany(cid) {
+      return cid == 'goodenough'
+        ? (!exists(/databases/$(database)/documents/companies/goodenough)
+            || get(/databases/$(database)/documents/companies/goodenough).data.status == 'active')
+        : (exists(/databases/$(database)/documents/companies/$(cid))
+            && get(/databases/$(database)/documents/companies/$(cid)).data.status == 'active');
+    }
+
+    function hasMembershipDoc() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/user_memberships/$(request.auth.uid));
+    }
+
+    function myMembership() {
+      return get(/databases/$(database)/documents/user_memberships/$(request.auth.uid)).data;
+    }
+
+    function isMemberOf(cid) {
+      return hasMembershipDoc()
+        && isActiveCompany(cid)
+        && myMembership().status == 'active'
+        && myMembership().companyId == cid;
+    }
+
+    function isCompanyAdminOf(cid) {
+      return isMemberOf(cid) && myMembership().role == 'company_admin';
+    }
+
+    function canAccessCompany(cid) {
+      return isSuperAdmin() || isMemberOf(cid);
+    }
+
+    function canAdminCompany(cid) {
+      return isSuperAdmin() || isCompanyAdminOf(cid);
+    }
+
+    function expectedPinEmail(username, cid) {
+      return cid == 'goodenough'
+        ? (username + '@ppm-tracker.local')
+        : (username + '--' + cid + '@ppm-tracker.local');
+    }
+
+    function matchesCompanyRosterForSelfEnroll(data) {
+      return data.companyId == 'goodenough'
+        ? (
+            (exists(/databases/$(database)/documents/team_members/$(data.memberId))
+              && get(/databases/$(database)/documents/team_members/$(data.memberId)).data.username == data.username
+              && get(/databases/$(database)/documents/team_members/$(data.memberId)).data.role == data.role
+              && (!('status' in get(/databases/$(database)/documents/team_members/$(data.memberId)).data)
+                  || get(/databases/$(database)/documents/team_members/$(data.memberId)).data.status == 'active'))
+            || (!exists(/databases/$(database)/documents/team_members/$(data.memberId))
+              && data.role == 'standard'
+              && data.username in ['chris.vasta', 'margarita.miller', 'sarfraz.arfan'])
+          )
+        : (
+            exists(/databases/$(database)/documents/companies/$(data.companyId)/team_members/$(data.memberId))
+            && get(/databases/$(database)/documents/companies/$(data.companyId)/team_members/$(data.memberId)).data.username == data.username
+            && get(/databases/$(database)/documents/companies/$(data.companyId)/team_members/$(data.memberId)).data.role == data.role
+            && (!('status' in get(/databases/$(database)/documents/companies/$(data.companyId)/team_members/$(data.memberId)).data)
+                || get(/databases/$(database)/documents/companies/$(data.companyId)/team_members/$(data.memberId)).data.status == 'active')
+          );
+    }
+
+    function canSelfCreateMembership(uid, data) {
+      return isSignedIn()
+        && request.auth.uid == uid
+        && data.uid == uid
+        && data.status == 'active'
+        && isActiveCompany(data.companyId)
+        && request.auth.token.email == expectedPinEmail(data.username, data.companyId)
+        && matchesCompanyRosterForSelfEnroll(data);
+    }
+
+    // =========================================================================
+    // Schema Validators
+    // =========================================================================
+    function isValidCompany(data) {
+      return data.keys().hasAll(['id', 'name', 'code', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'name', 'code', 'status', 'industry', 'notes',
+          'createdAt', 'createdBy', 'updatedAt'
+        ])
+        && isValidCompanyId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 128
+        && isValidCompanyCode(data.code)
+        && data.status in ['active', 'suspended']
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+        && (!('industry' in data) || (data.industry is string && data.industry.size() <= 128))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128));
+    }
+
+    function isValidCompanyCodeDoc(data) {
+      return data.keys().hasAll(['code', 'companyId', 'companyName', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'companyId', 'companyName', 'status', 'updatedAt'])
+        && isValidCompanyCode(data.code)
+        && isValidCompanyId(data.companyId)
+        && data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 128
+        && data.status in ['active', 'suspended']
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidUserMembership(data) {
+      return data.keys().hasAll([
+          'uid', 'companyId', 'memberId', 'username', 'displayName',
+          'role', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'companyId', 'memberId', 'username', 'displayName',
+          'role', 'status', 'email', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && isValidCompanyId(data.companyId)
+        && isValidId(data.memberId)
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 64
+        && data.username.matches('^[a-z0-9._\\-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 128
+        && data.role in ['standard', 'company_admin']
+        && data.status in ['active', 'revoked']
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+        && (!('email' in data) || (data.email is string && data.email.size() <= 200));
     }
 
     function isValidAsset(data) {
@@ -86,26 +220,106 @@ service cloud.firestore {
     }
 
     function isValidSnapshot(data) {
-      return data.id is string && data.id.size() <= 128
-        && data.fileName is string && data.fileName.size() <= 128
-        && data.snapshotDate is string && data.snapshotDate.size() <= 32
-        && data.createdAt is string && data.createdAt.size() <= 64
-        && data.assetsCount is number
-        && data.contractorsCount is number
+      return data.keys().hasAll([
+          'id', 'fileName', 'snapshotDate', 'createdAt', 'assetsCount', 'contractorsCount'
+        ])
+        && data.keys().hasOnly([
+          'id', 'companyId', 'fileName', 'snapshotDate', 'createdAt', 'updatedAt', 'version', 'organization',
+          'assetsCount', 'contractorsCount', 'ppmScheduleCount', 'complianceRiskCount',
+          'calloutsCount', 'changeLogCount', 'fileSizeBytes', 'target', 'backupType',
+          'includedSections', 'triggeredBy', 'autoTriggered', 'orgId', 'stats', 'metadata',
+          'assets', 'contractors', 'ppmScheduleItems', 'complianceRiskItems',
+          'callouts', 'changeLogEntries'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 128
+        && data.snapshotDate is string && data.snapshotDate.size() >= 1 && data.snapshotDate.size() <= 32
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.assetsCount is number && data.assetsCount >= 0
+        && data.contractorsCount is number && data.contractorsCount >= 0
+        && (!('companyId' in data) || isValidCompanyId(data.companyId))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
         && (!('version' in data) || (data.version is string && data.version.size() <= 32))
         && (!('organization' in data) || (data.organization is string && data.organization.size() <= 128))
         && (!('fileSizeBytes' in data) || data.fileSizeBytes is number)
         && (!('target' in data) || (data.target is string && data.target.size() <= 64))
-        && (!('backupType' in data) || data.backupType in ['all', 'full', 'assets', 'ppm_schedule', 'contractors', 'changelog'])
-        && (!('ppmScheduleCount' in data) || data.ppmScheduleCount is number)
-        && (!('changeLogCount' in data) || data.changeLogCount is number)
+        && (!('backupType' in data) || data.backupType in ['all', 'full', 'register', 'compliance_risk', 'assets', 'ppm_schedule', 'contractors', 'callouts', 'changelog'])
+        && (!('includedSections' in data) || (data.includedSections is list && data.includedSections.size() <= 12))
+        && (!('ppmScheduleCount' in data) || (data.ppmScheduleCount is number && data.ppmScheduleCount >= 0))
+        && (!('complianceRiskCount' in data) || (data.complianceRiskCount is number && data.complianceRiskCount >= 0))
+        && (!('calloutsCount' in data) || (data.calloutsCount is number && data.calloutsCount >= 0))
+        && (!('changeLogCount' in data) || (data.changeLogCount is number && data.changeLogCount >= 0))
         && (!('triggeredBy' in data) || (data.triggeredBy is string && data.triggeredBy.size() <= 128))
         && (!('autoTriggered' in data) || data.autoTriggered is bool)
         && (!('orgId' in data) || (data.orgId is string && data.orgId.size() <= 64))
+        && (!('stats' in data) || data.stats is map)
+        && (!('metadata' in data) || data.metadata is map)
         && (!('assets' in data) || data.assets is list)
         && (!('contractors' in data) || data.contractors is list)
         && (!('ppmScheduleItems' in data) || data.ppmScheduleItems is list)
+        && (!('complianceRiskItems' in data) || data.complianceRiskItems is list)
+        && (!('callouts' in data) || data.callouts is list)
         && (!('changeLogEntries' in data) || data.changeLogEntries is list);
+    }
+
+    function isValidPersonalJobSnapshot(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'fileName', 'snapshotDate', 'createdAt',
+          'backupType', 'personalJobsCount', 'personalJobs'
+        ])
+        && data.keys().hasOnly([
+          'id', 'companyId', 'ownerUid', 'ownerName', 'fileName', 'snapshotDate', 'createdAt', 'updatedAt',
+          'version', 'organization', 'fileSizeBytes', 'target', 'triggeredBy', 'autoTriggered',
+          'backupType', 'includedSections', 'personalJobsCount', 'personalJobs', 'metadata'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 128
+        && data.snapshotDate is string && data.snapshotDate.size() >= 1 && data.snapshotDate.size() <= 32
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.backupType == 'my_jobs'
+        && data.personalJobsCount is number && data.personalJobsCount >= 0
+        && data.personalJobs is list && data.personalJobs.size() <= 500
+        && (!('companyId' in data) || isValidCompanyId(data.companyId))
+        && (!('ownerName' in data) || (data.ownerName is string && data.ownerName.size() <= 128))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
+        && (!('version' in data) || (data.version is string && data.version.size() <= 32))
+        && (!('organization' in data) || (data.organization is string && data.organization.size() <= 128))
+        && (!('fileSizeBytes' in data) || data.fileSizeBytes is number)
+        && (!('target' in data) || (data.target is string && data.target.size() <= 64))
+        && (!('triggeredBy' in data) || (data.triggeredBy is string && data.triggeredBy.size() <= 128))
+        && (!('autoTriggered' in data) || data.autoTriggered is bool)
+        && (!('includedSections' in data) || (data.includedSections is list && data.includedSections.size() <= 12))
+        && (!('metadata' in data) || data.metadata is map);
+    }
+
+    function isValidAdminUsersSnapshot(data) {
+      return data.keys().hasAll([
+          'id', 'fileName', 'snapshotDate', 'createdAt',
+          'backupType', 'usersCount', 'teamMembers'
+        ])
+        && data.keys().hasOnly([
+          'id', 'companyId', 'fileName', 'snapshotDate', 'createdAt', 'updatedAt',
+          'version', 'organization', 'fileSizeBytes', 'target', 'triggeredBy', 'autoTriggered',
+          'backupType', 'includedSections', 'usersCount', 'teamMembers', 'metadata'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 128
+        && data.snapshotDate is string && data.snapshotDate.size() >= 1 && data.snapshotDate.size() <= 32
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.backupType == 'users'
+        && data.usersCount is number && data.usersCount >= 0
+        && data.teamMembers is list && data.teamMembers.size() <= 500
+        && (!('companyId' in data) || isValidCompanyId(data.companyId))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
+        && (!('version' in data) || (data.version is string && data.version.size() <= 32))
+        && (!('organization' in data) || (data.organization is string && data.organization.size() <= 128))
+        && (!('fileSizeBytes' in data) || data.fileSizeBytes is number)
+        && (!('target' in data) || (data.target is string && data.target.size() <= 64))
+        && (!('triggeredBy' in data) || (data.triggeredBy is string && data.triggeredBy.size() <= 128))
+        && (!('autoTriggered' in data) || data.autoTriggered is bool)
+        && (!('includedSections' in data) || (data.includedSections is list && data.includedSections.size() <= 12))
+        && (!('metadata' in data) || data.metadata is map);
     }
 
     function isValidPpmScheduleItem(data) {
@@ -181,7 +395,7 @@ service cloud.firestore {
           'id', 'ownerUid', 'ownerName', 'title', 'stage', 'priority', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'ownerUid', 'ownerName', 'title', 'stage', 'priority',
+          'id', 'companyId', 'ownerUid', 'ownerName', 'title', 'stage', 'priority',
           'dueDate', 'notes', 'linkedAssetId', 'linkedAssetCode', 'linkedBuilding',
           'createdAt', 'updatedAt', 'completedAt'
         ])
@@ -193,6 +407,7 @@ service cloud.firestore {
         && data.priority in ['Low', 'Medium', 'High', 'Urgent']
         && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
         && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+        && (!('companyId' in data) || isValidCompanyId(data.companyId))
         && (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 32))
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000))
         && (!('linkedAssetId' in data) || (data.linkedAssetId is string && data.linkedAssetId.size() <= 128))
@@ -204,144 +419,399 @@ service cloud.firestore {
     function isValidTeamMember(data) {
       return data.keys().hasAll(['id', 'username', 'name', 'role', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
-          'id', 'username', 'name', 'role', 'jobTitle', 'hasPinConfigured',
-          'createdAt', 'createdBy', 'updatedAt'
+          'id', 'username', 'name', 'role', 'companyId', 'authUid', 'email', 'status',
+          'jobTitle', 'hasPinConfigured', 'createdAt', 'createdBy', 'updatedAt'
         ])
         && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
         && data.username is string && data.username.size() >= 2 && data.username.size() <= 64
         && data.username.matches('^[a-z0-9._\\-]+$')
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 128
-        && data.role in ['standard']
+        && data.role in ['standard', 'company_admin']
         && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
         && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+        && (!('companyId' in data) || isValidCompanyId(data.companyId))
+        && (!('authUid' in data) || (data.authUid is string && data.authUid.size() <= 128))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 200))
+        && (!('status' in data) || data.status in ['active', 'suspended'])
         && (!('jobTitle' in data) || (data.jobTitle is string && data.jobTitle.size() <= 128))
         && (!('hasPinConfigured' in data) || data.hasPinConfigured is bool)
         && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128));
     }
 
-    // Assets Collection - Goodenough College MEP & PPM schedules
+    // =========================================================================
+    // Platform Directory: Private Company Codes, Companies, User Memberships
+    // =========================================================================
+
+    // Exact-match code lookup only (list is permanently denied to prevent tenant enumeration)
+    match /company_codes/{code} {
+      allow get: if isValidCompanyCode(code);
+      allow list: if false;
+      allow create, update: if isSuperAdmin()
+        && isValidCompanyCode(code)
+        && isValidCompanyCodeDoc(incoming())
+        && incoming().code == code;
+      allow delete: if isSuperAdmin() && isValidCompanyCode(code);
+    }
+
+    // Company metadata (Super Admin manages all; Company members may only read their own company)
+    match /companies/{companyId} {
+      allow get: if isValidCompanyId(companyId) && (isSuperAdmin() || isMemberOf(companyId));
+      allow list: if isSuperAdmin();
+      allow create: if isSuperAdmin()
+        && isValidCompanyId(companyId)
+        && isValidCompany(incoming())
+        && incoming().id == companyId;
+      allow update: if isSuperAdmin()
+        && isValidCompanyId(companyId)
+        && isValidCompany(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isSuperAdmin()
+        && isValidCompanyId(companyId)
+        && companyId != 'goodenough';
+
+      // -----------------------------------------------------------------------
+      // Tenant-Isolated Operational Subcollections (/companies/{companyId}/...)
+      // -----------------------------------------------------------------------
+      match /assets/{assetId} {
+        allow get, list: if canAccessCompany(companyId);
+        allow create: if canAccessCompany(companyId)
+          && isValidId(assetId)
+          && isValidAsset(incoming())
+          && incoming().id == assetId;
+        allow update: if canAccessCompany(companyId)
+          && isValidId(assetId)
+          && isValidAsset(incoming())
+          && incoming().id == existing().id;
+        allow delete: if canAccessCompany(companyId) && isValidId(assetId);
+      }
+
+      match /ppm_schedules/{scheduleId} {
+        allow get, list: if canAccessCompany(companyId);
+        allow create: if canAccessCompany(companyId)
+          && isValidId(scheduleId)
+          && isValidPpmScheduleItem(incoming())
+          && incoming().id == scheduleId;
+        allow update: if canAccessCompany(companyId)
+          && isValidId(scheduleId)
+          && isValidPpmScheduleItem(incoming())
+          && incoming().id == existing().id;
+        allow delete: if canAccessCompany(companyId) && isValidId(scheduleId);
+      }
+
+      match /contractors/{contractorId} {
+        allow get, list: if canAccessCompany(companyId);
+        allow create: if canAccessCompany(companyId)
+          && isValidId(contractorId)
+          && isValidContractor(incoming())
+          && incoming().id == contractorId;
+        allow update: if canAccessCompany(companyId)
+          && isValidId(contractorId)
+          && isValidContractor(incoming())
+          && incoming().id == existing().id;
+        allow delete: if canAccessCompany(companyId) && isValidId(contractorId);
+      }
+
+      match /callouts/{calloutId} {
+        allow get, list: if canAccessCompany(companyId);
+        allow create: if canAccessCompany(companyId)
+          && isValidId(calloutId)
+          && isValidCallout(incoming())
+          && incoming().id == calloutId;
+        allow update: if canAccessCompany(companyId)
+          && isValidId(calloutId)
+          && isValidCallout(incoming())
+          && incoming().id == existing().id;
+        allow delete: if canAccessCompany(companyId) && isValidId(calloutId);
+      }
+
+      match /changelog/{changeId} {
+        allow get, list: if canAccessCompany(companyId);
+        allow create: if canAccessCompany(companyId)
+          && isValidId(changeId)
+          && isValidChangeLogEntry(incoming())
+          && incoming().id == changeId;
+        allow update: if canAccessCompany(companyId)
+          && isValidId(changeId)
+          && isValidChangeLogEntry(incoming())
+          && incoming().id == existing().id;
+        allow delete: if canAccessCompany(companyId) && isValidId(changeId);
+      }
+
+      match /snapshots/{snapshotId} {
+        allow get: if canAccessCompany(companyId) && isValidId(snapshotId);
+        allow list: if canAccessCompany(companyId);
+        allow create: if canAccessCompany(companyId)
+          && isValidId(snapshotId)
+          && isValidSnapshot(incoming())
+          && incoming().id == snapshotId;
+        allow update: if canAccessCompany(companyId)
+          && isValidId(snapshotId)
+          && isValidSnapshot(incoming())
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if canAccessCompany(companyId) && isValidId(snapshotId);
+      }
+
+      match /personal_job_snapshots/{snapshotId} {
+        allow get: if canAccessCompany(companyId)
+          && isValidId(snapshotId)
+          && existing().ownerUid == request.auth.uid;
+        allow list: if canAccessCompany(companyId)
+          && existing().ownerUid == request.auth.uid;
+        allow create: if canAccessCompany(companyId)
+          && isValidId(snapshotId)
+          && isValidPersonalJobSnapshot(incoming())
+          && incoming().id == snapshotId
+          && incoming().ownerUid == request.auth.uid;
+        allow update: if canAccessCompany(companyId)
+          && isValidId(snapshotId)
+          && isValidPersonalJobSnapshot(incoming())
+          && existing().ownerUid == request.auth.uid
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if canAccessCompany(companyId)
+          && isValidId(snapshotId)
+          && existing().ownerUid == request.auth.uid;
+      }
+
+      match /admin_snapshots/{snapshotId} {
+        allow get: if canAdminCompany(companyId) && isValidId(snapshotId);
+        allow list: if canAdminCompany(companyId);
+        allow create: if canAdminCompany(companyId)
+          && isValidId(snapshotId)
+          && isValidAdminUsersSnapshot(incoming())
+          && incoming().id == snapshotId;
+        allow update: if canAdminCompany(companyId)
+          && isValidId(snapshotId)
+          && isValidAdminUsersSnapshot(incoming())
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if canAdminCompany(companyId) && isValidId(snapshotId);
+      }
+
+      match /personal_jobs/{jobId} {
+        allow get: if canAccessCompany(companyId)
+          && isValidId(jobId)
+          && existing().ownerUid == request.auth.uid;
+        allow list: if canAccessCompany(companyId)
+          && existing().ownerUid == request.auth.uid;
+        allow create: if canAccessCompany(companyId)
+          && isValidId(jobId)
+          && isValidPersonalJob(incoming())
+          && incoming().id == jobId
+          && incoming().ownerUid == request.auth.uid;
+        allow update: if canAccessCompany(companyId)
+          && isValidId(jobId)
+          && isValidPersonalJob(incoming())
+          && existing().ownerUid == request.auth.uid
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if canAccessCompany(companyId)
+          && isValidId(jobId)
+          && existing().ownerUid == request.auth.uid;
+      }
+
+      // Company-scoped team roster (readable once Company Code resolves companyId; admin-only mutations)
+      match /team_members/{memberId} {
+        allow get: if isValidId(memberId) && (isActiveCompany(companyId) || isSuperAdmin());
+        allow list: if isActiveCompany(companyId) || isSuperAdmin();
+        allow create: if canAdminCompany(companyId)
+          && isValidId(memberId)
+          && isValidTeamMember(incoming())
+          && incoming().id == memberId;
+        allow update: if canAdminCompany(companyId)
+          && isValidId(memberId)
+          && isValidTeamMember(incoming())
+          && incoming().id == existing().id
+          && incoming().username == existing().username
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if canAdminCompany(companyId) && isValidId(memberId);
+      }
+    }
+
+    // Authoritative User-to-Company Membership & Role Bindings
+    match /user_memberships/{uid} {
+      allow get: if isSignedIn()
+        && (request.auth.uid == uid
+            || isSuperAdmin()
+            || (resource != null && isCompanyAdminOf(existing().companyId)));
+      allow list: if isSuperAdmin();
+      allow create: if isValidUserMembership(incoming())
+        && incoming().uid == uid
+        && (isSuperAdmin()
+            || isCompanyAdminOf(incoming().companyId)
+            || canSelfCreateMembership(uid, incoming()));
+      allow update: if isValidUserMembership(incoming())
+        && incoming().uid == existing().uid
+        && incoming().companyId == existing().companyId
+        && incoming().createdAt == existing().createdAt
+        && (isSuperAdmin() || isCompanyAdminOf(existing().companyId));
+      allow delete: if isSuperAdmin()
+        || (resource != null && isCompanyAdminOf(existing().companyId));
+    }
+
+    // =========================================================================
+    // Primary Default Company ('goodenough') Root Collections — Tenant Locked!
+    // Preserves 100% of existing live data while blocking all other companies.
+    // =========================================================================
     match /assets/{assetId} {
-      allow get, list: if isSignedIn();
-      allow create: if isSignedIn()
+      allow get, list: if canAccessCompany('goodenough');
+      allow create: if canAccessCompany('goodenough')
         && isValidId(assetId)
         && isValidAsset(incoming())
         && incoming().id == assetId;
-      allow update: if isSignedIn()
+      allow update: if canAccessCompany('goodenough')
         && isValidId(assetId)
         && isValidAsset(incoming())
         && incoming().id == existing().id;
-      allow delete: if isSignedIn() && isValidId(assetId);
+      allow delete: if canAccessCompany('goodenough') && isValidId(assetId);
     }
 
-    // PPM Schedules Collection - Dedicated PPM schedule cloud backup & sync
     match /ppm_schedules/{scheduleId} {
-      allow get, list: if isSignedIn();
-      allow create: if isSignedIn()
+      allow get, list: if canAccessCompany('goodenough');
+      allow create: if canAccessCompany('goodenough')
         && isValidId(scheduleId)
         && isValidPpmScheduleItem(incoming())
         && incoming().id == scheduleId;
-      allow update: if isSignedIn()
+      allow update: if canAccessCompany('goodenough')
         && isValidId(scheduleId)
         && isValidPpmScheduleItem(incoming())
         && incoming().id == existing().id;
-      allow delete: if isSignedIn() && isValidId(scheduleId);
+      allow delete: if canAccessCompany('goodenough') && isValidId(scheduleId);
     }
 
-    // Contractors & Suppliers Collection
     match /contractors/{contractorId} {
-      allow get, list: if isSignedIn();
-      allow create: if isSignedIn()
+      allow get, list: if canAccessCompany('goodenough');
+      allow create: if canAccessCompany('goodenough')
         && isValidId(contractorId)
         && isValidContractor(incoming())
         && incoming().id == contractorId;
-      allow update: if isSignedIn()
+      allow update: if canAccessCompany('goodenough')
         && isValidId(contractorId)
         && isValidContractor(incoming())
         && incoming().id == existing().id;
-      allow delete: if isSignedIn() && isValidId(contractorId);
+      allow delete: if canAccessCompany('goodenough') && isValidId(contractorId);
     }
 
-    // Database Snapshots Collection (Automated and manual backups)
     match /snapshots/{snapshotId} {
-      allow get, list: if isSignedIn();
-      allow create: if isSignedIn()
+      allow get: if canAccessCompany('goodenough') && isValidId(snapshotId);
+      allow list: if canAccessCompany('goodenough');
+      allow create: if canAccessCompany('goodenough')
         && isValidId(snapshotId)
         && isValidSnapshot(incoming())
         && incoming().id == snapshotId;
-      allow update: if isSignedIn()
+      allow update: if canAccessCompany('goodenough')
         && isValidId(snapshotId)
         && isValidSnapshot(incoming())
-        && incoming().id == existing().id;
-      allow delete: if isSignedIn() && isValidId(snapshotId);
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if canAccessCompany('goodenough') && isValidId(snapshotId);
     }
 
-    // Reactive Maintenance Callout Log Collection
+    match /personal_job_snapshots/{snapshotId} {
+      allow get: if canAccessCompany('goodenough')
+        && isValidId(snapshotId)
+        && existing().ownerUid == request.auth.uid;
+      allow list: if canAccessCompany('goodenough')
+        && existing().ownerUid == request.auth.uid;
+      allow create: if canAccessCompany('goodenough')
+        && isValidId(snapshotId)
+        && isValidPersonalJobSnapshot(incoming())
+        && incoming().id == snapshotId
+        && incoming().ownerUid == request.auth.uid;
+      allow update: if canAccessCompany('goodenough')
+        && isValidId(snapshotId)
+        && isValidPersonalJobSnapshot(incoming())
+        && existing().ownerUid == request.auth.uid
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if canAccessCompany('goodenough')
+        && isValidId(snapshotId)
+        && existing().ownerUid == request.auth.uid;
+    }
+
+    match /admin_snapshots/{snapshotId} {
+      allow get: if canAdminCompany('goodenough') && isValidId(snapshotId);
+      allow list: if canAdminCompany('goodenough');
+      allow create: if canAdminCompany('goodenough')
+        && isValidId(snapshotId)
+        && isValidAdminUsersSnapshot(incoming())
+        && incoming().id == snapshotId;
+      allow update: if canAdminCompany('goodenough')
+        && isValidId(snapshotId)
+        && isValidAdminUsersSnapshot(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if canAdminCompany('goodenough') && isValidId(snapshotId);
+    }
+
     match /callouts/{calloutId} {
-      allow get, list: if isSignedIn();
-      allow create: if isSignedIn()
+      allow get, list: if canAccessCompany('goodenough');
+      allow create: if canAccessCompany('goodenough')
         && isValidId(calloutId)
         && isValidCallout(incoming())
         && incoming().id == calloutId;
-      allow update: if isSignedIn()
+      allow update: if canAccessCompany('goodenough')
         && isValidId(calloutId)
         && isValidCallout(incoming())
         && incoming().id == existing().id;
-      allow delete: if isSignedIn() && isValidId(calloutId);
+      allow delete: if canAccessCompany('goodenough') && isValidId(calloutId);
     }
 
-    // Shared Estates CAFM Change Log Collection (all users' changes synced globally)
     match /changelog/{changeId} {
-      allow get, list: if isSignedIn();
-      allow create: if isSignedIn()
+      allow get, list: if canAccessCompany('goodenough');
+      allow create: if canAccessCompany('goodenough')
         && isValidId(changeId)
         && isValidChangeLogEntry(incoming())
         && incoming().id == changeId;
-      allow update: if isSignedIn()
+      allow update: if canAccessCompany('goodenough')
         && isValidId(changeId)
         && isValidChangeLogEntry(incoming())
         && incoming().id == existing().id;
-      allow delete: if isSignedIn() && isValidId(changeId);
+      allow delete: if canAccessCompany('goodenough') && isValidId(changeId);
     }
 
-    // Private Personal Job Tracker Collection (strictly isolated per authenticated ownerUid)
     match /personal_jobs/{jobId} {
-      allow get: if isSignedIn()
+      allow get: if canAccessCompany('goodenough')
         && isValidId(jobId)
         && existing().ownerUid == request.auth.uid;
-      allow list: if isSignedIn()
+      allow list: if canAccessCompany('goodenough')
         && existing().ownerUid == request.auth.uid;
-      allow create: if isSignedIn()
+      allow create: if canAccessCompany('goodenough')
         && isValidId(jobId)
         && isValidPersonalJob(incoming())
         && incoming().id == jobId
         && incoming().ownerUid == request.auth.uid;
-      allow update: if isSignedIn()
+      allow update: if canAccessCompany('goodenough')
         && isValidId(jobId)
         && isValidPersonalJob(incoming())
         && existing().ownerUid == request.auth.uid
         && incoming().ownerUid == existing().ownerUid
         && incoming().id == existing().id
         && incoming().createdAt == existing().createdAt;
-      allow delete: if isSignedIn()
+      allow delete: if canAccessCompany('goodenough')
         && isValidId(jobId)
         && existing().ownerUid == request.auth.uid;
     }
 
-    // Team Members Roster (non-PII display names & handles for login dropdown; Admin-only mutations)
     match /team_members/{memberId} {
-      allow get: if isValidId(memberId);
-      allow list: if true;
-      allow create: if isAdmin()
+      allow get: if isValidId(memberId) && (isActiveCompany('goodenough') || isSuperAdmin());
+      allow list: if isActiveCompany('goodenough') || isSuperAdmin();
+      allow create: if canAdminCompany('goodenough')
         && isValidId(memberId)
         && isValidTeamMember(incoming())
         && incoming().id == memberId;
-      allow update: if isAdmin()
+      allow update: if canAdminCompany('goodenough')
         && isValidId(memberId)
         && isValidTeamMember(incoming())
         && incoming().id == existing().id
         && incoming().username == existing().username
         && incoming().createdAt == existing().createdAt;
-      allow delete: if isAdmin() && isValidId(memberId);
+      allow delete: if canAdminCompany('goodenough') && isValidId(memberId);
     }
 
     // Connectivity test endpoint

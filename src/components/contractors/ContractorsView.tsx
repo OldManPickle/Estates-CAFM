@@ -305,7 +305,7 @@ export const ContractorsView: React.FC<ContractorsViewProps> = ({
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Contractors');
-    XLSX.writeFile(wb, `Goodenough_College_Contractors_${new Date().toISOString().split('T')[0]}.xlsx`);
+    XLSX.writeFile(wb, `Estates_CAFM_Contractors_${new Date().toISOString().split('T')[0]}.xlsx`);
   };
 
   // Export to CSV
@@ -341,7 +341,7 @@ export const ContractorsView: React.FC<ContractorsViewProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `Goodenough_College_Contractors_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `Estates_CAFM_Contractors_${new Date().toISOString().split('T')[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

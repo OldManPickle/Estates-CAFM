@@ -1,5 +1,6 @@
 import { CalloutRecord } from '../types';
 import { INITIAL_GOODENOUGH_CALLOUTS } from '../data/defaultCallouts';
+import { DEFAULT_COMPANY_ID, getActiveCompanyId, scopedStorageKey } from './companyContext';
 
 const CALLOUTS_STORAGE_KEY = 'goodenough_cafm_callouts_v3';
 
@@ -47,56 +48,72 @@ export function migrateCalloutDatesAwayFromNovDec(callouts: CalloutRecord[]): { 
   return { migrated, hasChanges };
 }
 
-export function loadCalloutsFromStorage(): CalloutRecord[] {
+export function loadCalloutsFromStorage(companyId?: string): CalloutRecord[] {
+  const cid = companyId || getActiveCompanyId();
+  const key = scopedStorageKey(CALLOUTS_STORAGE_KEY, cid);
   try {
-    const raw = localStorage.getItem(CALLOUTS_STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) {
-      // Check legacy v2 / v1 keys
+      if (cid !== DEFAULT_COMPANY_ID) {
+        return [];
+      }
+      // Check legacy v2 / v1 keys for primary company only
       const legacyRaw = localStorage.getItem('goodenough_cafm_callouts_v2') || localStorage.getItem('goodenough_cafm_callouts_v1');
       if (legacyRaw) {
         try {
           const legacyParsed = JSON.parse(legacyRaw);
           if (Array.isArray(legacyParsed) && legacyParsed.length >= 75) {
             const { migrated } = migrateCalloutDatesAwayFromNovDec(legacyParsed);
-            saveCalloutsToStorage(migrated);
+            saveCalloutsToStorage(migrated, cid);
             return migrated;
           }
         } catch {
           // ignore error
         }
       }
-      saveCalloutsToStorage(INITIAL_GOODENOUGH_CALLOUTS);
+      saveCalloutsToStorage(INITIAL_GOODENOUGH_CALLOUTS, cid);
       return INITIAL_GOODENOUGH_CALLOUTS;
     }
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length >= 75) {
-      const { migrated, hasChanges } = migrateCalloutDatesAwayFromNovDec(parsed);
-      if (hasChanges) {
-        saveCalloutsToStorage(migrated);
+    if (Array.isArray(parsed)) {
+      if (cid !== DEFAULT_COMPANY_ID) {
+        return parsed;
       }
-      return migrated;
+      if (parsed.length >= 75) {
+        const { migrated, hasChanges } = migrateCalloutDatesAwayFromNovDec(parsed);
+        if (hasChanges) {
+          saveCalloutsToStorage(migrated, cid);
+        }
+        return migrated;
+      }
+      // Primary company fallback if fewer than 75 legacy records
+      saveCalloutsToStorage(INITIAL_GOODENOUGH_CALLOUTS, cid);
+      return INITIAL_GOODENOUGH_CALLOUTS;
     }
-    // If fewer than 75 records, re-seed with full 75 records
-    saveCalloutsToStorage(INITIAL_GOODENOUGH_CALLOUTS);
-    return INITIAL_GOODENOUGH_CALLOUTS;
+    return cid === DEFAULT_COMPANY_ID ? INITIAL_GOODENOUGH_CALLOUTS : [];
   } catch (err) {
     console.error('Failed to load callouts from storage:', err);
-    return INITIAL_GOODENOUGH_CALLOUTS;
+    return cid === DEFAULT_COMPANY_ID ? INITIAL_GOODENOUGH_CALLOUTS : [];
   }
 }
 
-export function saveCalloutsToStorage(callouts: CalloutRecord[]): void {
+export function saveCalloutsToStorage(callouts: CalloutRecord[], companyId?: string): void {
+  const key = scopedStorageKey(CALLOUTS_STORAGE_KEY, companyId);
   try {
-    localStorage.setItem(CALLOUTS_STORAGE_KEY, JSON.stringify(callouts));
+    localStorage.setItem(key, JSON.stringify(callouts));
   } catch (err) {
     console.error('Failed to save callouts to storage:', err);
   }
 }
 
-export function clearCalloutsStorage(): void {
+export function clearCalloutsStorage(companyId?: string): void {
+  const cid = companyId || getActiveCompanyId();
+  const key = scopedStorageKey(CALLOUTS_STORAGE_KEY, cid);
   try {
-    localStorage.removeItem(CALLOUTS_STORAGE_KEY);
-    localStorage.removeItem('goodenough_cafm_callouts_v1');
+    localStorage.removeItem(key);
+    if (cid === DEFAULT_COMPANY_ID) {
+      localStorage.removeItem('goodenough_cafm_callouts_v1');
+    }
   } catch (err) {
     console.error('Failed to clear callouts storage:', err);
   }

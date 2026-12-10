@@ -41,7 +41,7 @@ interface SummaryCardsProps {
 
 type SummaryViewTab = 'cards' | 'health_heatmap' | 'combined';
 
-export const SummaryCards: React.FC<SummaryCardsProps> = ({
+export const SummaryCards: React.FC<SummaryCardsProps> = React.memo(({
   stats,
   currentSFGFilter,
   onFilterSFG,
@@ -419,16 +419,16 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
 
       {/* 1. PRIMARY KPI METRIC CARDS (Visible in 'cards' or 'combined' tab) */}
       {(viewTab === 'cards' || viewTab === 'combined') && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-4 animate-fadeIn">
+        <div key={`kpi-grid-${viewTab}`} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-4">
           
           {/* Total Assets & Segregated Physical vs Parent */}
           <div 
             id="card-total-assets"
             onClick={() => onFilterGroup(currentGroupFilter === 'physical_only' ? 'all' : 'physical_only')}
-            className={`bg-white dark:bg-slate-900 p-4 sm:p-5 border rounded-xl shadow-2xs transition-all cursor-pointer select-none relative overflow-hidden flex flex-col justify-between ${
+            className={`animate-card-enter stagger-card-0 cafm-card-lift bg-white dark:bg-slate-900 p-4 sm:p-5 border rounded-xl shadow-2xs cursor-pointer select-none relative overflow-hidden flex flex-col justify-between group ${
               currentGroupFilter === 'physical_only' 
                 ? 'ring-2 ring-blue-600 bg-blue-50/30 dark:bg-blue-950/40 border-blue-300 dark:border-blue-700' 
-                : 'border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-xs'
+                : 'border-slate-200/90 dark:border-slate-800 hover:border-blue-300/80 dark:hover:border-blue-700/70'
             }`}
           >
             <div>
@@ -436,13 +436,13 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
                 <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                   Total Assets
                 </span>
-                <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 border border-blue-100 dark:border-blue-900/60">
+                <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 border border-blue-100 dark:border-blue-900/60 transition-transform duration-200 group-hover:scale-105">
                   <Layers className="w-4 h-4" />
                 </div>
               </div>
               
               <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+                <span className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 tracking-tight tabular-nums">
                   {stats.totalPhysicalAssets}
                 </span>
                 <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -452,11 +452,11 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
             </div>
 
             <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-semibold">
-              <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1.5 text-[11px]">
+              <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1.5 text-[11px] tabular-nums">
                 <span className="inline-block w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500"></span>
                 {stats.totalParentCategories} Parent Units
               </span>
-              <span className="text-[11px] font-bold text-blue-800 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800 px-2 py-0.5 rounded-md">
+              <span className="text-[11px] font-bold text-blue-800 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800 px-2 py-0.5 rounded-md tabular-nums">
                 {stats.totalQuantity} Units
               </span>
             </div>
@@ -466,10 +466,10 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
           <div 
             id="card-statutory-assets"
             onClick={() => onFilterSFG(currentSFGFilter === 'Statutory' ? '' : 'Statutory')}
-            className={`bg-white dark:bg-slate-900 p-4 sm:p-5 border rounded-xl shadow-2xs transition-all cursor-pointer select-none relative overflow-hidden flex flex-col justify-between ${
+            className={`animate-card-enter stagger-card-1 cafm-card-lift bg-white dark:bg-slate-900 p-4 sm:p-5 border rounded-xl shadow-2xs cursor-pointer select-none relative overflow-hidden flex flex-col justify-between group ${
               currentSFGFilter === 'Statutory' 
                 ? 'ring-2 ring-red-600 bg-red-50/30 dark:bg-red-950/40 border-red-300 dark:border-red-700' 
-                : 'border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-xs'
+                : 'border-slate-200/90 dark:border-slate-800 hover:border-red-300/80 dark:hover:border-red-800/70'
             }`}
           >
             <div>
@@ -478,15 +478,14 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
                   <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                     Statutory Compliance
                   </span>
-                  <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
                 </div>
-                <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-400 border border-red-100 dark:border-red-900/60">
+                <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-400 border border-red-100 dark:border-red-900/60 transition-transform duration-200 group-hover:scale-105">
                   <ShieldAlert className="w-4 h-4" />
                 </div>
               </div>
               
               <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-2xl sm:text-3xl font-bold text-red-600 dark:text-red-400 tracking-tight">
+                <span className="text-2xl sm:text-3xl font-bold text-red-600 dark:text-red-400 tracking-tight tabular-nums">
                   {stats.statutoryAssets}
                 </span>
                 <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -497,7 +496,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
 
             <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-semibold">
               <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[140px]">Fire, Lifts, Gas, Water</span>
-              <span className="font-bold text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/60 border border-red-200/80 dark:border-red-800 px-2 py-0.5 rounded-md text-[11px]">
+              <span className="font-bold text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/60 border border-red-200/80 dark:border-red-800 px-2 py-0.5 rounded-md text-[11px] tabular-nums">
                 {stats.totalPhysicalAssets > 0 ? Math.round((stats.statutoryAssets / stats.totalPhysicalAssets) * 100) : 0}% Ratio
               </span>
             </div>
@@ -507,10 +506,10 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
           <div 
             id="card-mandatory-assets"
             onClick={() => onFilterSFG(currentSFGFilter === 'Mandatory' ? '' : 'Mandatory')}
-            className={`bg-white dark:bg-slate-900 p-4 sm:p-5 border rounded-xl shadow-2xs transition-all cursor-pointer select-none relative overflow-hidden flex flex-col justify-between ${
+            className={`animate-card-enter stagger-card-2 cafm-card-lift bg-white dark:bg-slate-900 p-4 sm:p-5 border rounded-xl shadow-2xs cursor-pointer select-none relative overflow-hidden flex flex-col justify-between group ${
               currentSFGFilter === 'Mandatory' 
                 ? 'ring-2 ring-amber-600 bg-amber-50/30 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700' 
-                : 'border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-xs'
+                : 'border-slate-200/90 dark:border-slate-800 hover:border-amber-300/80 dark:hover:border-amber-800/70'
             }`}
           >
             <div>
@@ -518,13 +517,13 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
                 <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                   Mandatory PPMs
                 </span>
-                <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-100 dark:border-amber-900/60">
+                <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-100 dark:border-amber-900/60 transition-transform duration-200 group-hover:scale-105">
                   <AlertTriangle className="w-4 h-4" />
                 </div>
               </div>
               
               <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-2xl sm:text-3xl font-bold text-amber-600 dark:text-amber-400 tracking-tight">
+                <span className="text-2xl sm:text-3xl font-bold text-amber-600 dark:text-amber-400 tracking-tight tabular-nums">
                   {stats.mandatoryAssets}
                 </span>
                 <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -535,7 +534,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
 
             <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-semibold">
               <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[140px]">HVAC, Pumps, Security</span>
-              <span className="font-bold text-blue-800 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800 px-2 py-0.5 rounded-md text-[11px]">
+              <span className="font-bold text-blue-800 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800 px-2 py-0.5 rounded-md text-[11px] tabular-nums">
                 {stats.discretionaryAssets} Discretionary
               </span>
             </div>
@@ -545,10 +544,10 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
           <div 
             id="card-ppm-status"
             onClick={() => onFilterDue(currentDueFilter === 'overdue' ? 'all' : 'overdue')}
-            className={`bg-white dark:bg-slate-900 p-4 sm:p-5 border rounded-xl shadow-2xs transition-all cursor-pointer select-none relative overflow-hidden flex flex-col justify-between ${
+            className={`animate-card-enter stagger-card-3 cafm-card-lift bg-white dark:bg-slate-900 p-4 sm:p-5 border rounded-xl shadow-2xs cursor-pointer select-none relative overflow-hidden flex flex-col justify-between group ${
               currentDueFilter === 'overdue' 
                 ? 'ring-2 ring-red-600 bg-red-50/30 dark:bg-red-950/40 border-red-300 dark:border-red-700' 
-                : 'border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-xs'
+                : 'border-slate-200/90 dark:border-slate-800 hover:border-sky-300/80 dark:hover:border-sky-800/70'
             }`}
           >
             <div>
@@ -556,13 +555,13 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
                 <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                   Discretionary &amp; Active
                 </span>
-                <div className="p-2 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-400 border border-sky-100 dark:border-sky-900/60">
+                <div className="p-2 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-400 border border-sky-100 dark:border-sky-900/60 transition-transform duration-200 group-hover:scale-105">
                   <CalendarClock className="w-4 h-4" />
                 </div>
               </div>
               
               <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+                <span className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 tracking-tight tabular-nums">
                   {stats.activePPMs}
                 </span>
                 <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -574,7 +573,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
             <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-semibold">
               <div>
                 {stats.overduePPMs > 0 ? (
-                  <span className="font-bold text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/60 border border-red-200/80 dark:border-red-800 px-2 py-0.5 rounded-md text-[11px] flex items-center gap-1">
+                  <span className="font-bold text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/60 border border-red-200/80 dark:border-red-800 px-2 py-0.5 rounded-md text-[11px] flex items-center gap-1 tabular-nums">
                     <Clock className="w-3 h-3 text-red-600 dark:text-red-400" /> {stats.overduePPMs} Overdue
                   </span>
                 ) : (
@@ -589,7 +588,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
                   e.stopPropagation();
                   onFilterDue(currentDueFilter === 'due_30_days' ? 'all' : 'due_30_days');
                 }}
-                className="text-amber-950 dark:text-amber-200 font-bold bg-amber-100 dark:bg-amber-950/80 hover:bg-amber-200 dark:hover:bg-amber-900/80 border border-amber-300 dark:border-amber-800 px-2 py-0.5 rounded-md text-[11px] flex items-center gap-1 shadow-2xs transition-colors cursor-pointer"
+                className="text-amber-950 dark:text-amber-200 font-bold bg-amber-100 dark:bg-amber-950/80 hover:bg-amber-200 dark:hover:bg-amber-900/80 border border-amber-300 dark:border-amber-800 px-2 py-0.5 rounded-md text-[11px] flex items-center gap-1 shadow-2xs transition-colors cursor-pointer tabular-nums"
                 title="Filter by PPMs due in ≤30 days"
               >
                 <Clock className="w-3 h-3 text-amber-800 dark:text-amber-400" />
@@ -733,10 +732,11 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
                     </td>
                   </tr>
                 ) : (
-                  heatmapData.activeBuildings.map((buildingName) => {
+                  heatmapData.activeBuildings.map((buildingName, rowIndex) => {
                     const rowData = heatmapData.matrix[buildingName];
                     const rowTotal = heatmapData.rowTotals[buildingName] || { count: 0, quantity: 0, overdueCount: 0 };
                     const isBuildingSelected = currentBuildingFilter === buildingName || (buildingName === 'Unassigned' && currentBuildingFilter.toUpperCase() === 'UNASSIGNED');
+                    const staggerClass = `stagger-row-${Math.min(rowIndex, 12)}`;
 
                     // Health Indicator Rating
                     const criticalCount = rowData?.Critical?.count || 0;
@@ -751,7 +751,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
 
                     if (overdueCount > 0) {
                       healthBadge = (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-red-100 dark:bg-red-950/70 text-red-800 dark:text-red-200 border border-transparent dark:border-red-800 uppercase animate-pulse">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-red-100 dark:bg-red-950/70 text-red-800 dark:text-red-200 border border-transparent dark:border-red-800 uppercase">
                           <Clock className="w-3 h-3 text-red-600 dark:text-red-400" /> {overdueCount} Overdue
                         </span>
                       );
@@ -772,7 +772,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
                     return (
                       <tr 
                         key={buildingName} 
-                        className={`transition-colors ${isBuildingSelected ? 'bg-blue-50/70 dark:bg-blue-950/40' : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/50'}`}
+                        className={`animate-row-enter ${staggerClass} cafm-row-lift ${isBuildingSelected ? 'bg-blue-50/70 dark:bg-blue-950/40' : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/50'}`}
                       >
                         {/* Building Row Header */}
                         <td 
@@ -806,15 +806,15 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
                               title={`${buildingName} - ${tierObj.tier} Risk: ${cell.count} assets (${cell.quantity} total qty)${cell.overdueCount > 0 ? ` • ${cell.overdueCount} OVERDUE` : ''}`}
                             >
                               <div className="flex items-center justify-center gap-1.5">
-                                <span className="text-sm font-black tracking-tight">
+                                <span className="text-sm font-black tracking-tight tabular-nums">
                                   {cell.count}
                                 </span>
                                 {cell.overdueCount > 0 && (
-                                  <span className="w-2 h-2 rounded-full bg-red-600 animate-ping" title={`${cell.overdueCount} Overdue`} />
+                                  <span className="w-2 h-2 rounded-full bg-red-600 shrink-0" title={`${cell.overdueCount} Overdue`} />
                                 )}
                               </div>
                               {cell.count > 0 && (
-                                <div className="text-[9px] opacity-75 font-semibold leading-none mt-0.5">
+                                <div className="text-[9px] opacity-75 font-semibold leading-none mt-0.5 tabular-nums">
                                   {cell.quantity > cell.count ? `${cell.quantity} qty` : `${Math.round((cell.count / (rowTotal.count || 1)) * 100)}%`}
                                 </div>
                               )}
@@ -823,7 +823,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
                         })}
 
                         {/* Row Total */}
-                        <td className="py-2.5 px-3 text-center font-black text-slate-900 dark:text-slate-100 bg-slate-50/50 dark:bg-slate-800/40 border-r border-slate-200 dark:border-slate-800">
+                        <td className="py-2.5 px-3 text-center font-black text-slate-900 dark:text-slate-100 bg-slate-50/50 dark:bg-slate-800/40 border-r border-slate-200 dark:border-slate-800 tabular-nums">
                           <span className="text-xs">{rowTotal.count}</span>
                           <span className="block text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase">{rowTotal.quantity} Qty</span>
                         </td>
@@ -953,4 +953,6 @@ export const SummaryCards: React.FC<SummaryCardsProps> = ({
 
     </div>
   );
-};
+});
+
+SummaryCards.displayName = 'SummaryCards';

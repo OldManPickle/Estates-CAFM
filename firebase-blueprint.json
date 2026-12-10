@@ -331,35 +331,254 @@
         },
         "backupType": {
           "type": "string",
-          "enum": ["all", "full", "assets", "ppm_schedule", "contractors", "changelog"],
-          "description": "Scope of the backup snapshot"
+          "enum": [
+            "all",
+            "full",
+            "register",
+            "compliance_risk",
+            "assets",
+            "ppm_schedule",
+            "contractors",
+            "callouts",
+            "changelog"
+          ],
+          "description": "Scope of the shared Estates CAFM backup snapshot"
+        },
+        "includedSections": {
+          "type": "array",
+          "description": "List of section keys included inside this snapshot"
         },
         "ppmScheduleCount": {
           "type": "number",
           "description": "Total number of PPM schedule records included in snapshot"
         },
+        "complianceRiskCount": {
+          "type": "number",
+          "description": "Total number of Compliance & Risk Intelligence records included in snapshot"
+        },
+        "calloutsCount": {
+          "type": "number",
+          "description": "Total number of reactive maintenance callout records included in snapshot"
+        },
         "changeLogCount": {
           "type": "number",
           "description": "Total number of Change Log entries included in snapshot"
         },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp of last snapshot update"
+        },
+        "stats": {
+          "type": "object",
+          "description": "Computed summary statistics at snapshot time"
+        },
+        "metadata": {
+          "type": "object",
+          "description": "Snapshot export metadata"
+        },
         "assets": {
           "type": "array",
-          "description": "Full array of estate assets"
+          "description": "Array of estate assets (Register)"
         },
         "contractors": {
           "type": "array",
-          "description": "Full array of contractors and suppliers"
+          "description": "Array of contractors and suppliers"
         },
         "ppmScheduleItems": {
           "type": "array",
-          "description": "Array of isolated Planned Preventative Maintenance schedule records"
+          "description": "Array of Planned Preventative Maintenance schedule records"
+        },
+        "complianceRiskItems": {
+          "type": "array",
+          "description": "Array of Compliance & Risk Intelligence records (SFG20, BSRIA, PPM, permits, maintenance logs)"
+        },
+        "callouts": {
+          "type": "array",
+          "description": "Array of reactive maintenance callout records"
         },
         "changeLogEntries": {
           "type": "array",
-          "description": "Array of isolated Estates CAFM Change Log audit entries"
+          "description": "Array of shared Estates CAFM Change Log audit entries"
         }
       },
       "required": ["id", "fileName", "snapshotDate", "createdAt", "assetsCount", "contractorsCount"]
+    },
+    "PersonalJobSnapshot": {
+      "title": "PersonalJobSnapshot",
+      "description": "Strictly private per-user backup snapshot of My Jobs isolated by ownerUid",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique personal job snapshot identifier"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Immutable Firebase Auth UID of the snapshot owner"
+        },
+        "ownerName": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Display name of the snapshot owner"
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Date-stamped backup file name"
+        },
+        "snapshotDate": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Snapshot date (YYYY-MM-DD)"
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO 8601 creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO 8601 update timestamp"
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Snapshot schema version"
+        },
+        "organization": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Organization label"
+        },
+        "fileSizeBytes": {
+          "type": "number",
+          "description": "Approximate snapshot payload size in bytes"
+        },
+        "target": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Storage target"
+        },
+        "triggeredBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "User who created the snapshot"
+        },
+        "autoTriggered": {
+          "type": "boolean",
+          "description": "Whether snapshot was triggered automatically"
+        },
+        "backupType": {
+          "type": "string",
+          "enum": ["my_jobs"],
+          "description": "Private My Jobs backup scope"
+        },
+        "includedSections": {
+          "type": "array",
+          "description": "Sections included in this private snapshot"
+        },
+        "personalJobsCount": {
+          "type": "number",
+          "description": "Total number of personal jobs captured"
+        },
+        "personalJobs": {
+          "type": "array",
+          "description": "Array of owner's private PersonalJob items"
+        },
+        "metadata": {
+          "type": "object",
+          "description": "Snapshot metadata"
+        }
+      },
+      "required": ["id", "ownerUid", "fileName", "snapshotDate", "createdAt", "backupType", "personalJobsCount", "personalJobs"]
+    },
+    "AdminUsersSnapshot": {
+      "title": "AdminUsersSnapshot",
+      "description": "Administrator-only backup snapshot of the authorized team members roster",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique admin users snapshot identifier"
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Date-stamped backup file name"
+        },
+        "snapshotDate": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Snapshot date (YYYY-MM-DD)"
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO 8601 creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO 8601 update timestamp"
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Snapshot schema version"
+        },
+        "organization": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Organization label"
+        },
+        "fileSizeBytes": {
+          "type": "number",
+          "description": "Approximate snapshot payload size in bytes"
+        },
+        "target": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Storage target"
+        },
+        "triggeredBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Administrator who created the snapshot"
+        },
+        "autoTriggered": {
+          "type": "boolean",
+          "description": "Whether snapshot was triggered automatically"
+        },
+        "backupType": {
+          "type": "string",
+          "enum": ["users"],
+          "description": "Administrator-only Users roster backup scope"
+        },
+        "includedSections": {
+          "type": "array",
+          "description": "Sections included in this admin snapshot"
+        },
+        "usersCount": {
+          "type": "number",
+          "description": "Total number of team members captured"
+        },
+        "teamMembers": {
+          "type": "array",
+          "description": "Array of ManagedTeamMember records"
+        },
+        "metadata": {
+          "type": "object",
+          "description": "Snapshot metadata"
+        }
+      },
+      "required": ["id", "fileName", "snapshotDate", "createdAt", "backupType", "usersCount", "teamMembers"]
     },
     "PpmScheduleItem": {
       "title": "PpmScheduleItem",
@@ -615,8 +834,28 @@
         },
         "role": {
           "type": "string",
-          "enum": ["standard"],
-          "description": "Portal access role"
+          "enum": ["standard", "company_admin"],
+          "description": "Portal access role within the company"
+        },
+        "companyId": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Owning company workspace ID"
+        },
+        "authUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional Firebase Auth UID linked to this team member"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Optional contact or Google sign-in email"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "suspended"],
+          "description": "Team member account status"
         },
         "jobTitle": {
           "type": "string",
@@ -644,6 +883,128 @@
         }
       },
       "required": ["id", "username", "name", "role", "createdAt", "updatedAt"]
+    },
+    "Company": {
+      "title": "Company",
+      "description": "Isolated tenant company workspace managed by Platform Super Admin",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "suspended"]
+        },
+        "industry": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": ["id", "name", "code", "status", "createdAt", "updatedAt"]
+    },
+    "CompanyCodeLookup": {
+      "title": "CompanyCodeLookup",
+      "description": "Private exact-match company code lookup (get only, list denied)",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "companyId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "companyName": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "suspended"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": ["code", "companyId", "companyName", "status", "updatedAt"]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "Authoritative server-verified binding of Firebase Auth UID to Company ID and Company Role",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "companyId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "memberId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "username": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "role": {
+          "type": "string",
+          "enum": ["standard", "company_admin"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"]
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": ["uid", "companyId", "memberId", "username", "displayName", "role", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -673,7 +1034,63 @@
     },
     "/snapshots/{snapshotId}": {
       "schema": "Snapshot",
-      "description": "Collection of automated and manual database snapshots and cloud backups"
+      "description": "Collection of shared Estates CAFM database snapshots (Register, Compliance & Risk, Contractors, Callouts, Change Log, All)"
+    },
+    "/personal_job_snapshots/{snapshotId}": {
+      "schema": "PersonalJobSnapshot",
+      "description": "Collection of strictly private per-user My Jobs backup snapshots isolated by ownerUid"
+    },
+    "/admin_snapshots/{snapshotId}": {
+      "schema": "AdminUsersSnapshot",
+      "description": "Collection of Administrator-only Users roster backup snapshots"
+    },
+    "/companies/{companyId}": {
+      "schema": "Company",
+      "description": "Multi-company tenant workspace directory managed by Platform Super Admin"
+    },
+    "/company_codes/{code}": {
+      "schema": "CompanyCodeLookup",
+      "description": "Private exact-match lookup table resolving a Company Code to companyId (list blocked)"
+    },
+    "/user_memberships/{uid}": {
+      "schema": "UserMembership",
+      "description": "Authoritative tenant membership and role binding per Firebase Auth UID"
+    },
+    "/companies/{companyId}/assets/{assetId}": {
+      "schema": "Asset",
+      "description": "Company-isolated MEP and CAFM asset register"
+    },
+    "/companies/{companyId}/contractors/{contractorId}": {
+      "schema": "Contractor",
+      "description": "Company-isolated specialist contractors directory"
+    },
+    "/companies/{companyId}/ppm_schedules/{scheduleId}": {
+      "schema": "PpmScheduleItem",
+      "description": "Company-isolated PPM schedules"
+    },
+    "/companies/{companyId}/changelog/{changeId}": {
+      "schema": "ChangeLogEntry",
+      "description": "Company-isolated CAFM Change Log"
+    },
+    "/companies/{companyId}/personal_jobs/{jobId}": {
+      "schema": "PersonalJob",
+      "description": "Company- and ownerUid-isolated personal job tracker"
+    },
+    "/companies/{companyId}/team_members/{memberId}": {
+      "schema": "TeamMember",
+      "description": "Company-isolated authorized team members roster"
+    },
+    "/companies/{companyId}/snapshots/{snapshotId}": {
+      "schema": "Snapshot",
+      "description": "Company-isolated shared database snapshots"
+    },
+    "/companies/{companyId}/personal_job_snapshots/{snapshotId}": {
+      "schema": "PersonalJobSnapshot",
+      "description": "Company- and ownerUid-isolated My Jobs snapshots"
+    },
+    "/companies/{companyId}/admin_snapshots/{snapshotId}": {
+      "schema": "AdminUsersSnapshot",
+      "description": "Company-isolated admin-only Users roster snapshots"
     },
     "/test/{testId}": {
       "schema": "TestConnection",

@@ -1,23 +1,44 @@
 import { useState, useEffect, useCallback } from 'react';
-import { ThemeMode, ResolvedTheme, applyTheme } from '../utils/theme';
+import {
+  ThemeMode,
+  ResolvedTheme,
+  getStoredTheme,
+  applyTheme,
+  setStoredTheme,
+  resolveTheme,
+} from '../utils/theme';
 
 export function useTheme() {
-  const [theme] = useState<ThemeMode>('light');
-  const [resolvedTheme] = useState<ResolvedTheme>('light');
+  const [theme, setThemeState] = useState<ThemeMode>(() => getStoredTheme());
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() =>
+    resolveTheme(getStoredTheme())
+  );
 
-  // Enforce light theme on mount
   useEffect(() => {
-    applyTheme('light');
-  }, []);
+    setResolvedTheme(applyTheme(theme));
 
-  const setTheme = useCallback((_newTheme?: ThemeMode) => {
-    applyTheme('light');
+    if (theme !== 'system' || typeof window === 'undefined' || !window.matchMedia) {
+      return;
+    }
+
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = () => {
+      setResolvedTheme(applyTheme('system'));
+    };
+
+    mediaQuery.addEventListener('change', handleChange);
+    return () => mediaQuery.removeEventListener('change', handleChange);
+  }, [theme]);
+
+  const setTheme = useCallback((newTheme: ThemeMode = 'light') => {
+    setThemeState(newTheme);
+    setResolvedTheme(setStoredTheme(newTheme));
   }, []);
 
   return {
-    theme: 'light' as ThemeMode,
-    resolvedTheme: 'light' as ResolvedTheme,
+    theme,
+    resolvedTheme,
     setTheme,
-    isDark: false,
+    isDark: resolvedTheme === 'dark',
   };
 }

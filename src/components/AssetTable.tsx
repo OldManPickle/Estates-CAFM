@@ -3,7 +3,6 @@ import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { AssetItem, SFG20Tier, BSRIARisk, PPMFrequency, CalloutRecord } from '../types';
 import { toNaturalLanguageSystem, getSystemCoverage, isUnassignedBuilding } from '../utils/assetSystems';
 import { getSFG20Meaning, getSFG20Code, inferSFG20Frequency, getSFG20FrequencyExplanation } from '../utils/sfg20Codes';
-import { generateSingleAssetPdf } from '../utils/pdfGenerator';
 import { 
   ArrowUpDown, 
   ArrowUp, 
@@ -59,7 +58,7 @@ interface AssetTableProps {
 type SortField = 'assetCode' | 'assetDescription' | 'building' | 'assetSystem' | 'assignedTo' | 'sfg20Tier' | 'bsriaRisk' | 'nextDueDate' | 'assetQuantity';
 type SortDirection = 'asc' | 'desc';
 
-export const AssetTable: React.FC<AssetTableProps> = ({
+export const AssetTable: React.FC<AssetTableProps> = React.memo(({
   assets,
   selectedIds,
   callouts,
@@ -164,6 +163,51 @@ export const AssetTable: React.FC<AssetTableProps> = ({
   // Fast O(1) Set lookup for selection
   const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
+  // Precompute date cutoffs once per mount instead of per row
+  const { today, in30Days } = useMemo(() => {
+    const now = Date.now();
+    return {
+      today: new Date(now).toISOString().split('T')[0],
+      in30Days: new Date(now + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+    };
+  }, []);
+
+  // Precompute derived system & SFG20 metadata for visible page rows only
+  const pageRowMeta = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        naturalSystem: string;
+        systemCoverage: string;
+        sfgCode: string;
+        sfgMeaning: string;
+        sfgRec: PPMFrequency;
+        isAligned: boolean;
+        sfgExplanation: string;
+      }
+    >();
+    for (const asset of paginatedAssets) {
+      const sfgCode = asset.sfg20Code || getSFG20Code(asset.assetSystem);
+      const sfgRec = inferSFG20Frequency(
+        asset.assetDescription,
+        asset.assetSystem,
+        asset.assetGroup,
+        asset.sfg20Code,
+        asset.sfg20Tier
+      );
+      map.set(asset.id, {
+        naturalSystem: toNaturalLanguageSystem(asset.assetSystem),
+        systemCoverage: getSystemCoverage(asset.assetSystem),
+        sfgCode,
+        sfgMeaning: getSFG20Meaning(asset.sfg20Code || asset.assetSystem),
+        sfgRec,
+        isAligned: asset.ppmFrequency === sfgRec,
+        sfgExplanation: getSFG20FrequencyExplanation(sfgRec, asset.sfg20Code),
+      });
+    }
+    return map;
+  }, [paginatedAssets]);
+
   // Fast O(1) Map lookup for active/ongoing callouts by assetId and assetCode
   const activeCalloutMap = useMemo(() => {
     const map = new Map<string, CalloutRecord>();
@@ -184,20 +228,20 @@ export const AssetTable: React.FC<AssetTableProps> = ({
     switch (tier) {
       case 'Statutory':
         return (
-          <span className="px-2 py-0.5 bg-rose-50 text-rose-800 rounded text-[11px] font-semibold tracking-tight inline-block border border-rose-200">
+          <span className="px-2 py-0.5 bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 rounded text-[11px] font-semibold tracking-tight inline-block border border-rose-200 dark:border-rose-800/70">
             Statutory
           </span>
         );
       case 'Mandatory':
         return (
-          <span className="px-2 py-0.5 bg-amber-50 text-amber-800 rounded text-[11px] font-semibold tracking-tight inline-block border border-amber-200">
+          <span className="px-2 py-0.5 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 rounded text-[11px] font-semibold tracking-tight inline-block border border-amber-200 dark:border-amber-800/70">
             Mandatory
           </span>
         );
       case 'Discretionary':
       default:
         return (
-          <span className="px-2 py-0.5 bg-blue-50 text-blue-800 rounded text-[11px] font-medium tracking-tight inline-block border border-blue-200">
+          <span className="px-2 py-0.5 bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-200 rounded text-[11px] font-medium tracking-tight inline-block border border-blue-200 dark:border-blue-800/70">
             Discretionary
           </span>
         );
@@ -210,26 +254,26 @@ export const AssetTable: React.FC<AssetTableProps> = ({
     switch (risk) {
       case 'Critical':
         return (
-          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-50 text-rose-800 border border-rose-200">
+          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-800/70 tabular-nums">
             Critical{scoreText}
           </span>
         );
       case 'High':
         return (
-          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800/70 tabular-nums">
             High{scoreText}
           </span>
         );
       case 'Medium':
         return (
-          <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
+          <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 tabular-nums">
             Medium{scoreText}
           </span>
         );
       case 'Low':
       default:
         return (
-          <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-50 text-slate-500 border border-slate-200">
+          <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700/70 tabular-nums">
             Low{scoreText}
           </span>
         );
@@ -240,21 +284,19 @@ export const AssetTable: React.FC<AssetTableProps> = ({
   const renderDueDateBadge = (dueDate?: string) => {
     if (!dueDate) {
       return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono text-slate-400 bg-slate-50 border border-slate-200">
+        <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
           Unscheduled
         </span>
       );
     }
-    const today = new Date().toISOString().split('T')[0];
-    const in30Days = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
 
     const isOverdue = dueDate < today;
     const isDueSoon = dueDate >= today && dueDate <= in30Days;
 
     if (isOverdue) {
       return (
-        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-mono font-medium bg-rose-50 text-rose-800 border border-rose-200 shadow-2xs" title="PPM Overdue - Action Required">
-          <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" />
+        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-mono font-medium bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-800/70 shadow-2xs" title="PPM Overdue - Action Required">
+          <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
           <span>{dueDate}</span>
           <span className="bg-rose-700 text-white font-semibold px-1 py-0.2 rounded text-[9px] uppercase tracking-wide">
             Overdue
@@ -264,17 +306,17 @@ export const AssetTable: React.FC<AssetTableProps> = ({
     }
     if (isDueSoon) {
       return (
-        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-mono font-medium bg-amber-50 text-amber-900 border border-amber-200 shadow-2xs" title="PPM Due within the next 30 days">
-          <Clock className="w-3 h-3 text-amber-600 shrink-0" />
+        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-mono font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800/70 shadow-2xs" title="PPM Due within the next 30 days">
+          <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
           <span>{dueDate}</span>
-          <span className="bg-amber-200 text-amber-950 font-semibold px-1 py-0.2 rounded text-[9px] border border-amber-300 uppercase tracking-wide">
+          <span className="bg-amber-200 dark:bg-amber-900 text-amber-950 dark:text-amber-100 font-semibold px-1 py-0.2 rounded text-[9px] border border-amber-300 dark:border-amber-700 uppercase tracking-wide">
             Due &le;30d
           </span>
         </div>
       );
     }
     return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-medium text-slate-700 bg-slate-50 border border-slate-200">
+      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-medium text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
         {dueDate}
       </span>
     );
@@ -282,17 +324,17 @@ export const AssetTable: React.FC<AssetTableProps> = ({
 
   const renderSortIcon = (field: SortField) => {
     if (sortField !== field) {
-      return <ArrowUpDown className="w-3 h-3 text-slate-300 group-hover:text-slate-500" />;
+      return <ArrowUpDown className="w-3 h-3 text-slate-300 dark:text-slate-600 group-hover:text-slate-500 dark:group-hover:text-slate-400" />;
     }
     return sortDirection === 'asc' ? (
-      <ArrowUp className="w-3 h-3 text-blue-700 font-bold" />
+      <ArrowUp className="w-3 h-3 text-blue-700 dark:text-blue-400 font-bold" />
     ) : (
-      <ArrowDown className="w-3 h-3 text-blue-700 font-bold" />
+      <ArrowDown className="w-3 h-3 text-blue-700 dark:text-blue-400 font-bold" />
     );
   };
 
   return (
-    <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
+    <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs overflow-hidden">
       
       {/* Selected Items Action Bar */}
       {selectedIds.length > 0 && (
@@ -390,20 +432,20 @@ export const AssetTable: React.FC<AssetTableProps> = ({
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm border-collapse">
           <thead>
-            <tr className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200/90 bg-slate-50/90 sticky top-0 z-10 backdrop-blur-xs select-none">
+            <tr className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200/90 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-800/95 sticky top-0 z-20 backdrop-blur-xs select-none">
               <th className="w-10 px-3 py-2.5 text-center">
                 <input
                   type="checkbox"
                   checked={isAllSelected}
                   onChange={onToggleSelectAll}
-                  className="rounded border border-slate-300 text-blue-900 focus:ring-blue-600 cursor-pointer w-3.5 h-3.5"
+                  className="rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-blue-900 focus:ring-blue-600 cursor-pointer w-3.5 h-3.5"
                   title="Select all on this page"
                 />
               </th>
 
               <th 
                 onClick={() => handleSort('assetCode')}
-                className="px-3 py-2.5 cursor-pointer hover:bg-slate-100/70 transition-colors group"
+                className="px-3 py-2.5 cursor-pointer hover:bg-slate-100/70 dark:hover:bg-slate-700/60 transition-colors group"
               >
                 <div className="flex items-center gap-1.5">
                   <span>Code</span>
@@ -413,7 +455,7 @@ export const AssetTable: React.FC<AssetTableProps> = ({
 
               <th 
                 onClick={() => handleSort('assetDescription')}
-                className="px-3 py-2.5 cursor-pointer hover:bg-slate-100/70 transition-colors group min-w-[220px]"
+                className="px-3 py-2.5 cursor-pointer hover:bg-slate-100/70 dark:hover:bg-slate-700/60 transition-colors group min-w-[220px]"
               >
                 <div className="flex items-center gap-1.5">
                   <span>Description</span>
@@ -423,7 +465,7 @@ export const AssetTable: React.FC<AssetTableProps> = ({
 
               <th 
                 onClick={() => handleSort('building')}
-                className="px-3 py-2.5 cursor-pointer hover:bg-slate-100/70 transition-colors group min-w-[170px]"
+                className="px-3 py-2.5 cursor-pointer hover:bg-slate-100/70 dark:hover:bg-slate-700/60 transition-colors group min-w-[170px]"
               >
                 <div className="flex items-center gap-1.5">
                   <span>Building / Location</span>
@@ -433,7 +475,7 @@ export const AssetTable: React.FC<AssetTableProps> = ({
 
               <th 
                 onClick={() => handleSort('assetSystem')}
-                className="px-3 py-2.5 cursor-pointer hover:bg-slate-100/70 transition-colors group"
+                className="px-3 py-2.5 cursor-pointer hover:bg-slate-100/70 dark:hover:bg-slate-700/60 transition-colors group"
               >
                 <div className="flex items-center gap-1.5">
                   <span>System</span>
@@ -443,7 +485,7 @@ export const AssetTable: React.FC<AssetTableProps> = ({
 
               <th 
                 onClick={() => handleSort('assignedTo')}
-                className="px-3 py-2.5 cursor-pointer hover:bg-slate-100/70 transition-colors group min-w-[160px]"
+                className="px-3 py-2.5 cursor-pointer hover:bg-slate-100/70 dark:hover:bg-slate-700/60 transition-colors group min-w-[160px]"
               >
                 <div className="flex items-center gap-1.5">
                   <span>Assigned Contractor</span>
@@ -453,7 +495,7 @@ export const AssetTable: React.FC<AssetTableProps> = ({
 
               <th 
                 onClick={() => handleSort('sfg20Tier')}
-                className="px-3 py-2.5 cursor-pointer hover:bg-slate-100/70 transition-colors group text-center"
+                className="px-3 py-2.5 cursor-pointer hover:bg-slate-100/70 dark:hover:bg-slate-700/60 transition-colors group text-center"
               >
                 <div className="flex items-center justify-center gap-1.5">
                   <span>SFG20 Tier</span>
@@ -463,7 +505,7 @@ export const AssetTable: React.FC<AssetTableProps> = ({
 
               <th 
                 onClick={() => handleSort('bsriaRisk')}
-                className="px-3 py-2.5 cursor-pointer hover:bg-slate-100/70 transition-colors group"
+                className="px-3 py-2.5 cursor-pointer hover:bg-slate-100/70 dark:hover:bg-slate-700/60 transition-colors group"
               >
                 <div className="flex items-center gap-1.5">
                   <span>BSRIA Risk</span>
@@ -477,7 +519,7 @@ export const AssetTable: React.FC<AssetTableProps> = ({
 
               <th 
                 onClick={() => handleSort('nextDueDate')}
-                className="px-3 py-2.5 cursor-pointer hover:bg-slate-100/70 transition-colors group min-w-[130px] text-right"
+                className="px-3 py-2.5 cursor-pointer hover:bg-slate-100/70 dark:hover:bg-slate-700/60 transition-colors group min-w-[130px] text-right"
               >
                 <div className="flex items-center justify-end gap-1.5">
                   <span>Next Due</span>
@@ -491,19 +533,22 @@ export const AssetTable: React.FC<AssetTableProps> = ({
             </tr>
           </thead>
 
-          <tbody className="text-sm divide-y divide-slate-100 bg-white">
+          <tbody
+            key={`asset-tbody-${currentPage}-${pageSize}-${sortField}-${sortDirection}`}
+            className="text-sm divide-y divide-slate-100 dark:divide-slate-800/80 bg-white dark:bg-slate-900"
+          >
             {paginatedAssets.length === 0 ? (
               <tr>
                 <td colSpan={11} className="px-6 py-14 text-center">
                   <div className="flex flex-col items-center justify-center gap-3 max-w-md mx-auto">
-                    <div className="p-3 bg-slate-100 rounded-full text-slate-400">
+                    <div className="p-3 bg-slate-100 dark:bg-slate-800 rounded-full text-slate-400 dark:text-slate-500">
                       <Layers className="w-8 h-8" />
                     </div>
                     <div>
-                      <p className="text-base font-black uppercase tracking-tight text-slate-800">
+                      <p className="text-base font-black uppercase tracking-tight text-slate-800 dark:text-slate-100">
                         {totalAssetsCount === 0 || assets.length === 0 ? 'CAFM Asset Register is Empty' : 'No Assets Match Criteria'}
                       </p>
-                      <p className="text-xs text-slate-500 font-medium mt-1">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1">
                         {totalAssetsCount === 0 || assets.length === 0
                           ? 'All asset records, maintenance schedules, and assignments have been purged.'
                           : 'Try adjusting your search query, scope, or clear the active filter pills.'}
@@ -515,9 +560,9 @@ export const AssetTable: React.FC<AssetTableProps> = ({
                           type="button"
                           id="empty-state-reset-btn"
                           onClick={onResetToDefault}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-black tracking-wider text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors shadow-2xs uppercase cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-black tracking-wider text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors shadow-2xs uppercase cursor-pointer"
                         >
-                          <RotateCcw className="w-3.5 h-3.5 text-blue-900" />
+                          <RotateCcw className="w-3.5 h-3.5 text-blue-900 dark:text-blue-400" />
                           <span>Reset to Baseline Default</span>
                         </button>
                       )}
@@ -526,7 +571,7 @@ export const AssetTable: React.FC<AssetTableProps> = ({
                           type="button"
                           id="empty-state-upload-btn"
                           onClick={onOpenUpload}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-black tracking-wider text-blue-900 bg-blue-50 border border-blue-200 hover:bg-blue-100 rounded-lg transition-colors shadow-2xs uppercase cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-black tracking-wider text-blue-900 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 rounded-lg transition-colors shadow-2xs uppercase cursor-pointer"
                         >
                           <Upload className="w-3.5 h-3.5" />
                           <span>Import Spreadsheet</span>
@@ -553,24 +598,33 @@ export const AssetTable: React.FC<AssetTableProps> = ({
                 const isNewlyCreated = Boolean(newlyCreatedAssetId && asset.id === newlyCreatedAssetId);
                 const isOddRow = index % 2 === 1;
                 const activeCallout = activeCalloutMap.get(asset.id) || activeCalloutMap.get(asset.assetCode);
+                const staggerClass = `stagger-row-${Math.min(index, 12)}`;
+                const meta = pageRowMeta.get(asset.id);
+                const naturalSystem = meta?.naturalSystem ?? toNaturalLanguageSystem(asset.assetSystem);
+                const systemCoverage = meta?.systemCoverage ?? getSystemCoverage(asset.assetSystem);
+                const sfgCode = meta?.sfgCode ?? (asset.sfg20Code || getSFG20Code(asset.assetSystem));
+                const sfgMeaning = meta?.sfgMeaning ?? getSFG20Meaning(asset.sfg20Code || asset.assetSystem);
+                const sfgRec = meta?.sfgRec ?? inferSFG20Frequency(asset.assetDescription, asset.assetSystem, asset.assetGroup, asset.sfg20Code, asset.sfg20Tier);
+                const isAligned = meta?.isAligned ?? (asset.ppmFrequency === sfgRec);
+                const sfgExplanation = meta?.sfgExplanation ?? getSFG20FrequencyExplanation(sfgRec, asset.sfg20Code);
                 return (
                   <tr 
                     key={asset.id} 
                     id={`asset-row-${asset.id}`}
                     ref={isNewlyCreated ? (el) => { if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } : undefined}
                     onClick={() => onEditAsset(asset)}
-                    className={`border-b border-slate-100 transition-colors cursor-pointer group ${
+                    className={`animate-row-enter ${staggerClass} cafm-row-lift border-b border-slate-100 dark:border-slate-800/80 cursor-pointer group ${
                       isNewlyCreated
-                        ? 'bg-emerald-50/90 hover:bg-emerald-100/90 border-l-4 border-l-emerald-600 ring-2 ring-emerald-400 ring-inset shadow-xs'
+                        ? 'bg-emerald-50/90 dark:bg-emerald-950/50 hover:bg-emerald-100/90 dark:hover:bg-emerald-900/50 border-l-4 border-l-emerald-600 ring-2 ring-emerald-400 dark:ring-emerald-600 ring-inset shadow-xs'
                         : isSelected
-                        ? 'bg-blue-50/70 hover:bg-blue-100/70'
+                        ? 'bg-blue-50/70 dark:bg-blue-950/50 hover:bg-blue-100/70 dark:hover:bg-blue-900/50'
                         : asset.isVirtualParent
                         ? isOddRow
-                          ? 'bg-slate-100/90 hover:bg-blue-50/80'
-                          : 'bg-slate-50/80 hover:bg-blue-50/80'
+                          ? 'bg-slate-100/90 dark:bg-slate-800/75 hover:bg-blue-50/90 dark:hover:bg-slate-800'
+                          : 'bg-slate-50/80 dark:bg-slate-800/50 hover:bg-blue-50/90 dark:hover:bg-slate-800'
                         : isOddRow
-                        ? 'bg-slate-50/75 hover:bg-blue-50/80'
-                        : 'bg-white hover:bg-blue-50/80'
+                        ? 'bg-slate-50/75 dark:bg-slate-800/35 hover:bg-blue-50/90 dark:hover:bg-slate-800/80'
+                        : 'bg-white dark:bg-slate-900 hover:bg-blue-50/90 dark:hover:bg-slate-800/80'
                     }`}
                     title="Click to open Asset Information & PPM Editor"
                   >
@@ -584,13 +638,13 @@ export const AssetTable: React.FC<AssetTableProps> = ({
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => onToggleSelect(asset.id)}
-                        className="rounded border border-slate-300 text-blue-900 focus:ring-blue-700 cursor-pointer w-3.5 h-3.5"
+                        className="rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-blue-900 focus:ring-blue-700 cursor-pointer w-3.5 h-3.5"
                       />
                     </td>
 
                     {/* Asset Code - Bold Blue */}
                     <td className="px-3 py-2.5 whitespace-nowrap">
-                      <div className="flex items-center gap-1.5 font-mono font-semibold text-blue-900 text-xs sm:text-[13px] tabular-nums flex-wrap">
+                      <div className="flex items-center gap-1.5 font-mono font-semibold text-blue-900 dark:text-blue-400 text-xs sm:text-[13px] tabular-nums flex-wrap">
                         <span className="group-hover:underline">{asset.assetCode}</span>
                         <button
                           type="button"
@@ -598,11 +652,11 @@ export const AssetTable: React.FC<AssetTableProps> = ({
                             e.stopPropagation();
                             copyToClipboard(asset.assetCode);
                           }}
-                          className="text-slate-300 hover:text-slate-600 p-0.5 rounded transition-colors"
+                          className="text-slate-300 dark:text-slate-600 hover:text-slate-600 dark:hover:text-slate-300 p-0.5 rounded transition-colors"
                           title="Copy Asset Code"
                         >
                           {copiedCode === asset.assetCode ? (
-                            <Check className="w-3 h-3 text-emerald-600" />
+                            <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                           ) : (
                             <Copy className="w-3 h-3" />
                           )}
@@ -627,7 +681,7 @@ export const AssetTable: React.FC<AssetTableProps> = ({
                             }}
                             className={`ml-1 px-1.5 py-0.5 rounded font-bold text-[9px] uppercase tracking-wider inline-flex items-center gap-1 shadow-2xs transition cursor-pointer ${
                               activeCallout.status === 'active'
-                                ? 'bg-rose-600 hover:bg-rose-700 text-white animate-pulse'
+                                ? 'bg-rose-600 hover:bg-rose-700 text-white'
                                 : 'bg-amber-500 hover:bg-amber-600 text-white'
                             }`}
                             title={`Reactive Callout ${activeCallout.referenceNumber} (${activeCallout.status}): ${activeCallout.defectDescription}`}
@@ -637,31 +691,31 @@ export const AssetTable: React.FC<AssetTableProps> = ({
                           </button>
                         )}
                       </div>
-                      <div className="text-[10px] font-mono font-medium text-slate-400 uppercase mt-0.5 tabular-nums">
+                      <div className="text-[10px] font-mono font-medium text-slate-400 dark:text-slate-500 uppercase mt-0.5 tabular-nums">
                         QTY: {asset.assetQuantity}
                       </div>
                     </td>
 
                     {/* Description & Group */}
                     <td className="px-3 py-2.5">
-                      <div className="font-semibold text-slate-900 text-xs sm:text-sm line-clamp-2 group-hover:text-blue-950">
+                      <div className="font-semibold text-slate-900 dark:text-slate-100 text-xs sm:text-sm line-clamp-2 group-hover:text-blue-950 dark:group-hover:text-blue-300">
                         {asset.assetDescription}
                       </div>
                       
                       <div className="flex items-center gap-1.5 mt-0.5 font-medium text-[11px]">
                         {asset.isVirtualParent ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-purple-50 text-purple-800 px-1.5 py-0.5 rounded border border-purple-200 uppercase tracking-wider" title="Virtual Parent Category">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-purple-50 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 px-1.5 py-0.5 rounded border border-purple-200 dark:border-purple-800/70 uppercase tracking-wider" title="Virtual Parent Category">
                             <Layers className="w-2.5 h-2.5" />
                             {asset.assetGroup || 'PARENT GROUP'}
                           </span>
                         ) : (
-                          <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">
+                          <span className="text-[10px] text-slate-400 dark:text-slate-500 font-semibold uppercase tracking-wider">
                             {asset.assetGroup || 'PHYSICAL'}
                           </span>
                         )}
                         
                         {asset.costCentre && (
-                          <span className="text-[10px] text-slate-400 font-mono">
+                          <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">
                             · {asset.costCentre}
                           </span>
                         )}
@@ -670,19 +724,19 @@ export const AssetTable: React.FC<AssetTableProps> = ({
 
                     {/* Building & Location */}
                     <td className="px-3 py-2.5">
-                      <div className="text-slate-700 font-semibold text-xs">
+                      <div className="text-slate-700 dark:text-slate-200 font-semibold text-xs">
                         {isUnassignedBuilding(asset.building) ? (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-300 uppercase tracking-wider">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800 uppercase tracking-wider">
                             Unassigned
                           </span>
                         ) : (
-                          <span className={asset.building === 'Estate Overheads' ? 'text-amber-700 font-bold italic' : ''}>
+                          <span className={asset.building === 'Estate Overheads' ? 'text-amber-700 dark:text-amber-400 font-bold italic' : ''}>
                             {asset.building}
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-1 text-[11px] text-slate-500 mt-0.5 font-medium">
-                        <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                      <div className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
+                        <MapPin className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
                         <span className="truncate max-w-[180px]">{asset.location || 'Location Not Specified'}</span>
                       </div>
                     </td>
@@ -690,20 +744,20 @@ export const AssetTable: React.FC<AssetTableProps> = ({
                     {/* System & SFG20 Code */}
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       <span 
-                        className="inline-block px-2 py-0.5 bg-slate-100 text-slate-800 rounded text-xs font-medium border border-slate-200" 
-                        title={`${toNaturalLanguageSystem(asset.assetSystem)} — Covers: ${getSystemCoverage(asset.assetSystem)}`}
+                        className="inline-block px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded text-xs font-medium border border-slate-200 dark:border-slate-700" 
+                        title={`${naturalSystem} — Covers: ${systemCoverage}`}
                       >
-                        {toNaturalLanguageSystem(asset.assetSystem)}
+                        {naturalSystem}
                       </span>
                       <div 
-                        className="text-[10px] text-slate-500 font-mono mt-0.5 flex items-center gap-1 font-semibold" 
-                        title={`SFG20 Code: ${asset.sfg20Code || getSFG20Code(asset.assetSystem)} — ${getSFG20Meaning(asset.sfg20Code || asset.assetSystem)}`}
+                        className="text-[10px] text-slate-500 dark:text-slate-400 font-mono mt-0.5 flex items-center gap-1 font-semibold" 
+                        title={`SFG20 Code: ${sfgCode} — ${sfgMeaning}`}
                       >
-                        <span className="text-blue-800 bg-blue-50 px-1 rounded border border-blue-200 font-mono">
-                          {asset.sfg20Code || getSFG20Code(asset.assetSystem)}
+                        <span className="text-blue-800 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 px-1 rounded border border-blue-200 dark:border-blue-800/70 font-mono">
+                          {sfgCode}
                         </span>
-                        <span className="text-slate-500 truncate max-w-[150px]">
-                          {getSFG20Meaning(asset.sfg20Code || asset.assetSystem)}
+                        <span className="text-slate-500 dark:text-slate-400 truncate max-w-[150px]">
+                          {sfgMeaning}
                         </span>
                       </div>
                     </td>
@@ -714,18 +768,18 @@ export const AssetTable: React.FC<AssetTableProps> = ({
                         <div 
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold max-w-[210px] truncate ${
                             asset.assignedTo.toLowerCase().includes('catering') || asset.assignedTo.toLowerCase().includes('hobart') || asset.assignedTo.toLowerCase().includes('rational')
-                              ? 'bg-amber-50 text-amber-950 border border-amber-300 ring-1 ring-amber-400/20'
+                              ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-950 dark:text-amber-200 border border-amber-300 dark:border-amber-800/80 ring-1 ring-amber-400/20'
                               : asset.assignedTo.toLowerCase() === 'in-house estates'
-                              ? 'bg-slate-100 text-slate-800 border border-slate-300'
-                              : 'bg-blue-50 text-blue-950 border border-blue-200'
+                              ? 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700'
+                              : 'bg-blue-50 dark:bg-blue-950/60 text-blue-950 dark:text-blue-200 border border-blue-200 dark:border-blue-800/80'
                           }`}
                           title={`Assigned Contractor: ${asset.assignedTo}`}
                         >
-                          <Briefcase className="w-3 h-3 text-slate-500 shrink-0" />
+                          <Briefcase className="w-3 h-3 text-slate-500 dark:text-slate-400 shrink-0" />
                           <span className="truncate">{asset.assignedTo}</span>
                         </div>
                       ) : (
-                        <span className="text-[11px] font-semibold text-slate-400 italic">
+                        <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 italic">
                           Unassigned
                         </span>
                       )}
@@ -743,43 +797,36 @@ export const AssetTable: React.FC<AssetTableProps> = ({
 
                     {/* PPM Frequency */}
                     <td className="px-3 py-2.5 whitespace-nowrap">
-                      {(() => {
-                        const sfgRec = inferSFG20Frequency(asset.assetDescription, asset.assetSystem, asset.assetGroup, asset.sfg20Code, asset.sfg20Tier);
-                        const isAligned = asset.ppmFrequency === sfgRec;
-                        const sfgExplanation = getSFG20FrequencyExplanation(sfgRec, asset.sfg20Code);
-                        return (
-                          <div>
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-semibold text-slate-900 text-xs sm:text-sm">
-                                {asset.ppmFrequency}
-                              </span>
-                              {isAligned ? (
-                                <span 
-                                  className="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 uppercase tracking-tight"
-                                  title={`SFG20 Standard Guideline: ${sfgExplanation}`}
-                                >
-                                  SFG20 ✓
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (onQuickUpdatePPM) {
-                                      onQuickUpdatePPM(asset.id, sfgRec, asset.nextDueDate || '');
-                                    }
-                                  }}
-                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 uppercase tracking-tight transition cursor-pointer"
-                                  title={`SFG20 Standard recommends ${sfgRec}. Click to align (${sfgExplanation})`}
-                                >
-                                  <Zap className="w-2.5 h-2.5 fill-amber-700" />
-                                  <span>SFG20: {sfgRec}</span>
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })()}
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-slate-900 dark:text-slate-100 text-xs sm:text-sm">
+                            {asset.ppmFrequency}
+                          </span>
+                          {isAligned ? (
+                            <span 
+                              className="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 uppercase tracking-tight"
+                              title={`SFG20 Standard Guideline: ${sfgExplanation}`}
+                            >
+                              SFG20 ✓
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (onQuickUpdatePPM) {
+                                  onQuickUpdatePPM(asset.id, sfgRec, asset.nextDueDate || '');
+                                }
+                              }}
+                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-100 dark:bg-amber-950/70 hover:bg-amber-200 dark:hover:bg-amber-900/70 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 uppercase tracking-tight transition cursor-pointer"
+                              title={`SFG20 Standard recommends ${sfgRec}. Click to align (${sfgExplanation})`}
+                            >
+                              <Zap className="w-2.5 h-2.5 fill-amber-700 dark:fill-amber-400" />
+                              <span>SFG20: {sfgRec}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     </td>
 
                     {/* Next Due Date */}
@@ -802,7 +849,7 @@ export const AssetTable: React.FC<AssetTableProps> = ({
                               onOpenPassport(asset);
                             }
                           }}
-                          className="p-1.5 text-slate-600 hover:text-blue-900 bg-white hover:bg-blue-50 rounded border border-slate-200 transition-colors shadow-2xs cursor-pointer"
+                          className="p-1.5 text-slate-600 dark:text-slate-300 hover:text-blue-900 dark:hover:text-blue-300 bg-white dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/60 rounded border border-slate-200 dark:border-slate-700 transition-colors shadow-2xs cursor-pointer"
                           title={`Generate QR Code Tag Sticker & View Mobile Passport for ${asset.assetCode}`}
                         >
                           <QrCode className="w-3.5 h-3.5" />
@@ -810,8 +857,11 @@ export const AssetTable: React.FC<AssetTableProps> = ({
 
                         <button
                           id={`pdf-asset-${asset.id}`}
-                          onClick={() => generateSingleAssetPdf(asset)}
-                          className="p-1.5 text-slate-600 hover:text-red-700 bg-white hover:bg-red-50 rounded border border-slate-200 transition-colors shadow-2xs cursor-pointer"
+                          onClick={async () => {
+                            const { generateSingleAssetPdf } = await import('../utils/pdfGenerator');
+                            generateSingleAssetPdf(asset);
+                          }}
+                          className="p-1.5 text-slate-600 dark:text-slate-300 hover:text-red-700 dark:hover:text-red-400 bg-white dark:bg-slate-800 hover:bg-red-50 dark:hover:bg-red-950/50 rounded border border-slate-200 dark:border-slate-700 transition-colors shadow-2xs cursor-pointer"
                           title={`Download Compliance PDF Passport for ${asset.assetCode}`}
                         >
                           <FileCheck2 className="w-3.5 h-3.5" />
@@ -820,10 +870,10 @@ export const AssetTable: React.FC<AssetTableProps> = ({
                         <button
                           id={`edit-asset-${asset.id}`}
                           onClick={() => onEditAsset(asset)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 hover:text-blue-900 rounded border border-slate-300 transition-colors shadow-2xs cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-blue-900 dark:hover:text-blue-300 rounded border border-slate-300 dark:border-slate-700 transition-colors shadow-2xs cursor-pointer"
                           title="Edit Asset Details & PPM"
                         >
-                          <Wrench className="w-3 h-3 text-slate-500" />
+                          <Wrench className="w-3 h-3 text-slate-500 dark:text-slate-400" />
                           <span>Edit</span>
                         </button>
 
@@ -831,7 +881,7 @@ export const AssetTable: React.FC<AssetTableProps> = ({
                           <button
                             id={`clone-asset-btn-${asset.id}`}
                             onClick={() => onCloneAssets([asset])}
-                            className="p-1.5 text-slate-600 hover:text-emerald-700 bg-white hover:bg-emerald-50 rounded border border-slate-200 transition-colors shadow-2xs cursor-pointer"
+                            className="p-1.5 text-slate-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-400 bg-white dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 rounded border border-slate-200 dark:border-slate-700 transition-colors shadow-2xs cursor-pointer"
                             title={`Clone & duplicate ${asset.assetCode}`}
                           >
                             <Copy className="w-3.5 h-3.5" />
@@ -842,7 +892,7 @@ export const AssetTable: React.FC<AssetTableProps> = ({
                           <button
                             id={`delete-asset-btn-${asset.id}`}
                             onClick={() => setAssetToDelete(asset)}
-                            className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded border border-transparent hover:border-red-200 transition-colors cursor-pointer"
+                            className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 rounded border border-transparent hover:border-red-200 dark:hover:border-red-800 transition-colors cursor-pointer"
                             title={`Delete asset ${asset.assetCode}`}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -860,13 +910,13 @@ export const AssetTable: React.FC<AssetTableProps> = ({
       </div>
 
       {/* Pagination Footer */}
-      <div className="px-5 py-3.5 bg-slate-50/70 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
+      <div className="px-5 py-3.5 bg-slate-50/70 dark:bg-slate-900/80 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
         <div className="flex items-center gap-4 flex-wrap">
-          <div>
-            Showing <strong className="text-slate-900 font-semibold">{sortedAssets.length > 0 ? (currentPage - 1) * pageSize + 1 : 0}</strong> to <strong className="text-slate-900 font-semibold">{Math.min(currentPage * pageSize, sortedAssets.length)}</strong> of <strong className="text-slate-900 font-semibold">{sortedAssets.length}</strong> assets
+          <div className="tabular-nums">
+            Showing <strong className="text-slate-900 dark:text-slate-100 font-semibold">{sortedAssets.length > 0 ? (currentPage - 1) * pageSize + 1 : 0}</strong> to <strong className="text-slate-900 dark:text-slate-100 font-semibold">{Math.min(currentPage * pageSize, sortedAssets.length)}</strong> of <strong className="text-slate-900 dark:text-slate-100 font-semibold">{sortedAssets.length}</strong> assets
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs text-slate-500">
+          <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
             <span>Per page:</span>
             <select
               id="select-page-size"
@@ -875,7 +925,7 @@ export const AssetTable: React.FC<AssetTableProps> = ({
                 setPageSize(Number(e.target.value));
                 setCurrentPage(1);
               }}
-              className="bg-white border border-slate-200 rounded-md px-2 py-1 text-xs font-semibold text-slate-700 outline-none focus:border-blue-700 cursor-pointer"
+              className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md px-2 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none focus:border-blue-700 cursor-pointer"
             >
               <option value={15}>15</option>
               <option value={25}>25</option>
@@ -890,19 +940,19 @@ export const AssetTable: React.FC<AssetTableProps> = ({
           <button
             onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
             disabled={currentPage === 1}
-            className="px-3 py-1.5 bg-white border border-slate-200 rounded-md font-semibold text-xs text-slate-700 hover:border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-2xs"
+            className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md font-semibold text-xs text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-2xs"
           >
             Previous
           </button>
           
-          <span className="px-2 text-xs font-semibold text-slate-800">
+          <span className="px-2 text-xs font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
             Page {currentPage} of {totalPages}
           </span>
 
           <button
             onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
             disabled={currentPage === totalPages || totalPages === 0}
-            className="px-3 py-1.5 bg-white border border-slate-200 rounded-md font-semibold text-xs text-slate-700 hover:border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-2xs"
+            className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md font-semibold text-xs text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-2xs"
           >
             Next
           </button>
@@ -912,7 +962,7 @@ export const AssetTable: React.FC<AssetTableProps> = ({
       {/* Asset Deletion Confirmation Modal */}
       {assetToDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn overscroll-contain">
-          <div className="bg-white rounded-lg shadow-2xl border-2 border-slate-200 w-full max-w-md overflow-hidden animate-scaleUp">
+          <div className="bg-white dark:bg-slate-900 rounded-lg shadow-2xl border-2 border-slate-200 dark:border-slate-700 w-full max-w-md overflow-hidden animate-scaleUp">
             <div className="bg-red-700 text-white px-5 py-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <AlertTriangle className="w-5 h-5 text-white" />
@@ -920,45 +970,45 @@ export const AssetTable: React.FC<AssetTableProps> = ({
               </div>
               <button
                 onClick={() => setAssetToDelete(null)}
-                className="text-red-100 hover:text-white p-1 rounded"
+                className="text-red-100 hover:text-white p-1 rounded cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-5 space-y-4">
-              <p className="text-xs text-slate-700 font-bold leading-relaxed">
-                Are you sure you want to permanently remove this asset from the Goodenough College CAFM Register?
+              <p className="text-xs text-slate-700 dark:text-slate-300 font-bold leading-relaxed">
+                Are you sure you want to permanently remove this asset from the Estates CAFM Register?
               </p>
 
-              <div className="bg-slate-50 border-2 border-slate-200 rounded-lg p-3.5 text-xs space-y-1.5 font-bold">
+              <div className="bg-slate-50 dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-3.5 text-xs space-y-1.5 font-bold">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-500 uppercase text-[10px]">Asset Code:</span>
-                  <span className="font-mono text-blue-900 font-black">{assetToDelete.assetCode}</span>
+                  <span className="text-slate-500 dark:text-slate-400 uppercase text-[10px]">Asset Code:</span>
+                  <span className="font-mono text-blue-900 dark:text-blue-400 font-black">{assetToDelete.assetCode}</span>
                 </div>
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-slate-500 uppercase text-[10px]">Description:</span>
-                  <span className="text-slate-900 text-right">{assetToDelete.assetDescription}</span>
+                  <span className="text-slate-500 dark:text-slate-400 uppercase text-[10px]">Description:</span>
+                  <span className="text-slate-900 dark:text-slate-100 text-right">{assetToDelete.assetDescription}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-500 uppercase text-[10px]">Location:</span>
-                  <span className="text-slate-700">{assetToDelete.building} • {assetToDelete.location}</span>
+                  <span className="text-slate-500 dark:text-slate-400 uppercase text-[10px]">Location:</span>
+                  <span className="text-slate-700 dark:text-slate-300">{assetToDelete.building} • {assetToDelete.location}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-500 uppercase text-[10px]">System:</span>
-                  <span className="text-slate-700 font-semibold">{toNaturalLanguageSystem(assetToDelete.assetSystem)}</span>
+                  <span className="text-slate-500 dark:text-slate-400 uppercase text-[10px]">System:</span>
+                  <span className="text-slate-700 dark:text-slate-300 font-semibold">{toNaturalLanguageSystem(assetToDelete.assetSystem)}</span>
                 </div>
               </div>
 
-              <p className="text-[11px] text-red-600 font-medium italic">
-                ⚠️ All associated maintenance logs and compliance records for this asset will also be removed.
+              <p className="text-[11px] text-red-600 dark:text-red-400 font-medium italic">
+                All associated maintenance logs and compliance records for this asset will also be removed.
               </p>
 
-              <div className="pt-3 border-t-2 border-slate-200 flex items-center justify-end gap-2.5">
+              <div className="pt-3 border-t-2 border-slate-200 dark:border-slate-700 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
                   onClick={() => setAssetToDelete(null)}
-                  className="px-4 py-2 text-xs font-bold text-slate-700 hover:text-slate-900 bg-white border-2 border-slate-200 hover:border-slate-300 rounded-lg transition-colors uppercase"
+                  className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg transition-colors uppercase cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -984,4 +1034,6 @@ export const AssetTable: React.FC<AssetTableProps> = ({
 
     </div>
   );
-};
+});
+
+AssetTable.displayName = 'AssetTable';

@@ -3,9 +3,12 @@ import { INITIAL_GOODENOUGH_ASSETS } from '../data/initialAssets';
 import { INITIAL_GOODENOUGH_CONTRACTORS } from '../data/initialContractors';
 import { toNaturalLanguageSystem } from './assetSystems';
 import { inferSFG20Code, getSFG20Code, inferSFG20Frequency } from './sfg20Codes';
+import { DEFAULT_COMPANY_ID, getActiveCompanyId, scopedStorageKey } from './companyContext';
 
 const STORAGE_KEY = 'goodenough_college_asset_ppm_register_v1';
 const CONTRACTORS_STORAGE_KEY = 'goodenough_college_contractors_v1';
+const PURGED_SENTINEL_KEY = 'goodenough_system_purged';
+const PURGE_IN_PROGRESS_KEY = 'goodenough_purge_in_progress';
 
 // Proactively purge obsolete or heavy matrix caches to guarantee browser storage quota
 try {
@@ -239,10 +242,11 @@ export function sanitizeDocId(rawId?: string): string {
   return cleaned.substring(0, 128);
 }
 
-export function isSystemPurged(): boolean {
+export function isSystemPurged(companyId?: string): boolean {
   try {
     if (typeof localStorage !== 'undefined') {
-      return localStorage.getItem('goodenough_system_purged') === 'true';
+      const key = scopedStorageKey(PURGED_SENTINEL_KEY, companyId);
+      return localStorage.getItem(key) === 'true';
     }
   } catch {
     // ignore
@@ -250,25 +254,27 @@ export function isSystemPurged(): boolean {
   return false;
 }
 
-export function clearPurgedSentinel(): void {
+export function clearPurgedSentinel(companyId?: string): void {
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem('goodenough_system_purged');
-      localStorage.removeItem('goodenough_purge_in_progress');
+      localStorage.removeItem(scopedStorageKey(PURGED_SENTINEL_KEY, companyId));
+      localStorage.removeItem(scopedStorageKey(PURGE_IN_PROGRESS_KEY, companyId));
     }
   } catch (err) {
     console.error('Error clearing purge sentinel:', err);
   }
 }
 
-export function loadStoredAssets(): AssetItem[] {
+export function loadStoredAssets(companyId?: string): AssetItem[] {
+  const cid = companyId || getActiveCompanyId();
+  const key = scopedStorageKey(STORAGE_KEY, cid);
   try {
     // If user explicitly performed a total database purge, strictly return empty array
-    if (isSystemPurged()) {
+    if (isSystemPurged(cid)) {
       return [];
     }
 
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
@@ -280,15 +286,16 @@ export function loadStoredAssets(): AssetItem[] {
           return !b || b === 'unassigned' || b === 'unassigned assets' || b === 'none' || b === 'n/a';
         });
 
-        const assetsToUse = hasUnassigned
-          ? parsed
-          : [
-              ...parsed,
-              ...INITIAL_GOODENOUGH_ASSETS.filter((a) => {
-                const b = (a.building || '').trim().toLowerCase();
-                return !b || b === 'unassigned' || b === 'unassigned assets';
-              }),
-            ];
+        const assetsToUse =
+          cid !== DEFAULT_COMPANY_ID || hasUnassigned
+            ? parsed
+            : [
+                ...parsed,
+                ...INITIAL_GOODENOUGH_ASSETS.filter((a) => {
+                  const b = (a.building || '').trim().toLowerCase();
+                  return !b || b === 'unassigned' || b === 'unassigned assets';
+                }),
+              ];
 
         let hasIdMigration = false;
         const normalized = assetsToUse.map((a: AssetItem) => {
@@ -312,36 +319,37 @@ export function loadStoredAssets(): AssetItem[] {
             (a.assetSystem || '').toLowerCase().includes('catering');
 
           let assigned = sanitizeAssignedContractor(a.assignedTo);
-          if ((!assigned || assigned === 'In-House Estates' || assigned === 'Estates Technical Services') && isKitchenEquipment) {
+          if (cid === DEFAULT_COMPANY_ID && (!assigned || assigned === 'In-House Estates' || assigned === 'Estates Technical Services') && isKitchenEquipment) {
             assigned = 'Commercial Catering Specialist (Hobart & Rational Care)';
           }
 
           let building = a.building;
           let location = (a.location || '').trim();
 
-          // Ensure 'London House Kitchen' is not used as a Building, but normalized to Building: 'London House'
-          if (
-            bLower === 'goodenough college london house kitchen' || 
-            bLower === 'lh kitchen' || 
-            bLower === 'kitchen' || 
-            bLower === 'london house - kitchen' ||
-            bLower === 'london house kitchen'
-          ) {
-            building = 'London House';
-            hasIdMigration = true;
-            if (!location || location.toLowerCase() === 'general campus' || location.toLowerCase() === 'estate overheads') {
-              location = 'London House Kitchen';
+          if (cid === DEFAULT_COMPANY_ID) {
+            if (
+              bLower === 'goodenough college london house kitchen' || 
+              bLower === 'lh kitchen' || 
+              bLower === 'kitchen' || 
+              bLower === 'london house - kitchen' ||
+              bLower === 'london house kitchen'
+            ) {
+              building = 'London House';
+              hasIdMigration = true;
+              if (!location || location.toLowerCase() === 'general campus' || location.toLowerCase() === 'estate overheads') {
+                location = 'London House Kitchen';
+              }
             }
-          }
 
-          if (location.toLowerCase() === 'estate overheads' || location.toLowerCase() === 'estate overhead') {
-            hasIdMigration = true;
-            if (building === 'London House' && isKitchenEquipment) {
-              location = 'London House Kitchen';
-            } else if (building && building !== 'Estate Overheads' && building.toLowerCase() !== 'unassigned') {
-              location = `${building} - General`;
-            } else {
-              location = 'Campus General';
+            if (location.toLowerCase() === 'estate overheads' || location.toLowerCase() === 'estate overhead') {
+              hasIdMigration = true;
+              if (building === 'London House' && isKitchenEquipment) {
+                location = 'London House Kitchen';
+              } else if (building && building !== 'Estate Overheads' && building.toLowerCase() !== 'unassigned') {
+                location = `${building} - General`;
+              } else {
+                location = 'Campus General';
+              }
             }
           }
 
@@ -358,7 +366,7 @@ export function loadStoredAssets(): AssetItem[] {
         });
 
         if (hasIdMigration) {
-          saveAssetsToStorage(normalized);
+          saveAssetsToStorage(normalized, cid);
         }
 
         return normalized;
@@ -367,19 +375,29 @@ export function loadStoredAssets(): AssetItem[] {
   } catch (err) {
     console.error('Error reading assets from localStorage:', err);
   }
-  return INITIAL_GOODENOUGH_ASSETS.map((a) => ({
-    ...a,
-    id: sanitizeDocId(a.id),
-    assignedTo: sanitizeAssignedContractor(a.assignedTo),
-  }));
+
+  // Only the default primary company falls back to the initial legacy dataset
+  if (cid === DEFAULT_COMPANY_ID) {
+    return INITIAL_GOODENOUGH_ASSETS.map((a) => ({
+      ...a,
+      id: sanitizeDocId(a.id),
+      assignedTo: sanitizeAssignedContractor(a.assignedTo),
+    }));
+  }
+
+  return [];
 }
 
-export function saveAssetsToStorage(assets: AssetItem[]): void {
+export function saveAssetsToStorage(assets: AssetItem[], companyId?: string): void {
+  const cid = companyId || getActiveCompanyId();
+  const key = scopedStorageKey(STORAGE_KEY, cid);
+  const purgeInProgressKey = scopedStorageKey(PURGE_IN_PROGRESS_KEY, cid);
+  const purgedSentinelKey = scopedStorageKey(PURGED_SENTINEL_KEY, cid);
   try {
-    if (assets.length > 0 && typeof localStorage !== 'undefined' && localStorage.getItem('goodenough_purge_in_progress') !== 'true') {
-      localStorage.removeItem('goodenough_system_purged');
+    if (assets.length > 0 && typeof localStorage !== 'undefined' && localStorage.getItem(purgeInProgressKey) !== 'true') {
+      localStorage.removeItem(purgedSentinelKey);
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(assets));
+    localStorage.setItem(key, JSON.stringify(assets));
   } catch (err: unknown) {
     console.warn('First attempt to save assets to localStorage failed, executing quota cleanup:', err);
     try {
@@ -388,7 +406,7 @@ export function saveAssetsToStorage(assets: AssetItem[]): void {
       localStorage.removeItem('goodenough_db_snapshots_v1');
       
       // Retry saving
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(assets));
+      localStorage.setItem(key, JSON.stringify(assets));
     } catch (retryErr: unknown) {
       console.warn('Storage quota still tight. Saving streamlined asset register records:', retryErr);
       try {
@@ -399,7 +417,7 @@ export function saveAssetsToStorage(assets: AssetItem[]): void {
             maintenanceNotes: maintenanceNotes ? maintenanceNotes.slice(0, 300) : '',
           };
         });
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(streamlined));
+        localStorage.setItem(key, JSON.stringify(streamlined));
       } catch (finalErr: unknown) {
         console.warn('Unable to persist full assets to browser localStorage due to quota restrictions. In-memory data intact.', finalErr);
       }
@@ -407,12 +425,16 @@ export function saveAssetsToStorage(assets: AssetItem[]): void {
   }
 }
 
-export function resetAssetsToDefault(): AssetItem[] {
+export function resetAssetsToDefault(companyId?: string): AssetItem[] {
+  const cid = companyId || getActiveCompanyId();
   try {
-    clearPurgedSentinel();
-    localStorage.removeItem(STORAGE_KEY);
+    clearPurgedSentinel(cid);
+    localStorage.removeItem(scopedStorageKey(STORAGE_KEY, cid));
   } catch (err) {
     console.error('Error clearing localStorage:', err);
+  }
+  if (cid !== DEFAULT_COMPANY_ID) {
+    return [];
   }
   return INITIAL_GOODENOUGH_ASSETS.map((a) => ({
     ...a,
@@ -421,14 +443,16 @@ export function resetAssetsToDefault(): AssetItem[] {
   }));
 }
 
-export function loadStoredContractors(): ContractorSupplier[] {
+export function loadStoredContractors(companyId?: string): ContractorSupplier[] {
+  const cid = companyId || getActiveCompanyId();
+  const key = scopedStorageKey(CONTRACTORS_STORAGE_KEY, cid);
   try {
     // If user explicitly performed a total database purge, strictly return empty array
-    if (isSystemPurged()) {
+    if (isSystemPurged(cid)) {
       return [];
     }
 
-    const raw = localStorage.getItem(CONTRACTORS_STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
@@ -444,7 +468,7 @@ export function loadStoredContractors(): ContractorSupplier[] {
           return { ...c, id: safeId };
         });
         if (hasContractorMigration) {
-          saveContractorsToStorage(normalized);
+          saveContractorsToStorage(normalized, cid);
         }
         return normalized;
       }
@@ -452,51 +476,60 @@ export function loadStoredContractors(): ContractorSupplier[] {
   } catch (err) {
     console.error('Error reading contractors from localStorage:', err);
   }
-  return INITIAL_GOODENOUGH_CONTRACTORS.map((c) => ({
-    ...c,
-    id: sanitizeDocId(c.id),
-  }));
+  if (cid === DEFAULT_COMPANY_ID) {
+    return INITIAL_GOODENOUGH_CONTRACTORS.map((c) => ({
+      ...c,
+      id: sanitizeDocId(c.id),
+    }));
+  }
+  return [];
 }
 
-export function saveContractorsToStorage(contractors: ContractorSupplier[]): void {
+export function saveContractorsToStorage(contractors: ContractorSupplier[], companyId?: string): void {
+  const cid = companyId || getActiveCompanyId();
+  const key = scopedStorageKey(CONTRACTORS_STORAGE_KEY, cid);
+  const purgeInProgressKey = scopedStorageKey(PURGE_IN_PROGRESS_KEY, cid);
+  const purgedSentinelKey = scopedStorageKey(PURGED_SENTINEL_KEY, cid);
   try {
-    if (contractors.length > 0 && typeof localStorage !== 'undefined' && localStorage.getItem('goodenough_purge_in_progress') !== 'true') {
-      localStorage.removeItem('goodenough_system_purged');
+    if (contractors.length > 0 && typeof localStorage !== 'undefined' && localStorage.getItem(purgeInProgressKey) !== 'true') {
+      localStorage.removeItem(purgedSentinelKey);
     }
-    localStorage.setItem(CONTRACTORS_STORAGE_KEY, JSON.stringify(contractors));
+    localStorage.setItem(key, JSON.stringify(contractors));
   } catch (err: unknown) {
     console.warn('First attempt to save contractors failed, attempting quota cleanup:', err);
     try {
       localStorage.removeItem('goodenough_college_ppm_matrix_v1');
-      localStorage.setItem(CONTRACTORS_STORAGE_KEY, JSON.stringify(contractors));
+      localStorage.setItem(key, JSON.stringify(contractors));
     } catch (finalErr: unknown) {
       console.warn('Unable to persist contractors to localStorage due to browser storage quota.', finalErr);
     }
   }
 }
 
-export function resetContractorsToDefault(): ContractorSupplier[] {
+export function resetContractorsToDefault(companyId?: string): ContractorSupplier[] {
+  const cid = companyId || getActiveCompanyId();
   try {
-    clearPurgedSentinel();
-    localStorage.removeItem(CONTRACTORS_STORAGE_KEY);
+    clearPurgedSentinel(cid);
+    localStorage.removeItem(scopedStorageKey(CONTRACTORS_STORAGE_KEY, cid));
   } catch (err) {
     console.error('Error clearing contractors localStorage:', err);
   }
-  return INITIAL_GOODENOUGH_CONTRACTORS;
+  return cid === DEFAULT_COMPANY_ID ? INITIAL_GOODENOUGH_CONTRACTORS : [];
 }
 
 /**
- * Completely purges local browser storage: assets, contractors, schedules, and cached snapshots.
+ * Completely purges local browser storage for the active company: assets, contractors, schedules, and cached snapshots.
  * Sets the purge sentinel flag so empty database state is preserved across browser sessions.
  */
-export function purgeSystemStorage(): void {
+export function purgeSystemStorage(companyId?: string): void {
+  const cid = companyId || getActiveCompanyId();
   try {
-    localStorage.setItem('goodenough_system_purged', 'true');
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([]));
-    localStorage.setItem(CONTRACTORS_STORAGE_KEY, JSON.stringify([]));
-    localStorage.removeItem('goodenough_college_ppm_matrix_v1');
-    localStorage.removeItem('goodenough_db_snapshots_v1');
-    localStorage.removeItem('goodenough_last_auto_snapshot_date_v1');
+    localStorage.setItem(scopedStorageKey(PURGED_SENTINEL_KEY, cid), 'true');
+    localStorage.setItem(scopedStorageKey(STORAGE_KEY, cid), JSON.stringify([]));
+    localStorage.setItem(scopedStorageKey(CONTRACTORS_STORAGE_KEY, cid), JSON.stringify([]));
+    localStorage.removeItem(scopedStorageKey('goodenough_college_ppm_matrix_v1', cid));
+    localStorage.removeItem(scopedStorageKey('goodenough_db_snapshots_v1', cid));
+    localStorage.removeItem(scopedStorageKey('goodenough_last_auto_snapshot_date_v1', cid));
   } catch (err) {
     console.error('Error during purgeSystemStorage:', err);
   }

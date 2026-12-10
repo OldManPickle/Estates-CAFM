@@ -201,7 +201,7 @@ export const ContractorModal: React.FC<ContractorModalProps> = ({
                 {targetContractor ? `Edit Contractor & Supplier: ${targetContractor.companyName}` : 'Register New Contractor / Supplier'}
               </h2>
               <p className="text-[11px] text-slate-300 font-medium">
-                Goodenough College Estates Approved Contractor Network
+                Estates CAFM Approved Contractor Network
               </p>
             </div>
           </div>

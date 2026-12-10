@@ -1,6 +1,7 @@
 import { AppChangeLogEntry, SessionChangeLogEntry } from '../types';
 import { getFormattedUserIdentity } from '../utils/userAuth';
 import { auth, saveChangeLogEntryToCloud } from '../firebase';
+import { getActiveCompanyId, scopedStorageKey } from '../utils/companyContext';
 
 export const APP_CHANGELOG: AppChangeLogEntry[] = [];
 
@@ -25,9 +26,10 @@ export const mergeAndSortChangeLogs = (
   });
 };
 
-export const loadSessionChanges = (): SessionChangeLogEntry[] => {
+export const loadSessionChanges = (companyId?: string): SessionChangeLogEntry[] => {
+  const key = scopedStorageKey(SESSION_CHANGES_STORAGE_KEY, companyId);
   try {
-    const raw = localStorage.getItem(SESSION_CHANGES_STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -36,17 +38,19 @@ export const loadSessionChanges = (): SessionChangeLogEntry[] => {
   }
 };
 
-export const saveSessionChanges = (entries: SessionChangeLogEntry[]): void => {
+export const saveSessionChanges = (entries: SessionChangeLogEntry[], companyId?: string): void => {
+  const key = scopedStorageKey(SESSION_CHANGES_STORAGE_KEY, companyId);
   try {
-    localStorage.setItem(SESSION_CHANGES_STORAGE_KEY, JSON.stringify(entries.slice(0, 500)));
+    localStorage.setItem(key, JSON.stringify(entries.slice(0, 500)));
   } catch (e) {
     console.error('Failed to save session changes:', e);
   }
 };
 
-export const clearSessionChanges = (): void => {
+export const clearSessionChanges = (companyId?: string): void => {
+  const key = scopedStorageKey(SESSION_CHANGES_STORAGE_KEY, companyId);
   try {
-    localStorage.removeItem(SESSION_CHANGES_STORAGE_KEY);
+    localStorage.removeItem(key);
   } catch (e) {
     console.error('Failed to clear session changes:', e);
   }
@@ -113,11 +117,12 @@ export const recordSessionChange = (
   action: SessionChangeLogEntry['action'],
   title: string,
   details: string,
-  meta?: { assetCode?: string; count?: number; userName?: string }
+  meta?: { assetCode?: string; count?: number; userName?: string; companyId?: string }
 ): SessionChangeLogEntry => {
   const now = new Date();
   const dateFormatted = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   const timeFormatted = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const activeCompanyId = meta?.companyId || getActiveCompanyId();
 
   const activeAuthIdentity = auth?.currentUser ? getFormattedUserIdentity(auth.currentUser) : null;
   const providedUser =
@@ -136,16 +141,16 @@ export const recordSessionChange = (
     details,
     assetCode: meta?.assetCode,
     count: meta?.count,
-    orgId: 'goodenough',
+    orgId: activeCompanyId,
   };
 
-  const current = loadSessionChanges();
+  const current = loadSessionChanges(activeCompanyId);
   const updated = [newEntry, ...current];
-  saveSessionChanges(updated);
+  saveSessionChanges(updated, activeCompanyId);
 
-  // Sync to shared Firestore Change Log collection so all users see changes across devices
+  // Sync to company-isolated Firestore Change Log collection so team members see changes across devices
   if (auth?.currentUser) {
-    saveChangeLogEntryToCloud(newEntry).catch((err) => {
+    saveChangeLogEntryToCloud(newEntry, activeCompanyId).catch((err) => {
       console.warn('Could not persist change log entry to Firestore:', err);
     });
   }

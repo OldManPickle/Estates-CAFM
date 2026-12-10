@@ -14,20 +14,24 @@ import {
 import {
   getFirestore,
   doc,
+  getDoc,
   getDocFromServer,
   collection,
   query,
   where,
+  limit,
   onSnapshot,
   setDoc,
   deleteDoc,
   writeBatch,
   getDocs,
+  getCountFromServer,
   Unsubscribe,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 import {
   AssetItem,
+  ComplianceRiskSnapshotItem,
   ContractorSupplier,
   DatabaseSnapshot,
   PpmScheduleItem,
@@ -35,8 +39,23 @@ import {
   SessionChangeLogEntry,
   PersonalJob,
   ManagedTeamMember,
+  CompanyRecord,
+  CompanyCodeLookup,
+  CompanyStatus,
+  UserMembershipRecord,
 } from './types';
 import { sanitizeDocId } from './utils/storage';
+import {
+  DEFAULT_COMPANY_CODE,
+  DEFAULT_COMPANY_ID,
+  DEFAULT_COMPANY_NAME,
+  buildPinSyntheticEmail,
+  generateNewCompanyId,
+  getActiveCompanyId,
+  normalizeCompanyCode,
+  sanitizeCompanyId,
+  scopedStorageKey,
+} from './utils/companyContext';
 
 // Initialize Firebase App
 const app = initializeApp(firebaseConfig);
@@ -167,8 +186,8 @@ export async function loginWithGoogle(): Promise<User> {
 /**
  * Check whether a team member account has already created a PIN
  */
-export async function checkUserHasPin(selectedUser: string): Promise<boolean> {
-  const syntheticEmail = `${selectedUser}@ppm-tracker.local`;
+export async function checkUserHasPin(selectedUser: string, companyId?: string): Promise<boolean> {
+  const syntheticEmail = buildPinSyntheticEmail(selectedUser, companyId);
   try {
     const methods = await fetchSignInMethodsForEmail(auth, syntheticEmail);
     return methods.length > 0;
@@ -181,8 +200,12 @@ export async function checkUserHasPin(selectedUser: string): Promise<boolean> {
 /**
  * Register a new team member with their chosen 6-digit PIN on first sign-in
  */
-export async function createAccountWithPin(selectedUser: string, pin: string): Promise<User> {
-  const syntheticEmail = `${selectedUser}@ppm-tracker.local`;
+export async function createAccountWithPin(
+  selectedUser: string,
+  pin: string,
+  companyId?: string
+): Promise<User> {
+  const syntheticEmail = buildPinSyntheticEmail(selectedUser, companyId);
   try {
     const result = await createUserWithEmailAndPassword(auth, syntheticEmail, pin);
     return result.user;
@@ -193,10 +216,14 @@ export async function createAccountWithPin(selectedUser: string, pin: string): P
 }
 
 /**
- * Sign in using synthetic email and 6-digit PIN behind the scenes
+ * Sign in using company-scoped synthetic email and 6-digit PIN behind the scenes
  */
-export async function loginWithPin(selectedUser: string, pin: string): Promise<User> {
-  const syntheticEmail = `${selectedUser}@ppm-tracker.local`;
+export async function loginWithPin(
+  selectedUser: string,
+  pin: string,
+  companyId?: string
+): Promise<User> {
+  const syntheticEmail = buildPinSyntheticEmail(selectedUser, companyId);
   try {
     const result = await signInWithEmailAndPassword(auth, syntheticEmail, pin);
     return result.user;
@@ -234,24 +261,451 @@ export function subscribeToAuth(callback: (user: User | null) => void): Unsubscr
   return onAuthStateChanged(auth, callback);
 }
 
+// ============================================================================
+// Multi-Company Tenant Routing Helpers
+// ============================================================================
+export const COMPANIES_PATH = 'companies';
+export const COMPANY_CODES_PATH = 'company_codes';
+export const USER_MEMBERSHIPS_PATH = 'user_memberships';
+
+export function resolveCompanyId(companyId?: string | null): string {
+  return sanitizeCompanyId(companyId || getActiveCompanyId());
+}
+
+/**
+ * Resolves a Firestore CollectionReference isolated by companyId.
+ * - Primary default company ('goodenough'): maps cleanly to existing live root collections (zero data loss).
+ * - Every additional company: maps strictly to isolated subcollections under /companies/{companyId}/{collectionName}.
+ */
+export function companyCollectionRef(collectionName: string, companyId?: string | null) {
+  const cid = resolveCompanyId(companyId);
+  if (cid === DEFAULT_COMPANY_ID) {
+    return collection(db, collectionName);
+  }
+  return collection(db, COMPANIES_PATH, cid, collectionName);
+}
+
+export function companyDocRef(collectionName: string, docId: string, companyId?: string | null) {
+  const cid = resolveCompanyId(companyId);
+  const safeId = sanitizeDocId(docId);
+  if (cid === DEFAULT_COMPANY_ID) {
+    return doc(db, collectionName, safeId);
+  }
+  return doc(db, COMPANIES_PATH, cid, collectionName, safeId);
+}
+
+export function companyPathLabel(collectionName: string, companyId?: string | null): string {
+  const cid = resolveCompanyId(companyId);
+  return cid === DEFAULT_COMPANY_ID ? collectionName : `${COMPANIES_PATH}/${cid}/${collectionName}`;
+}
+
+// ============================================================================
+// Multi-Company Directory, Private Code Lookup & User Memberships
+// ============================================================================
+
+/**
+ * Resolves a private Company Access Code via single-document get (list is blocked in Firestore rules).
+ */
+export async function lookupCompanyByCode(rawCode: string): Promise<CompanyCodeLookup | null> {
+  const code = normalizeCompanyCode(rawCode);
+  if (!code || code.length < 3) return null;
+
+  try {
+    const snap = await getDoc(doc(db, COMPANY_CODES_PATH, code));
+    if (snap.exists()) {
+      const data = snap.data() as CompanyCodeLookup;
+      if (data && data.companyId) {
+        return {
+          code: data.code || code,
+          companyId: data.companyId,
+          companyName: data.companyName || data.companyId,
+          status: data.status === 'suspended' ? 'suspended' : 'active',
+          updatedAt: data.updatedAt || new Date().toISOString(),
+        };
+      }
+    }
+  } catch (err) {
+    console.warn('Company code lookup warning:', err);
+  }
+
+  // Graceful fallback for default primary company before Super Admin's first bootstrap
+  if (code === DEFAULT_COMPANY_CODE) {
+    return {
+      code: DEFAULT_COMPANY_CODE,
+      companyId: DEFAULT_COMPANY_ID,
+      companyName: DEFAULT_COMPANY_NAME,
+      status: 'active',
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Ensures the primary default company ('goodenough') and its code lookup exist in Firestore.
+ * Safe to invoke whenever the Platform Super Admin signs in.
+ */
+export async function ensureDefaultCompanyBootstrapped(createdBy: string): Promise<CompanyRecord> {
+  const existingRef = doc(db, COMPANIES_PATH, DEFAULT_COMPANY_ID);
+  const nowIso = new Date().toISOString();
+
+  try {
+    const snap = await getDoc(existingRef);
+    if (snap.exists()) {
+      const data = snap.data() as CompanyRecord;
+      // Ensure code lookup document is synced
+      const codeRef = doc(db, COMPANY_CODES_PATH, normalizeCompanyCode(data.code || DEFAULT_COMPANY_CODE));
+      const codeSnap = await getDoc(codeRef);
+      if (!codeSnap.exists()) {
+        await setDoc(codeRef, {
+          code: normalizeCompanyCode(data.code || DEFAULT_COMPANY_CODE),
+          companyId: DEFAULT_COMPANY_ID,
+          companyName: data.name || DEFAULT_COMPANY_NAME,
+          status: data.status || 'active',
+          updatedAt: nowIso,
+        });
+      }
+      return data;
+    }
+  } catch (err) {
+    console.warn('Could not inspect default company document:', err);
+  }
+
+  const defaultRecord: CompanyRecord = {
+    id: DEFAULT_COMPANY_ID,
+    name: DEFAULT_COMPANY_NAME,
+    code: DEFAULT_COMPANY_CODE,
+    status: 'active',
+    industry: 'Estates & Facilities Management',
+    notes: 'Primary default company workspace containing existing register and compliance data.',
+    createdAt: nowIso,
+    createdBy: createdBy.slice(0, 128),
+    updatedAt: nowIso,
+  };
+
+  const batch = writeBatch(db);
+  batch.set(existingRef, cleanForFirestore(defaultRecord));
+  batch.set(doc(db, COMPANY_CODES_PATH, DEFAULT_COMPANY_CODE), {
+    code: DEFAULT_COMPANY_CODE,
+    companyId: DEFAULT_COMPANY_ID,
+    companyName: defaultRecord.name,
+    status: 'active',
+    updatedAt: nowIso,
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `${COMPANIES_PATH}/${DEFAULT_COMPANY_ID}`);
+  }
+  return defaultRecord;
+}
+
+export async function fetchCompanyById(companyId: string): Promise<CompanyRecord | null> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const snap = await getDoc(doc(db, COMPANIES_PATH, cid));
+    if (snap.exists()) {
+      return snap.data() as CompanyRecord;
+    }
+  } catch (err) {
+    console.warn(`Could not fetch company ${cid}:`, err);
+  }
+  if (cid === DEFAULT_COMPANY_ID) {
+    return {
+      id: DEFAULT_COMPANY_ID,
+      name: DEFAULT_COMPANY_NAME,
+      code: DEFAULT_COMPANY_CODE,
+      status: 'active',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: new Date().toISOString(),
+    };
+  }
+  return null;
+}
+
+export function subscribeToCompanies(
+  onData: (companies: CompanyRecord[]) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const q = query(collection(db, COMPANIES_PATH), limit(200));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items: CompanyRecord[] = [];
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data() as CompanyRecord;
+        if (data && data.id && data.name) {
+          items.push(data);
+        }
+      });
+      items.sort((a, b) => {
+        if (a.id === DEFAULT_COMPANY_ID) return -1;
+        if (b.id === DEFAULT_COMPANY_ID) return 1;
+        return a.name.localeCompare(b.name, 'en-GB', { sensitivity: 'base' });
+      });
+      onData(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, COMPANIES_PATH);
+      } catch (handled) {
+        if (onError) {
+          onError(handled instanceof Error ? handled : new Error(String(handled)));
+        }
+      }
+    }
+  );
+}
+
+export async function createCompanyInCloud(input: {
+  name: string;
+  code: string;
+  industry?: string;
+  notes?: string;
+  createdBy: string;
+}): Promise<CompanyRecord> {
+  const cleanName = input.name.trim().slice(0, 128);
+  const cleanCode = normalizeCompanyCode(input.code);
+  if (cleanName.length < 2) {
+    throw new Error('Company name must be at least 2 characters.');
+  }
+  if (cleanCode.length < 3 || !/^[A-Z0-9-]+$/.test(cleanCode)) {
+    throw new Error('Company Code must be 3-32 characters using uppercase letters, numbers, or hyphens.');
+  }
+
+  // Ensure code is unique
+  const existingCodeSnap = await getDoc(doc(db, COMPANY_CODES_PATH, cleanCode));
+  if (existingCodeSnap.exists()) {
+    throw new Error(`Company Code "${cleanCode}" is already in use. Please choose another unique code.`);
+  }
+
+  const nowIso = new Date().toISOString();
+  const companyId = generateNewCompanyId(cleanName);
+  const record: CompanyRecord = {
+    id: companyId,
+    name: cleanName,
+    code: cleanCode,
+    status: 'active',
+    industry: input.industry?.trim().slice(0, 128) || undefined,
+    notes: input.notes?.trim().slice(0, 500) || undefined,
+    createdAt: nowIso,
+    createdBy: input.createdBy.slice(0, 128),
+    updatedAt: nowIso,
+  };
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, COMPANIES_PATH, companyId), cleanForFirestore(record));
+  batch.set(doc(db, COMPANY_CODES_PATH, cleanCode), {
+    code: cleanCode,
+    companyId,
+    companyName: cleanName,
+    status: 'active',
+    updatedAt: nowIso,
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `${COMPANIES_PATH}/${companyId}`);
+  }
+  return record;
+}
+
+export async function updateCompanyInCloud(
+  existing: CompanyRecord,
+  updates: {
+    name?: string;
+    code?: string;
+    status?: CompanyStatus;
+    industry?: string;
+    notes?: string;
+  }
+): Promise<CompanyRecord> {
+  const nextName = (updates.name !== undefined ? updates.name : existing.name).trim().slice(0, 128);
+  const prevCode = normalizeCompanyCode(existing.code);
+  const nextCode = updates.code !== undefined ? normalizeCompanyCode(updates.code) : prevCode;
+  const nextStatus: CompanyStatus = updates.status || existing.status || 'active';
+
+  if (nextName.length < 2) {
+    throw new Error('Company name must be at least 2 characters.');
+  }
+  if (nextCode.length < 3 || !/^[A-Z0-9-]+$/.test(nextCode)) {
+    throw new Error('Company Code must be 3-32 characters using uppercase letters, numbers, or hyphens.');
+  }
+
+  if (nextCode !== prevCode) {
+    const conflictSnap = await getDoc(doc(db, COMPANY_CODES_PATH, nextCode));
+    if (conflictSnap.exists() && conflictSnap.data()?.companyId !== existing.id) {
+      throw new Error(`Company Code "${nextCode}" is already assigned to another company.`);
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const updated: CompanyRecord = {
+    ...existing,
+    name: nextName,
+    code: nextCode,
+    status: nextStatus,
+    industry: updates.industry !== undefined ? updates.industry.trim().slice(0, 128) || undefined : existing.industry,
+    notes: updates.notes !== undefined ? updates.notes.trim().slice(0, 500) || undefined : existing.notes,
+    updatedAt: nowIso,
+  };
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, COMPANIES_PATH, existing.id), cleanForFirestore(updated));
+  if (prevCode && prevCode !== nextCode) {
+    batch.delete(doc(db, COMPANY_CODES_PATH, prevCode));
+  }
+  batch.set(doc(db, COMPANY_CODES_PATH, nextCode), {
+    code: nextCode,
+    companyId: existing.id,
+    companyName: nextName,
+    status: nextStatus,
+    updatedAt: nowIso,
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `${COMPANIES_PATH}/${existing.id}`);
+  }
+  return updated;
+}
+
+export async function deleteCompanyInCloud(company: CompanyRecord): Promise<void> {
+  if (company.id === DEFAULT_COMPANY_ID) {
+    throw new Error('The primary default company cannot be deleted.');
+  }
+  const code = normalizeCompanyCode(company.code);
+  const batch = writeBatch(db);
+  batch.delete(doc(db, COMPANIES_PATH, company.id));
+  if (code) {
+    batch.delete(doc(db, COMPANY_CODES_PATH, code));
+  }
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `${COMPANIES_PATH}/${company.id}`);
+  }
+}
+
+export async function fetchUserMembership(uid: string): Promise<UserMembershipRecord | null> {
+  if (!uid) return null;
+  try {
+    const snap = await getDoc(doc(db, USER_MEMBERSHIPS_PATH, uid));
+    if (snap.exists()) {
+      return snap.data() as UserMembershipRecord;
+    }
+    return null;
+  } catch (err) {
+    console.warn('Could not read user membership:', err);
+    return null;
+  }
+}
+
+export function subscribeToUserMembership(
+  uid: string,
+  onData: (membership: UserMembershipRecord | null) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const ref = doc(db, USER_MEMBERSHIPS_PATH, uid);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      onData(snap.exists() ? (snap.data() as UserMembershipRecord) : null);
+    },
+    (error) => {
+      if (onError) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+      }
+    }
+  );
+}
+
+export async function upsertUserMembership(record: UserMembershipRecord): Promise<void> {
+  const payload = cleanForFirestore({
+    uid: record.uid.slice(0, 128),
+    companyId: resolveCompanyId(record.companyId),
+    memberId: sanitizeDocId(record.memberId),
+    username: record.username.trim().toLowerCase().slice(0, 64),
+    displayName: record.displayName.trim().slice(0, 128),
+    role: record.role === 'company_admin' ? 'company_admin' : 'standard',
+    status: record.status === 'revoked' ? 'revoked' : 'active',
+    email: record.email?.trim().toLowerCase().slice(0, 200) || undefined,
+    createdAt: (record.createdAt || new Date().toISOString()).slice(0, 64),
+    updatedAt: (record.updatedAt || new Date().toISOString()).slice(0, 64),
+  });
+  try {
+    await setDoc(doc(db, USER_MEMBERSHIPS_PATH, record.uid), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `${USER_MEMBERSHIPS_PATH}/${record.uid}`);
+  }
+}
+
+export async function revokeUserMembership(uid: string): Promise<void> {
+  if (!uid) return;
+  try {
+    await deleteDoc(doc(db, USER_MEMBERSHIPS_PATH, uid));
+  } catch (err) {
+    console.warn('Could not delete user membership record:', err);
+  }
+}
+
+/**
+ * Ensures a signed-in PIN user has a verified /user_memberships/{uid} binding in Firestore
+ * matching their company roster entry so Firestore Security Rules grant isolated company access.
+ */
+export async function ensurePinUserMembership(
+  user: User,
+  member: ManagedTeamMember,
+  companyId: string
+): Promise<UserMembershipRecord> {
+  const cid = resolveCompanyId(companyId);
+  const existing = await fetchUserMembership(user.uid);
+  if (existing && existing.companyId === cid && existing.status === 'active') {
+    return existing;
+  }
+
+  const nowIso = new Date().toISOString();
+  const membership: UserMembershipRecord = {
+    uid: user.uid,
+    companyId: cid,
+    memberId: sanitizeDocId(member.id),
+    username: member.username.trim().toLowerCase(),
+    displayName: member.name.trim(),
+    role: member.role === 'company_admin' ? 'company_admin' : 'standard',
+    status: 'active',
+    email: user.email || buildPinSyntheticEmail(member.username, cid),
+    createdAt: existing?.createdAt || nowIso,
+    updatedAt: nowIso,
+  };
+
+  await upsertUserMembership(membership);
+  return membership;
+}
+
 // Cloud Purge Mutex Lock to avoid race conditions with real-time listeners during deletion
 let isCloudPurgeActive = false;
 
-export function setCloudPurgeActive(active: boolean): void {
+export function setCloudPurgeActive(active: boolean, companyId?: string): void {
   isCloudPurgeActive = active;
   if (typeof localStorage !== 'undefined') {
+    const key = scopedStorageKey('goodenough_purge_in_progress', companyId);
     if (active) {
-      localStorage.setItem('goodenough_purge_in_progress', 'true');
+      localStorage.setItem(key, 'true');
     } else {
-      localStorage.removeItem('goodenough_purge_in_progress');
+      localStorage.removeItem(key);
     }
   }
 }
 
-export function isCloudPurgeInProgress(): boolean {
+export function isCloudPurgeInProgress(companyId?: string): boolean {
   if (isCloudPurgeActive) return true;
   if (typeof localStorage !== 'undefined') {
-    return localStorage.getItem('goodenough_purge_in_progress') === 'true';
+    const key = scopedStorageKey('goodenough_purge_in_progress', companyId);
+    return localStorage.getItem(key) === 'true';
   }
   return false;
 }
@@ -261,13 +715,15 @@ const ASSETS_PATH = 'assets';
 
 export function subscribeToAssets(
   onData: (assets: AssetItem[]) => void,
-  onError?: (error: Error) => void
+  onError?: (error: Error) => void,
+  companyId?: string
 ): Unsubscribe {
-  const assetsCollectionRef = collection(db, ASSETS_PATH);
+  const cid = resolveCompanyId(companyId);
+  const assetsQuery = query(companyCollectionRef(ASSETS_PATH, cid), limit(1500));
   return onSnapshot(
-    assetsCollectionRef,
+    assetsQuery,
     (snapshot) => {
-      if (isCloudPurgeInProgress()) {
+      if (isCloudPurgeInProgress(cid)) {
         return;
       }
       const items: AssetItem[] = [];
@@ -278,7 +734,7 @@ export function subscribeToAssets(
     },
     (error) => {
       try {
-        handleFirestoreError(error, OperationType.GET, ASSETS_PATH);
+        handleFirestoreError(error, OperationType.GET, companyPathLabel(ASSETS_PATH, cid));
       } catch (handled) {
         if (onError) {
           onError(handled instanceof Error ? handled : new Error(String(handled)));
@@ -308,54 +764,65 @@ export function cleanForFirestore<T>(data: T): T {
   return data;
 }
 
-export async function saveAssetToCloud(asset: AssetItem, authorName?: string): Promise<void> {
+export async function saveAssetToCloud(
+  asset: AssetItem,
+  authorName?: string,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
   const safeId = sanitizeDocId(asset.id);
-  const docRef = doc(db, ASSETS_PATH, safeId);
+  const docRef = companyDocRef(ASSETS_PATH, safeId, cid);
   const payload = cleanForFirestore({
     ...asset,
     id: safeId,
     updatedAt: asset.updatedAt || new Date().toISOString(),
     updatedBy: authorName || (auth.currentUser?.email ? auth.currentUser.email : 'Estates Team'),
-    orgId: 'goodenough',
+    orgId: cid,
   });
   try {
     await setDoc(docRef, payload, { merge: true });
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `${ASSETS_PATH}/${safeId}`);
+    handleFirestoreError(error, OperationType.WRITE, `${companyPathLabel(ASSETS_PATH, cid)}/${safeId}`);
   }
 }
 
-export async function deleteAssetFromCloud(assetId: string): Promise<void> {
+export async function deleteAssetFromCloud(assetId: string, companyId?: string): Promise<void> {
+  const cid = resolveCompanyId(companyId);
   const safeId = sanitizeDocId(assetId);
-  const docRef = doc(db, ASSETS_PATH, safeId);
+  const docRef = companyDocRef(ASSETS_PATH, safeId, cid);
   try {
     await deleteDoc(docRef);
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `${ASSETS_PATH}/${safeId}`);
+    handleFirestoreError(error, OperationType.DELETE, `${companyPathLabel(ASSETS_PATH, cid)}/${safeId}`);
   }
 }
 
-export async function seedAssetsToCloud(assets: AssetItem[], authorName?: string): Promise<void> {
+export async function seedAssetsToCloud(
+  assets: AssetItem[],
+  authorName?: string,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
   const batchSize = 400;
   for (let i = 0; i < assets.length; i += batchSize) {
     const chunk = assets.slice(i, i + batchSize);
     const batch = writeBatch(db);
     for (const item of chunk) {
       const safeId = sanitizeDocId(item.id);
-      const docRef = doc(db, ASSETS_PATH, safeId);
+      const docRef = companyDocRef(ASSETS_PATH, safeId, cid);
       const payload = cleanForFirestore({
         ...item,
         id: safeId,
         updatedAt: item.updatedAt || new Date().toISOString(),
         updatedBy: authorName || (auth.currentUser?.email ? auth.currentUser.email : 'Estates Team'),
-        orgId: 'goodenough',
+        orgId: cid,
       });
       batch.set(docRef, payload, { merge: true });
     }
     try {
       await batch.commit();
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, ASSETS_PATH);
+      handleFirestoreError(error, OperationType.WRITE, companyPathLabel(ASSETS_PATH, cid));
     }
   }
 }
@@ -392,7 +859,7 @@ export function extractPpmScheduleItems(assets: AssetItem[]): PpmScheduleItem[] 
         maintenanceNotes: a.maintenanceNotes || '',
         updatedAt: a.updatedAt || new Date().toISOString(),
         updatedBy: auth.currentUser?.email || 'Estates Team',
-        orgId: 'goodenough',
+        orgId: resolveCompanyId(),
       };
     });
 }
@@ -433,15 +900,90 @@ export function applyPpmSchedulesToAssets(assets: AssetItem[], schedules: PpmSch
   });
 }
 
+/**
+ * Extracts Compliance & Risk Intelligence attributes (SFG20, BSRIA risk, PPM schedule, permits, CLOC, maintenance logs)
+ * from the Asset Register so they can be backed up and restored independently of physical register records.
+ */
+export function extractComplianceRiskItems(assets: AssetItem[]): ComplianceRiskSnapshotItem[] {
+  return assets.map((a) => ({
+    id: sanitizeDocId(a.id),
+    assetId: a.id,
+    assetCode: a.assetCode,
+    assetDescription: a.assetDescription,
+    building: a.building,
+    assetSystem: a.assetSystem,
+    sfg20Tier: a.sfg20Tier,
+    sfg20Code: a.sfg20Code || '',
+    bsriaRisk: a.bsriaRisk,
+    bsriaScore: a.bsriaScore,
+    ppmFrequency: a.ppmFrequency || 'None',
+    lastCompletedDate: a.lastCompletedDate || '',
+    nextDueDate: a.nextDueDate || '',
+    assignedTo: a.assignedTo || '',
+    permitRequired: a.permitRequired || '',
+    estimatedHours: a.estimatedHours,
+    maintenanceNotes: a.maintenanceNotes || '',
+    clocOwner: a.clocOwner || '',
+    maintenanceLogs: a.maintenanceLogs || [],
+    updatedAt: a.updatedAt || new Date().toISOString(),
+  }));
+}
+
+/**
+ * Merges Compliance & Risk Intelligence records back onto matching assets without overwriting core Register details.
+ */
+export function applyComplianceRiskItemsToAssets(
+  assets: AssetItem[],
+  items: ComplianceRiskSnapshotItem[]
+): AssetItem[] {
+  const byAssetId = new Map<string, ComplianceRiskSnapshotItem>();
+  const byAssetCode = new Map<string, ComplianceRiskSnapshotItem>();
+
+  items.forEach((item) => {
+    if (item.assetId) byAssetId.set(item.assetId, item);
+    if (item.assetCode) byAssetCode.set(item.assetCode.toLowerCase().trim(), item);
+  });
+
+  const nowIso = new Date().toISOString();
+
+  return assets.map((asset) => {
+    const matched =
+      byAssetId.get(asset.id) ||
+      byAssetCode.get((asset.assetCode || '').toLowerCase().trim());
+
+    if (!matched) return asset;
+
+    return {
+      ...asset,
+      sfg20Tier: matched.sfg20Tier || asset.sfg20Tier,
+      sfg20Code: matched.sfg20Code !== undefined ? matched.sfg20Code : asset.sfg20Code,
+      bsriaRisk: matched.bsriaRisk || asset.bsriaRisk,
+      bsriaScore: matched.bsriaScore !== undefined ? matched.bsriaScore : asset.bsriaScore,
+      ppmFrequency: matched.ppmFrequency || asset.ppmFrequency,
+      lastCompletedDate: matched.lastCompletedDate !== undefined ? matched.lastCompletedDate : asset.lastCompletedDate,
+      nextDueDate: matched.nextDueDate !== undefined ? matched.nextDueDate : asset.nextDueDate,
+      assignedTo: matched.assignedTo !== undefined ? matched.assignedTo : asset.assignedTo,
+      permitRequired: matched.permitRequired !== undefined ? matched.permitRequired : asset.permitRequired,
+      estimatedHours: matched.estimatedHours !== undefined ? matched.estimatedHours : asset.estimatedHours,
+      maintenanceNotes: matched.maintenanceNotes !== undefined ? matched.maintenanceNotes : asset.maintenanceNotes,
+      clocOwner: matched.clocOwner !== undefined ? matched.clocOwner : asset.clocOwner,
+      maintenanceLogs: matched.maintenanceLogs !== undefined ? matched.maintenanceLogs : asset.maintenanceLogs,
+      updatedAt: nowIso,
+    };
+  });
+}
+
 export function subscribeToPpmSchedules(
   onData: (schedules: PpmScheduleItem[]) => void,
-  onError?: (error: Error) => void
+  onError?: (error: Error) => void,
+  companyId?: string
 ): Unsubscribe {
-  const colRef = collection(db, PPM_SCHEDULES_PATH);
+  const cid = resolveCompanyId(companyId);
+  const ppmQuery = query(companyCollectionRef(PPM_SCHEDULES_PATH, cid), limit(1500));
   return onSnapshot(
-    colRef,
+    ppmQuery,
     (snapshot) => {
-      if (isCloudPurgeInProgress()) {
+      if (isCloudPurgeInProgress(cid)) {
         return;
       }
       const items: PpmScheduleItem[] = [];
@@ -452,7 +994,7 @@ export function subscribeToPpmSchedules(
     },
     (error) => {
       try {
-        handleFirestoreError(error, OperationType.GET, PPM_SCHEDULES_PATH);
+        handleFirestoreError(error, OperationType.GET, companyPathLabel(PPM_SCHEDULES_PATH, cid));
       } catch (handled) {
         if (onError) {
           onError(handled instanceof Error ? handled : new Error(String(handled)));
@@ -462,75 +1004,86 @@ export function subscribeToPpmSchedules(
   );
 }
 
-export async function savePpmScheduleItemToCloud(item: PpmScheduleItem): Promise<void> {
+export async function savePpmScheduleItemToCloud(
+  item: PpmScheduleItem,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
   const safeId = sanitizeDocId(item.id || item.assetId);
-  const docRef = doc(db, PPM_SCHEDULES_PATH, safeId);
+  const docRef = companyDocRef(PPM_SCHEDULES_PATH, safeId, cid);
   const payload = cleanForFirestore({
     ...item,
     id: safeId,
     updatedAt: item.updatedAt || new Date().toISOString(),
     updatedBy: auth.currentUser?.email || 'Estates Team',
-    orgId: 'goodenough',
+    orgId: cid,
   });
   try {
     await setDoc(docRef, payload, { merge: true });
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `${PPM_SCHEDULES_PATH}/${safeId}`);
+    handleFirestoreError(error, OperationType.WRITE, `${companyPathLabel(PPM_SCHEDULES_PATH, cid)}/${safeId}`);
   }
 }
 
-export async function deletePpmScheduleFromCloud(scheduleId: string): Promise<void> {
+export async function deletePpmScheduleFromCloud(scheduleId: string, companyId?: string): Promise<void> {
+  const cid = resolveCompanyId(companyId);
   const safeId = sanitizeDocId(scheduleId);
-  const docRef = doc(db, PPM_SCHEDULES_PATH, safeId);
+  const docRef = companyDocRef(PPM_SCHEDULES_PATH, safeId, cid);
   try {
     await deleteDoc(docRef);
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `${PPM_SCHEDULES_PATH}/${safeId}`);
+    handleFirestoreError(error, OperationType.DELETE, `${companyPathLabel(PPM_SCHEDULES_PATH, cid)}/${safeId}`);
   }
 }
 
-export async function seedPpmSchedulesToCloud(schedules: PpmScheduleItem[]): Promise<void> {
+export async function seedPpmSchedulesToCloud(
+  schedules: PpmScheduleItem[],
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
   const batchSize = 400;
   for (let i = 0; i < schedules.length; i += batchSize) {
     const chunk = schedules.slice(i, i + batchSize);
     const batch = writeBatch(db);
     for (const item of chunk) {
       const safeId = sanitizeDocId(item.id || item.assetId);
-      const docRef = doc(db, PPM_SCHEDULES_PATH, safeId);
+      const docRef = companyDocRef(PPM_SCHEDULES_PATH, safeId, cid);
       const payload = cleanForFirestore({
         ...item,
         id: safeId,
         updatedAt: item.updatedAt || new Date().toISOString(),
         updatedBy: auth.currentUser?.email || 'Estates Team',
-        orgId: 'goodenough',
+        orgId: cid,
       });
       batch.set(docRef, payload, { merge: true });
     }
     try {
       await batch.commit();
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, PPM_SCHEDULES_PATH);
+      handleFirestoreError(error, OperationType.WRITE, companyPathLabel(PPM_SCHEDULES_PATH, cid));
     }
   }
 }
 
-export async function fetchPpmSchedulesFromCloud(): Promise<PpmScheduleItem[]> {
+export async function fetchPpmSchedulesFromCloud(companyId?: string): Promise<PpmScheduleItem[]> {
+  const cid = resolveCompanyId(companyId);
   try {
-    const snapshot = await getDocs(collection(db, PPM_SCHEDULES_PATH));
+    const snapshot = await getDocs(companyCollectionRef(PPM_SCHEDULES_PATH, cid));
     const items: PpmScheduleItem[] = [];
     snapshot.forEach((docSnap) => {
       items.push(docSnap.data() as PpmScheduleItem);
     });
     return items;
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, PPM_SCHEDULES_PATH);
+    handleFirestoreError(error, OperationType.GET, companyPathLabel(PPM_SCHEDULES_PATH, cid));
   }
 }
 
-export async function getCloudPpmScheduleCount(): Promise<number> {
+export async function getCloudPpmScheduleCount(companyId?: string): Promise<number> {
+  const cid = resolveCompanyId(companyId);
   try {
-    const snapshot = await getDocs(collection(db, PPM_SCHEDULES_PATH));
-    return snapshot.size;
+    const snap = await getCountFromServer(companyCollectionRef(PPM_SCHEDULES_PATH, cid));
+    return snap.data().count;
   } catch (error) {
     console.warn('Could not read PPM schedule count from cloud:', error);
     return 0;
@@ -539,13 +1092,15 @@ export async function getCloudPpmScheduleCount(): Promise<number> {
 
 export function subscribeToContractors(
   onData: (contractors: ContractorSupplier[]) => void,
-  onError?: (error: Error) => void
+  onError?: (error: Error) => void,
+  companyId?: string
 ): Unsubscribe {
-  const colRef = collection(db, CONTRACTORS_PATH);
+  const cid = resolveCompanyId(companyId);
+  const contractorsQuery = query(companyCollectionRef(CONTRACTORS_PATH, cid), limit(500));
   return onSnapshot(
-    colRef,
+    contractorsQuery,
     (snapshot) => {
-      if (isCloudPurgeInProgress()) {
+      if (isCloudPurgeInProgress(cid)) {
         return;
       }
       const items: ContractorSupplier[] = [];
@@ -556,7 +1111,7 @@ export function subscribeToContractors(
     },
     (error) => {
       try {
-        handleFirestoreError(error, OperationType.GET, CONTRACTORS_PATH);
+        handleFirestoreError(error, OperationType.GET, companyPathLabel(CONTRACTORS_PATH, cid));
       } catch (handled) {
         if (onError) {
           onError(handled instanceof Error ? handled : new Error(String(handled)));
@@ -566,151 +1121,513 @@ export function subscribeToContractors(
   );
 }
 
-export async function saveContractorToCloud(contractor: ContractorSupplier, authorName?: string): Promise<void> {
+export async function saveContractorToCloud(
+  contractor: ContractorSupplier,
+  authorName?: string,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
   const safeId = sanitizeDocId(contractor.id);
-  const docRef = doc(db, CONTRACTORS_PATH, safeId);
+  const docRef = companyDocRef(CONTRACTORS_PATH, safeId, cid);
   const payload = cleanForFirestore({
     ...contractor,
     id: safeId,
     updatedAt: contractor.updatedAt || new Date().toISOString(),
     updatedBy: authorName || (auth.currentUser?.email ? auth.currentUser.email : 'Estates Team'),
-    orgId: 'goodenough',
+    orgId: cid,
   });
   try {
     await setDoc(docRef, payload, { merge: true });
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `${CONTRACTORS_PATH}/${safeId}`);
+    handleFirestoreError(error, OperationType.WRITE, `${companyPathLabel(CONTRACTORS_PATH, cid)}/${safeId}`);
   }
 }
 
-export async function deleteContractorFromCloud(contractorId: string): Promise<void> {
+export async function deleteContractorFromCloud(contractorId: string, companyId?: string): Promise<void> {
+  const cid = resolveCompanyId(companyId);
   const safeId = sanitizeDocId(contractorId);
-  const docRef = doc(db, CONTRACTORS_PATH, safeId);
+  const docRef = companyDocRef(CONTRACTORS_PATH, safeId, cid);
   try {
     await deleteDoc(docRef);
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `${CONTRACTORS_PATH}/${safeId}`);
+    handleFirestoreError(error, OperationType.DELETE, `${companyPathLabel(CONTRACTORS_PATH, cid)}/${safeId}`);
   }
 }
 
-export async function seedContractorsToCloud(contractors: ContractorSupplier[], authorName?: string): Promise<void> {
+export async function seedContractorsToCloud(
+  contractors: ContractorSupplier[],
+  authorName?: string,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
   const batch = writeBatch(db);
   for (const c of contractors) {
     const safeId = sanitizeDocId(c.id);
-    const docRef = doc(db, CONTRACTORS_PATH, safeId);
+    const docRef = companyDocRef(CONTRACTORS_PATH, safeId, cid);
     const payload = cleanForFirestore({
       ...c,
       id: safeId,
       updatedAt: c.updatedAt || new Date().toISOString(),
       updatedBy: authorName || (auth.currentUser?.email ? auth.currentUser.email : 'Estates Team'),
-      orgId: 'goodenough',
+      orgId: cid,
     });
     batch.set(docRef, payload, { merge: true });
   }
   try {
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, CONTRACTORS_PATH);
+    handleFirestoreError(error, OperationType.WRITE, companyPathLabel(CONTRACTORS_PATH, cid));
   }
 }
 
 // Fetch all assets from cloud on-demand
-export async function fetchAssetsFromCloud(): Promise<AssetItem[]> {
+export async function fetchAssetsFromCloud(companyId?: string): Promise<AssetItem[]> {
+  const cid = resolveCompanyId(companyId);
   try {
-    const snapshot = await getDocs(collection(db, ASSETS_PATH));
+    const snapshot = await getDocs(companyCollectionRef(ASSETS_PATH, cid));
     const items: AssetItem[] = [];
     snapshot.forEach((docSnap) => {
       items.push(docSnap.data() as AssetItem);
     });
     return items;
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, ASSETS_PATH);
+    handleFirestoreError(error, OperationType.GET, companyPathLabel(ASSETS_PATH, cid));
   }
 }
 
 // Fetch all contractors from cloud on-demand
-export async function fetchContractorsFromCloud(): Promise<ContractorSupplier[]> {
+export async function fetchContractorsFromCloud(companyId?: string): Promise<ContractorSupplier[]> {
+  const cid = resolveCompanyId(companyId);
   try {
-    const snapshot = await getDocs(collection(db, CONTRACTORS_PATH));
+    const snapshot = await getDocs(companyCollectionRef(CONTRACTORS_PATH, cid));
     const items: ContractorSupplier[] = [];
     snapshot.forEach((docSnap) => {
       items.push(docSnap.data() as ContractorSupplier);
     });
     return items;
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, CONTRACTORS_PATH);
+    handleFirestoreError(error, OperationType.GET, companyPathLabel(CONTRACTORS_PATH, cid));
   }
 }
 
-// Check if collections already have data
-export async function getCloudAssetCount(): Promise<number> {
+// Check collection counts via lightweight server-side aggregation (1 read instead of downloading full collections)
+export async function getCloudAssetCount(companyId?: string): Promise<number> {
+  const cid = resolveCompanyId(companyId);
   try {
-    const snapshot = await getDocs(collection(db, ASSETS_PATH));
-    return snapshot.size;
+    const snap = await getCountFromServer(companyCollectionRef(ASSETS_PATH, cid));
+    return snap.data().count;
   } catch (error) {
     console.warn('Could not read asset count from cloud:', error);
     return 0;
   }
 }
 
-export async function getCloudContractorCount(): Promise<number> {
+export async function getCloudContractorCount(companyId?: string): Promise<number> {
+  const cid = resolveCompanyId(companyId);
   try {
-    const snapshot = await getDocs(collection(db, CONTRACTORS_PATH));
-    return snapshot.size;
+    const snap = await getCountFromServer(companyCollectionRef(CONTRACTORS_PATH, cid));
+    return snap.data().count;
   } catch (error) {
     console.warn('Could not read contractor count from cloud:', error);
     return 0;
   }
 }
 
-// Snapshots Firestore Integration
+export async function getCloudCalloutsCount(companyId?: string): Promise<number> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const snap = await getCountFromServer(companyCollectionRef(CALLOUTS_PATH, cid));
+    return snap.data().count;
+  } catch (error) {
+    console.warn('Could not read callouts count from cloud:', error);
+    return 0;
+  }
+}
+
+export async function getCloudChangeLogsCount(companyId?: string): Promise<number> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const snap = await getCountFromServer(companyCollectionRef(CHANGELOG_PATH, cid));
+    return snap.data().count;
+  } catch (error) {
+    console.warn('Could not read change log count from cloud:', error);
+    return 0;
+  }
+}
+
+export async function getCloudPersonalJobsCount(ownerUid: string, companyId?: string): Promise<number> {
+  if (!ownerUid) return 0;
+  const cid = resolveCompanyId(companyId);
+  try {
+    const q = query(companyCollectionRef(PERSONAL_JOBS_PATH, cid), where('ownerUid', '==', ownerUid));
+    const snap = await getCountFromServer(q);
+    return snap.data().count;
+  } catch (error) {
+    console.warn('Could not read personal jobs count from cloud:', error);
+    return 0;
+  }
+}
+
+export async function getCloudTeamMembersCount(companyId?: string): Promise<number> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const snap = await getCountFromServer(companyCollectionRef(TEAM_MEMBERS_PATH, cid));
+    return snap.data().count;
+  } catch (error) {
+    console.warn('Could not read team members count from cloud:', error);
+    return 0;
+  }
+}
+
+// Snapshots Firestore Integration (3 isolated collections: shared /snapshots, private /personal_job_snapshots, Admin-only /admin_snapshots)
 const SNAPSHOTS_PATH = 'snapshots';
+const PERSONAL_JOB_SNAPSHOTS_PATH = 'personal_job_snapshots';
+const ADMIN_SNAPSHOTS_PATH = 'admin_snapshots';
 
-export async function saveSnapshotToCloud(snapshot: DatabaseSnapshot): Promise<void> {
-  const safeId = sanitizeDocId(snapshot.id);
-  const docRef = doc(db, SNAPSHOTS_PATH, safeId);
-  const payload = cleanForFirestore({
-    ...snapshot,
+function buildSharedSnapshotPayload(
+  snapshot: DatabaseSnapshot,
+  safeId: string,
+  companyId: string
+): Record<string, unknown> {
+  const nowIso = new Date().toISOString().slice(0, 64);
+  const sharedIncluded = (snapshot.includedSections || []).filter(
+    (s) => s !== 'my_jobs' && s !== 'users'
+  );
+  const sharedBackupType =
+    snapshot.backupType === 'my_jobs' || snapshot.backupType === 'users'
+      ? 'all'
+      : snapshot.backupType || 'all';
+
+  return cleanForFirestore({
     id: safeId,
-    orgId: 'goodenough',
-    updatedAt: new Date().toISOString(),
+    fileName: (snapshot.fileName || `estates_cafm_backup_${snapshot.snapshotDate}.json`).slice(0, 128),
+    snapshotDate: (snapshot.snapshotDate || nowIso.slice(0, 10)).slice(0, 32),
+    createdAt: (snapshot.createdAt || nowIso).slice(0, 64),
+    updatedAt: nowIso,
+    version: (snapshot.version || '3.0.0').slice(0, 32),
+    organization: (snapshot.organization || 'Estates CAFM').slice(0, 128),
+    companyId,
+    assetsCount: typeof snapshot.assetsCount === 'number' ? snapshot.assetsCount : (snapshot.assets?.length || 0),
+    contractorsCount: typeof snapshot.contractorsCount === 'number' ? snapshot.contractorsCount : (snapshot.contractors?.length || 0),
+    ppmScheduleCount: typeof snapshot.ppmScheduleCount === 'number' ? snapshot.ppmScheduleCount : (snapshot.ppmScheduleItems?.length || 0),
+    complianceRiskCount: typeof snapshot.complianceRiskCount === 'number' ? snapshot.complianceRiskCount : (snapshot.complianceRiskItems?.length || 0),
+    calloutsCount: typeof snapshot.calloutsCount === 'number' ? snapshot.calloutsCount : (snapshot.callouts?.length || 0),
+    changeLogCount: typeof snapshot.changeLogCount === 'number' ? snapshot.changeLogCount : (snapshot.changeLogEntries?.length || 0),
+    fileSizeBytes: typeof snapshot.fileSizeBytes === 'number' ? snapshot.fileSizeBytes : 0,
+    target: (snapshot.target || 'firestore_cloud').slice(0, 64),
+    backupType: sharedBackupType,
+    includedSections: sharedIncluded.length > 0 ? sharedIncluded.slice(0, 12) : undefined,
+    triggeredBy: (snapshot.triggeredBy || 'Estates Staff').slice(0, 128),
+    autoTriggered: Boolean(snapshot.autoTriggered),
+    orgId: companyId,
+    stats: snapshot.stats,
+    metadata: snapshot.metadata,
+    assets: snapshot.assets || [],
+    contractors: snapshot.contractors || [],
+    ppmScheduleItems: snapshot.ppmScheduleItems || [],
+    complianceRiskItems: snapshot.complianceRiskItems || [],
+    callouts: snapshot.callouts || [],
+    changeLogEntries: snapshot.changeLogEntries || [],
   });
+}
+
+function buildPersonalJobSnapshotPayload(
+  snapshot: DatabaseSnapshot,
+  safeId: string,
+  ownerUid: string,
+  companyId: string
+): Record<string, unknown> {
+  const nowIso = new Date().toISOString().slice(0, 64);
+  const ownedJobs = (snapshot.personalJobs || [])
+    .filter((j) => j.ownerUid === ownerUid)
+    .slice(0, 500);
+
+  return cleanForFirestore({
+    id: safeId,
+    ownerUid: ownerUid.slice(0, 128),
+    ownerName: (snapshot.ownerName || snapshot.triggeredBy || 'Estates Staff').slice(0, 128),
+    companyId,
+    fileName: (snapshot.fileName || `estates_cafm_my_jobs_backup_${snapshot.snapshotDate}.json`).slice(0, 128),
+    snapshotDate: (snapshot.snapshotDate || nowIso.slice(0, 10)).slice(0, 32),
+    createdAt: (snapshot.createdAt || nowIso).slice(0, 64),
+    updatedAt: nowIso,
+    version: (snapshot.version || '3.0.0').slice(0, 32),
+    organization: (snapshot.organization || 'Estates CAFM').slice(0, 128),
+    fileSizeBytes: typeof snapshot.fileSizeBytes === 'number' ? snapshot.fileSizeBytes : 0,
+    target: (snapshot.target || 'firestore_cloud').slice(0, 64),
+    triggeredBy: (snapshot.triggeredBy || 'Estates Staff').slice(0, 128),
+    autoTriggered: Boolean(snapshot.autoTriggered),
+    backupType: 'my_jobs',
+    includedSections: ['my_jobs'],
+    personalJobsCount: ownedJobs.length,
+    personalJobs: ownedJobs,
+    metadata: snapshot.metadata,
+  });
+}
+
+function buildAdminUsersSnapshotPayload(
+  snapshot: DatabaseSnapshot,
+  safeId: string,
+  companyId: string
+): Record<string, unknown> {
+  const nowIso = new Date().toISOString().slice(0, 64);
+  const members = (snapshot.teamMembers || []).slice(0, 500);
+
+  return cleanForFirestore({
+    id: safeId,
+    companyId,
+    fileName: (snapshot.fileName || `estates_cafm_users_backup_${snapshot.snapshotDate}.json`).slice(0, 128),
+    snapshotDate: (snapshot.snapshotDate || nowIso.slice(0, 10)).slice(0, 32),
+    createdAt: (snapshot.createdAt || nowIso).slice(0, 64),
+    updatedAt: nowIso,
+    version: (snapshot.version || '3.0.0').slice(0, 32),
+    organization: (snapshot.organization || 'Estates CAFM').slice(0, 128),
+    fileSizeBytes: typeof snapshot.fileSizeBytes === 'number' ? snapshot.fileSizeBytes : 0,
+    target: (snapshot.target || 'firestore_cloud').slice(0, 64),
+    triggeredBy: (snapshot.triggeredBy || 'Estates Administrator').slice(0, 128),
+    autoTriggered: Boolean(snapshot.autoTriggered),
+    backupType: 'users',
+    includedSections: ['users'],
+    usersCount: members.length,
+    teamMembers: members,
+    metadata: snapshot.metadata,
+  });
+}
+
+export async function saveSnapshotToCloud(
+  snapshot: DatabaseSnapshot,
+  options?: { ownerUid?: string; isAdmin?: boolean; companyId?: string }
+): Promise<void> {
+  const cid = resolveCompanyId(options?.companyId || snapshot.companyId);
+  const safeId = sanitizeDocId(snapshot.id);
+  const scope = snapshot.backupType || 'all';
+  const effectiveUid = options?.ownerUid || snapshot.ownerUid || auth.currentUser?.uid;
+
+  // Strictly route private My Jobs backups to company + owner-isolated collection
+  if (scope === 'my_jobs') {
+    if (!effectiveUid) {
+      throw new Error('You must be signed in to upload private My Jobs backups to Cloud DB.');
+    }
+    const payload = buildPersonalJobSnapshotPayload(snapshot, safeId, effectiveUid, cid);
+    const docRef = companyDocRef(PERSONAL_JOB_SNAPSHOTS_PATH, safeId, cid);
+    try {
+      await setDoc(docRef, payload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `${companyPathLabel(PERSONAL_JOB_SNAPSHOTS_PATH, cid)}/${safeId}`);
+    }
+    return;
+  }
+
+  // Strictly route Admin-only Users roster backups to company-scoped admin_snapshots collection
+  if (scope === 'users') {
+    if (!options?.isAdmin) {
+      throw new Error('Only a Company or Platform Administrator can upload Users roster backups to Cloud DB.');
+    }
+    const payload = buildAdminUsersSnapshotPayload(snapshot, safeId, cid);
+    const docRef = companyDocRef(ADMIN_SNAPSHOTS_PATH, safeId, cid);
+    try {
+      await setDoc(docRef, payload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `${companyPathLabel(ADMIN_SNAPSHOTS_PATH, cid)}/${safeId}`);
+    }
+    return;
+  }
+
+  // Shared snapshot (register, compliance_risk, contractors, callouts, changelog, all, or legacy)
+  const sharedPayload = buildSharedSnapshotPayload(snapshot, safeId, cid);
+  const sharedDocRef = companyDocRef(SNAPSHOTS_PATH, safeId, cid);
   try {
-    await setDoc(docRef, payload);
+    await setDoc(sharedDocRef, sharedPayload);
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `${SNAPSHOTS_PATH}/${safeId}`);
+    handleFirestoreError(error, OperationType.WRITE, `${companyPathLabel(SNAPSHOTS_PATH, cid)}/${safeId}`);
+  }
+
+  // When uploading an "All Sections" backup, also isolate My Jobs & Users into their secure collections
+  if (scope === 'all' || scope === 'full') {
+    const companionWrites: Promise<void>[] = [];
+
+    if (effectiveUid && snapshot.personalJobs && snapshot.personalJobs.length > 0) {
+      const privateId = sanitizeDocId(`${safeId}-my-jobs`);
+      const privatePayload = buildPersonalJobSnapshotPayload(
+        {
+          ...snapshot,
+          id: privateId,
+          fileName: snapshot.fileName.replace(/all_sections|db_snapshot/, 'my_jobs_backup'),
+          backupType: 'my_jobs',
+          ownerUid: effectiveUid,
+        },
+        privateId,
+        effectiveUid,
+        cid
+      );
+      companionWrites.push(
+        setDoc(companyDocRef(PERSONAL_JOB_SNAPSHOTS_PATH, privateId, cid), privatePayload).catch((err) => {
+          console.warn('Could not save paired private My Jobs cloud snapshot:', err);
+        })
+      );
+    }
+
+    if (options?.isAdmin && snapshot.teamMembers && snapshot.teamMembers.length > 0) {
+      const adminId = sanitizeDocId(`${safeId}-users`);
+      const adminPayload = buildAdminUsersSnapshotPayload(
+        {
+          ...snapshot,
+          id: adminId,
+          fileName: snapshot.fileName.replace(/all_sections|db_snapshot/, 'users_backup'),
+          backupType: 'users',
+        },
+        adminId,
+        cid
+      );
+      companionWrites.push(
+        setDoc(companyDocRef(ADMIN_SNAPSHOTS_PATH, adminId, cid), adminPayload).catch((err) => {
+          console.warn('Could not save paired Admin Users cloud snapshot:', err);
+        })
+      );
+    }
+
+    if (companionWrites.length > 0) {
+      await Promise.all(companionWrites);
+    }
   }
 }
 
-export async function fetchSnapshotsFromCloud(): Promise<DatabaseSnapshot[]> {
+export async function fetchSnapshotsFromCloud(options?: {
+  ownerUid?: string;
+  isAdmin?: boolean;
+  companyId?: string;
+}): Promise<DatabaseSnapshot[]> {
+  const cid = resolveCompanyId(options?.companyId);
+  const effectiveUid = options?.ownerUid || auth.currentUser?.uid;
+  const items: DatabaseSnapshot[] = [];
+
+  // 1. Fetch shared company snapshots (bounded)
   try {
-    const snapshot = await getDocs(collection(db, SNAPSHOTS_PATH));
-    const items: DatabaseSnapshot[] = [];
-    snapshot.forEach((docSnap) => {
-      items.push(docSnap.data() as DatabaseSnapshot);
+    const sharedSnap = await getDocs(query(companyCollectionRef(SNAPSHOTS_PATH, cid), limit(50)));
+    sharedSnap.forEach((docSnap) => {
+      const data = docSnap.data() as DatabaseSnapshot;
+      items.push({ ...data, companyId: data.companyId || cid });
     });
-    return items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, SNAPSHOTS_PATH);
+    handleFirestoreError(error, OperationType.GET, companyPathLabel(SNAPSHOTS_PATH, cid));
   }
+
+  // 2. Fetch strictly private My Jobs snapshots for the signed-in user only (bounded)
+  if (effectiveUid) {
+    try {
+      const privateQuery = query(
+        companyCollectionRef(PERSONAL_JOB_SNAPSHOTS_PATH, cid),
+        where('ownerUid', '==', effectiveUid),
+        limit(50)
+      );
+      const privateSnap = await getDocs(privateQuery);
+      privateSnap.forEach((docSnap) => {
+        const raw = docSnap.data() as Partial<DatabaseSnapshot>;
+        if (raw && raw.ownerUid === effectiveUid) {
+          items.push({
+            id: raw.id || docSnap.id,
+            fileName: raw.fileName || `estates_cafm_my_jobs_backup_${raw.snapshotDate || ''}.json`,
+            snapshotDate: raw.snapshotDate || '',
+            createdAt: raw.createdAt || new Date().toISOString(),
+            version: raw.version || '3.0.0',
+            organization: raw.organization || 'Estates CAFM',
+            companyId: raw.companyId || cid,
+            backupType: 'my_jobs',
+            includedSections: ['my_jobs'],
+            ownerUid: raw.ownerUid,
+            ownerName: raw.ownerName,
+            assetsCount: 0,
+            contractorsCount: 0,
+            personalJobsCount: raw.personalJobsCount ?? raw.personalJobs?.length ?? 0,
+            fileSizeBytes: raw.fileSizeBytes,
+            target: raw.target || 'firestore_cloud',
+            triggeredBy: raw.triggeredBy || raw.ownerName || 'Private User',
+            autoTriggered: raw.autoTriggered,
+            assets: [],
+            contractors: [],
+            personalJobs: (raw.personalJobs || []).filter((j) => j.ownerUid === effectiveUid),
+            metadata: raw.metadata,
+          });
+        }
+      });
+    } catch (err) {
+      console.warn('Could not fetch private My Jobs snapshots from cloud:', err);
+    }
+  }
+
+  // 3. Fetch Administrator-only Users roster snapshots (bounded)
+  if (options?.isAdmin) {
+    try {
+      const adminSnap = await getDocs(query(companyCollectionRef(ADMIN_SNAPSHOTS_PATH, cid), limit(50)));
+      adminSnap.forEach((docSnap) => {
+        const raw = docSnap.data() as Partial<DatabaseSnapshot>;
+        if (raw) {
+          items.push({
+            id: raw.id || docSnap.id,
+            fileName: raw.fileName || `estates_cafm_users_backup_${raw.snapshotDate || ''}.json`,
+            snapshotDate: raw.snapshotDate || '',
+            createdAt: raw.createdAt || new Date().toISOString(),
+            version: raw.version || '3.0.0',
+            organization: raw.organization || 'Estates CAFM',
+            companyId: raw.companyId || cid,
+            backupType: 'users',
+            includedSections: ['users'],
+            assetsCount: 0,
+            contractorsCount: 0,
+            usersCount: raw.usersCount ?? raw.teamMembers?.length ?? 0,
+            fileSizeBytes: raw.fileSizeBytes,
+            target: raw.target || 'firestore_cloud',
+            triggeredBy: raw.triggeredBy || 'Estates Administrator',
+            autoTriggered: raw.autoTriggered,
+            assets: [],
+            contractors: [],
+            teamMembers: raw.teamMembers || [],
+            metadata: raw.metadata,
+          });
+        }
+      });
+    } catch (err) {
+      console.warn('Could not fetch Admin Users snapshots from cloud:', err);
+    }
+  }
+
+  return items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
-export async function deleteSnapshotFromCloud(snapshotId: string): Promise<void> {
-  const safeId = sanitizeDocId(snapshotId);
-  const docRef = doc(db, SNAPSHOTS_PATH, safeId);
+export async function deleteSnapshotFromCloud(
+  snapshotOrId: DatabaseSnapshot | string,
+  companyId?: string
+): Promise<void> {
+  const isObj = typeof snapshotOrId !== 'string';
+  const cid = resolveCompanyId(companyId || (isObj ? snapshotOrId.companyId : undefined));
+  const safeId = sanitizeDocId(isObj ? snapshotOrId.id : snapshotOrId);
+  const scope = isObj ? snapshotOrId.backupType : undefined;
+
+  const targetCollection =
+    scope === 'my_jobs'
+      ? PERSONAL_JOB_SNAPSHOTS_PATH
+      : scope === 'users'
+      ? ADMIN_SNAPSHOTS_PATH
+      : SNAPSHOTS_PATH;
+
+  const docRef = companyDocRef(targetCollection, safeId, cid);
   try {
     await deleteDoc(docRef);
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `${SNAPSHOTS_PATH}/${safeId}`);
+    handleFirestoreError(error, OperationType.DELETE, `${companyPathLabel(targetCollection, cid)}/${safeId}`);
   }
 }
 
 /**
- * Permanently deletes all documents from a specific Firestore collection in batched operations.
+ * Permanently deletes all documents from a specific company-scoped Firestore collection in batched operations.
  */
-export async function purgeCollectionFromCloud(collectionName: string): Promise<number> {
+export async function purgeCollectionFromCloud(
+  collectionName: string,
+  companyId?: string
+): Promise<number> {
+  const cid = resolveCompanyId(companyId);
   try {
-    const colRef = collection(db, collectionName);
+    const colRef = companyCollectionRef(collectionName, cid);
     const snap = await getDocs(colRef);
     if (snap.empty) return 0;
 
@@ -729,28 +1646,29 @@ export async function purgeCollectionFromCloud(collectionName: string): Promise<
     }
     return deletedCount;
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, collectionName);
+    handleFirestoreError(error, OperationType.DELETE, companyPathLabel(collectionName, cid));
   }
 }
 
 /**
- * Permanently purges all collections (assets, ppm_schedules, contractors, snapshots, changelog) from Firestore Cloud DB.
+ * Permanently purges all operational collections for the active company from Firestore Cloud DB.
  */
-export async function purgeAllCloudData(): Promise<{
+export async function purgeAllCloudData(companyId?: string): Promise<{
   assets: number;
   ppmSchedules: number;
   contractors: number;
   snapshots: number;
   changelogs: number;
 }> {
-  setCloudPurgeActive(true);
+  const cid = resolveCompanyId(companyId);
+  setCloudPurgeActive(true, cid);
   try {
     const [assets, ppmSchedules, contractors, snapshots, changelogs] = await Promise.all([
-      purgeCollectionFromCloud(ASSETS_PATH),
-      purgeCollectionFromCloud(PPM_SCHEDULES_PATH),
-      purgeCollectionFromCloud(CONTRACTORS_PATH),
-      purgeCollectionFromCloud(SNAPSHOTS_PATH),
-      purgeCollectionFromCloud(CHANGELOG_PATH),
+      purgeCollectionFromCloud(ASSETS_PATH, cid),
+      purgeCollectionFromCloud(PPM_SCHEDULES_PATH, cid),
+      purgeCollectionFromCloud(CONTRACTORS_PATH, cid),
+      purgeCollectionFromCloud(SNAPSHOTS_PATH, cid),
+      purgeCollectionFromCloud(CHANGELOG_PATH, cid),
     ]);
     return {
       assets: assets || 0,
@@ -762,7 +1680,7 @@ export async function purgeAllCloudData(): Promise<{
   } finally {
     // Keep purge lock active briefly so any trailing listener events are cleanly dropped
     setTimeout(() => {
-      setCloudPurgeActive(false);
+      setCloudPurgeActive(false, cid);
     }, 1500);
   }
 }
@@ -772,13 +1690,15 @@ export const CALLOUTS_PATH = 'callouts';
 
 export function subscribeToCallouts(
   onData: (callouts: CalloutRecord[]) => void,
-  onError?: (error: Error) => void
+  onError?: (error: Error) => void,
+  companyId?: string
 ): Unsubscribe {
-  const colRef = collection(db, CALLOUTS_PATH);
+  const cid = resolveCompanyId(companyId);
+  const calloutsQuery = query(companyCollectionRef(CALLOUTS_PATH, cid), limit(500));
   return onSnapshot(
-    colRef,
+    calloutsQuery,
     (snapshot) => {
-      if (isCloudPurgeInProgress()) return;
+      if (isCloudPurgeInProgress(cid)) return;
       const items: CalloutRecord[] = [];
       snapshot.forEach((docSnap) => {
         items.push(docSnap.data() as CalloutRecord);
@@ -787,7 +1707,7 @@ export function subscribeToCallouts(
     },
     (error) => {
       try {
-        handleFirestoreError(error, OperationType.GET, CALLOUTS_PATH);
+        handleFirestoreError(error, OperationType.GET, companyPathLabel(CALLOUTS_PATH, cid));
       } catch (handled) {
         if (onError) {
           onError(handled instanceof Error ? handled : new Error(String(handled)));
@@ -797,68 +1717,80 @@ export function subscribeToCallouts(
   );
 }
 
-export async function saveCalloutToCloud(callout: CalloutRecord, authorName?: string): Promise<void> {
+export async function saveCalloutToCloud(
+  callout: CalloutRecord,
+  authorName?: string,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
   const safeId = sanitizeDocId(callout.id);
-  const docRef = doc(db, CALLOUTS_PATH, safeId);
+  const docRef = companyDocRef(CALLOUTS_PATH, safeId, cid);
   const payload = cleanForFirestore({
     ...callout,
     id: safeId,
     updatedAt: callout.updatedAt || new Date().toISOString(),
     updatedBy: authorName || (auth.currentUser?.email ? auth.currentUser.email : 'Estates Team'),
-    orgId: 'goodenough',
+    orgId: cid,
   });
   try {
     await setDoc(docRef, payload, { merge: true });
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `${CALLOUTS_PATH}/${safeId}`);
+    handleFirestoreError(error, OperationType.WRITE, `${companyPathLabel(CALLOUTS_PATH, cid)}/${safeId}`);
   }
 }
 
-export async function deleteCalloutFromCloud(calloutId: string): Promise<void> {
+export async function deleteCalloutFromCloud(calloutId: string, companyId?: string): Promise<void> {
+  const cid = resolveCompanyId(companyId);
   const safeId = sanitizeDocId(calloutId);
-  const docRef = doc(db, CALLOUTS_PATH, safeId);
+  const docRef = companyDocRef(CALLOUTS_PATH, safeId, cid);
   try {
     await deleteDoc(docRef);
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `${CALLOUTS_PATH}/${safeId}`);
+    handleFirestoreError(error, OperationType.DELETE, `${companyPathLabel(CALLOUTS_PATH, cid)}/${safeId}`);
   }
 }
 
-export async function seedCalloutsToCloud(callouts: CalloutRecord[], authorName?: string): Promise<void> {
+export async function seedCalloutsToCloud(
+  callouts: CalloutRecord[],
+  authorName?: string,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
   const batchSize = 400;
   for (let i = 0; i < callouts.length; i += batchSize) {
     const chunk = callouts.slice(i, i + batchSize);
     const batch = writeBatch(db);
     for (const c of chunk) {
       const safeId = sanitizeDocId(c.id);
-      const docRef = doc(db, CALLOUTS_PATH, safeId);
+      const docRef = companyDocRef(CALLOUTS_PATH, safeId, cid);
       const payload = cleanForFirestore({
         ...c,
         id: safeId,
         updatedAt: c.updatedAt || new Date().toISOString(),
         updatedBy: authorName || (auth.currentUser?.email ? auth.currentUser.email : 'Estates Team'),
-        orgId: 'goodenough',
+        orgId: cid,
       });
       batch.set(docRef, payload, { merge: true });
     }
     try {
       await batch.commit();
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, CALLOUTS_PATH);
+      handleFirestoreError(error, OperationType.WRITE, companyPathLabel(CALLOUTS_PATH, cid));
     }
   }
 }
 
-export async function fetchCalloutsFromCloud(): Promise<CalloutRecord[]> {
+export async function fetchCalloutsFromCloud(companyId?: string): Promise<CalloutRecord[]> {
+  const cid = resolveCompanyId(companyId);
   try {
-    const snapshot = await getDocs(collection(db, CALLOUTS_PATH));
+    const snapshot = await getDocs(companyCollectionRef(CALLOUTS_PATH, cid));
     const items: CalloutRecord[] = [];
     snapshot.forEach((docSnap) => {
       items.push(docSnap.data() as CalloutRecord);
     });
     return items;
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, CALLOUTS_PATH);
+    handleFirestoreError(error, OperationType.GET, companyPathLabel(CALLOUTS_PATH, cid));
   }
 }
 
@@ -874,7 +1806,7 @@ function sortChangeLogsDesc(entries: SessionChangeLogEntry[]): SessionChangeLogE
   });
 }
 
-function buildChangeLogPayload(entry: SessionChangeLogEntry): Record<string, unknown> {
+function buildChangeLogPayload(entry: SessionChangeLogEntry, companyId: string): Record<string, unknown> {
   const safeId = sanitizeDocId(entry.id);
   return cleanForFirestore({
     id: safeId,
@@ -886,19 +1818,21 @@ function buildChangeLogPayload(entry: SessionChangeLogEntry): Record<string, unk
     details: (entry.details || '').slice(0, 4000),
     assetCode: entry.assetCode ? entry.assetCode.slice(0, 64) : undefined,
     count: typeof entry.count === 'number' ? entry.count : undefined,
-    orgId: 'goodenough',
+    orgId: companyId,
   });
 }
 
 export function subscribeToChangeLogs(
   onData: (entries: SessionChangeLogEntry[]) => void,
-  onError?: (error: Error) => void
+  onError?: (error: Error) => void,
+  companyId?: string
 ): Unsubscribe {
-  const colRef = collection(db, CHANGELOG_PATH);
+  const cid = resolveCompanyId(companyId);
+  const logsQuery = query(companyCollectionRef(CHANGELOG_PATH, cid), limit(300));
   return onSnapshot(
-    colRef,
+    logsQuery,
     (snapshot) => {
-      if (isCloudPurgeInProgress()) return;
+      if (isCloudPurgeInProgress(cid)) return;
       const items: SessionChangeLogEntry[] = [];
       snapshot.forEach((docSnap) => {
         items.push(docSnap.data() as SessionChangeLogEntry);
@@ -907,7 +1841,7 @@ export function subscribeToChangeLogs(
     },
     (error) => {
       try {
-        handleFirestoreError(error, OperationType.GET, CHANGELOG_PATH);
+        handleFirestoreError(error, OperationType.GET, companyPathLabel(CHANGELOG_PATH, cid));
       } catch (handled) {
         if (onError) {
           onError(handled instanceof Error ? handled : new Error(String(handled)));
@@ -917,57 +1851,70 @@ export function subscribeToChangeLogs(
   );
 }
 
-export async function saveChangeLogEntryToCloud(entry: SessionChangeLogEntry): Promise<void> {
-  const payload = buildChangeLogPayload(entry);
+export async function saveChangeLogEntryToCloud(
+  entry: SessionChangeLogEntry,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId || entry.orgId);
+  const payload = buildChangeLogPayload(entry, cid);
   const safeId = payload.id as string;
-  const docRef = doc(db, CHANGELOG_PATH, safeId);
+  const docRef = companyDocRef(CHANGELOG_PATH, safeId, cid);
   try {
     await setDoc(docRef, payload, { merge: true });
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `${CHANGELOG_PATH}/${safeId}`);
+    handleFirestoreError(error, OperationType.WRITE, `${companyPathLabel(CHANGELOG_PATH, cid)}/${safeId}`);
   }
 }
 
-export async function seedChangeLogsToCloud(entries: SessionChangeLogEntry[]): Promise<void> {
+export async function seedChangeLogsToCloud(
+  entries: SessionChangeLogEntry[],
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
   const batchSize = 400;
   for (let i = 0; i < entries.length; i += batchSize) {
     const chunk = entries.slice(i, i + batchSize);
     const batch = writeBatch(db);
     for (const entry of chunk) {
-      const payload = buildChangeLogPayload(entry);
+      const payload = buildChangeLogPayload(entry, cid);
       const safeId = payload.id as string;
-      const docRef = doc(db, CHANGELOG_PATH, safeId);
+      const docRef = companyDocRef(CHANGELOG_PATH, safeId, cid);
       batch.set(docRef, payload, { merge: true });
     }
     try {
       await batch.commit();
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, CHANGELOG_PATH);
+      handleFirestoreError(error, OperationType.WRITE, companyPathLabel(CHANGELOG_PATH, cid));
     }
   }
 }
 
-export async function fetchChangeLogsFromCloud(): Promise<SessionChangeLogEntry[]> {
+export async function fetchChangeLogsFromCloud(companyId?: string): Promise<SessionChangeLogEntry[]> {
+  const cid = resolveCompanyId(companyId);
   try {
-    const snapshot = await getDocs(collection(db, CHANGELOG_PATH));
+    const snapshot = await getDocs(companyCollectionRef(CHANGELOG_PATH, cid));
     const items: SessionChangeLogEntry[] = [];
     snapshot.forEach((docSnap) => {
       items.push(docSnap.data() as SessionChangeLogEntry);
     });
     return sortChangeLogsDesc(items);
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, CHANGELOG_PATH);
+    handleFirestoreError(error, OperationType.GET, companyPathLabel(CHANGELOG_PATH, cid));
   }
 }
 
-export async function clearChangeLogsFromCloud(): Promise<number> {
-  return purgeCollectionFromCloud(CHANGELOG_PATH);
+export async function clearChangeLogsFromCloud(companyId?: string): Promise<number> {
+  return purgeCollectionFromCloud(CHANGELOG_PATH, companyId);
 }
 
-// Private Personal Job Tracker Synchronization (strictly ownerUid-scoped)
+// Private Personal Job Tracker Synchronization (strictly company + ownerUid-scoped)
 export const PERSONAL_JOBS_PATH = 'personal_jobs';
 
-function buildPersonalJobPayload(job: PersonalJob, ownerUid: string): Record<string, unknown> {
+function buildPersonalJobPayload(
+  job: PersonalJob,
+  ownerUid: string,
+  companyId: string
+): Record<string, unknown> {
   const safeId = sanitizeDocId(job.id);
   const nowIso = new Date().toISOString().slice(0, 64);
   const dueDateTrimmed = job.dueDate?.trim();
@@ -980,6 +1927,7 @@ function buildPersonalJobPayload(job: PersonalJob, ownerUid: string): Record<str
     id: safeId,
     ownerUid: ownerUid.slice(0, 128),
     ownerName: (job.ownerName || 'Estates Staff').slice(0, 128),
+    companyId,
     title: (job.title || 'Untitled Job').trim().slice(0, 200),
     stage: job.stage,
     priority: job.priority,
@@ -1000,11 +1948,14 @@ function buildPersonalJobPayload(job: PersonalJob, ownerUid: string): Record<str
 export function subscribeToPersonalJobs(
   ownerUid: string,
   onData: (jobs: PersonalJob[]) => void,
-  onError?: (error: Error) => void
+  onError?: (error: Error) => void,
+  companyId?: string
 ): Unsubscribe {
+  const cid = resolveCompanyId(companyId);
   const q = query(
-    collection(db, PERSONAL_JOBS_PATH),
-    where('ownerUid', '==', ownerUid)
+    companyCollectionRef(PERSONAL_JOBS_PATH, cid),
+    where('ownerUid', '==', ownerUid),
+    limit(300)
   );
   return onSnapshot(
     q,
@@ -1020,7 +1971,7 @@ export function subscribeToPersonalJobs(
     },
     (error) => {
       try {
-        handleFirestoreError(error, OperationType.LIST, PERSONAL_JOBS_PATH);
+        handleFirestoreError(error, OperationType.LIST, companyPathLabel(PERSONAL_JOBS_PATH, cid));
       } catch (handled) {
         if (onError) {
           onError(handled instanceof Error ? handled : new Error(String(handled)));
@@ -1030,29 +1981,40 @@ export function subscribeToPersonalJobs(
   );
 }
 
-export async function savePersonalJobToCloud(job: PersonalJob, ownerUid: string): Promise<void> {
-  const payload = buildPersonalJobPayload(job, ownerUid);
+export async function savePersonalJobToCloud(
+  job: PersonalJob,
+  ownerUid: string,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId || job.companyId);
+  const payload = buildPersonalJobPayload(job, ownerUid, cid);
   const safeId = payload.id as string;
-  const docRef = doc(db, PERSONAL_JOBS_PATH, safeId);
+  const docRef = companyDocRef(PERSONAL_JOBS_PATH, safeId, cid);
   try {
     // Use full replace setDoc (without merge) so cleared optional fields (completedAt, dueDate, linkedAsset*) are removed cleanly
     await setDoc(docRef, payload);
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `${PERSONAL_JOBS_PATH}/${safeId}`);
+    handleFirestoreError(error, OperationType.WRITE, `${companyPathLabel(PERSONAL_JOBS_PATH, cid)}/${safeId}`);
   }
 }
 
-export async function deletePersonalJobFromCloud(jobId: string): Promise<void> {
+export async function deletePersonalJobFromCloud(jobId: string, companyId?: string): Promise<void> {
+  const cid = resolveCompanyId(companyId);
   const safeId = sanitizeDocId(jobId);
-  const docRef = doc(db, PERSONAL_JOBS_PATH, safeId);
+  const docRef = companyDocRef(PERSONAL_JOBS_PATH, safeId, cid);
   try {
     await deleteDoc(docRef);
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `${PERSONAL_JOBS_PATH}/${safeId}`);
+    handleFirestoreError(error, OperationType.DELETE, `${companyPathLabel(PERSONAL_JOBS_PATH, cid)}/${safeId}`);
   }
 }
 
-export async function seedPersonalJobsToCloud(jobs: PersonalJob[], ownerUid: string): Promise<void> {
+export async function seedPersonalJobsToCloud(
+  jobs: PersonalJob[],
+  ownerUid: string,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
   const scoped = jobs.filter((j) => j.ownerUid === ownerUid);
   if (scoped.length === 0) return;
 
@@ -1061,23 +2023,74 @@ export async function seedPersonalJobsToCloud(jobs: PersonalJob[], ownerUid: str
     const chunk = scoped.slice(i, i + batchSize);
     const batch = writeBatch(db);
     for (const job of chunk) {
-      const payload = buildPersonalJobPayload(job, ownerUid);
+      const payload = buildPersonalJobPayload(job, ownerUid, cid);
       const safeId = payload.id as string;
-      const docRef = doc(db, PERSONAL_JOBS_PATH, safeId);
+      const docRef = companyDocRef(PERSONAL_JOBS_PATH, safeId, cid);
       batch.set(docRef, payload);
     }
     try {
       await batch.commit();
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, PERSONAL_JOBS_PATH);
+      handleFirestoreError(error, OperationType.WRITE, companyPathLabel(PERSONAL_JOBS_PATH, cid));
     }
   }
 }
 
-// Admin-Managed Team Members Roster Synchronization
+export async function fetchPersonalJobsFromCloud(
+  ownerUid: string,
+  companyId?: string
+): Promise<PersonalJob[]> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const q = query(
+      companyCollectionRef(PERSONAL_JOBS_PATH, cid),
+      where('ownerUid', '==', ownerUid)
+    );
+    const snapshot = await getDocs(q);
+    const items: PersonalJob[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as PersonalJob;
+      if (data && data.ownerUid === ownerUid) {
+        items.push(data);
+      }
+    });
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, companyPathLabel(PERSONAL_JOBS_PATH, cid));
+  }
+}
+
+export async function replacePersonalJobsInCloud(
+  jobs: PersonalJob[],
+  ownerUid: string,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const existing = await fetchPersonalJobsFromCloud(ownerUid, cid);
+    const nextIds = new Set(jobs.map((j) => sanitizeDocId(j.id)));
+    const toDelete = existing.filter((e) => !nextIds.has(sanitizeDocId(e.id)));
+
+    if (toDelete.length > 0) {
+      const batch = writeBatch(db);
+      for (const oldJob of toDelete) {
+        batch.delete(companyDocRef(PERSONAL_JOBS_PATH, sanitizeDocId(oldJob.id), cid));
+      }
+      await batch.commit();
+    }
+    await seedPersonalJobsToCloud(jobs, ownerUid, cid);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, companyPathLabel(PERSONAL_JOBS_PATH, cid));
+  }
+}
+
+// Company-Scoped Team Members Roster Synchronization
 export const TEAM_MEMBERS_PATH = 'team_members';
 
-function buildTeamMemberPayload(member: ManagedTeamMember): Record<string, unknown> {
+function buildTeamMemberPayload(
+  member: ManagedTeamMember,
+  companyId: string
+): Record<string, unknown> {
   const safeId = sanitizeDocId(member.id);
   const nowIso = new Date().toISOString().slice(0, 64);
   const cleanUsername = member.username
@@ -1088,12 +2101,18 @@ function buildTeamMemberPayload(member: ManagedTeamMember): Record<string, unkno
   const cleanName = member.name.trim().slice(0, 128);
   const cleanJobTitle = member.jobTitle?.trim();
   const cleanCreatedBy = member.createdBy?.trim();
+  const cleanAuthUid = member.authUid?.trim();
+  const cleanEmail = member.email?.trim().toLowerCase();
 
   return cleanForFirestore({
     id: safeId,
     username: cleanUsername,
     name: cleanName,
-    role: 'standard',
+    role: member.role === 'company_admin' ? 'company_admin' : 'standard',
+    companyId,
+    authUid: cleanAuthUid ? cleanAuthUid.slice(0, 128) : undefined,
+    email: cleanEmail ? cleanEmail.slice(0, 200) : undefined,
+    status: member.status === 'suspended' ? 'suspended' : 'active',
     jobTitle: cleanJobTitle ? cleanJobTitle.slice(0, 128) : undefined,
     hasPinConfigured:
       typeof member.hasPinConfigured === 'boolean' ? member.hasPinConfigured : undefined,
@@ -1105,24 +2124,30 @@ function buildTeamMemberPayload(member: ManagedTeamMember): Record<string, unkno
 
 export function subscribeToTeamMembers(
   onData: (members: ManagedTeamMember[]) => void,
-  onError?: (error: Error) => void
+  onError?: (error: Error) => void,
+  companyId?: string
 ): Unsubscribe {
-  const colRef = collection(db, TEAM_MEMBERS_PATH);
+  const cid = resolveCompanyId(companyId);
+  const teamQuery = query(companyCollectionRef(TEAM_MEMBERS_PATH, cid), limit(200));
   return onSnapshot(
-    colRef,
+    teamQuery,
     (snapshot) => {
       const items: ManagedTeamMember[] = [];
       snapshot.forEach((docSnap) => {
         const data = docSnap.data() as ManagedTeamMember;
         if (data && data.username && data.name) {
-          items.push(data);
+          items.push({
+            ...data,
+            role: data.role === 'company_admin' ? 'company_admin' : 'standard',
+            companyId: data.companyId || cid,
+          });
         }
       });
       onData(items);
     },
     (error) => {
       try {
-        handleFirestoreError(error, OperationType.LIST, TEAM_MEMBERS_PATH);
+        handleFirestoreError(error, OperationType.LIST, companyPathLabel(TEAM_MEMBERS_PATH, cid));
       } catch (handled) {
         if (onError) {
           onError(handled instanceof Error ? handled : new Error(String(handled)));
@@ -1132,64 +2157,124 @@ export function subscribeToTeamMembers(
   );
 }
 
-export async function saveTeamMemberToCloud(member: ManagedTeamMember): Promise<void> {
-  const payload = buildTeamMemberPayload(member);
+export async function saveTeamMemberToCloud(
+  member: ManagedTeamMember,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId || member.companyId);
+  const payload = buildTeamMemberPayload(member, cid);
   const safeId = payload.id as string;
-  const docRef = doc(db, TEAM_MEMBERS_PATH, safeId);
+  const docRef = companyDocRef(TEAM_MEMBERS_PATH, safeId, cid);
   try {
     await setDoc(docRef, payload);
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `${TEAM_MEMBERS_PATH}/${safeId}`);
+    handleFirestoreError(error, OperationType.WRITE, `${companyPathLabel(TEAM_MEMBERS_PATH, cid)}/${safeId}`);
   }
 }
 
-export async function deleteTeamMemberFromCloud(memberId: string): Promise<void> {
+export async function deleteTeamMemberFromCloud(
+  memberId: string,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
   const safeId = sanitizeDocId(memberId);
-  const docRef = doc(db, TEAM_MEMBERS_PATH, safeId);
+  const docRef = companyDocRef(TEAM_MEMBERS_PATH, safeId, cid);
   try {
     await deleteDoc(docRef);
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `${TEAM_MEMBERS_PATH}/${safeId}`);
+    handleFirestoreError(error, OperationType.DELETE, `${companyPathLabel(TEAM_MEMBERS_PATH, cid)}/${safeId}`);
   }
 }
 
-export async function seedTeamMembersToCloud(members: ManagedTeamMember[]): Promise<void> {
+export async function seedTeamMembersToCloud(
+  members: ManagedTeamMember[],
+  companyId?: string
+): Promise<void> {
   if (members.length === 0) return;
+  const cid = resolveCompanyId(companyId);
   const batch = writeBatch(db);
   for (const member of members) {
-    const payload = buildTeamMemberPayload(member);
+    const payload = buildTeamMemberPayload(member, cid);
     const safeId = payload.id as string;
-    const docRef = doc(db, TEAM_MEMBERS_PATH, safeId);
+    const docRef = companyDocRef(TEAM_MEMBERS_PATH, safeId, cid);
     batch.set(docRef, payload);
   }
   try {
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, TEAM_MEMBERS_PATH);
+    handleFirestoreError(error, OperationType.WRITE, companyPathLabel(TEAM_MEMBERS_PATH, cid));
+  }
+}
+
+export async function fetchTeamMembersFromCloud(companyId?: string): Promise<ManagedTeamMember[]> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const snapshot = await getDocs(companyCollectionRef(TEAM_MEMBERS_PATH, cid));
+    const items: ManagedTeamMember[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as ManagedTeamMember;
+      if (data && data.username && data.name) {
+        items.push({
+          ...data,
+          role: data.role === 'company_admin' ? 'company_admin' : 'standard',
+          companyId: data.companyId || cid,
+        });
+      }
+    });
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, companyPathLabel(TEAM_MEMBERS_PATH, cid));
+  }
+}
+
+export async function replaceTeamMembersInCloud(
+  members: ManagedTeamMember[],
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const existing = await fetchTeamMembersFromCloud(cid);
+    const nextIds = new Set(members.map((m) => sanitizeDocId(m.id)));
+    const toDelete = existing.filter((e) => !nextIds.has(sanitizeDocId(e.id)));
+
+    if (toDelete.length > 0) {
+      const batch = writeBatch(db);
+      for (const oldMember of toDelete) {
+        batch.delete(companyDocRef(TEAM_MEMBERS_PATH, sanitizeDocId(oldMember.id), cid));
+      }
+      await batch.commit();
+    }
+    await seedTeamMembersToCloud(members, cid);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, companyPathLabel(TEAM_MEMBERS_PATH, cid));
   }
 }
 
 /**
  * Provisions a new team member's initial 6-digit PIN account using an isolated
  * secondary Firebase App instance so the Administrator's current session stays intact.
+ * Uses company-scoped synthetic email so usernames never collide across companies.
  */
 export async function provisionPinAccountForUser(
   username: string,
-  pin: string
-): Promise<'created' | 'already_exists'> {
+  pin: string,
+  companyId?: string
+): Promise<{ status: 'created' | 'already_exists'; uid?: string }> {
+  const cid = resolveCompanyId(companyId);
   const secondaryAppName = `pin-provisioner-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
   const secondaryAuth = getAuth(secondaryApp);
-  const syntheticEmail = `${username.trim().toLowerCase()}@ppm-tracker.local`;
+  const syntheticEmail = buildPinSyntheticEmail(username, cid);
 
   try {
-    await createUserWithEmailAndPassword(secondaryAuth, syntheticEmail, pin);
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, syntheticEmail, pin);
+    const createdUid = cred.user.uid;
     await signOut(secondaryAuth);
-    return 'created';
+    return { status: 'created', uid: createdUid };
   } catch (error: unknown) {
     const code = (error as { code?: string })?.code || '';
     if (code === 'auth/email-already-in-use') {
-      return 'already_exists';
+      return { status: 'already_exists' };
     }
     throw error;
   } finally {

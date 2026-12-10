@@ -224,14 +224,14 @@ export function generateAssetListPdf(assets: AssetItem[], filterSummary?: string
       doc.setDrawColor(226, 232, 240);
       doc.line(14, pageHeight - 10, pageWidth - 14, pageHeight - 10);
 
-      doc.text('Goodenough College — Estates Statutory Compliance & Asset Management Audit Record', 14, pageHeight - 6);
+      doc.text('Estates CAFM — Statutory Compliance & Asset Management Audit Record', 14, pageHeight - 6);
       doc.text(`Report Timestamp: ${timestamp} | BSRIA BG 5/2012 & SFG20 Standards`, pageWidth / 2, pageHeight - 6, { align: 'center' });
       doc.text(`Page ${pageNumber}`, pageWidth - 14, pageHeight - 6, { align: 'right' });
     },
   });
 
   // Save the generated PDF
-  const filename = `Goodenough_Estates_Asset_Register_${todayStr}.pdf`;
+  const filename = `Estates_CAFM_Asset_Register_${todayStr}.pdf`;
   doc.save(filename);
 }
 
@@ -540,7 +540,7 @@ export function generateSingleAssetPdf(asset: AssetItem): void {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
   doc.setTextColor(100, 116, 139);
-  doc.text('Certified compliant with UK Statutory Regulations, SFG20 standard schedule guidelines and Goodenough College CAFM standard operating procedure.', 18, currentY + 10);
+  doc.text('Certified compliant with UK Statutory Regulations, SFG20 standard schedule guidelines and Estates CAFM standard operating procedure.', 18, currentY + 10);
 
   // Signature lines
   const sigY = currentY + 23;
@@ -566,7 +566,7 @@ export function generateSingleAssetPdf(asset: AssetItem): void {
     doc.setDrawColor(226, 232, 240);
     doc.line(14, pageHeight - 10, pageWidth - 14, pageHeight - 10);
 
-    doc.text(`Asset ID: ${asset.assetCode} • Goodenough College Estates Compliance Audit Passport`, 14, pageHeight - 6);
+    doc.text(`Asset ID: ${asset.assetCode} • Estates CAFM Compliance Audit Passport`, 14, pageHeight - 6);
     doc.text(`Generated: ${timestamp}`, pageWidth / 2, pageHeight - 6, { align: 'center' });
     doc.text(`Page ${i} of ${totalPages}`, pageWidth - 14, pageHeight - 6, { align: 'right' });
   }

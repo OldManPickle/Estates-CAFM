@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { AssetItem, FilterState, PPMFrequency, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember } from './types';
+import React, { useState, useEffect, useMemo, useRef, useDeferredValue, lazy, Suspense, useCallback } from 'react';
+import { AssetItem, BackupSectionKey, CompanyMemberRole, CompanyRecord, FilterState, PPMFrequency, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
 import { 
   loadStoredAssets, 
   saveAssetsToStorage, 
@@ -23,10 +23,17 @@ import {
   markPersonalJobExamplesSeeded,
 } from './utils/personalJobsStorage';
 import { generateRandomExamplePersonalJobs } from './data/examplePersonalJobs';
+import {
+  seedThreeDemoCompanies,
+  hasAutoSeededThreeDemoCompanies,
+  type SeedDemoCompaniesResult,
+} from './data/demoCompaniesSeeder';
 import { INITIAL_GOODENOUGH_CALLOUTS } from './data/defaultCallouts';
-import { checkAndTriggerDailyAutoSnapshot, clearAllStoredSnapshots } from './utils/snapshotManager';
-import { exportToExcel, exportToCsv } from './utils/excelParser';
-import { generateAssetListPdf } from './utils/pdfGenerator';
+import {
+  checkAndTriggerDailyAutoSnapshot,
+  clearAllStoredSnapshots,
+  getAvailableSectionsInSnapshot,
+} from './utils/snapshotManager';
 import { DEFAULT_BUILDINGS, STANDARD_ASSET_SYSTEMS, toNaturalLanguageSystem, isUnassignedBuilding } from './utils/assetSystems';
 import { getSFG20Meaning, getSFG20Code, inferSFG20Frequency } from './utils/sfg20Codes';
 import { 
@@ -43,54 +50,39 @@ import {
   PhoneCall
 } from 'lucide-react';
 import { Header } from './components/Header';
-import { SummaryCards } from './components/SummaryCards';
 import { FilterToolbar } from './components/FilterToolbar';
 import { AssetTable } from './components/AssetTable';
-import { AssetEditWindowModal } from './components/AssetEditWindowModal';
-import { BatchEditModal } from './components/BatchEditModal';
-import { FileUploadModal } from './components/FileUploadModal';
-import { ImportPpmScheduleModal, ImportPpmSummary } from './components/ImportPpmScheduleModal';
-import { DeletePpmScheduleModal } from './components/DeletePpmScheduleModal';
-import { exportPpmScheduleToExcel } from './utils/ppmScheduleImporter';
-import { FrameworkGuideModal } from './components/FrameworkGuideModal';
-import { UserGuideModal } from './components/UserGuideModal';
+import type { ImportPpmSummary } from './components/ImportPpmScheduleModal';
+import type { AddTeamMemberInput } from './components/admin/UserManagementView';
+import type { CreateCompanyInput, UpdateCompanyInput } from './components/admin/CompaniesManagementView';
 import { OverdueAlertBanner } from './components/OverdueAlertBanner';
-import { AssetPassportModal } from './components/AssetPassportModal';
-import { QRStickerModal } from './components/QRStickerModal';
-import { AssetCreationWindowModal } from './components/AssetCreationWindowModal';
-import { CloneAssetConfirmationModal } from './components/CloneAssetConfirmationModal';
-import { ContractorsView } from './components/contractors/ContractorsView';
-import { ContractorModal } from './components/contractors/ContractorModal';
-import { ContractorPassportModal } from './components/contractors/ContractorPassportModal';
-import { ContractorImportModal } from './components/contractors/ContractorImportModal';
-import { EmergencyDirectoryModal } from './components/contractors/EmergencyDirectoryModal';
-import { ContractorDeleteConfirmModal } from './components/contractors/ContractorDeleteConfirmModal';
-import { CalloutLogView } from './components/callouts/CalloutLogView';
-import { NewCalloutModal } from './components/callouts/NewCalloutModal';
-import { UpdateCalloutModal } from './components/callouts/UpdateCalloutModal';
-import { CalloutDetailModal } from './components/callouts/CalloutDetailModal';
-import { PersonalJobTrackerView } from './components/personal-jobs/PersonalJobTrackerView';
-import { PersonalJobModal } from './components/personal-jobs/PersonalJobModal';
-import { CloudSyncModal } from './components/CloudSyncModal';
-import { RestoreBackupModal } from './components/RestoreBackupModal';
 import { useBodyScrollLock } from './hooks/useBodyScrollLock';
 import { useTheme } from './hooks/useTheme';
 import { loadSessionChanges, saveSessionChanges, mergeAndSortChangeLogs, recordSessionChange, clearSessionChanges } from './data/appChanges';
 import { SessionChangeLogEntry } from './types';
 import { User } from 'firebase/auth';
 import { GoogleSignInPromptModal } from './components/auth/GoogleSignInPromptModal';
-import { ChangeLogView } from './components/changelog/ChangeLogView';
-import { UserManagementView, AddTeamMemberInput } from './components/admin/UserManagementView';
 import { QuotaExceededBanner } from './components/QuotaExceededBanner';
+import {
+  DEFAULT_COMPANY_ID,
+  DEFAULT_COMPANY_CODE,
+  DEFAULT_COMPANY_NAME,
+  loadPersistedCompanyId,
+  setActiveCompanyId,
+} from './utils/companyContext';
 import { 
   clearLegacyPinStorage,
   DEFAULT_MANAGED_TEAM_MEMBERS,
+  extractPinCompanyId,
   extractPinUsername,
   getFormattedUserIdentity,
+  getPortalAccessRole,
   getUserDisplayName,
   getUserInitials,
+  getUserRoleLabel,
   isAdminUser,
   isPinUser,
+  isSuperAdminUser,
   isTeamMembersRosterCleared,
   loadStoredTeamMembers,
   saveTeamMembersToStorage,
@@ -106,9 +98,18 @@ import {
   loginWithPin,
   createAccountWithPin,
   logoutUser,
+  ensureDefaultCompanyBootstrapped,
+  fetchCompanyById,
+  subscribeToCompanies,
+  createCompanyInCloud,
+  updateCompanyInCloud,
+  deleteCompanyInCloud,
+  subscribeToUserMembership,
+  upsertUserMembership,
+  revokeUserMembership,
+  ensurePinUserMembership,
   subscribeToAssets,
   subscribeToContractors,
-  subscribeToPpmSchedules,
   subscribeToCallouts,
   subscribeToChangeLogs,
   subscribeToPersonalJobs,
@@ -137,17 +138,66 @@ import {
   fetchPpmSchedulesFromCloud,
   fetchCalloutsFromCloud,
   fetchChangeLogsFromCloud,
+  fetchPersonalJobsFromCloud,
+  replacePersonalJobsInCloud,
+  fetchTeamMembersFromCloud,
+  replaceTeamMembersInCloud,
   getCloudAssetCount,
   getCloudContractorCount,
   getCloudPpmScheduleCount,
+  getCloudCalloutsCount,
+  getCloudChangeLogsCount,
+  getCloudPersonalJobsCount,
+  getCloudTeamMembersCount,
   extractPpmScheduleItems,
   applyPpmSchedulesToAssets,
+  extractComplianceRiskItems,
+  applyComplianceRiskItemsToAssets,
   purgeAllCloudData,
   setCloudPurgeActive,
   isCloudPurgeInProgress,
   isFirestoreQuotaError,
   withTimeout,
 } from './firebase';
+
+// Lazy-loaded secondary views and modals to minimize initial JS payload
+const SummaryCards = lazy(() => import('./components/SummaryCards').then((m) => ({ default: m.SummaryCards })));
+const ContractorsView = lazy(() => import('./components/contractors/ContractorsView').then((m) => ({ default: m.ContractorsView })));
+const CalloutLogView = lazy(() => import('./components/callouts/CalloutLogView').then((m) => ({ default: m.CalloutLogView })));
+const PersonalJobTrackerView = lazy(() => import('./components/personal-jobs/PersonalJobTrackerView').then((m) => ({ default: m.PersonalJobTrackerView })));
+const ChangeLogView = lazy(() => import('./components/changelog/ChangeLogView').then((m) => ({ default: m.ChangeLogView })));
+const UserManagementView = lazy(() => import('./components/admin/UserManagementView').then((m) => ({ default: m.UserManagementView })));
+const CompaniesManagementView = lazy(() => import('./components/admin/CompaniesManagementView').then((m) => ({ default: m.CompaniesManagementView })));
+
+const AssetEditWindowModal = lazy(() => import('./components/AssetEditWindowModal').then((m) => ({ default: m.AssetEditWindowModal })));
+const BatchEditModal = lazy(() => import('./components/BatchEditModal').then((m) => ({ default: m.BatchEditModal })));
+const FileUploadModal = lazy(() => import('./components/FileUploadModal').then((m) => ({ default: m.FileUploadModal })));
+const ImportPpmScheduleModal = lazy(() => import('./components/ImportPpmScheduleModal').then((m) => ({ default: m.ImportPpmScheduleModal })));
+const DeletePpmScheduleModal = lazy(() => import('./components/DeletePpmScheduleModal').then((m) => ({ default: m.DeletePpmScheduleModal })));
+const FrameworkGuideModal = lazy(() => import('./components/FrameworkGuideModal').then((m) => ({ default: m.FrameworkGuideModal })));
+const UserGuideModal = lazy(() => import('./components/UserGuideModal').then((m) => ({ default: m.UserGuideModal })));
+const AssetPassportModal = lazy(() => import('./components/AssetPassportModal').then((m) => ({ default: m.AssetPassportModal })));
+const QRStickerModal = lazy(() => import('./components/QRStickerModal').then((m) => ({ default: m.QRStickerModal })));
+const AssetCreationWindowModal = lazy(() => import('./components/AssetCreationWindowModal').then((m) => ({ default: m.AssetCreationWindowModal })));
+const CloneAssetConfirmationModal = lazy(() => import('./components/CloneAssetConfirmationModal').then((m) => ({ default: m.CloneAssetConfirmationModal })));
+const ContractorModal = lazy(() => import('./components/contractors/ContractorModal').then((m) => ({ default: m.ContractorModal })));
+const ContractorPassportModal = lazy(() => import('./components/contractors/ContractorPassportModal').then((m) => ({ default: m.ContractorPassportModal })));
+const ContractorImportModal = lazy(() => import('./components/contractors/ContractorImportModal').then((m) => ({ default: m.ContractorImportModal })));
+const EmergencyDirectoryModal = lazy(() => import('./components/contractors/EmergencyDirectoryModal').then((m) => ({ default: m.EmergencyDirectoryModal })));
+const ContractorDeleteConfirmModal = lazy(() => import('./components/contractors/ContractorDeleteConfirmModal').then((m) => ({ default: m.ContractorDeleteConfirmModal })));
+const NewCalloutModal = lazy(() => import('./components/callouts/NewCalloutModal').then((m) => ({ default: m.NewCalloutModal })));
+const UpdateCalloutModal = lazy(() => import('./components/callouts/UpdateCalloutModal').then((m) => ({ default: m.UpdateCalloutModal })));
+const CalloutDetailModal = lazy(() => import('./components/callouts/CalloutDetailModal').then((m) => ({ default: m.CalloutDetailModal })));
+const PersonalJobModal = lazy(() => import('./components/personal-jobs/PersonalJobModal').then((m) => ({ default: m.PersonalJobModal })));
+const CloudSyncModal = lazy(() => import('./components/CloudSyncModal').then((m) => ({ default: m.CloudSyncModal })));
+const RestoreBackupModal = lazy(() => import('./components/RestoreBackupModal').then((m) => ({ default: m.RestoreBackupModal })));
+
+const ViewLoadingFallback: React.FC = () => (
+  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 flex items-center justify-center gap-3 text-sm font-medium text-slate-600 dark:text-slate-300 shadow-2xs">
+    <span className="w-4 h-4 border-2 border-blue-200 dark:border-blue-900 border-t-blue-700 dark:border-t-blue-400 rounded-full animate-spin" />
+    <span>Loading module...</span>
+  </div>
+);
 
 const INITIAL_FILTERS: FilterState = {
   searchQuery: '',
@@ -167,11 +217,21 @@ const INITIAL_FILTERS: FilterState = {
 
 export default function App() {
   const { theme, setTheme } = useTheme();
-  const [assets, setAssets] = useState<AssetItem[]>(() => loadStoredAssets());
+  const [activeCompanyId, setActiveCompanyIdState] = useState<string>(() => {
+    const initial = loadPersistedCompanyId();
+    setActiveCompanyId(initial);
+    return initial;
+  });
+  const [companies, setCompanies] = useState<CompanyRecord[]>([]);
+  const [activeCompanyRecord, setActiveCompanyRecord] = useState<CompanyRecord | null>(null);
+  const [userMembership, setUserMembership] = useState<UserMembershipRecord | null>(null);
+  const [hasLoadedMembership, setHasLoadedMembership] = useState<boolean>(false);
+
+  const [assets, setAssets] = useState<AssetItem[]>(() => loadStoredAssets(activeCompanyId));
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
-  const [activeView, setActiveView] = useState<'table' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users'>('table');
-  const [teamMembers, setTeamMembers] = useState<ManagedTeamMember[]>(() => loadStoredTeamMembers());
+  const [activeView, setActiveView] = useState<'table' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users' | 'companies'>('table');
+  const [teamMembers, setTeamMembers] = useState<ManagedTeamMember[]>(() => loadStoredTeamMembers(activeCompanyId));
   const [hasLoadedTeamMembersFromCloud, setHasLoadedTeamMembersFromCloud] = useState<boolean>(false);
   const [accessRevokedMessage, setAccessRevokedMessage] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState<string>(() =>
@@ -179,7 +239,7 @@ export default function App() {
   );
 
   // Contractors & Suppliers Module State
-  const [contractors, setContractors] = useState<ContractorSupplier[]>(() => loadStoredContractors());
+  const [contractors, setContractors] = useState<ContractorSupplier[]>(() => loadStoredContractors(activeCompanyId));
   const [isContractorModalOpen, setIsContractorModalOpen] = useState<boolean>(false);
   const [contractorToEdit, setContractorToEdit] = useState<ContractorSupplier | null>(null);
   const [viewingContractorPassport, setViewingContractorPassport] = useState<ContractorSupplier | null>(null);
@@ -276,6 +336,8 @@ export default function App() {
   const [cloudContractorsCount, setCloudContractorsCount] = useState<number>(0);
   const [cloudPpmCount, setCloudPpmCount] = useState<number>(0);
   const [cloudChangeLogsCount, setCloudChangeLogsCount] = useState<number>(0);
+  const [cloudPersonalJobsCount, setCloudPersonalJobsCount] = useState<number>(0);
+  const [cloudUsersCount, setCloudUsersCount] = useState<number>(0);
   const [lastCloudSyncTime, setLastCloudSyncTime] = useState<Date | null>(null);
   const [isCloudSyncModalOpen, setIsCloudSyncModalOpen] = useState<boolean>(false);
   const [cloudErrorMessage, setCloudErrorMessage] = useState<string | null>(null);
@@ -316,14 +378,82 @@ export default function App() {
   );
   useBodyScrollLock(isAnyModalOpen);
 
-  // Identity helper for stamping audit trails and cloud records
-  const isAdmin = isAdminUser(user);
-  const currentIdentity = user ? getFormattedUserIdentity(user) : 'Estates Staff';
+  // Identity & Multi-Tenant Role helpers
+  const isSuperAdmin = isSuperAdminUser(user);
+  const portalRole = getPortalAccessRole(user, userMembership);
+  const isAdmin = portalRole === 'super_admin' || portalRole === 'company_admin';
+  const userRoleLabel = getUserRoleLabel(user, userMembership);
+  const currentIdentity = user ? getFormattedUserIdentity(user, userMembership) : 'Estates Staff';
   const currentUserDisplayName = user ? getUserDisplayName(user) : 'Estates Staff';
   const assetsRef = useRef<AssetItem[]>(assets);
   assetsRef.current = assets;
   const currentUserDisplayNameRef = useRef<string>(currentUserDisplayName);
   currentUserDisplayNameRef.current = currentUserDisplayName;
+
+  const activeCompany: CompanyRecord | null = useMemo(() => {
+    const fromList = companies.find((c) => c.id === activeCompanyId);
+    if (fromList) return fromList;
+    if (activeCompanyRecord && activeCompanyRecord.id === activeCompanyId) {
+      return activeCompanyRecord;
+    }
+    if (activeCompanyId === DEFAULT_COMPANY_ID) {
+      return {
+        id: DEFAULT_COMPANY_ID,
+        name: DEFAULT_COMPANY_NAME,
+        code: DEFAULT_COMPANY_CODE,
+        status: 'active',
+        createdAt: new Date(0).toISOString(),
+        createdBy: 'System',
+      };
+    }
+    return null;
+  }, [companies, activeCompanyRecord, activeCompanyId]);
+
+  const hydrateCompanyLocalState = useCallback((targetCompanyId: string, uid?: string | null) => {
+    setActiveCompanyId(targetCompanyId);
+    setActiveCompanyIdState(targetCompanyId);
+    setSelectedIds([]);
+    setFilters(INITIAL_FILTERS);
+    setEditingAsset(null);
+    setIsNewAssetOpen(false);
+    setViewingPassportAsset(null);
+    setViewingContractorPassport(null);
+    setContractorToEdit(null);
+    setViewingCalloutDetail(null);
+    setCalloutToUpdate(null);
+    setIsNewCalloutOpen(false);
+    setIsPersonalJobModalOpen(false);
+    setPersonalJobToEdit(null);
+    setIsCloudSyncModalOpen(false);
+    setIsResetConfirmOpen(false);
+    setHasLoadedTeamMembersFromCloud(false);
+
+    setAssets(loadStoredAssets(targetCompanyId));
+    setContractors(loadStoredContractors(targetCompanyId));
+    setCallouts(loadCalloutsFromStorage(targetCompanyId));
+    setSessionChanges(loadSessionChanges(targetCompanyId));
+    setTeamMembers(loadStoredTeamMembers(targetCompanyId));
+    setPersonalJobs(uid ? loadPersonalJobsForUser(uid, targetCompanyId) : []);
+
+    setCloudAssetsCount(0);
+    setCloudContractorsCount(0);
+    setCloudPpmCount(0);
+    setCloudCalloutsCount(0);
+    setCloudChangeLogsCount(0);
+    setCloudPersonalJobsCount(0);
+    setCloudUsersCount(0);
+  }, []);
+
+  const handleSwitchCompany = useCallback(
+    (nextCompanyId: string, navigateToRegister = true) => {
+      if (!isSuperAdmin) return;
+      hydrateCompanyLocalState(nextCompanyId, user?.uid);
+      if (navigateToRegister) {
+        setActiveView('table');
+      }
+    },
+    [isSuperAdmin, hydrateCompanyLocalState, user?.uid]
+  );
 
   // Test connection on boot
   useEffect(() => {
@@ -337,58 +467,217 @@ export default function App() {
       setIsAuthChecking(false);
       if (currentUser) {
         setCloudSyncStatus('syncing');
+        if (isPinUser(currentUser)) {
+          const pinCompanyId = extractPinCompanyId(currentUser);
+          if (pinCompanyId && pinCompanyId !== activeCompanyId) {
+            hydrateCompanyLocalState(pinCompanyId, currentUser.uid);
+          }
+        }
       } else {
+        setUserMembership(null);
+        setHasLoadedMembership(false);
+        setActiveCompanyRecord(null);
+        setCompanies([]);
         setCloudSyncStatus('disconnected');
       }
     });
     return () => unsubscribe();
-  }, []);
+  }, [activeCompanyId, hydrateCompanyLocalState]);
 
-  // Real-time Team Members roster subscription (runs even before sign-in so Sign-In dropdown stays live)
+  const hasTriggeredAutoDemoSeedRef = useRef(false);
+
+  // Super Admin: bootstrap default primary company, seed 3 sample companies once, & subscribe to all companies
   useEffect(() => {
-    if (cloudSyncStatus === 'quota_exceeded') return;
+    if (!user || !isSuperAdmin || cloudSyncStatus === 'quota_exceeded') return;
+    let isUnsubscribed = false;
+
+    ensureDefaultCompanyBootstrapped(currentIdentity)
+      .then(() => {
+        if (isUnsubscribed || hasTriggeredAutoDemoSeedRef.current || hasAutoSeededThreeDemoCompanies()) {
+          return;
+        }
+        hasTriggeredAutoDemoSeedRef.current = true;
+        return seedThreeDemoCompanies({
+          currentUser: user,
+          createdByIdentity: currentIdentity,
+          forceRegenerate: false,
+        }).catch((err) => {
+          hasTriggeredAutoDemoSeedRef.current = false;
+          console.warn('Could not auto-seed 3 sample companies:', err);
+        });
+      })
+      .catch((err) => {
+        console.warn('Could not bootstrap default company record:', err);
+      });
+
+    const unsubCompanies = subscribeToCompanies(
+      (list) => {
+        if (isUnsubscribed) return;
+        setCompanies(list);
+      },
+      (err) => {
+        if (isUnsubscribed) return;
+        if (isFirestoreQuotaError(err)) {
+          setCloudSyncStatus('quota_exceeded');
+          return;
+        }
+        console.warn('Firestore companies subscription error:', err);
+      }
+    );
+
+    return () => {
+      isUnsubscribed = true;
+      unsubCompanies();
+    };
+  }, [user?.uid, isSuperAdmin, cloudSyncStatus === 'quota_exceeded']);
+
+  // Non-Super-Admin users: subscribe to /user_memberships/{uid} & lock strictly to their assigned company
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!uid || isSuperAdmin || cloudSyncStatus === 'quota_exceeded') {
+      if (isSuperAdmin) {
+        setUserMembership(null);
+        setHasLoadedMembership(true);
+      }
+      return;
+    }
+
+    let isUnsubscribed = false;
+    setHasLoadedMembership(false);
+
+    const unsubMembership = subscribeToUserMembership(
+      uid,
+      (membership) => {
+        if (isUnsubscribed) return;
+        setUserMembership(membership);
+        setHasLoadedMembership(true);
+
+        if (membership) {
+          if (membership.status === 'revoked') {
+            logoutUser()
+              .catch(() => {})
+              .finally(() => {
+                setUser(null);
+                setUserMembership(null);
+                setPersonalJobs([]);
+                setActiveView('table');
+                setCloudSyncStatus('disconnected');
+                setAccessRevokedMessage(
+                  'Your company access has been revoked by an administrator. Contact your Company Administrator if you still need access.'
+                );
+              });
+            return;
+          }
+
+          if (membership.companyId && membership.companyId !== activeCompanyId) {
+            hydrateCompanyLocalState(membership.companyId, uid);
+          }
+        }
+      },
+      (err) => {
+        if (isUnsubscribed) return;
+        setHasLoadedMembership(true);
+        console.warn('Firestore user_memberships subscription error:', err);
+      }
+    );
+
+    return () => {
+      isUnsubscribed = true;
+      unsubMembership();
+    };
+  }, [user?.uid, isSuperAdmin, activeCompanyId, hydrateCompanyLocalState, cloudSyncStatus === 'quota_exceeded']);
+
+  // Fetch active company metadata for non-Super-Admin users (and verify company is not suspended)
+  useEffect(() => {
+    if (!user || isSuperAdmin || !activeCompanyId || cloudSyncStatus === 'quota_exceeded') return;
+    let cancelled = false;
+
+    fetchCompanyById(activeCompanyId)
+      .then((record) => {
+        if (cancelled) return;
+        if (record) {
+          setActiveCompanyRecord(record);
+          if (record.status === 'suspended') {
+            logoutUser()
+              .catch(() => {})
+              .finally(() => {
+                setUser(null);
+                setUserMembership(null);
+                setPersonalJobs([]);
+                setActiveView('table');
+                setCloudSyncStatus('disconnected');
+                setAccessRevokedMessage(
+                  `The "${record.name}" workspace is currently suspended. Please contact your platform administrator.`
+                );
+              });
+          }
+        }
+      })
+      .catch((err) => {
+        console.warn('Could not load company metadata:', err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.uid, isSuperAdmin, activeCompanyId, cloudSyncStatus === 'quota_exceeded']);
+
+  // Real-time Team Members roster subscription scoped strictly to activeCompanyId
+  useEffect(() => {
+    if (!user?.uid || cloudSyncStatus === 'quota_exceeded') return;
 
     let isUnsubscribed = false;
     let hasAttemptedInitialSeed = false;
+    const targetCompanyId = activeCompanyId;
 
     const unsubTeamMembers = subscribeToTeamMembers(
       (cloudMembers) => {
         if (isUnsubscribed) return;
+        setCloudUsersCount(cloudMembers.length);
 
         if (cloudMembers.length > 0) {
-          setTeamMembersRosterCleared(false);
+          setTeamMembersRosterCleared(false, targetCompanyId);
           const sorted = sortTeamMembers(cloudMembers);
           setTeamMembers(sorted);
-          saveTeamMembersToStorage(sorted);
+          saveTeamMembersToStorage(sorted, targetCompanyId);
           setHasLoadedTeamMembersFromCloud(true);
           return;
         }
 
-        // Cloud /team_members collection is currently empty
-        if (isTeamMembersRosterCleared()) {
+        // For non-default companies, empty roster means zero users (never seed Goodenough defaults)
+        if (targetCompanyId !== DEFAULT_COMPANY_ID) {
           setTeamMembers([]);
-          saveTeamMembersToStorage([]);
+          saveTeamMembersToStorage([], targetCompanyId);
           setHasLoadedTeamMembersFromCloud(true);
           return;
         }
 
-        // First-time Admin sign-in: seed the 3 baseline team members into Firestore so they can be managed
-        if (user && isAdminUser(user) && !hasAttemptedInitialSeed) {
-          hasAttemptedInitialSeed = true;
-          const defaults = sortTeamMembers(DEFAULT_MANAGED_TEAM_MEMBERS);
-          setTeamMembers(defaults);
-          saveTeamMembersToStorage(defaults);
+        // Default primary company: respect explicit cleared flag
+        if (isTeamMembersRosterCleared(targetCompanyId)) {
+          setTeamMembers([]);
+          saveTeamMembersToStorage([], targetCompanyId);
           setHasLoadedTeamMembersFromCloud(true);
-          seedTeamMembersToCloud(defaults).catch((err) => {
+          return;
+        }
+
+        // First-time Admin sign-in on primary company: seed baseline team members
+        if (user && isAdmin && !hasAttemptedInitialSeed) {
+          hasAttemptedInitialSeed = true;
+          const defaults = sortTeamMembers(
+            DEFAULT_MANAGED_TEAM_MEMBERS.map((m) => ({ ...m, companyId: DEFAULT_COMPANY_ID }))
+          );
+          setTeamMembers(defaults);
+          saveTeamMembersToStorage(defaults, targetCompanyId);
+          setHasLoadedTeamMembersFromCloud(true);
+          seedTeamMembersToCloud(defaults, targetCompanyId).catch((err) => {
             console.warn('Could not auto-seed baseline team members to Firestore:', err);
           });
           return;
         }
 
-        // Before initial Admin seed, preserve baseline local list without revoking existing PIN users
         const fallback = sortTeamMembers(DEFAULT_MANAGED_TEAM_MEMBERS);
         setTeamMembers(fallback);
-        saveTeamMembersToStorage(fallback);
+        saveTeamMembersToStorage(fallback, targetCompanyId);
       },
       (err) => {
         if (isFirestoreQuotaError(err)) {
@@ -396,18 +685,22 @@ export default function App() {
           return;
         }
         console.warn('Firestore team_members subscription error:', err);
-      }
+      },
+      targetCompanyId
     );
 
     return () => {
       isUnsubscribed = true;
       unsubTeamMembers();
     };
-  }, [user?.uid, cloudSyncStatus]);
+  }, [user?.uid, isAdmin, activeCompanyId, cloudSyncStatus === 'quota_exceeded']);
 
-  // Enforce Admin-only route guard & live access revocation for removed PIN users
+  // Enforce route guards, self-heal legacy PIN membership on default company, and live access revocation
   useEffect(() => {
-    if (user && !isAdminUser(user) && activeView === 'users') {
+    if (user && !isSuperAdmin && activeView === 'companies') {
+      setActiveView('table');
+    }
+    if (user && !isAdmin && activeView === 'users') {
       setActiveView('table');
     }
 
@@ -418,59 +711,56 @@ export default function App() {
     const pinHandle = extractPinUsername(user);
     if (!pinHandle) return;
 
-    const isStillAuthorized = teamMembers.some(
-      (m) => m.username.toLowerCase().trim() === pinHandle
+    const matchedMember = teamMembers.find(
+      (m) => m.username.toLowerCase().trim() === pinHandle && m.status !== 'suspended'
     );
 
-    if (!isStillAuthorized) {
+    if (!matchedMember) {
       logoutUser()
         .catch((err) => console.warn('Auto sign-out for removed user failed:', err))
         .finally(() => {
           setUser(null);
+          setUserMembership(null);
           setPersonalJobs([]);
           setIsPersonalJobModalOpen(false);
           setPersonalJobToEdit(null);
           setActiveView('table');
           setCloudSyncStatus('disconnected');
           setAccessRevokedMessage(
-            'Your team member access has been removed by an administrator. Contact your Estates Administrator if you still need access.'
+            'Your user access has been removed from this company workspace. Contact your Company Administrator if you still need access.'
           );
         });
+      return;
     }
-  }, [user, teamMembers, hasLoadedTeamMembersFromCloud, activeView]);
 
-  // Real-time Firestore synchronization for assets, contractors, PPM schedules, callouts, and change log
+    // Auto-heal missing /user_memberships/{uid} for already-signed-in legacy PIN sessions
+    if (hasLoadedMembership && !userMembership) {
+      ensurePinUserMembership(user, matchedMember, activeCompanyId)
+        .then((created) => setUserMembership(created))
+        .catch((err) => console.warn('Could not initialize user membership:', err));
+    }
+  }, [
+    user,
+    isAdmin,
+    isSuperAdmin,
+    teamMembers,
+    hasLoadedTeamMembersFromCloud,
+    hasLoadedMembership,
+    userMembership,
+    activeCompanyId,
+    activeView,
+  ]);
+
+  // 1. Core Asset Register real-time listener (active whenever signed in, scoped to activeCompanyId)
   useEffect(() => {
-    if (!user) return;
+    const uid = user?.uid;
+    if (!uid || cloudSyncStatus === 'quota_exceeded') return;
 
-    // If quota was already exceeded in this session, pause listeners to prevent error loops
-    if (cloudSyncStatus === 'quota_exceeded') return;
-
+    const targetCompanyId = activeCompanyId;
     setCloudSyncStatus('syncing');
-
     let isUnsubscribed = false;
-    let hasSyncedLocalLogs = false;
-    let unsubAssets: (() => void) | null = null;
-    let unsubContractors: (() => void) | null = null;
-    let unsubPpm: (() => void) | null = null;
-    let unsubCallouts: (() => void) | null = null;
-    let unsubChangeLogs: (() => void) | null = null;
 
-    const handleQuotaExceeded = () => {
-      if (isUnsubscribed) return;
-      isUnsubscribed = true;
-      if (unsubAssets) unsubAssets();
-      if (unsubContractors) unsubContractors();
-      if (unsubPpm) unsubPpm();
-      if (unsubCallouts) unsubCallouts();
-      if (unsubChangeLogs) unsubChangeLogs();
-      setCloudSyncStatus('quota_exceeded');
-      setCloudErrorMessage(
-        "Free daily Firestore read quota exceeded. Cloud sync is paused and the app is operating smoothly in local storage mode."
-      );
-    };
-
-    unsubAssets = subscribeToAssets(
+    const unsubAssets = subscribeToAssets(
       (cloudAssets) => {
         if (isUnsubscribed) return;
         setCloudAssetsCount(cloudAssets.length);
@@ -478,33 +768,58 @@ export default function App() {
         setCloudSyncStatus('connected');
         setCloudErrorMessage(null);
 
-        // While a cloud purge is actively running, ignore intermediate batch updates
         if (isCloudPurgeInProgress()) {
           return;
         }
 
         if (cloudAssets.length > 0) {
-          clearPurgedSentinel();
+          clearPurgedSentinel(targetCompanyId);
           setAssets(cloudAssets);
-          saveAssetsToStorage(cloudAssets);
+          saveAssetsToStorage(cloudAssets, targetCompanyId);
         } else {
-          // Cloud collection is empty (e.g. after purge or initial blank state)
           setAssets([]);
-          saveAssetsToStorage([]);
+          saveAssetsToStorage([], targetCompanyId);
         }
       },
       (err) => {
+        if (isUnsubscribed) return;
         if (isFirestoreQuotaError(err)) {
-          handleQuotaExceeded();
+          setCloudSyncStatus('quota_exceeded');
+          setCloudErrorMessage(
+            'Free daily Firestore read quota exceeded. Cloud sync is paused and the app is operating smoothly in local storage mode.'
+          );
           return;
         }
         console.error('Firestore assets subscription error:', err);
         setCloudSyncStatus('error');
         setCloudErrorMessage(err.message);
-      }
+      },
+      targetCompanyId
     );
 
-    unsubContractors = subscribeToContractors(
+    return () => {
+      isUnsubscribed = true;
+      unsubAssets();
+    };
+  }, [user?.uid, activeCompanyId, cloudSyncStatus === 'quota_exceeded']);
+
+  // 2. On-demand Contractors listener (scoped to activeCompanyId)
+  const shouldSyncContractors = Boolean(
+    user?.uid &&
+      cloudSyncStatus !== 'quota_exceeded' &&
+      (activeView === 'contractors' ||
+        isCloudSyncModalOpen ||
+        isContractorModalOpen ||
+        isContractorImportModalOpen ||
+        isEmergencyDirectoryOpen)
+  );
+
+  useEffect(() => {
+    if (!shouldSyncContractors) return;
+    let isUnsubscribed = false;
+    const targetCompanyId = activeCompanyId;
+
+    const unsubContractors = subscribeToContractors(
       (cloudContractors) => {
         if (isUnsubscribed) return;
         setCloudContractorsCount(cloudContractors.length);
@@ -514,38 +829,51 @@ export default function App() {
         }
 
         if (cloudContractors.length > 0) {
-          clearPurgedSentinel();
+          clearPurgedSentinel(targetCompanyId);
           setContractors(cloudContractors);
-          saveContractorsToStorage(cloudContractors);
+          saveContractorsToStorage(cloudContractors, targetCompanyId);
         } else {
           setContractors([]);
-          saveContractorsToStorage([]);
+          saveContractorsToStorage([], targetCompanyId);
         }
       },
       (err) => {
+        if (isUnsubscribed) return;
         if (isFirestoreQuotaError(err)) {
-          handleQuotaExceeded();
+          setCloudSyncStatus('quota_exceeded');
+          setCloudErrorMessage(
+            'Free daily Firestore read quota exceeded. Cloud sync is paused and the app is operating smoothly in local storage mode.'
+          );
           return;
         }
         console.error('Firestore contractors subscription error:', err);
-      }
-    );
-
-    unsubPpm = subscribeToPpmSchedules(
-      (cloudPpmItems) => {
-        if (isUnsubscribed) return;
-        setCloudPpmCount(cloudPpmItems.length);
       },
-      (err) => {
-        if (isFirestoreQuotaError(err)) {
-          handleQuotaExceeded();
-          return;
-        }
-        console.error('Firestore PPM schedules subscription error:', err);
-      }
+      targetCompanyId
     );
 
-    unsubCallouts = subscribeToCallouts(
+    return () => {
+      isUnsubscribed = true;
+      unsubContractors();
+    };
+  }, [shouldSyncContractors, activeCompanyId]);
+
+  // 3. On-demand Callouts listener (scoped to activeCompanyId)
+  const shouldSyncCallouts = Boolean(
+    user?.uid &&
+      cloudSyncStatus !== 'quota_exceeded' &&
+      (activeView === 'callouts' ||
+        isCloudSyncModalOpen ||
+        isNewCalloutOpen ||
+        Boolean(calloutToUpdate) ||
+        Boolean(viewingCalloutDetail))
+  );
+
+  useEffect(() => {
+    if (!shouldSyncCallouts) return;
+    let isUnsubscribed = false;
+    const targetCompanyId = activeCompanyId;
+
+    const unsubCallouts = subscribeToCallouts(
       (cloudCallouts) => {
         if (isUnsubscribed) return;
         setCloudCalloutsCount(cloudCallouts.length);
@@ -554,53 +882,49 @@ export default function App() {
           return;
         }
 
-        if (cloudCallouts.length >= 75) {
-          clearPurgedSentinel();
-          const { migrated, hasChanges } = migrateCalloutDatesAwayFromNovDec(cloudCallouts);
+        if (cloudCallouts.length > 0) {
+          clearPurgedSentinel(targetCompanyId);
+          const { migrated } = migrateCalloutDatesAwayFromNovDec(cloudCallouts);
           setCallouts(migrated);
-          saveCalloutsToStorage(migrated);
-          if (user && hasChanges) {
-            seedCalloutsToCloud(migrated, currentIdentity).catch((err) => {
-              console.warn('Sync migrated cloud callouts error:', err);
-            });
-          }
-        } else if (cloudCallouts.length > 0) {
-          // Cloud has legacy callouts (< 75). Merge with the 75 realistic records so all 75 show
-          clearPurgedSentinel();
-          const existingIds = new Set(cloudCallouts.map((c) => c.id));
-          const missing = INITIAL_GOODENOUGH_CALLOUTS.filter((c) => !existingIds.has(c.id));
-          const fullList = [...cloudCallouts, ...missing];
-          const { migrated } = migrateCalloutDatesAwayFromNovDec(fullList);
-          setCallouts(migrated);
-          saveCalloutsToStorage(migrated);
-          // Auto-seed missing callouts to Firestore so all sessions and devices receive them
-          if (user) {
-            seedCalloutsToCloud(migrated, currentIdentity).catch((err) => {
-              console.warn('Auto-syncing missing callouts to Firestore:', err);
-            });
-          }
+          saveCalloutsToStorage(migrated, targetCompanyId);
         } else {
-          // Cloud callouts collection is empty. Seed all 75 default callouts to Firestore
-          clearPurgedSentinel();
-          setCallouts(INITIAL_GOODENOUGH_CALLOUTS);
-          saveCalloutsToStorage(INITIAL_GOODENOUGH_CALLOUTS);
-          if (user) {
-            seedCalloutsToCloud(INITIAL_GOODENOUGH_CALLOUTS, currentIdentity).catch((err) => {
-              console.warn('Auto-seeding initial 75 callouts to Firestore:', err);
-            });
-          }
+          setCallouts([]);
+          saveCalloutsToStorage([], targetCompanyId);
         }
       },
       (err) => {
+        if (isUnsubscribed) return;
         if (isFirestoreQuotaError(err)) {
-          handleQuotaExceeded();
+          setCloudSyncStatus('quota_exceeded');
+          setCloudErrorMessage(
+            'Free daily Firestore read quota exceeded. Cloud sync is paused and the app is operating smoothly in local storage mode.'
+          );
           return;
         }
         console.error('Firestore callouts subscription error:', err);
-      }
+      },
+      targetCompanyId
     );
 
-    unsubChangeLogs = subscribeToChangeLogs(
+    return () => {
+      isUnsubscribed = true;
+      unsubCallouts();
+    };
+  }, [shouldSyncCallouts, activeCompanyId]);
+
+  // 4. On-demand Change Log listener (scoped to activeCompanyId)
+  const shouldSyncChangeLogs = Boolean(
+    user?.uid &&
+      cloudSyncStatus !== 'quota_exceeded' &&
+      (activeView === 'changelog' || isCloudSyncModalOpen)
+  );
+
+  useEffect(() => {
+    if (!shouldSyncChangeLogs) return;
+    let isUnsubscribed = false;
+    const targetCompanyId = activeCompanyId;
+
+    const unsubChangeLogs = subscribeToChangeLogs(
       (cloudLogs) => {
         if (isUnsubscribed) return;
         setCloudChangeLogsCount(cloudLogs.length);
@@ -609,48 +933,74 @@ export default function App() {
           return;
         }
 
-        if (!hasSyncedLocalLogs) {
-          hasSyncedLocalLogs = true;
-          const localLogs = loadSessionChanges();
-          const cloudIds = new Set(cloudLogs.map((l) => l.id));
-          const missingLocal = localLogs.filter((l) => l.id && !cloudIds.has(l.id));
-          if (missingLocal.length > 0 && !isSystemPurged()) {
-            seedChangeLogsToCloud(missingLocal).catch((err) => {
-              console.warn('Could not push unsynced local change log entries:', err);
-            });
-          }
-          const merged = mergeAndSortChangeLogs(cloudLogs, localLogs);
-          setSessionChanges(merged);
-          saveSessionChanges(merged);
-          return;
-        }
-
         if (cloudLogs.length > 0) {
-          clearPurgedSentinel();
+          clearPurgedSentinel(targetCompanyId);
         }
-        setSessionChanges(cloudLogs);
-        saveSessionChanges(cloudLogs);
+        const localLogs = loadSessionChanges(targetCompanyId);
+        const merged = mergeAndSortChangeLogs(cloudLogs, localLogs);
+        setSessionChanges(merged);
+        saveSessionChanges(merged, targetCompanyId);
       },
       (err) => {
+        if (isUnsubscribed) return;
         if (isFirestoreQuotaError(err)) {
-          handleQuotaExceeded();
+          setCloudSyncStatus('quota_exceeded');
+          setCloudErrorMessage(
+            'Free daily Firestore read quota exceeded. Cloud sync is paused and the app is operating smoothly in local storage mode.'
+          );
           return;
         }
         console.error('Firestore change log subscription error:', err);
-      }
+      },
+      targetCompanyId
     );
 
     return () => {
       isUnsubscribed = true;
-      if (unsubAssets) unsubAssets();
-      if (unsubContractors) unsubContractors();
-      if (unsubPpm) unsubPpm();
-      if (unsubCallouts) unsubCallouts();
-      if (unsubChangeLogs) unsubChangeLogs();
+      unsubChangeLogs();
     };
-  }, [user]);
+  }, [shouldSyncChangeLogs, activeCompanyId]);
 
-  // Strict ownerUid-isolated subscription for Personal Job Tracker (never merged across users or written to Change Log)
+  // 5. Lightweight server-side count refresh via getCountFromServer (scoped to activeCompanyId)
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!uid || cloudSyncStatus === 'quota_exceeded') return;
+    if (!isCloudSyncModalOpen && !isResetConfirmOpen) return;
+
+    let cancelled = false;
+    const targetCompanyId = activeCompanyId;
+
+    Promise.all([
+      getCloudAssetCount(targetCompanyId),
+      getCloudContractorCount(targetCompanyId),
+      getCloudPpmScheduleCount(targetCompanyId),
+      getCloudCalloutsCount(targetCompanyId),
+      getCloudChangeLogsCount(targetCompanyId),
+      getCloudPersonalJobsCount(uid, targetCompanyId),
+      isAdmin ? getCloudTeamMembersCount(targetCompanyId) : Promise.resolve<number | null>(null),
+    ])
+      .then(([aCount, cCount, pCount, callCount, logCount, jobCount, userCount]) => {
+        if (cancelled) return;
+        setCloudAssetsCount(aCount);
+        setCloudContractorsCount(cCount);
+        setCloudPpmCount(pCount);
+        setCloudCalloutsCount(callCount);
+        setCloudChangeLogsCount(logCount);
+        setCloudPersonalJobsCount(jobCount);
+        if (typeof userCount === 'number') {
+          setCloudUsersCount(userCount);
+        }
+      })
+      .catch((err) => {
+        console.warn('Could not refresh cloud collection counts:', err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.uid, isAdmin, activeCompanyId, cloudSyncStatus === 'quota_exceeded', isCloudSyncModalOpen, isResetConfirmOpen]);
+
+  // 6. Local cache load for Private Personal Jobs whenever signed-in user or company changes
   useEffect(() => {
     const ownerUid = user?.uid;
     if (!ownerUid) {
@@ -660,99 +1010,81 @@ export default function App() {
       return;
     }
 
-    const cached = loadPersonalJobsForUser(ownerUid);
-    setPersonalJobs(cached);
-
-    if (cloudSyncStatus === 'quota_exceeded') {
-      if (cached.some((j) => j.id.startsWith('JOB-EX-'))) {
-        markPersonalJobExamplesSeeded(ownerUid);
-      } else if (!hasSeededPersonalJobExamples(ownerUid)) {
-        markPersonalJobExamplesSeeded(ownerUid);
-        const examples = generateRandomExamplePersonalJobs({
-          ownerUid,
-          ownerName: currentUserDisplayNameRef.current,
-          assets: assetsRef.current,
-          perStageCount: 2,
-          excludeTitles: cached.map((j) => j.title),
-        });
-        const sorted = sortPersonalJobs([...cached, ...examples]);
-        setPersonalJobs(sorted);
-        savePersonalJobsForUser(ownerUid, sorted);
-      }
-      return;
+    const targetCompanyId = activeCompanyId;
+    const cached = loadPersonalJobsForUser(ownerUid, targetCompanyId);
+    if (cached.some((j) => j.id.startsWith('JOB-EX-'))) {
+      markPersonalJobExamplesSeeded(ownerUid, targetCompanyId);
+      setPersonalJobs(cached);
+    } else if (targetCompanyId === DEFAULT_COMPANY_ID && !hasSeededPersonalJobExamples(ownerUid, targetCompanyId)) {
+      markPersonalJobExamplesSeeded(ownerUid, targetCompanyId);
+      const examples = generateRandomExamplePersonalJobs({
+        ownerUid,
+        ownerName: currentUserDisplayNameRef.current,
+        assets: assetsRef.current,
+        perStageCount: 2,
+        excludeTitles: cached.map((j) => j.title),
+      });
+      const sorted = sortPersonalJobs([...cached, ...examples]);
+      setPersonalJobs(sorted);
+      savePersonalJobsForUser(ownerUid, sorted, targetCompanyId);
+    } else {
+      setPersonalJobs(cached);
     }
+  }, [user?.uid, activeCompanyId]);
+
+  // 7. On-demand ownerUid-isolated subscription for Personal Job Tracker (scoped to activeCompanyId)
+  const shouldSyncPersonalJobs = Boolean(
+    user?.uid &&
+      cloudSyncStatus !== 'quota_exceeded' &&
+      (activeView === 'my-jobs' || isCloudSyncModalOpen || isPersonalJobModalOpen)
+  );
+
+  useEffect(() => {
+    const ownerUid = user?.uid;
+    if (!ownerUid || !shouldSyncPersonalJobs) return;
 
     let isUnsubscribed = false;
-    let hasSyncedLocalJobs = false;
+    const targetCompanyId = activeCompanyId;
 
     const unsubPersonalJobs = subscribeToPersonalJobs(
       ownerUid,
       (cloudJobs) => {
         if (isUnsubscribed) return;
+        const ownedCloudJobs = cloudJobs.filter((j) => j.ownerUid === ownerUid);
+        setCloudPersonalJobsCount(ownedCloudJobs.length);
 
-        if (!hasSyncedLocalJobs) {
-          hasSyncedLocalJobs = true;
-          const localJobs = loadPersonalJobsForUser(ownerUid);
-          const cloudIds = new Set(cloudJobs.map((j) => j.id));
-          const missingLocal = localJobs.filter((j) => j.ownerUid === ownerUid && !cloudIds.has(j.id));
-
-          const mergedMap = new Map<string, PersonalJob>();
-          for (const item of missingLocal) mergedMap.set(item.id, item);
-          for (const item of cloudJobs) {
-            if (item.ownerUid === ownerUid) mergedMap.set(item.id, item);
-          }
-
-          let initialExamples: PersonalJob[] = [];
-          const existingMerged = Array.from(mergedMap.values());
-          if (existingMerged.some((j) => j.id.startsWith('JOB-EX-'))) {
-            markPersonalJobExamplesSeeded(ownerUid);
-          } else if (!hasSeededPersonalJobExamples(ownerUid)) {
-            markPersonalJobExamplesSeeded(ownerUid);
-            initialExamples = generateRandomExamplePersonalJobs({
-              ownerUid,
-              ownerName: currentUserDisplayNameRef.current,
-              assets: assetsRef.current,
-              perStageCount: 2,
-              excludeTitles: existingMerged.map((j) => j.title),
-            });
-            for (const ex of initialExamples) mergedMap.set(ex.id, ex);
-          }
-
-          const toSeedCloud = [...missingLocal, ...initialExamples];
-          if (toSeedCloud.length > 0) {
-            seedPersonalJobsToCloud(toSeedCloud, ownerUid).catch((err) => {
-              if (isFirestoreQuotaError(err)) {
-                setCloudSyncStatus('quota_exceeded');
-                return;
-              }
-              console.warn('Could not sync personal jobs to cloud:', err);
-            });
-          }
-
-          const sorted = sortPersonalJobs(Array.from(mergedMap.values()));
-          setPersonalJobs(sorted);
-          savePersonalJobsForUser(ownerUid, sorted);
+        if (ownedCloudJobs.length === 0) {
           return;
         }
 
-        const sorted = sortPersonalJobs(cloudJobs.filter((j) => j.ownerUid === ownerUid));
+        const localJobs = loadPersonalJobsForUser(ownerUid, targetCompanyId);
+        const mergedMap = new Map<string, PersonalJob>();
+        for (const item of localJobs) {
+          if (item.ownerUid === ownerUid) mergedMap.set(item.id, item);
+        }
+        for (const item of ownedCloudJobs) {
+          mergedMap.set(item.id, item);
+        }
+        const sorted = sortPersonalJobs(Array.from(mergedMap.values()));
         setPersonalJobs(sorted);
-        savePersonalJobsForUser(ownerUid, sorted);
+        savePersonalJobsForUser(ownerUid, sorted, targetCompanyId);
       },
       (err) => {
+        if (isUnsubscribed) return;
         if (isFirestoreQuotaError(err)) {
           setCloudSyncStatus('quota_exceeded');
           return;
         }
         console.error('Firestore personal jobs subscription error:', err);
-      }
+      },
+      targetCompanyId
     );
 
     return () => {
       isUnsubscribed = true;
       unsubPersonalJobs();
     };
-  }, [user?.uid, cloudSyncStatus]);
+  }, [user?.uid, shouldSyncPersonalJobs, activeCompanyId]);
 
   const handleSignInWithGoogle = async () => {
     try {
@@ -774,9 +1106,6 @@ export default function App() {
         { userName: identity }
       );
       setSessionChanges((prev) => [logged, ...prev]);
-
-      await handlePullFromCloud();
-      setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
       console.error('Sign in failed:', err);
@@ -786,37 +1115,58 @@ export default function App() {
     }
   };
 
-  const handleSignInWithPin = async (selectedUser: string, pin: string) => {
+  const handleSignInWithPin = async (
+    selectedUser: string,
+    pin: string,
+    companyId: string = DEFAULT_COMPANY_ID,
+    member?: ManagedTeamMember
+  ) => {
     const normalizedHandle = selectedUser.trim().toLowerCase();
-    const isAuthorizedMember = teamMembers.some(
-      (m) => m.username.toLowerCase().trim() === normalizedHandle
-    );
-    if (!isAuthorizedMember) {
-      throw new Error('This team member is not authorized to sign in. Contact an administrator.');
-    }
+    const targetCompanyId = companyId || DEFAULT_COMPANY_ID;
 
     try {
       setAccessRevokedMessage(null);
       setCloudSyncStatus('syncing');
       setCloudErrorMessage(null);
-      const signedInUser = await loginWithPin(normalizedHandle, pin);
+
+      // Lock client context to the verified company BEFORE signing in
+      if (targetCompanyId !== activeCompanyId) {
+        hydrateCompanyLocalState(targetCompanyId, null);
+      } else {
+        setActiveCompanyId(targetCompanyId);
+      }
+
+      const signedInUser = await loginWithPin(normalizedHandle, pin, targetCompanyId);
+
+      // Ensure /user_memberships/{uid} exists so Firestore tenant security rules authorize immediately
+      const resolvedMember: ManagedTeamMember = member || {
+        id: teamMemberDocIdFromUsername(normalizedHandle),
+        username: normalizedHandle,
+        name: getUserDisplayName(signedInUser),
+        role: 'standard',
+        companyId: targetCompanyId,
+        status: 'active',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      const membership = await ensurePinUserMembership(signedInUser, resolvedMember, targetCompanyId);
+      setUserMembership(membership);
+      setHasLoadedMembership(true);
+
       setUser(signedInUser);
       setIsSignInPromptOpen(false);
 
       const now = new Date();
       const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
       const timeStr = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      const identity = getFormattedUserIdentity(signedInUser);
+      const identity = getFormattedUserIdentity(signedInUser, membership);
       const logged = recordSessionChange(
         'update',
         `PIN Sign-In: ${identity}`,
-        `Team member authenticated via 6-digit PIN on ${dateStr} at ${timeStr}`,
+        `User authenticated via Company Code & 6-digit PIN on ${dateStr} at ${timeStr}`,
         { userName: identity }
       );
       setSessionChanges((prev) => [logged, ...prev]);
-
-      await handlePullFromCloud();
-      setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
       console.error('PIN sign in failed:', err);
@@ -826,37 +1176,56 @@ export default function App() {
     }
   };
 
-  const handleCreatePinWithUser = async (selectedUser: string, pin: string) => {
+  const handleCreatePinWithUser = async (
+    selectedUser: string,
+    pin: string,
+    companyId: string = DEFAULT_COMPANY_ID,
+    member?: ManagedTeamMember
+  ) => {
     const normalizedHandle = selectedUser.trim().toLowerCase();
-    const isAuthorizedMember = teamMembers.some(
-      (m) => m.username.toLowerCase().trim() === normalizedHandle
-    );
-    if (!isAuthorizedMember) {
-      throw new Error('This team member is not authorized to create a PIN. Contact an administrator.');
-    }
+    const targetCompanyId = companyId || DEFAULT_COMPANY_ID;
 
     try {
       setAccessRevokedMessage(null);
       setCloudSyncStatus('syncing');
       setCloudErrorMessage(null);
-      const signedInUser = await createAccountWithPin(normalizedHandle, pin);
+
+      if (targetCompanyId !== activeCompanyId) {
+        hydrateCompanyLocalState(targetCompanyId, null);
+      } else {
+        setActiveCompanyId(targetCompanyId);
+      }
+
+      const signedInUser = await createAccountWithPin(normalizedHandle, pin, targetCompanyId);
+
+      const resolvedMember: ManagedTeamMember = member || {
+        id: teamMemberDocIdFromUsername(normalizedHandle),
+        username: normalizedHandle,
+        name: getUserDisplayName(signedInUser),
+        role: 'standard',
+        companyId: targetCompanyId,
+        status: 'active',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      const membership = await ensurePinUserMembership(signedInUser, resolvedMember, targetCompanyId);
+      setUserMembership(membership);
+      setHasLoadedMembership(true);
+
       setUser(signedInUser);
       setIsSignInPromptOpen(false);
 
       const now = new Date();
       const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
       const timeStr = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      const identity = getFormattedUserIdentity(signedInUser);
+      const identity = getFormattedUserIdentity(signedInUser, membership);
       const logged = recordSessionChange(
         'create',
         `New PIN Created: ${identity}`,
-        `Team member created initial 6-digit PIN and signed in on ${dateStr} at ${timeStr}`,
+        `User created initial 6-digit PIN and signed in on ${dateStr} at ${timeStr}`,
         { userName: identity }
       );
       setSessionChanges((prev) => [logged, ...prev]);
-
-      await handlePullFromCloud();
-      setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
       console.error('Create PIN failed:', err);
@@ -866,17 +1235,19 @@ export default function App() {
     }
   };
 
-  // Admin-only User Management CRUD handlers
+  // Admin User Management CRUD handlers (Super Admin or Company Admin within activeCompanyId)
   const handleAddTeamMember = async (
     input: AddTeamMemberInput
   ): Promise<{ pinStatus: 'created' | 'already_exists' | 'self_setup' }> => {
-    if (!user || !isAdminUser(user)) {
-      throw new Error('Only an Estates Administrator can add users.');
+    if (!user || !isAdmin) {
+      throw new Error('Only a Company Administrator or Super Admin can add users.');
     }
 
     const cleanName = input.name.trim();
     const cleanHandle = input.username.trim().toLowerCase();
     const cleanJobTitle = input.jobTitle?.trim() || undefined;
+    const assignedRole: CompanyMemberRole =
+      input.role === 'company_admin' ? 'company_admin' : 'standard';
     const nowIso = new Date().toISOString();
 
     if (cleanName.length < 2 || cleanName.length > 128) {
@@ -893,19 +1264,29 @@ export default function App() {
       (m) => m.username.toLowerCase().trim() === cleanHandle
     );
     if (duplicate) {
-      throw new Error(`The sign-in handle "${cleanHandle}" is already registered.`);
+      throw new Error(`The sign-in handle "${cleanHandle}" is already registered in this company.`);
     }
 
     let pinStatus: 'created' | 'already_exists' | 'self_setup' = 'self_setup';
+    let provisionedUid: string | undefined;
     if (input.initialPin) {
-      pinStatus = await provisionPinAccountForUser(cleanHandle, input.initialPin);
+      const provisioned = await provisionPinAccountForUser(
+        cleanHandle,
+        input.initialPin,
+        activeCompanyId
+      );
+      pinStatus = provisioned.status;
+      provisionedUid = provisioned.uid;
     }
 
     const newMember: ManagedTeamMember = {
       id: teamMemberDocIdFromUsername(cleanHandle),
       username: cleanHandle,
       name: cleanName,
-      role: 'standard',
+      role: assignedRole,
+      companyId: activeCompanyId,
+      authUid: provisionedUid,
+      status: 'active',
       jobTitle: cleanJobTitle,
       hasPinConfigured: pinStatus === 'created' || pinStatus === 'already_exists',
       createdAt: nowIso,
@@ -913,15 +1294,33 @@ export default function App() {
       updatedAt: nowIso,
     };
 
-    await saveTeamMemberToCloud(newMember);
-    setTeamMembersRosterCleared(false);
+    await saveTeamMemberToCloud(newMember, activeCompanyId);
+
+    if (provisionedUid) {
+      await upsertUserMembership({
+        uid: provisionedUid,
+        companyId: activeCompanyId,
+        memberId: newMember.id,
+        username: cleanHandle,
+        displayName: cleanName,
+        role: assignedRole,
+        status: 'active',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      }).catch((err) => {
+        console.warn('Could not pre-write user membership record:', err);
+      });
+    }
+
+    setTeamMembersRosterCleared(false, activeCompanyId);
     setTeamMembers((prev) => {
       const next = sortTeamMembers([...prev.filter((m) => m.id !== newMember.id), newMember]);
-      saveTeamMembersToStorage(next);
+      saveTeamMembersToStorage(next, activeCompanyId);
       return next;
     });
     setHasLoadedTeamMembersFromCloud(true);
 
+    const roleSummary = assignedRole === 'company_admin' ? 'Company Admin' : 'Standard User';
     const pinSummary =
       pinStatus === 'created'
         ? 'Initial 6-digit PIN provisioned by Administrator.'
@@ -932,7 +1331,7 @@ export default function App() {
     const logged = recordSessionChange(
       'create',
       `User Added: ${cleanName}`,
-      `Added team member "${cleanName}" (@${cleanHandle}${cleanJobTitle ? ` · ${cleanJobTitle}` : ''}). ${pinSummary}`,
+      `Added ${roleSummary} "${cleanName}" (@${cleanHandle}${cleanJobTitle ? ` · ${cleanJobTitle}` : ''}). ${pinSummary}`,
       { userName: currentIdentity }
     );
     setSessionChanges((prev) => [logged, ...prev]);
@@ -940,40 +1339,101 @@ export default function App() {
     return { pinStatus };
   };
 
-  const handleRemoveTeamMember = async (member: ManagedTeamMember): Promise<void> => {
-    if (!user || !isAdminUser(user)) {
-      throw new Error('Only an Estates Administrator can remove users.');
+  const handleUpdateTeamMemberRole = async (
+    member: ManagedTeamMember,
+    nextRole: CompanyMemberRole
+  ): Promise<void> => {
+    if (!user || !isAdmin) {
+      throw new Error('Only a Company Administrator or Super Admin can update user roles.');
     }
 
-    await deleteTeamMemberFromCloud(member.id);
+    const nowIso = new Date().toISOString();
+    const updatedMember: ManagedTeamMember = {
+      ...member,
+      role: nextRole,
+      companyId: activeCompanyId,
+      updatedAt: nowIso,
+    };
+
+    await saveTeamMemberToCloud(updatedMember, activeCompanyId);
+
+    if (member.authUid) {
+      await upsertUserMembership({
+        uid: member.authUid,
+        companyId: activeCompanyId,
+        memberId: member.id,
+        username: member.username,
+        displayName: member.name,
+        role: nextRole,
+        status: 'active',
+        createdAt: member.createdAt || nowIso,
+        updatedAt: nowIso,
+      }).catch((err) => {
+        console.warn('Could not sync updated role to user_memberships:', err);
+      });
+    }
+
+    setTeamMembers((prev) => {
+      const next = sortTeamMembers(prev.map((m) => (m.id === member.id ? updatedMember : m)));
+      saveTeamMembersToStorage(next, activeCompanyId);
+      return next;
+    });
+
+    const logged = recordSessionChange(
+      'update',
+      `User Role Updated: ${member.name}`,
+      `Changed access level for "${member.name}" (@${member.username}) to ${
+        nextRole === 'company_admin' ? 'Company Admin' : 'Standard User'
+      }.`,
+      { userName: currentIdentity }
+    );
+    setSessionChanges((prev) => [logged, ...prev]);
+  };
+
+  const handleRemoveTeamMember = async (member: ManagedTeamMember): Promise<void> => {
+    if (!user || !isAdmin) {
+      throw new Error('Only a Company Administrator or Super Admin can remove users.');
+    }
+
+    await deleteTeamMemberFromCloud(member.id, activeCompanyId);
+    if (member.authUid) {
+      await revokeUserMembership(member.authUid).catch((err) => {
+        console.warn('Could not revoke user membership doc:', err);
+      });
+    }
 
     const remaining = sortTeamMembers(teamMembers.filter((m) => m.id !== member.id));
     if (remaining.length === 0) {
-      setTeamMembersRosterCleared(true);
+      setTeamMembersRosterCleared(true, activeCompanyId);
     }
     setTeamMembers(remaining);
-    saveTeamMembersToStorage(remaining);
+    saveTeamMembersToStorage(remaining, activeCompanyId);
     setHasLoadedTeamMembersFromCloud(true);
 
     const logged = recordSessionChange(
       'delete',
       `User Removed: ${member.name}`,
-      `Removed team member "${member.name}" (@${member.username}) from the authorized Estates CAFM portal roster.`,
+      `Removed "${member.name}" (@${member.username}) from this company workspace and revoked access.`,
       { userName: currentIdentity }
     );
     setSessionChanges((prev) => [logged, ...prev]);
   };
 
   const handleRestoreDefaultTeamMembers = async (): Promise<void> => {
-    if (!user || !isAdminUser(user)) {
-      throw new Error('Only an Estates Administrator can restore default users.');
+    if (!user || !isAdmin) {
+      throw new Error('Only an Administrator can restore default users.');
+    }
+    if (activeCompanyId !== DEFAULT_COMPANY_ID) {
+      throw new Error('Default Estates team members can only be restored on the primary workspace.');
     }
 
-    const defaults = sortTeamMembers(DEFAULT_MANAGED_TEAM_MEMBERS);
-    setTeamMembersRosterCleared(false);
-    await seedTeamMembersToCloud(defaults);
+    const defaults = sortTeamMembers(
+      DEFAULT_MANAGED_TEAM_MEMBERS.map((m) => ({ ...m, companyId: DEFAULT_COMPANY_ID }))
+    );
+    setTeamMembersRosterCleared(false, activeCompanyId);
+    await seedTeamMembersToCloud(defaults, activeCompanyId);
     setTeamMembers(defaults);
-    saveTeamMembersToStorage(defaults);
+    saveTeamMembersToStorage(defaults, activeCompanyId);
     setHasLoadedTeamMembersFromCloud(true);
 
     const logged = recordSessionChange(
@@ -983,6 +1443,107 @@ export default function App() {
       { count: defaults.length, userName: currentIdentity }
     );
     setSessionChanges((prev) => [logged, ...prev]);
+  };
+
+  // Super Admin Company Management CRUD Handlers
+  const handleCreateCompany = async (input: CreateCompanyInput): Promise<CompanyRecord> => {
+    if (!user || !isSuperAdmin) {
+      throw new Error('Only the Platform Super Admin can create companies.');
+    }
+
+    const created = await createCompanyInCloud({
+      name: input.name,
+      code: input.code,
+      industry: input.industry,
+      notes: input.notes,
+      createdBy: currentIdentity,
+    });
+
+    // Optionally seed the initial Company Admin inside the newly created company
+    if (input.initialAdmin) {
+      const nowIso = new Date().toISOString();
+      const adminHandle = input.initialAdmin.username.trim().toLowerCase();
+      let pinProvisioned: { status: 'created' | 'already_exists'; uid?: string } | null = null;
+      if (input.initialAdmin.initialPin) {
+        pinProvisioned = await provisionPinAccountForUser(
+          adminHandle,
+          input.initialAdmin.initialPin,
+          created.id
+        );
+      }
+
+      const initialAdminMember: ManagedTeamMember = {
+        id: teamMemberDocIdFromUsername(adminHandle),
+        username: adminHandle,
+        name: input.initialAdmin.name.trim(),
+        role: 'company_admin',
+        companyId: created.id,
+        authUid: pinProvisioned?.uid,
+        status: 'active',
+        jobTitle: input.initialAdmin.jobTitle || 'Company Administrator',
+        hasPinConfigured: Boolean(pinProvisioned),
+        createdAt: nowIso,
+        createdBy: currentIdentity,
+        updatedAt: nowIso,
+      };
+
+      await saveTeamMemberToCloud(initialAdminMember, created.id);
+
+      if (pinProvisioned?.uid) {
+        await upsertUserMembership({
+          uid: pinProvisioned.uid,
+          companyId: created.id,
+          memberId: initialAdminMember.id,
+          username: adminHandle,
+          displayName: initialAdminMember.name,
+          role: 'company_admin',
+          status: 'active',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        }).catch((err) => {
+          console.warn('Could not write initial Company Admin membership:', err);
+        });
+      }
+    }
+
+    return created;
+  };
+
+  const handleUpdateCompany = async (
+    company: CompanyRecord,
+    updates: UpdateCompanyInput
+  ): Promise<void> => {
+    if (!user || !isSuperAdmin) {
+      throw new Error('Only the Platform Super Admin can update company settings.');
+    }
+    await updateCompanyInCloud(company, updates);
+  };
+
+  const handleDeleteCompany = async (company: CompanyRecord): Promise<void> => {
+    if (!user || !isSuperAdmin) {
+      throw new Error('Only the Platform Super Admin can delete companies.');
+    }
+    await deleteCompanyInCloud(company);
+    if (activeCompanyId === company.id) {
+      handleSwitchCompany(DEFAULT_COMPANY_ID, false);
+    }
+  };
+
+  const handleSeedDemoCompanies = async (
+    forceRegenerate: boolean = false
+  ): Promise<SeedDemoCompaniesResult> => {
+    if (!user || !isSuperAdmin) {
+      throw new Error('Only the Platform Super Admin can generate sample companies.');
+    }
+    const result = await seedThreeDemoCompanies({
+      currentUser: user,
+      createdByIdentity: currentIdentity,
+      forceRegenerate,
+    });
+    if (result.companies.some((c) => c.id === activeCompanyId)) {
+      hydrateCompanyLocalState(activeCompanyId);
+    }
+    return result;
   };
 
   const handleOpenSignInModal = (actionDesc: string = 'access your estates account') => {
@@ -996,7 +1557,7 @@ export default function App() {
         const now = new Date();
         const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
         const timeStr = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        const identity = getFormattedUserIdentity(user);
+        const identity = getFormattedUserIdentity(user, userMembership);
         const logged = recordSessionChange(
           'update',
           `Sign-Out: ${identity}`,
@@ -1007,6 +1568,10 @@ export default function App() {
       }
       await logoutUser();
       setUser(null);
+      setUserMembership(null);
+      setHasLoadedMembership(false);
+      setActiveCompanyRecord(null);
+      setCompanies([]);
       setCloudSyncStatus('disconnected');
       setIsCloudSyncModalOpen(false);
       setViewingPassportAsset(null);
@@ -1055,33 +1620,32 @@ export default function App() {
     }
   }, []);
 
-  // Self-healing check: ensure full 75 callouts are populated across local and cloud state and no records in Nov/Dec 2026
+  // One-time local self-healing check: ensure baseline callouts are normalized locally on primary company only
   useEffect(() => {
+    if (activeCompanyId !== DEFAULT_COMPANY_ID) return;
     let currentList = callouts;
     let needsSave = false;
 
-    if (currentList.length < 75) {
+    if (currentList.length < 75 && !isSystemPurged(DEFAULT_COMPANY_ID)) {
       const existingIds = new Set(currentList.map((c) => c.id));
       const missing = INITIAL_GOODENOUGH_CALLOUTS.filter((c) => !existingIds.has(c.id));
-      currentList = [...currentList, ...missing];
-      needsSave = true;
+      if (missing.length > 0) {
+        currentList = [...currentList, ...missing];
+        needsSave = true;
+      }
     }
 
     const { migrated, hasChanges } = migrateCalloutDatesAwayFromNovDec(currentList);
     if (hasChanges || needsSave) {
       setCallouts(migrated);
-      saveCalloutsToStorage(migrated);
-      if (user) {
-        seedCalloutsToCloud(migrated, currentIdentity).catch((err) => {
-          console.warn('Mount auto-seed/migrate callouts error:', err);
-        });
-      }
+      saveCalloutsToStorage(migrated, DEFAULT_COMPANY_ID);
     }
-  }, [user]);
+  }, []);
 
   const handlePushToCloud = async () => {
-    if (!user) {
-      await loginWithGoogle();
+    let activeUser = user;
+    if (!activeUser) {
+      activeUser = await loginWithGoogle();
     }
     setCloudSyncStatus('syncing');
     setCloudErrorMessage(null);
@@ -1101,13 +1665,24 @@ export default function App() {
       setContractors(sanitizedContractors);
       saveContractorsToStorage(sanitizedContractors);
 
-      await Promise.all([
+      const tasks: Promise<unknown>[] = [
         seedAssetsToCloud(sanitizedAssets, currentIdentity),
         seedContractorsToCloud(sanitizedContractors, currentIdentity),
         seedPpmSchedulesToCloud(ppmItems),
         seedCalloutsToCloud(callouts, currentIdentity),
         seedChangeLogsToCloud(sessionChanges),
-      ]);
+      ];
+
+      if (activeUser?.uid) {
+        const myOwnedJobs = personalJobs.filter((j) => j.ownerUid === activeUser!.uid);
+        tasks.push(replacePersonalJobsInCloud(myOwnedJobs, activeUser.uid));
+      }
+
+      if (activeUser && isAdmin) {
+        tasks.push(replaceTeamMembersInCloud(teamMembers, activeCompanyId));
+      }
+
+      await Promise.all(tasks);
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
       setCloudAssetsCount(sanitizedAssets.length);
@@ -1115,6 +1690,12 @@ export default function App() {
       setCloudPpmCount(ppmItems.length);
       setCloudCalloutsCount(callouts.length);
       setCloudChangeLogsCount(sessionChanges.length);
+      if (activeUser?.uid) {
+        setCloudPersonalJobsCount(personalJobs.filter((j) => j.ownerUid === activeUser!.uid).length);
+      }
+      if (activeUser && isAdmin) {
+        setCloudUsersCount(teamMembers.length);
+      }
     } catch (err) {
       console.error('Push to cloud error:', err);
       setCloudSyncStatus('error');
@@ -1127,43 +1708,48 @@ export default function App() {
     setCloudSyncStatus('syncing');
     setCloudErrorMessage(null);
     try {
-      const [cloudAssets, cloudContractors, cloudPpm, cloudCallouts, cloudLogs] = await withTimeout(
+      const activeUid = user?.uid || auth.currentUser?.uid || null;
+      const activeIsAdmin = isAdmin;
+
+      const [cloudAssets, cloudContractors, cloudPpm, cloudCallouts, cloudLogs, cloudMyJobs, cloudUsers] = await withTimeout(
         Promise.all([
-          fetchAssetsFromCloud(),
-          fetchContractorsFromCloud(),
-          fetchPpmSchedulesFromCloud(),
-          fetchCalloutsFromCloud(),
-          fetchChangeLogsFromCloud(),
+          fetchAssetsFromCloud(activeCompanyId),
+          fetchContractorsFromCloud(activeCompanyId),
+          fetchPpmSchedulesFromCloud(activeCompanyId),
+          fetchCalloutsFromCloud(activeCompanyId),
+          fetchChangeLogsFromCloud(activeCompanyId),
+          activeUid ? fetchPersonalJobsFromCloud(activeUid, activeCompanyId) : Promise.resolve<PersonalJob[]>([]),
+          activeIsAdmin ? fetchTeamMembersFromCloud(activeCompanyId) : Promise.resolve<ManagedTeamMember[] | null>(null),
         ]),
-        5000,
-        'Cloud connection timed out after 5 seconds'
+        8000,
+        'Cloud connection timed out after 8 seconds'
       );
       let workingAssets = assets;
       if (cloudAssets && cloudAssets.length > 0) {
-        clearPurgedSentinel();
+        clearPurgedSentinel(activeCompanyId);
         workingAssets = cloudAssets;
         setCloudAssetsCount(cloudAssets.length);
       }
       if (cloudPpm && cloudPpm.length > 0) {
-        clearPurgedSentinel();
+        clearPurgedSentinel(activeCompanyId);
         workingAssets = applyPpmSchedulesToAssets(workingAssets, cloudPpm);
         setCloudPpmCount(cloudPpm.length);
       }
       if (workingAssets !== assets) {
         setAssets(workingAssets);
-        saveAssetsToStorage(workingAssets);
+        saveAssetsToStorage(workingAssets, activeCompanyId);
       }
       if (cloudContractors && cloudContractors.length > 0) {
-        clearPurgedSentinel();
+        clearPurgedSentinel(activeCompanyId);
         setContractors(cloudContractors);
-        saveContractorsToStorage(cloudContractors);
+        saveContractorsToStorage(cloudContractors, activeCompanyId);
         setCloudContractorsCount(cloudContractors.length);
       }
       if (cloudCallouts && cloudCallouts.length > 0) {
-        clearPurgedSentinel();
-        if (cloudCallouts.length >= 75) {
+        clearPurgedSentinel(activeCompanyId);
+        if (activeCompanyId !== DEFAULT_COMPANY_ID || cloudCallouts.length >= 75) {
           setCallouts(cloudCallouts);
-          saveCalloutsToStorage(cloudCallouts);
+          saveCalloutsToStorage(cloudCallouts, activeCompanyId);
         } else {
           const existingIds = new Set(cloudCallouts.map((c) => c.id));
           const missing = INITIAL_GOODENOUGH_CALLOUTS.filter((c) => !existingIds.has(c.id));
@@ -1179,6 +1765,19 @@ export default function App() {
         setSessionChanges(merged);
         saveSessionChanges(merged);
         setCloudChangeLogsCount(cloudLogs.length);
+      }
+      if (activeUid && Array.isArray(cloudMyJobs)) {
+        const sortedJobs = sortPersonalJobs(cloudMyJobs.filter((j) => j.ownerUid === activeUid));
+        setPersonalJobs(sortedJobs);
+        savePersonalJobsForUser(activeUid, sortedJobs);
+        setCloudPersonalJobsCount(sortedJobs.length);
+      }
+      if (activeIsAdmin && Array.isArray(cloudUsers)) {
+        const sortedUsers = sortTeamMembers(cloudUsers);
+        setTeamMembersRosterCleared(sortedUsers.length === 0);
+        setTeamMembers(sortedUsers);
+        saveTeamMembersToStorage(sortedUsers);
+        setCloudUsersCount(sortedUsers.length);
       }
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
@@ -1200,11 +1799,11 @@ export default function App() {
       setLastCloudSyncTime(new Date());
     } catch (err) {
       setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : 'Cloud connection timed out after 5 seconds');
+      setCloudErrorMessage(err instanceof Error ? err.message : 'Cloud connection timed out');
     }
   };
 
-  // Dedicated PPM Schedule Cloud Push & Pull (Kept strictly separate from Asset Register & Contractors)
+  // Dedicated Compliance & Risk Intelligence / PPM Cloud Push & Pull
   const handlePushPpmToCloud = async () => {
     if (!user) {
       await loginWithGoogle();
@@ -1213,12 +1812,15 @@ export default function App() {
     setCloudErrorMessage(null);
     try {
       const ppmItems = extractPpmScheduleItems(assets);
-      await seedPpmSchedulesToCloud(ppmItems);
+      await Promise.all([
+        seedPpmSchedulesToCloud(ppmItems),
+        seedAssetsToCloud(assets, currentIdentity),
+      ]);
       setCloudPpmCount(ppmItems.length);
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('Push PPM schedule to cloud error:', err);
+      console.error('Push compliance & risk schedule to cloud error:', err);
       setCloudSyncStatus('error');
       setCloudErrorMessage(err instanceof Error ? err.message : String(err));
       throw err;
@@ -1229,18 +1831,28 @@ export default function App() {
     setCloudSyncStatus('syncing');
     setCloudErrorMessage(null);
     try {
-      const cloudPpm = await fetchPpmSchedulesFromCloud();
+      const [cloudPpm, cloudAssets] = await Promise.all([
+        fetchPpmSchedulesFromCloud(),
+        fetchAssetsFromCloud(),
+      ]);
+      let updated = assets;
+      if (cloudAssets && cloudAssets.length > 0) {
+        clearPurgedSentinel();
+        updated = applyComplianceRiskItemsToAssets(updated, extractComplianceRiskItems(cloudAssets));
+      }
       if (cloudPpm && cloudPpm.length > 0) {
         clearPurgedSentinel();
-        const updated = applyPpmSchedulesToAssets(assets, cloudPpm);
+        updated = applyPpmSchedulesToAssets(updated, cloudPpm);
+        setCloudPpmCount(cloudPpm.length);
+      }
+      if (updated !== assets) {
         setAssets(updated);
         saveAssetsToStorage(updated);
-        setCloudPpmCount(cloudPpm.length);
       }
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('Pull PPM schedule from cloud error:', err);
+      console.error('Pull compliance & risk schedule from cloud error:', err);
       setCloudSyncStatus('error');
       setCloudErrorMessage(err instanceof Error ? err.message : String(err));
       throw err;
@@ -1261,7 +1873,7 @@ export default function App() {
       }));
       setAssets(sanitizedAssets);
       saveAssetsToStorage(sanitizedAssets);
-      await seedAssetsToCloud(sanitizedAssets);
+      await seedAssetsToCloud(sanitizedAssets, currentIdentity);
       setCloudAssetsCount(sanitizedAssets.length);
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
@@ -1308,7 +1920,7 @@ export default function App() {
       }));
       setContractors(sanitizedContractors);
       saveContractorsToStorage(sanitizedContractors);
-      await seedContractorsToCloud(sanitizedContractors);
+      await seedContractorsToCloud(sanitizedContractors, currentIdentity);
       setCloudContractorsCount(sanitizedContractors.length);
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
@@ -1335,6 +1947,97 @@ export default function App() {
       setLastCloudSyncTime(new Date());
     } catch (err) {
       console.error('Pull contractors from cloud error:', err);
+      setCloudSyncStatus('error');
+      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
+      throw err;
+    }
+  };
+
+  // Dedicated Callouts Cloud Push & Pull
+  const handlePushCalloutsToCloud = async () => {
+    if (!user) {
+      await loginWithGoogle();
+    }
+    setCloudSyncStatus('syncing');
+    setCloudErrorMessage(null);
+    try {
+      await seedCalloutsToCloud(callouts, currentIdentity);
+      setCloudCalloutsCount(callouts.length);
+      setCloudSyncStatus('connected');
+      setLastCloudSyncTime(new Date());
+    } catch (err) {
+      console.error('Push callouts to cloud error:', err);
+      setCloudSyncStatus('error');
+      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
+      throw err;
+    }
+  };
+
+  const handlePullCalloutsFromCloud = async () => {
+    setCloudSyncStatus('syncing');
+    setCloudErrorMessage(null);
+    try {
+      const cloudCallouts = await fetchCalloutsFromCloud();
+      if (cloudCallouts && cloudCallouts.length > 0) {
+        clearPurgedSentinel();
+        setCallouts(cloudCallouts);
+        saveCalloutsToStorage(cloudCallouts);
+        setCloudCalloutsCount(cloudCallouts.length);
+      }
+      setCloudSyncStatus('connected');
+      setLastCloudSyncTime(new Date());
+    } catch (err) {
+      console.error('Pull callouts from cloud error:', err);
+      setCloudSyncStatus('error');
+      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
+      throw err;
+    }
+  };
+
+  // Dedicated My Jobs Private Cloud Push & Pull (strictly scoped to signed-in ownerUid; never logged to shared Change Log)
+  const handlePushPersonalJobsToCloud = async () => {
+    let activeUser = user;
+    if (!activeUser) {
+      activeUser = await loginWithGoogle();
+    }
+    if (!activeUser?.uid) {
+      throw new Error('Sign in to sync your private My Jobs board.');
+    }
+    setCloudSyncStatus('syncing');
+    setCloudErrorMessage(null);
+    try {
+      const myOwnedJobs = personalJobs
+        .filter((j) => j.ownerUid === activeUser!.uid)
+        .map((j) => ({ ...j, ownerUid: activeUser!.uid, ownerName: j.ownerName || currentUserDisplayName }));
+      await replacePersonalJobsInCloud(myOwnedJobs, activeUser.uid);
+      setCloudPersonalJobsCount(myOwnedJobs.length);
+      setCloudSyncStatus('connected');
+      setLastCloudSyncTime(new Date());
+    } catch (err) {
+      console.error('Push private My Jobs to cloud error:', err);
+      setCloudSyncStatus('error');
+      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
+      throw err;
+    }
+  };
+
+  const handlePullPersonalJobsFromCloud = async () => {
+    const activeUid = user?.uid || auth.currentUser?.uid;
+    if (!activeUid) {
+      throw new Error('Sign in to pull your private My Jobs board.');
+    }
+    setCloudSyncStatus('syncing');
+    setCloudErrorMessage(null);
+    try {
+      const cloudJobs = await fetchPersonalJobsFromCloud(activeUid);
+      const sorted = sortPersonalJobs(cloudJobs.filter((j) => j.ownerUid === activeUid));
+      setPersonalJobs(sorted);
+      savePersonalJobsForUser(activeUid, sorted);
+      setCloudPersonalJobsCount(sorted.length);
+      setCloudSyncStatus('connected');
+      setLastCloudSyncTime(new Date());
+    } catch (err) {
+      console.error('Pull private My Jobs from cloud error:', err);
       setCloudSyncStatus('error');
       setCloudErrorMessage(err instanceof Error ? err.message : String(err));
       throw err;
@@ -1383,131 +2086,252 @@ export default function App() {
     }
   };
 
-  // Restore database from snapshot (supports separate PPM schedule, contractors, changelog, asset list, or full system)
-  const handleRestoreSnapshot = (snapshot: DatabaseSnapshot) => {
+  // Dedicated Users Roster Cloud Push & Pull (Administrators Only)
+  const handlePushUsersToCloud = async () => {
+    if (!user || !isAdmin) {
+      throw new Error('Only a Company Administrator or Super Admin can push the Users roster to Cloud DB.');
+    }
+    setCloudSyncStatus('syncing');
+    setCloudErrorMessage(null);
+    try {
+      const sorted = sortTeamMembers(teamMembers);
+      await replaceTeamMembersInCloud(sorted, activeCompanyId);
+      setCloudUsersCount(sorted.length);
+      setCloudSyncStatus('connected');
+      setLastCloudSyncTime(new Date());
+    } catch (err) {
+      console.error('Push users roster to cloud error:', err);
+      setCloudSyncStatus('error');
+      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
+      throw err;
+    }
+  };
+
+  const handlePullUsersFromCloud = async () => {
+    if (!user || !isAdmin) {
+      throw new Error('Only a Company Administrator or Super Admin can pull the Users roster from Cloud DB.');
+    }
+    setCloudSyncStatus('syncing');
+    setCloudErrorMessage(null);
+    try {
+      const cloudUsers = await fetchTeamMembersFromCloud(activeCompanyId);
+      const sorted = sortTeamMembers(cloudUsers);
+      setTeamMembersRosterCleared(sorted.length === 0, activeCompanyId);
+      setTeamMembers(sorted);
+      saveTeamMembersToStorage(sorted, activeCompanyId);
+      setCloudUsersCount(sorted.length);
+      setCloudSyncStatus('connected');
+      setLastCloudSyncTime(new Date());
+    } catch (err) {
+      console.error('Pull users roster from cloud error:', err);
+      setCloudSyncStatus('error');
+      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
+      throw err;
+    }
+  };
+
+  // Unified selective restore across all 7 Estates CAFM sections (single-section, cherry-picked, or all)
+  const handleRestoreSnapshot = (snapshot: DatabaseSnapshot, selectedSections?: BackupSectionKey[]) => {
     clearPurgedSentinel();
-    const isChangeLogOnly =
-      snapshot.backupType === 'changelog' ||
-      (Boolean(snapshot.changeLogEntries?.length) &&
-        (!snapshot.assets || snapshot.assets.length === 0) &&
-        (!snapshot.contractors || snapshot.contractors.length === 0) &&
-        (!snapshot.ppmScheduleItems || snapshot.ppmScheduleItems.length === 0));
 
-    const isPpmOnly =
-      snapshot.backupType === 'ppm_schedule' ||
-      (Boolean(snapshot.ppmScheduleItems?.length) && (!snapshot.assets || snapshot.assets.length === 0));
+    const availableSections = getAvailableSectionsInSnapshot(snapshot, {
+      isAdmin,
+      ownerUid: user?.uid,
+      allowImportedPrivate: true,
+    });
 
-    const isContractorsOnly =
-      snapshot.backupType === 'contractors' ||
-      (Boolean(snapshot.contractors?.length) && (!snapshot.assets || snapshot.assets.length === 0));
+    if (selectedSections?.includes('users') && !isAdmin) {
+      throw new Error('Only an Estates Administrator can restore a Users roster backup.');
+    }
 
-    if (isChangeLogOnly) {
-      if (!snapshot.changeLogEntries || !Array.isArray(snapshot.changeLogEntries) || snapshot.changeLogEntries.length === 0) {
-        throw new Error('Change Log snapshot does not contain any valid change log entries.');
+    const sectionsToRestore =
+      selectedSections && selectedSections.length > 0
+        ? selectedSections.filter((s) => availableSections.includes(s) && !(s === 'users' && !isAdmin))
+        : availableSections;
+
+    if (sectionsToRestore.length === 0) {
+      if (snapshot.backupType === 'users' && !isAdmin) {
+        throw new Error('Only an Estates Administrator can restore a Users roster backup.');
       }
-      const restoredLogs = mergeAndSortChangeLogs(snapshot.changeLogEntries, []);
+      throw new Error('No permitted or restorable sections were found in the selected backup.');
+    }
+
+    let workingAssets = assets;
+    let assetsModified = false;
+    let complianceModified = false;
+    let restoredAssetsCount = assets.length;
+    let restoredContractorsCount = contractors.length;
+    const restoredLabels: string[] = [];
+    const restoredSharedSections: string[] = [];
+    const shouldSyncCloud = Boolean(user && cloudSyncStatus !== 'quota_exceeded');
+
+    // 1. Register
+    if (sectionsToRestore.includes('register')) {
+      if (!snapshot.assets || !Array.isArray(snapshot.assets)) {
+        throw new Error('Backup does not contain a valid Register asset list.');
+      }
+      workingAssets = snapshot.assets.map((a) => ({ ...a, id: sanitizeDocId(a.id) }));
+      assetsModified = true;
+      restoredAssetsCount = workingAssets.length;
+      setSelectedIds([]);
+      setFilters(INITIAL_FILTERS);
+      restoredLabels.push(`Register (${workingAssets.length})`);
+      restoredSharedSections.push('Register');
+    }
+
+    // 2. Compliance & Risk Intelligence
+    if (sectionsToRestore.includes('compliance_risk')) {
+      if (snapshot.complianceRiskItems && snapshot.complianceRiskItems.length > 0) {
+        workingAssets = applyComplianceRiskItemsToAssets(workingAssets, snapshot.complianceRiskItems);
+        complianceModified = true;
+        assetsModified = true;
+        restoredLabels.push(`Compliance & Risk (${snapshot.complianceRiskItems.length})`);
+        restoredSharedSections.push('Compliance & Risk Intelligence');
+      } else if (snapshot.ppmScheduleItems && snapshot.ppmScheduleItems.length > 0) {
+        workingAssets = applyPpmSchedulesToAssets(workingAssets, snapshot.ppmScheduleItems);
+        complianceModified = true;
+        assetsModified = true;
+        restoredLabels.push(`Compliance & Risk (${snapshot.ppmScheduleItems.length})`);
+        restoredSharedSections.push('Compliance & Risk Intelligence');
+      } else if (snapshot.assets && snapshot.assets.length > 0) {
+        const extracted = extractComplianceRiskItems(snapshot.assets);
+        workingAssets = applyComplianceRiskItemsToAssets(workingAssets, extracted);
+        complianceModified = true;
+        assetsModified = true;
+        restoredLabels.push(`Compliance & Risk (${extracted.length})`);
+        restoredSharedSections.push('Compliance & Risk Intelligence');
+      }
+    }
+
+    if (assetsModified) {
+      setAssets(workingAssets);
+      saveAssetsToStorage(workingAssets);
+      restoredAssetsCount = workingAssets.length;
+      if (shouldSyncCloud) {
+        seedAssetsToCloud(workingAssets, currentIdentity).catch((err) => {
+          console.warn('Could not sync restored assets to cloud:', err);
+        });
+        if (complianceModified || sectionsToRestore.includes('register')) {
+          seedPpmSchedulesToCloud(extractPpmScheduleItems(workingAssets)).catch((err) => {
+            console.warn('Could not sync restored PPM compliance records to cloud:', err);
+          });
+        }
+      }
+    }
+
+    // 3. Contractors
+    if (sectionsToRestore.includes('contractors')) {
+      const restoredContractors = (snapshot.contractors || []).map((c) => ({
+        ...c,
+        id: sanitizeDocId(c.id),
+      }));
+      setContractors(restoredContractors);
+      saveContractorsToStorage(restoredContractors);
+      restoredContractorsCount = restoredContractors.length;
+      if (shouldSyncCloud) {
+        seedContractorsToCloud(restoredContractors, currentIdentity).catch((err) => {
+          console.warn('Could not sync restored contractors to cloud:', err);
+        });
+      }
+      restoredLabels.push(`Contractors (${restoredContractors.length})`);
+      restoredSharedSections.push('Contractors');
+    }
+
+    // 4. Callouts
+    if (sectionsToRestore.includes('callouts')) {
+      const restoredCallouts = Array.isArray(snapshot.callouts) ? snapshot.callouts : [];
+      setCallouts(restoredCallouts);
+      saveCalloutsToStorage(restoredCallouts);
+      if (shouldSyncCloud) {
+        seedCalloutsToCloud(restoredCallouts, currentIdentity).catch((err) => {
+          console.warn('Could not sync restored callouts to cloud:', err);
+        });
+      }
+      restoredLabels.push(`Callouts (${restoredCallouts.length})`);
+      restoredSharedSections.push('Callouts');
+    }
+
+    // 5. My Jobs (Strictly Private — re-owned to active user, NEVER written to shared Change Log)
+    if (sectionsToRestore.includes('my_jobs')) {
+      if (!user?.uid) {
+        throw new Error('Sign in to restore your private My Jobs backup.');
+      }
+      const rawJobs = Array.isArray(snapshot.personalJobs) ? snapshot.personalJobs : [];
+      const reScopedJobs = rawJobs.map((j) => ({
+        ...j,
+        id: sanitizeDocId(j.id),
+        ownerUid: user.uid,
+        ownerName: currentUserDisplayName,
+      }));
+      const sortedJobs = sortPersonalJobs(reScopedJobs);
+      setPersonalJobs(sortedJobs);
+      savePersonalJobsForUser(user.uid, sortedJobs);
+      if (shouldSyncCloud) {
+        replacePersonalJobsInCloud(sortedJobs, user.uid)
+          .then(() => setCloudPersonalJobsCount(sortedJobs.length))
+          .catch((err) => {
+            console.warn('Could not sync restored private My Jobs to cloud:', err);
+          });
+      }
+      restoredLabels.push(`My Jobs (${sortedJobs.length})`);
+    }
+
+    // 6. Change Log
+    if (sectionsToRestore.includes('changelog')) {
+      const restoredLogs = mergeAndSortChangeLogs(snapshot.changeLogEntries || [], []);
       saveSessionChanges(restoredLogs);
       setSessionChanges(restoredLogs);
-      if (user) {
+      if (shouldSyncCloud) {
         seedChangeLogsToCloud(restoredLogs).catch((err) => {
           console.warn('Could not sync restored change log entries to cloud:', err);
         });
       }
+      restoredLabels.push(`Change Log (${restoredLogs.length})`);
+      restoredSharedSections.push('Change Log');
+    }
+
+    // 7. Users (Strictly Administrators Only)
+    if (sectionsToRestore.includes('users')) {
+      if (!isAdmin) {
+        throw new Error('Only an Estates Administrator can restore a Users roster backup.');
+      }
+      const restoredUsers = sortTeamMembers(snapshot.teamMembers || []);
+      setTeamMembersRosterCleared(restoredUsers.length === 0);
+      setTeamMembers(restoredUsers);
+      saveTeamMembersToStorage(restoredUsers);
+      if (shouldSyncCloud) {
+        replaceTeamMembersInCloud(restoredUsers)
+          .then(() => setCloudUsersCount(restoredUsers.length))
+          .catch((err) => {
+            console.warn('Could not sync restored users roster to cloud:', err);
+          });
+      }
+      restoredLabels.push(`Users (${restoredUsers.length})`);
+      restoredSharedSections.push('Users');
+    }
+
+    // Record shared Change Log entry ONLY for non-private sections (never log private My Jobs)
+    if (restoredSharedSections.length > 0) {
       const logged = recordSessionChange(
-        'update',
-        'Change Log Restored from Cloud Backup',
-        `Restored ${restoredLogs.length} Change Log audit events from backup "${snapshot.fileName}" (${snapshot.snapshotDate})`,
-        { count: restoredLogs.length, userName: currentIdentity }
+        restoredSharedSections.length > 1 ? 'reset' : 'update',
+        restoredSharedSections.length === 1
+          ? `${restoredSharedSections[0]} Restored from Backup`
+          : `Database Restored (${restoredSharedSections.length} Sections)`,
+        `Restored ${restoredSharedSections.join(', ')} from backup "${snapshot.fileName}" (${snapshot.snapshotDate})`,
+        { count: restoredSharedSections.length, userName: currentIdentity }
       );
       setSessionChanges((prev) => mergeAndSortChangeLogs([logged], prev));
-      setLastSaved(new Date());
-      setRestoreSuccessNotice({
-        title: 'Estates CAFM Change Log Restored from Cloud Backup',
-        source: snapshot.fileName,
-        assetsCount: assets.length,
-        contractorsCount: contractors.length,
-      });
-      return;
     }
 
-    if (isPpmOnly) {
-      const ppmItems = snapshot.ppmScheduleItems || [];
-      if (ppmItems.length === 0) {
-        throw new Error('PPM snapshot does not contain any PPM schedule records.');
-      }
-      const updatedAssets = applyPpmSchedulesToAssets(assets, ppmItems);
-      setAssets(updatedAssets);
-      saveAssetsToStorage(updatedAssets);
-      recordSessionChange(
-        'update',
-        'PPM Schedule Restored from Cloud Backup',
-        `Restored ${ppmItems.length} PPM scheduled tasks from backup "${snapshot.fileName}" (${snapshot.snapshotDate})`,
-        { count: ppmItems.length, userName: currentIdentity }
-      );
-      setSessionChanges(loadSessionChanges());
-      setLastSaved(new Date());
-      setRestoreSuccessNotice({
-        title: 'PPM Schedule Restored from Cloud Backup',
-        source: snapshot.fileName,
-        assetsCount: updatedAssets.length,
-        contractorsCount: contractors.length,
-      });
-      return;
-    }
-
-    if (isContractorsOnly) {
-      if (!snapshot.contractors || !Array.isArray(snapshot.contractors)) {
-        throw new Error('Contractors snapshot does not contain valid contractor records.');
-      }
-      setContractors(snapshot.contractors);
-      saveContractorsToStorage(snapshot.contractors);
-      recordSessionChange(
-        'update',
-        'Contractors Restored from Cloud Backup',
-        `Restored ${snapshot.contractors.length} contractors from backup "${snapshot.fileName}" (${snapshot.snapshotDate})`,
-        { count: snapshot.contractors.length, userName: currentIdentity }
-      );
-      setSessionChanges(loadSessionChanges());
-      setLastSaved(new Date());
-      setRestoreSuccessNotice({
-        title: 'Contractors Directory Restored from Cloud Backup',
-        source: snapshot.fileName,
-        assetsCount: assets.length,
-        contractorsCount: snapshot.contractors.length,
-      });
-      return;
-    }
-
-    // Default: Asset Register or Full System
-    if (!snapshot.assets || !Array.isArray(snapshot.assets)) {
-      throw new Error('Snapshot does not contain a valid asset list.');
-    }
-    let restoredAssets = snapshot.assets;
-    if (snapshot.ppmScheduleItems && snapshot.ppmScheduleItems.length > 0) {
-      restoredAssets = applyPpmSchedulesToAssets(restoredAssets, snapshot.ppmScheduleItems);
-    }
-    setAssets(restoredAssets);
-    saveAssetsToStorage(restoredAssets);
-
-    if (snapshot.contractors && Array.isArray(snapshot.contractors)) {
-      setContractors(snapshot.contractors);
-      saveContractorsToStorage(snapshot.contractors);
-    }
-    setSelectedIds([]);
-    setFilters(INITIAL_FILTERS);
-    recordSessionChange(
-      'reset',
-      'Database Restored from Online Backup',
-      `Restored ${restoredAssets.length} assets and ${snapshot.contractors?.length || 0} contractors from online backup "${snapshot.fileName}" (${snapshot.snapshotDate})`,
-      { count: restoredAssets.length, userName: currentIdentity }
-    );
-    setSessionChanges(loadSessionChanges());
     setLastSaved(new Date());
     setRestoreSuccessNotice({
-      title: 'Database Restored from Online Cloud Backup',
+      title:
+        restoredLabels.length === 1
+          ? `${restoredLabels[0]} Restored from Backup`
+          : `Restored ${restoredLabels.length} Sections: ${restoredLabels.join(', ')}`,
       source: snapshot.fileName,
-      assetsCount: restoredAssets.length,
-      contractorsCount: snapshot.contractors?.length || contractors.length,
+      assetsCount: restoredAssetsCount,
+      contractorsCount: restoredContractorsCount,
     });
   };
 
@@ -1574,10 +2398,12 @@ export default function App() {
       checkAndTriggerDailyAutoSnapshot({
         assets,
         contractors,
+        callouts,
+        changeLogs: sessionChanges,
         userEmail: user.email,
       });
     }
-  }, [assets.length, contractors.length, user]);
+  }, [assets.length, contractors.length, callouts.length, user]);
 
   // Handle URL deep-linking when QR code is scanned (e.g. ?asset=... or #asset=...)
   useEffect(() => {
@@ -1701,11 +2527,14 @@ export default function App() {
     setActiveView('table');
   };
 
+  // Defer search query updates so keystrokes stay instantaneous while filtering large registers
+  const deferredSearchQuery = useDeferredValue(filters.searchQuery);
+
   // Filtered Assets Pipeline
   const filteredAssets = useMemo(() => {
     const today = new Date().toISOString().split('T')[0];
     const in30Days = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-    const q = filters.searchQuery.toLowerCase().trim();
+    const q = deferredSearchQuery.toLowerCase().trim();
 
     return assets.filter((asset) => {
       // 1. Asset Group Segregation (fast boolean check)
@@ -1805,7 +2634,22 @@ export default function App() {
 
       return true;
     });
-  }, [assets, filters]);
+  }, [
+    assets,
+    deferredSearchQuery,
+    filters.assetGroupFilter,
+    filters.assetStatus,
+    filters.ppmFrequency,
+    filters.sfg20Tier,
+    filters.bsriaRisk,
+    filters.costCentre,
+    filters.assetSystem,
+    filters.sfg20Code,
+    filters.building,
+    filters.location,
+    filters.ppmDueStatus,
+    filters.assignedContractor,
+  ]);
 
   // Selection handlers
   const handleToggleSelect = (id: string) => {
@@ -2383,20 +3227,22 @@ export default function App() {
     setIsDeletePpmScheduleModalOpen(false);
   };
 
-  // Export to Excel
-  const handleExport = () => {
+  // Export to Excel (dynamically loads xlsx bundle on demand)
+  const handleExport = async () => {
+    const { exportToExcel } = await import('./utils/excelParser');
     exportToExcel(
       filteredAssets.length > 0 ? filteredAssets : assets,
-      `Goodenough_College_PPM_Register_${new Date().toISOString().split('T')[0]}.xlsx`
+      `Estates_CAFM_PPM_Register_${new Date().toISOString().split('T')[0]}.xlsx`
     );
   };
 
   // Export PPM Compliance Schedule Workbook & 52-Week Matrix (.xlsx)
-  const handleExportPpmSchedule = () => {
+  const handleExportPpmSchedule = async () => {
     const targetAssets = filteredAssets.length > 0 ? filteredAssets : assets;
+    const { exportPpmScheduleToExcel } = await import('./utils/ppmScheduleImporter');
     exportPpmScheduleToExcel(
       targetAssets,
-      `Goodenough_College_PPM_Compliance_Schedule_${new Date().toISOString().split('T')[0]}.xlsx`
+      `Estates_CAFM_PPM_Compliance_Schedule_${new Date().toISOString().split('T')[0]}.xlsx`
     );
     const logged = recordSessionChange(
       'export',
@@ -2407,16 +3253,17 @@ export default function App() {
     setSessionChanges((prev) => [logged, ...prev]);
   };
 
-  // Export to CSV
-  const handleExportCsv = () => {
+  // Export to CSV (dynamically loads parser on demand)
+  const handleExportCsv = async () => {
+    const { exportToCsv } = await import('./utils/excelParser');
     exportToCsv(
       filteredAssets.length > 0 ? filteredAssets : assets,
-      `Goodenough_College_PPM_Register_${new Date().toISOString().split('T')[0]}.csv`
+      `Estates_CAFM_PPM_Register_${new Date().toISOString().split('T')[0]}.csv`
     );
   };
 
-  // Export to PDF Compliance Audit Report
-  const handleExportPdf = () => {
+  // Export to PDF Compliance Audit Report (dynamically loads jsPDF bundle on demand)
+  const handleExportPdf = async () => {
     const targetAssets = filteredAssets.length > 0 ? filteredAssets : assets;
     const filterClauses: string[] = [];
     if (filters.building) filterClauses.push(`Building: ${filters.building}`);
@@ -2432,6 +3279,7 @@ export default function App() {
       ? `Filters: ${filterClauses.join(' • ')} (${targetAssets.length} records matching)`
       : `Master Scope: All ${targetAssets.length} Registered CAFM Assets`;
 
+    const { generateAssetListPdf } = await import('./utils/pdfGenerator');
     generateAssetListPdf(targetAssets, filterSummary);
   };
 
@@ -2943,15 +3791,15 @@ export default function App() {
 
   if (isAuthChecking) {
     return (
-      <div className="min-h-screen bg-slate-100 flex flex-col items-center justify-center p-6 text-slate-800 antialiased">
+      <div className="min-h-screen bg-slate-100 dark:bg-slate-950 flex flex-col items-center justify-center p-6 text-slate-800 dark:text-slate-100 antialiased">
         <div className="flex flex-col items-center gap-4">
           <img
             src="/favicon.ico"
             alt="Estates CAFM"
-            className="w-12 h-12 rounded-2xl object-cover shadow-lg border border-slate-200 bg-white"
+            className="w-12 h-12 rounded-2xl object-cover shadow-lg border border-slate-200 dark:border-slate-700 bg-white"
           />
-          <div className="flex items-center gap-2.5 text-sm font-semibold text-slate-700">
-            <span className="w-4 h-4 border-2 border-blue-200 border-t-blue-700 rounded-full animate-spin" />
+          <div className="flex items-center gap-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200">
+            <span className="w-4 h-4 border-2 border-blue-200 dark:border-blue-900 border-t-blue-700 dark:border-t-blue-400 rounded-full animate-spin" />
             <span>Verifying Estates CAFM session...</span>
           </div>
         </div>
@@ -3006,7 +3854,12 @@ export default function App() {
         activeCalloutsCount={callouts.filter((c) => c.status === 'active').length}
         personalJobsOpenCount={personalJobs.filter((j) => j.stage !== 'completed').length}
         isAdmin={isAdmin}
+        isSuperAdmin={isSuperAdmin}
+        userRoleLabel={userRoleLabel}
         teamMembersCount={teamMembers.length}
+        activeCompany={activeCompany}
+        companies={companies}
+        onSwitchCompany={(companyId) => handleSwitchCompany(companyId, true)}
         user={user}
         cloudSyncStatus={cloudSyncStatus}
         onOpenCloudSync={() => setIsCloudSyncModalOpen(true)}
@@ -3026,6 +3879,7 @@ export default function App() {
           <QuotaExceededBanner onDismiss={() => setCloudErrorMessage(null)} />
         )}
 
+        <Suspense fallback={<ViewLoadingFallback />}>
         {activeView === 'contractors' ? (
           <>
             {/* Contractor Import Success Banner */}
@@ -3150,10 +4004,26 @@ export default function App() {
           <UserManagementView
             currentUser={user}
             isAdmin={isAdmin}
+            isSuperAdmin={isSuperAdmin}
+            activeCompany={activeCompany}
             teamMembers={teamMembers}
             onAddUser={handleAddTeamMember}
             onRemoveUser={handleRemoveTeamMember}
-            onRestoreDefaults={handleRestoreDefaultTeamMembers}
+            onUpdateUserRole={handleUpdateTeamMemberRole}
+            onRestoreDefaults={
+              activeCompanyId === DEFAULT_COMPANY_ID ? handleRestoreDefaultTeamMembers : undefined
+            }
+          />
+        ) : activeView === 'companies' && isSuperAdmin ? (
+          <CompaniesManagementView
+            isSuperAdmin={isSuperAdmin}
+            companies={companies}
+            activeCompanyId={activeCompanyId}
+            onSwitchCompany={(companyId) => handleSwitchCompany(companyId, true)}
+            onCreateCompany={handleCreateCompany}
+            onUpdateCompany={handleUpdateCompany}
+            onDeleteCompany={handleDeleteCompany}
+            onSeedDemoCompanies={handleSeedDemoCompanies}
           />
         ) : (
           <>
@@ -3490,6 +4360,7 @@ export default function App() {
       )}
     </>
   )}
+        </Suspense>
 
       </main>
 
@@ -3516,144 +4387,334 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Modals */}
-      {/* Clone Asset Confirmation Modal */}
-      {assetsToClone && assetsToClone.length > 0 && (
-        <CloneAssetConfirmationModal
-          isOpen={Boolean(assetsToClone)}
-          onClose={() => setAssetsToClone(null)}
-          assetsToClone={assetsToClone}
-          existingAssetCodes={assets.map((a) => a.assetCode)}
-          onConfirmClone={handleConfirmClone}
-        />
-      )}
+      {/* Modals (lazy-loaded on demand so inactive modal code never delays startup) */}
+      <Suspense fallback={null}>
+        {/* Clone Asset Confirmation Modal */}
+        {assetsToClone && assetsToClone.length > 0 && (
+          <CloneAssetConfirmationModal
+            isOpen={Boolean(assetsToClone)}
+            onClose={() => setAssetsToClone(null)}
+            assetsToClone={assetsToClone}
+            existingAssetCodes={assets.map((a) => a.assetCode)}
+            onConfirmClone={handleConfirmClone}
+          />
+        )}
 
-      {/* New Asset Creation Window Modal */}
-      <AssetCreationWindowModal
-        isOpen={isNewAssetOpen}
-        onClose={() => setIsNewAssetOpen(false)}
-        onCreateAsset={handleCreateAsset}
-        availableBuildings={buildings}
-        availableSystems={systems}
-        existingAssetCodes={assets.map((a) => a.assetCode)}
-        existingAssets={assets}
-      />
+        {/* New Asset Creation Window Modal */}
+        {isNewAssetOpen && (
+          <AssetCreationWindowModal
+            isOpen={isNewAssetOpen}
+            onClose={() => setIsNewAssetOpen(false)}
+            onCreateAsset={handleCreateAsset}
+            availableBuildings={buildings}
+            availableSystems={systems}
+            existingAssetCodes={assets.map((a) => a.assetCode)}
+            existingAssets={assets}
+          />
+        )}
 
-      {editingAsset && (
-        <AssetEditWindowModal
-          asset={editingAsset}
-          isOpen={Boolean(editingAsset)}
-          onClose={() => setEditingAsset(null)}
-          onSave={handleSaveAsset}
-          onDelete={handleDeleteAsset}
-          availableBuildings={buildings}
-          availableSystems={systems}
-          contractors={contractors}
-          existingAssets={assets}
-          onOpenQRSticker={(asset) => setQrStickerAssets([asset])}
-          onOpenPassport={(asset) => setViewingPassportAsset(asset)}
-          onCloneAsset={(asset) => setAssetsToClone([asset])}
-        />
-      )}
+        {editingAsset && (
+          <AssetEditWindowModal
+            asset={editingAsset}
+            isOpen={Boolean(editingAsset)}
+            onClose={() => setEditingAsset(null)}
+            onSave={handleSaveAsset}
+            onDelete={handleDeleteAsset}
+            availableBuildings={buildings}
+            availableSystems={systems}
+            contractors={contractors}
+            existingAssets={assets}
+            onOpenQRSticker={(asset) => setQrStickerAssets([asset])}
+            onOpenPassport={(asset) => setViewingPassportAsset(asset)}
+            onCloneAsset={(asset) => setAssetsToClone([asset])}
+          />
+        )}
 
-      {/* Read-Only Asset Passport Modal (triggered via QR code scan or passport preview) */}
-      {viewingPassportAsset && (
-        <AssetPassportModal
-          asset={viewingPassportAsset}
-          isOpen={Boolean(viewingPassportAsset)}
-          onClose={handleClosePassport}
-          contractors={contractors}
-          callouts={callouts}
-          onOpenCalloutModal={(callout) => setViewingCalloutDetail(callout)}
-          onLogNewCallout={(asset) => handleOpenNewCalloutForAsset(asset.id)}
-          onOpenFullEditor={(asset) => {
-            handleClosePassport();
-            setEditingAsset(asset);
-          }}
-          onOpenStickerPrint={(asset) => {
-            setQrStickerAssets([asset]);
-          }}
-          onOpenContractorPassport={(contractor) => {
-            setViewingContractorPassport(contractor);
-          }}
-        />
-      )}
+        {/* Read-Only Asset Passport Modal (triggered via QR code scan or passport preview) */}
+        {viewingPassportAsset && (
+          <AssetPassportModal
+            asset={viewingPassportAsset}
+            isOpen={Boolean(viewingPassportAsset)}
+            onClose={handleClosePassport}
+            contractors={contractors}
+            callouts={callouts}
+            onOpenCalloutModal={(callout) => setViewingCalloutDetail(callout)}
+            onLogNewCallout={(asset) => handleOpenNewCalloutForAsset(asset.id)}
+            onOpenFullEditor={(asset) => {
+              handleClosePassport();
+              setEditingAsset(asset);
+            }}
+            onOpenStickerPrint={(asset) => {
+              setQrStickerAssets([asset]);
+            }}
+            onOpenContractorPassport={(contractor) => {
+              setViewingContractorPassport(contractor);
+            }}
+          />
+        )}
 
-      {/* QR Code Sticker Generation & Sheet Printing Modal */}
-      {qrStickerAssets && qrStickerAssets.length > 0 && (
-        <QRStickerModal
-          assets={qrStickerAssets}
-          isOpen={Boolean(qrStickerAssets)}
-          onClose={() => setQrStickerAssets(null)}
-          onViewPassport={(asset) => {
-            setQrStickerAssets(null);
-            setViewingPassportAsset(asset);
-          }}
-        />
-      )}
+        {/* QR Code Sticker Generation & Sheet Printing Modal */}
+        {qrStickerAssets && qrStickerAssets.length > 0 && (
+          <QRStickerModal
+            assets={qrStickerAssets}
+            isOpen={Boolean(qrStickerAssets)}
+            onClose={() => setQrStickerAssets(null)}
+            onViewPassport={(asset) => {
+              setQrStickerAssets(null);
+              setViewingPassportAsset(asset);
+            }}
+          />
+        )}
 
-      {isBatchOpen && (
-        <BatchEditModal
-          selectedCount={selectedIds.length}
-          isOpen={isBatchOpen}
-          onClose={() => setIsBatchOpen(false)}
-          availableBuildings={buildings}
-          availableSystems={systems}
-          contractors={contractors}
-          onApplyBatch={handleApplyBatch}
-        />
-      )}
+        {isBatchOpen && (
+          <BatchEditModal
+            selectedCount={selectedIds.length}
+            isOpen={isBatchOpen}
+            onClose={() => setIsBatchOpen(false)}
+            availableBuildings={buildings}
+            availableSystems={systems}
+            contractors={contractors}
+            onApplyBatch={handleApplyBatch}
+          />
+        )}
 
-      {isUploadOpen && (
-        <FileUploadModal
-          isOpen={isUploadOpen}
-          onClose={() => setIsUploadOpen(false)}
-          onAssetsImported={handleAssetsImported}
-        />
-      )}
+        {isUploadOpen && (
+          <FileUploadModal
+            isOpen={isUploadOpen}
+            onClose={() => setIsUploadOpen(false)}
+            onAssetsImported={handleAssetsImported}
+          />
+        )}
 
-      {isPpmScheduleImportOpen && (
-        <ImportPpmScheduleModal
-          isOpen={isPpmScheduleImportOpen}
-          onClose={() => setIsPpmScheduleImportOpen(false)}
-          existingAssets={assets}
-          onImportComplete={handlePpmScheduleImported}
-          onDeleteExistingSchedule={() => setIsDeletePpmScheduleModalOpen(true)}
-        />
-      )}
+        {isPpmScheduleImportOpen && (
+          <ImportPpmScheduleModal
+            isOpen={isPpmScheduleImportOpen}
+            onClose={() => setIsPpmScheduleImportOpen(false)}
+            existingAssets={assets}
+            onImportComplete={handlePpmScheduleImported}
+            onDeleteExistingSchedule={() => setIsDeletePpmScheduleModalOpen(true)}
+          />
+        )}
 
-      {/* Delete Existing PPM Schedule Modal */}
-      {isDeletePpmScheduleModalOpen && (
-        <DeletePpmScheduleModal
-          isOpen={isDeletePpmScheduleModalOpen}
-          onClose={() => setIsDeletePpmScheduleModalOpen(false)}
-          onConfirm={handleDeletePpmSchedule}
-          totalAssetsCount={assets.filter((a) => !a.isVirtualParent).length}
-          scheduledAssetsCount={assets.filter((a) => !a.isVirtualParent && a.nextDueDate && a.nextDueDate.trim() !== '' && a.nextDueDate !== 'Unscheduled').length}
-          filteredAssetsCount={filteredAssets.filter((a) => !a.isVirtualParent).length}
-          selectedAssetsCount={selectedIds.length}
-          isFiltered={filteredAssets.length < assets.length}
-        />
-      )}
+        {/* Delete Existing PPM Schedule Modal */}
+        {isDeletePpmScheduleModalOpen && (
+          <DeletePpmScheduleModal
+            isOpen={isDeletePpmScheduleModalOpen}
+            onClose={() => setIsDeletePpmScheduleModalOpen(false)}
+            onConfirm={handleDeletePpmSchedule}
+            totalAssetsCount={assets.filter((a) => !a.isVirtualParent).length}
+            scheduledAssetsCount={assets.filter((a) => !a.isVirtualParent && a.nextDueDate && a.nextDueDate.trim() !== '' && a.nextDueDate !== 'Unscheduled').length}
+            filteredAssetsCount={filteredAssets.filter((a) => !a.isVirtualParent).length}
+            selectedAssetsCount={selectedIds.length}
+            isFiltered={filteredAssets.length < assets.length}
+          />
+        )}
 
-      {isFrameworkGuideOpen && (
-        <FrameworkGuideModal
-          isOpen={isFrameworkGuideOpen}
-          onClose={() => setIsFrameworkGuideOpen(false)}
-        />
-      )}
+        {isFrameworkGuideOpen && (
+          <FrameworkGuideModal
+            isOpen={isFrameworkGuideOpen}
+            onClose={() => setIsFrameworkGuideOpen(false)}
+          />
+        )}
 
-      {isUserGuideOpen && (
-        <UserGuideModal
-          isOpen={isUserGuideOpen}
-          onClose={() => setIsUserGuideOpen(false)}
-        />
-      )}
+        {isUserGuideOpen && (
+          <UserGuideModal
+            isOpen={isUserGuideOpen}
+            onClose={() => setIsUserGuideOpen(false)}
+          />
+        )}
+
+        {/* Restore Cloud Backup & CAFM Register Modal with Individual or All Section Restore */}
+        {isResetConfirmOpen && (
+          <RestoreBackupModal
+            isOpen={isResetConfirmOpen}
+            onClose={() => setIsResetConfirmOpen(false)}
+            onRestoreSnapshot={handleRestoreSnapshot}
+            onRestoreLiveCloud={handleRestoreLiveCloud}
+            onResetToDefault={handleConfirmReset}
+            currentAssetsCount={assets.length}
+            currentComplianceCount={localPpmCount}
+            currentContractorsCount={contractors.length}
+            currentCalloutsCount={callouts.length}
+            currentPersonalJobsCount={personalJobs.length}
+            currentChangeLogsCount={sessionChanges.length}
+            currentUsersCount={teamMembers.length}
+            cloudAssetsCount={cloudAssetsCount}
+            cloudContractorsCount={cloudContractorsCount}
+            cloudCalloutsCount={cloudCalloutsCount}
+            user={user}
+            isAdmin={isAdmin}
+          />
+        )}
+
+        {/* Contractor Management Modals */}
+        {isContractorModalOpen && (
+          <ContractorModal
+            isOpen={isContractorModalOpen}
+            contractorToEdit={contractorToEdit}
+            contractor={contractorToEdit}
+            onClose={() => {
+              setIsContractorModalOpen(false);
+              setContractorToEdit(null);
+            }}
+            onSave={handleSaveContractor}
+          />
+        )}
+
+        {/* Contractor Information & Profile Passport Modal */}
+        {viewingContractorPassport && (
+          <ContractorPassportModal
+            isOpen={Boolean(viewingContractorPassport)}
+            contractor={viewingContractorPassport}
+            assets={assets}
+            onClose={() => setViewingContractorPassport(null)}
+            onEdit={(contractor) => {
+              setViewingContractorPassport(null);
+              setContractorToEdit(contractor);
+              setIsContractorModalOpen(true);
+            }}
+            onViewContractorAssets={handleViewContractorAssets}
+          />
+        )}
+
+        {isEmergencyDirectoryOpen && (
+          <EmergencyDirectoryModal
+            isOpen={isEmergencyDirectoryOpen}
+            onClose={() => setIsEmergencyDirectoryOpen(false)}
+            contractors={contractors}
+          />
+        )}
+
+        {deletingContractor && (
+          <ContractorDeleteConfirmModal
+            isOpen={Boolean(deletingContractor)}
+            contractor={deletingContractor}
+            onClose={() => setDeletingContractor(null)}
+            onConfirmDelete={handleConfirmDeleteContractor}
+            onConfirm={handleConfirmDeleteContractor}
+            linkedAssetsCount={deletingContractorLinkedAssetsCount}
+          />
+        )}
+
+        {isContractorImportModalOpen && (
+          <ContractorImportModal
+            isOpen={isContractorImportModalOpen}
+            onClose={() => setIsContractorImportModalOpen(false)}
+            existingContractors={contractors}
+            onContractorsImported={handleContractorsImported}
+          />
+        )}
+
+        {/* Cloud Database & Real-Time Sync Modal */}
+        {isCloudSyncModalOpen && (
+          <CloudSyncModal
+            isOpen={isCloudSyncModalOpen}
+            onClose={() => setIsCloudSyncModalOpen(false)}
+            user={user}
+            isAdmin={isAdmin}
+            cloudSyncStatus={cloudSyncStatus}
+            cloudAssetsCount={cloudAssetsCount}
+            cloudContractorsCount={cloudContractorsCount}
+            cloudPpmCount={cloudPpmCount}
+            cloudCalloutsCount={cloudCalloutsCount}
+            cloudPersonalJobsCount={cloudPersonalJobsCount}
+            cloudChangeLogsCount={cloudChangeLogsCount}
+            cloudUsersCount={cloudUsersCount}
+            localAssetsCount={assets.length}
+            localContractorsCount={contractors.length}
+            localPpmCount={localPpmCount}
+            lastCloudSyncTime={lastCloudSyncTime}
+            errorMessage={cloudErrorMessage}
+            assets={assets}
+            contractors={contractors}
+            callouts={callouts}
+            personalJobs={personalJobs}
+            changeLogs={sessionChanges}
+            teamMembers={teamMembers}
+            onSignIn={() => handleOpenSignInModal('synchronize real-time cloud data')}
+            onSignOut={handleSignOutUser}
+            onPushToCloud={handlePushToCloud}
+            onPullFromCloud={handlePullFromCloud}
+            onPushPpmToCloud={handlePushPpmToCloud}
+            onPullPpmFromCloud={handlePullPpmFromCloud}
+            onPushAssetsToCloud={handlePushAssetsToCloud}
+            onPullAssetsFromCloud={handlePullAssetsFromCloud}
+            onPushContractorsToCloud={handlePushContractorsToCloud}
+            onPullContractorsFromCloud={handlePullContractorsFromCloud}
+            onPushCalloutsToCloud={handlePushCalloutsToCloud}
+            onPullCalloutsFromCloud={handlePullCalloutsFromCloud}
+            onPushPersonalJobsToCloud={handlePushPersonalJobsToCloud}
+            onPullPersonalJobsFromCloud={handlePullPersonalJobsFromCloud}
+            onPushChangeLogsToCloud={handlePushChangeLogsToCloud}
+            onPullChangeLogsFromCloud={handlePullChangeLogsFromCloud}
+            onPushUsersToCloud={handlePushUsersToCloud}
+            onPullUsersFromCloud={handlePullUsersFromCloud}
+            onRestoreSnapshot={handleRestoreSnapshot}
+            onPurgeAll={handlePurgeAll}
+          />
+        )}
+
+        {/* Callouts Management Modals */}
+        {isNewCalloutOpen && (
+          <NewCalloutModal
+            isOpen={isNewCalloutOpen}
+            onClose={() => {
+              setIsNewCalloutOpen(false);
+              setPreselectedAssetIdForCallout(undefined);
+            }}
+            onSave={handleSaveCallout}
+            contractors={contractors}
+            assets={assets}
+            existingCallouts={callouts}
+            currentUser={currentIdentity}
+            preselectedAssetId={preselectedAssetIdForCallout}
+          />
+        )}
+
+        {calloutToUpdate && (
+          <UpdateCalloutModal
+            isOpen={Boolean(calloutToUpdate)}
+            onClose={() => setCalloutToUpdate(null)}
+            callout={calloutToUpdate}
+            onSave={handleSaveCallout}
+            currentUser={currentIdentity}
+          />
+        )}
+
+        {viewingCalloutDetail && (
+          <CalloutDetailModal
+            isOpen={Boolean(viewingCalloutDetail)}
+            onClose={() => setViewingCalloutDetail(null)}
+            callout={viewingCalloutDetail}
+            onOpenUpdateModal={(c) => {
+              setViewingCalloutDetail(null);
+              setCalloutToUpdate(c);
+            }}
+          />
+        )}
+
+        {/* Private Per-User Personal Job Modal */}
+        {isPersonalJobModalOpen && (
+          <PersonalJobModal
+            isOpen={isPersonalJobModalOpen}
+            onClose={() => {
+              setIsPersonalJobModalOpen(false);
+              setPersonalJobToEdit(null);
+            }}
+            onSave={handleSavePersonalJob}
+            jobToEdit={personalJobToEdit}
+            defaultStage={personalJobDefaultStage}
+            assets={assets}
+            buildings={buildings}
+            currentUserDisplayName={currentUserDisplayName}
+          />
+        )}
+      </Suspense>
 
       {/* Batch Delete Confirmation Modal */}
       {isBatchDeleteConfirmOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn overscroll-contain">
-          <div className="bg-white rounded-lg shadow-2xl border-2 border-slate-200 w-full max-w-md overflow-hidden animate-scaleUp">
+          <div className="bg-white dark:bg-slate-900 rounded-lg shadow-2xl border-2 border-slate-200 dark:border-slate-700 w-full max-w-md overflow-hidden animate-scaleUp">
             <div className="bg-red-700 text-white px-5 py-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <AlertTriangle className="w-5 h-5 text-white" />
@@ -3661,26 +4722,26 @@ export default function App() {
               </div>
               <button
                 onClick={() => setIsBatchDeleteConfirmOpen(false)}
-                className="text-red-100 hover:text-white p-1 rounded"
+                className="text-red-100 hover:text-white p-1 rounded cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-5 space-y-4">
-              <p className="text-xs text-slate-800 font-bold leading-relaxed">
-                Are you sure you want to permanently delete <strong className="text-red-700">{selectedIds.length} selected assets</strong>?
+              <p className="text-xs text-slate-800 dark:text-slate-200 font-bold leading-relaxed">
+                Are you sure you want to permanently delete <strong className="text-red-700 dark:text-rose-400">{selectedIds.length} selected assets</strong>?
               </p>
 
-              <div className="bg-red-50 border-2 border-red-200 rounded-lg p-3 text-xs text-red-900 font-medium">
-                ⚠️ This will permanently remove all selected assets and their logged maintenance history from the CAFM register.
+              <div className="bg-red-50 dark:bg-rose-950/50 border-2 border-red-200 dark:border-rose-800 rounded-lg p-3 text-xs text-red-900 dark:text-rose-200 font-medium">
+                This will permanently remove all selected assets and their logged maintenance history from the CAFM register.
               </div>
 
-              <div className="pt-3 border-t-2 border-slate-200 flex items-center justify-end gap-2.5">
+              <div className="pt-3 border-t-2 border-slate-200 dark:border-slate-700 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
                   onClick={() => setIsBatchDeleteConfirmOpen(false)}
-                  className="px-4 py-2 text-xs font-bold text-slate-700 hover:text-slate-900 bg-white border-2 border-slate-200 hover:border-slate-300 rounded-lg transition-colors uppercase"
+                  className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 hover:border-slate-300 rounded-lg transition-colors uppercase cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -3699,102 +4760,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Restore Cloud Backup & CAFM Register Modal with Warning & Online Backup Options */}
-      <RestoreBackupModal
-        isOpen={isResetConfirmOpen}
-        onClose={() => setIsResetConfirmOpen(false)}
-        onRestoreSnapshot={handleRestoreSnapshot}
-        onRestoreLiveCloud={handleRestoreLiveCloud}
-        onResetToDefault={handleConfirmReset}
-        currentAssetsCount={assets.length}
-        currentContractorsCount={contractors.length}
-        cloudAssetsCount={cloudAssetsCount}
-        cloudContractorsCount={cloudContractorsCount}
-        user={user}
-      />
-
-      {/* Contractor Management Modals */}
-      <ContractorModal
-        isOpen={isContractorModalOpen}
-        contractorToEdit={contractorToEdit}
-        contractor={contractorToEdit}
-        onClose={() => {
-          setIsContractorModalOpen(false);
-          setContractorToEdit(null);
-        }}
-        onSave={handleSaveContractor}
-      />
-
-      {/* Contractor Information & Profile Passport Modal */}
-      <ContractorPassportModal
-        isOpen={Boolean(viewingContractorPassport)}
-        contractor={viewingContractorPassport}
-        assets={assets}
-        onClose={() => setViewingContractorPassport(null)}
-        onEdit={(contractor) => {
-          setViewingContractorPassport(null);
-          setContractorToEdit(contractor);
-          setIsContractorModalOpen(true);
-        }}
-        onViewContractorAssets={handleViewContractorAssets}
-      />
-
-      <EmergencyDirectoryModal
-        isOpen={isEmergencyDirectoryOpen}
-        onClose={() => setIsEmergencyDirectoryOpen(false)}
-        contractors={contractors}
-      />
-
-      <ContractorDeleteConfirmModal
-        isOpen={Boolean(deletingContractor)}
-        contractor={deletingContractor}
-        onClose={() => setDeletingContractor(null)}
-        onConfirmDelete={handleConfirmDeleteContractor}
-        onConfirm={handleConfirmDeleteContractor}
-        linkedAssetsCount={deletingContractorLinkedAssetsCount}
-      />
-
-      <ContractorImportModal
-        isOpen={isContractorImportModalOpen}
-        onClose={() => setIsContractorImportModalOpen(false)}
-        existingContractors={contractors}
-        onContractorsImported={handleContractorsImported}
-      />
-
-      {/* Cloud Database & Real-Time Sync Modal */}
-      <CloudSyncModal
-        isOpen={isCloudSyncModalOpen}
-        onClose={() => setIsCloudSyncModalOpen(false)}
-        user={user}
-        cloudSyncStatus={cloudSyncStatus}
-        cloudAssetsCount={cloudAssetsCount}
-        cloudContractorsCount={cloudContractorsCount}
-        cloudPpmCount={cloudPpmCount}
-        cloudChangeLogsCount={cloudChangeLogsCount}
-        localAssetsCount={assets.length}
-        localContractorsCount={contractors.length}
-        localPpmCount={localPpmCount}
-        lastCloudSyncTime={lastCloudSyncTime}
-        errorMessage={cloudErrorMessage}
-        assets={assets}
-        contractors={contractors}
-        changeLogs={sessionChanges}
-        onSignIn={() => handleOpenSignInModal('synchronize real-time cloud data')}
-        onSignOut={handleSignOutUser}
-        onPushToCloud={handlePushToCloud}
-        onPullFromCloud={handlePullFromCloud}
-        onPushPpmToCloud={handlePushPpmToCloud}
-        onPullPpmFromCloud={handlePullPpmFromCloud}
-        onPushAssetsToCloud={handlePushAssetsToCloud}
-        onPullAssetsFromCloud={handlePullAssetsFromCloud}
-        onPushContractorsToCloud={handlePushContractorsToCloud}
-        onPullContractorsFromCloud={handlePullContractorsFromCloud}
-        onPushChangeLogsToCloud={handlePushChangeLogsToCloud}
-        onPullChangeLogsFromCloud={handlePullChangeLogsFromCloud}
-        onRestoreSnapshot={handleRestoreSnapshot}
-        onPurgeAll={handlePurgeAll}
-      />
-
       {/* Dual Sign-In Prompt Modal when attempting edits or clicking sign-in */}
       <GoogleSignInPromptModal
         isOpen={isSignInPromptOpen}
@@ -3805,54 +4770,6 @@ export default function App() {
         actionDescription={signInPromptAction}
         teamMembers={teamMembers}
         accessRevokedMessage={accessRevokedMessage}
-      />
-
-      {/* Callouts Management Modals */}
-      <NewCalloutModal
-        isOpen={isNewCalloutOpen}
-        onClose={() => {
-          setIsNewCalloutOpen(false);
-          setPreselectedAssetIdForCallout(undefined);
-        }}
-        onSave={handleSaveCallout}
-        contractors={contractors}
-        assets={assets}
-        existingCallouts={callouts}
-        currentUser={currentIdentity}
-        preselectedAssetId={preselectedAssetIdForCallout}
-      />
-
-      <UpdateCalloutModal
-        isOpen={Boolean(calloutToUpdate)}
-        onClose={() => setCalloutToUpdate(null)}
-        callout={calloutToUpdate}
-        onSave={handleSaveCallout}
-        currentUser={currentIdentity}
-      />
-
-      <CalloutDetailModal
-        isOpen={Boolean(viewingCalloutDetail)}
-        onClose={() => setViewingCalloutDetail(null)}
-        callout={viewingCalloutDetail}
-        onOpenUpdateModal={(c) => {
-          setViewingCalloutDetail(null);
-          setCalloutToUpdate(c);
-        }}
-      />
-
-      {/* Private Per-User Personal Job Modal */}
-      <PersonalJobModal
-        isOpen={isPersonalJobModalOpen}
-        onClose={() => {
-          setIsPersonalJobModalOpen(false);
-          setPersonalJobToEdit(null);
-        }}
-        onSave={handleSavePersonalJob}
-        jobToEdit={personalJobToEdit}
-        defaultStage={personalJobDefaultStage}
-        assets={assets}
-        buildings={buildings}
-        currentUserDisplayName={currentUserDisplayName}
       />
 
     </div>

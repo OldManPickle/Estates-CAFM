@@ -1,45 +1,80 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
-import { 
-  CloudDownload, 
-  AlertTriangle, 
-  RotateCcw, 
-  Cloud, 
-  Database, 
-  Check, 
-  X, 
-  Calendar, 
-  Clock, 
-  FileText, 
-  Users, 
-  ShieldAlert, 
+import {
+  CloudDownload,
+  AlertTriangle,
+  RotateCcw,
+  Cloud,
+  Database,
+  X,
+  FileText,
+  Users,
+  ShieldAlert,
   Loader2,
   ChevronDown,
-  HardDrive,
-  Sparkles,
-  CalendarRange,
   Building2,
   Layers,
-  Filter,
-  History
+  History,
+  PhoneCall,
+  ClipboardList,
+  UserCog,
+  Lock,
+  Check,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
-import { BackupType, DatabaseSnapshot } from '../types';
+import { BackupSectionKey, DatabaseSnapshot } from '../types';
 import { fetchSnapshotsFromCloud } from '../firebase';
-import { getStoredSnapshots } from '../utils/snapshotManager';
+import {
+  BACKUP_SECTIONS,
+  BACKUP_SECTION_MAP,
+  buildCombinedLatestSnapshot,
+  getAvailableSectionsInSnapshot,
+  getBackupScopeLabel,
+  getSnapshotSectionRecordCount,
+  getStoredSnapshots,
+  normalizeBackupScope,
+} from '../utils/snapshotManager';
 
 interface RestoreBackupModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onRestoreSnapshot: (snapshot: DatabaseSnapshot) => void;
+  onRestoreSnapshot: (snapshot: DatabaseSnapshot, selectedSections?: BackupSectionKey[]) => void;
   onRestoreLiveCloud: () => Promise<void>;
   onResetToDefault: () => void;
   currentAssetsCount: number;
+  currentComplianceCount: number;
   currentContractorsCount: number;
+  currentCalloutsCount: number;
+  currentPersonalJobsCount: number;
+  currentChangeLogsCount: number;
+  currentUsersCount: number;
   cloudAssetsCount: number;
   cloudContractorsCount: number;
+  cloudCalloutsCount: number;
   user: User | null;
+  isAdmin: boolean;
 }
+
+const COMBINED_LATEST_ID = '__combined_latest_all__';
+
+const getSectionIcon = (section: BackupSectionKey) => {
+  switch (section) {
+    case 'register':
+      return Building2;
+    case 'compliance_risk':
+      return ShieldAlert;
+    case 'contractors':
+      return Users;
+    case 'callouts':
+      return PhoneCall;
+    case 'my_jobs':
+      return ClipboardList;
+    case 'changelog':
+      return History;
+    case 'users':
+      return UserCog;
+  }
+};
 
 export const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
   isOpen,
@@ -48,23 +83,40 @@ export const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
   onRestoreLiveCloud,
   onResetToDefault,
   currentAssetsCount,
+  currentComplianceCount,
   currentContractorsCount,
+  currentCalloutsCount,
+  currentPersonalJobsCount,
+  currentChangeLogsCount,
+  currentUsersCount,
   cloudAssetsCount,
   cloudContractorsCount,
+  cloudCalloutsCount,
   user,
+  isAdmin,
 }) => {
   const [loadingBackups, setLoadingBackups] = useState<boolean>(true);
   const [snapshots, setSnapshots] = useState<DatabaseSnapshot[]>([]);
-  const [selectedSnapshotId, setSelectedSnapshotId] = useState<string>('');
-  const [selectedScopeFilter, setSelectedScopeFilter] = useState<'all' | BackupType>('all');
+  const [restoreMode, setRestoreMode] = useState<'individual' | 'all'>('individual');
+  const [selectedSection, setSelectedSection] = useState<BackupSectionKey>('register');
+  const [selectedIndividualSnapId, setSelectedIndividualSnapId] = useState<string>('');
+  const [selectedAllSnapId, setSelectedAllSnapId] = useState<string>(COMBINED_LATEST_ID);
+  const [checkedSections, setCheckedSections] = useState<BackupSectionKey[]>([]);
   const [isRestoring, setIsRestoring] = useState<boolean>(false);
   const [restoreActionType, setRestoreActionType] = useState<'snapshot' | 'live_cloud' | 'default' | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Lock background window scrolling when modal is open
+  const ownerUid = user?.uid || null;
+
   useBodyScrollLock(isOpen);
 
-  // Fetch available snapshots (Cloud and IndexedDB) on open
+  useEffect(() => {
+    if (!isAdmin && selectedSection === 'users') {
+      setSelectedSection('register');
+    }
+  }, [isAdmin, selectedSection]);
+
+  // Fetch available snapshots (Cloud + IndexedDB) scoped to user visibility
   useEffect(() => {
     if (!isOpen) return;
 
@@ -76,21 +128,22 @@ export const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
 
     const loadAllBackups = async () => {
       try {
-        const local = await getStoredSnapshots();
+        const local = await getStoredSnapshots({ ownerUid, isAdmin });
         let cloudList: DatabaseSnapshot[] = [];
 
-        try {
-          const fetched = await fetchSnapshotsFromCloud();
-          if (fetched && Array.isArray(fetched)) {
-            cloudList = fetched;
+        if (user) {
+          try {
+            const fetched = await fetchSnapshotsFromCloud({ ownerUid: user.uid, isAdmin });
+            if (Array.isArray(fetched)) {
+              cloudList = fetched;
+            }
+          } catch (cloudErr) {
+            console.warn('Could not fetch cloud snapshots, using local snapshots:', cloudErr);
           }
-        } catch (cloudErr) {
-          console.warn('Could not fetch cloud snapshots, using local snapshots:', cloudErr);
         }
 
         if (!isMounted) return;
 
-        // Merge cloud and local snapshots by ID
         const map = new Map<string, DatabaseSnapshot>();
         cloudList.forEach((s) => map.set(s.id, s));
         local.forEach((s) => {
@@ -102,13 +155,10 @@ export const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
         );
 
         setSnapshots(sorted);
-        if (sorted.length > 0) {
-          setSelectedSnapshotId(sorted[0].id);
-        }
       } catch (err) {
         if (!isMounted) return;
         console.error('Failed to load snapshots:', err);
-        setErrorMessage('Unable to load backup catalog. You can still reset to factory defaults.');
+        setErrorMessage('Unable to load backup catalog. You can still pull live cloud data or reset to baseline defaults.');
       } finally {
         if (isMounted) {
           setLoadingBackups(false);
@@ -117,61 +167,129 @@ export const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
     };
 
     loadAllBackups();
-
     return () => {
       isMounted = false;
     };
-  }, [isOpen, user]);
+  }, [isOpen, user?.uid, isAdmin]);
+
+  // Backups containing the currently selected individual section
+  const matchingIndividualSnapshots = useMemo(() => {
+    return snapshots.filter((snap) => {
+      const avail = getAvailableSectionsInSnapshot(snap, { isAdmin, ownerUid });
+      return avail.includes(selectedSection);
+    });
+  }, [snapshots, selectedSection, isAdmin, ownerUid]);
+
+  // Keep selected individual snapshot ID synced to available list
+  useEffect(() => {
+    if (matchingIndividualSnapshots.length === 0) {
+      setSelectedIndividualSnapId('');
+    } else if (!matchingIndividualSnapshots.some((s) => s.id === selectedIndividualSnapId)) {
+      setSelectedIndividualSnapId(matchingIndividualSnapshots[0].id);
+    }
+  }, [matchingIndividualSnapshots, selectedIndividualSnapId]);
+
+  const activeIndividualSnapshot =
+    matchingIndividualSnapshots.find((s) => s.id === selectedIndividualSnapId) ||
+    matchingIndividualSnapshots[0] ||
+    null;
+
+  // All-Sections mode candidates: Combined Latest + any explicit 'all' / multi-section backups
+  const combinedLatest = useMemo(
+    () => buildCombinedLatestSnapshot(snapshots, { ownerUid, isAdmin }),
+    [snapshots, ownerUid, isAdmin]
+  );
+
+  const fullSnapshots = useMemo(() => {
+    return snapshots.filter((snap) => {
+      const scope = normalizeBackupScope(snap);
+      if (scope === 'all') return true;
+      return getAvailableSectionsInSnapshot(snap, { isAdmin, ownerUid }).length > 1;
+    });
+  }, [snapshots, isAdmin, ownerUid]);
+
+  const activeAllSnapshot: DatabaseSnapshot | null = useMemo(() => {
+    if (selectedAllSnapId === COMBINED_LATEST_ID) {
+      return combinedLatest.snapshot;
+    }
+    return fullSnapshots.find((s) => s.id === selectedAllSnapId) || combinedLatest.snapshot || fullSnapshots[0] || null;
+  }, [selectedAllSnapId, combinedLatest.snapshot, fullSnapshots]);
+
+  const allModeAvailableSections = useMemo(() => {
+    if (!activeAllSnapshot) return [] as BackupSectionKey[];
+    return getAvailableSectionsInSnapshot(activeAllSnapshot, { isAdmin, ownerUid });
+  }, [activeAllSnapshot, isAdmin, ownerUid]);
+
+  // Default all available sections to checked whenever the All snapshot changes
+  useEffect(() => {
+    setCheckedSections(allModeAvailableSections);
+  }, [activeAllSnapshot?.id, allModeAvailableSections.join(',')]);
 
   if (!isOpen) return null;
 
-  // Filter snapshots based on selected category
-  const filteredSnapshots = snapshots.filter((s) => {
-    if (selectedScopeFilter === 'all') return true;
-    const sScope =
-      s.backupType ||
-      (s.changeLogCount && !s.assetsCount && !s.ppmScheduleCount && !s.contractorsCount
-        ? 'changelog'
-        : s.ppmScheduleCount && !s.assetsCount
-        ? 'ppm_schedule'
-        : 'all');
-    return sScope === selectedScopeFilter;
-  });
-
-  const selectedSnapshot =
-    filteredSnapshots.find((s) => s.id === selectedSnapshotId) ||
-    filteredSnapshots[0] ||
-    snapshots.find((s) => s.id === selectedSnapshotId) ||
-    snapshots[0] ||
-    null;
-
-  const snapshotScope = selectedSnapshot
-    ? selectedSnapshot.backupType ||
-      (selectedSnapshot.changeLogCount &&
-      !selectedSnapshot.assetsCount &&
-      !selectedSnapshot.ppmScheduleCount &&
-      !selectedSnapshot.contractorsCount
-        ? 'changelog'
-        : selectedSnapshot.ppmScheduleCount && !selectedSnapshot.assetsCount
-        ? 'ppm_schedule'
-        : 'all')
-    : 'all';
-
-  const handleExecuteRestoreSnapshot = async () => {
-    if (!selectedSnapshot) {
-      setErrorMessage('Please select a valid backup snapshot to restore.');
-      return;
+  const formatDateTime = (isoString?: string) => {
+    if (!isoString) return 'Unknown date';
+    try {
+      return new Date(isoString).toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch {
+      return isoString;
     }
+  };
+
+  const getCurrentCount = (sec: BackupSectionKey): number => {
+    switch (sec) {
+      case 'register':
+        return currentAssetsCount;
+      case 'compliance_risk':
+        return currentComplianceCount;
+      case 'contractors':
+        return currentContractorsCount;
+      case 'callouts':
+        return currentCalloutsCount;
+      case 'my_jobs':
+        return currentPersonalJobsCount;
+      case 'changelog':
+        return currentChangeLogsCount;
+      case 'users':
+        return currentUsersCount;
+    }
+  };
+
+  const toggleCheckedSection = (sec: BackupSectionKey) => {
+    setCheckedSections((prev) =>
+      prev.includes(sec) ? prev.filter((s) => s !== sec) : [...prev, sec]
+    );
+  };
+
+  const handleExecuteRestore = () => {
+    setErrorMessage(null);
     setIsRestoring(true);
     setRestoreActionType('snapshot');
-    setErrorMessage(null);
 
     try {
-      onRestoreSnapshot(selectedSnapshot);
+      if (restoreMode === 'individual') {
+        if (!activeIndividualSnapshot) {
+          throw new Error(`No backup found containing ${BACKUP_SECTION_MAP[selectedSection].label}.`);
+        }
+        onRestoreSnapshot(activeIndividualSnapshot, [selectedSection]);
+        onClose();
+        return;
+      }
+
+      if (!activeAllSnapshot || checkedSections.length === 0) {
+        throw new Error('Select at least one section to restore.');
+      }
+      onRestoreSnapshot(activeAllSnapshot, checkedSections);
       onClose();
     } catch (err) {
       console.error('Snapshot restore error:', err);
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to restore selected snapshot.');
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to restore selected backup.');
       setIsRestoring(false);
       setRestoreActionType(null);
     }
@@ -181,7 +299,6 @@ export const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
     setIsRestoring(true);
     setRestoreActionType('live_cloud');
     setErrorMessage(null);
-
     try {
       await onRestoreLiveCloud();
       onClose();
@@ -207,46 +324,30 @@ export const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
     }
   };
 
-  const formatDateTime = (isoString?: string) => {
-    if (!isoString) return 'Unknown date';
-    try {
-      const d = new Date(isoString);
-      return d.toLocaleDateString('en-GB', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return isoString;
-    }
-  };
-
   return (
-    <div 
-      id="restore-backup-modal-backdrop" 
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-xs animate-fadeIn overscroll-contain"
+    <div
+      id="restore-backup-modal-backdrop"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-xs overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-labelledby="restore-backup-modal-title"
     >
-      <div 
+      <div
         id="restore-backup-modal-container"
-        className="bg-white rounded-xl shadow-2xl border-2 border-slate-300 w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden animate-scaleUp text-slate-900"
+        className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden text-slate-900 dark:text-slate-100"
       >
-        {/* Modal Header */}
-        <div className="bg-sky-900 text-white px-5 py-3.5 flex items-center justify-between shrink-0 border-b border-sky-800">
-          <div className="flex items-center gap-2.5">
-            <div className="p-1.5 bg-sky-800 rounded-lg text-sky-200">
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 bg-white dark:bg-slate-900">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2 rounded-lg bg-slate-900 dark:bg-slate-800 text-white shrink-0">
               <CloudDownload className="w-5 h-5" />
             </div>
-            <div>
-              <h3 id="restore-backup-modal-title" className="text-sm sm:text-base font-black tracking-wide uppercase">
-                Restore Database &amp; CAFM Register
+            <div className="min-w-0">
+              <h3 id="restore-backup-modal-title" className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
+                Restore Backup
               </h3>
-              <p className="text-[11px] text-sky-200 font-medium">
-                Restore from latest online cloud backups, PPM schedules, or live database
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Restore an individual section, cherry-pick sections, or restore all Estates CAFM data
               </p>
             </div>
           </div>
@@ -254,421 +355,451 @@ export const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={isRestoring}
-            className="text-sky-200 hover:text-white p-1 rounded-lg hover:bg-sky-800 transition cursor-pointer"
-            title="Close dialog"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
             aria-label="Close"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Modal Scrollable Body */}
-        <div className="p-5 overflow-y-auto space-y-4 overscroll-contain">
-          {/* Explicit User Warning Alert Box */}
-          <div 
+        {/* Scrollable Body */}
+        <div className="p-5 overflow-y-auto space-y-5 overscroll-contain flex-1">
+          {/* Concise Warning Notice */}
+          <div
             id="restore-warning-banner"
-            className="bg-amber-50/95 border-2 border-amber-400 rounded-xl p-4 flex items-start gap-3.5 shadow-xs"
+            className="p-3.5 rounded-lg border border-amber-300/80 dark:border-amber-800/60 bg-amber-50/80 dark:bg-amber-950/30 flex items-start gap-3"
           >
-            <div className="p-2 bg-amber-500 text-white rounded-lg shrink-0 mt-0.5 shadow-2xs">
-              <AlertTriangle className="w-5 h-5 stroke-[2.5]" />
-            </div>
-            <div className="space-y-1">
-              <h4 className="text-xs sm:text-sm font-black text-amber-950 uppercase tracking-wide">
-                Warning: Restore to Cloud Backup or Target Dataset
-              </h4>
-              <p className="text-xs text-amber-900 font-medium leading-relaxed">
-                {snapshotScope === 'ppm_schedule' ? (
-                  <span>
-                    Restoring a <strong className="font-bold text-purple-950 underline">PPM Schedule Backup</strong> updates maintenance frequencies, Next Service Dates, and contractor assignments on matching assets without erasing your asset register.
-                  </span>
-                ) : snapshotScope === 'contractors' ? (
-                  <span>
-                    Restoring a <strong className="font-bold text-amber-950 underline">Contractors Backup</strong> updates your vendor directory without altering assets or PPM schedules.
-                  </span>
-                ) : snapshotScope === 'changelog' ? (
-                  <span>
-                    Restoring a <strong className="font-bold text-indigo-950 underline">Change Log Backup</strong> restores recorded audit events without modifying assets, PPM schedules, or contractors.
-                  </span>
-                ) : (
-                  <span>
-                    Restoring a full backup will{' '}
-                    <strong className="font-bold text-amber-950 underline decoration-amber-500">
-                      overwrite your active register in browser memory
-                    </strong>{' '}
-                    with the records stored in the selected backup.
-                  </span>
-                )}
+            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div className="text-xs text-amber-950 dark:text-amber-200 space-y-1">
+              <p className="font-semibold">
+                {restoreMode === 'individual'
+                  ? `Targeted restore: only ${BACKUP_SECTION_MAP[selectedSection].label} will be replaced.`
+                  : `Multi-section restore: ${checkedSections.length} selected section${checkedSections.length === 1 ? '' : 's'} will overwrite active records.`}
               </p>
-              <div className="pt-1 flex items-center gap-3 text-[11px] font-bold text-amber-900">
-                <span>Current Memory State:</span>
-                <span className="bg-amber-100/90 text-amber-950 px-2 py-0.5 rounded border border-amber-300 font-mono">
-                  {currentAssetsCount} registered assets
-                </span>
-                <span className="bg-amber-100/90 text-amber-950 px-2 py-0.5 rounded border border-amber-300 font-mono">
-                  {currentContractorsCount} contractors
-                </span>
-              </div>
+              <p className="text-[11px] text-amber-800 dark:text-amber-300/90 font-mono tabular-nums">
+                Active state: {currentAssetsCount} assets · {currentContractorsCount} contractors · {currentCalloutsCount} callouts · {currentPersonalJobsCount} private jobs
+              </p>
             </div>
           </div>
 
-          {/* Error Message if any */}
           {errorMessage && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg flex items-center gap-2 text-xs font-bold text-red-800">
-              <ShieldAlert className="w-4 h-4 text-red-600 shrink-0" />
+            <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 flex items-center gap-2 text-xs font-medium text-red-800 dark:text-red-200">
+              <ShieldAlert className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
               <span>{errorMessage}</span>
             </div>
           )}
 
-          {/* Main Option 1: Latest Online Backups */}
-          <div className="border-2 border-sky-200 bg-sky-50/40 rounded-xl p-4 space-y-3 relative overflow-hidden">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div className="flex items-center gap-2">
-                <span className="p-1 rounded bg-sky-700 text-white">
-                  <CloudDownload className="w-4 h-4" />
-                </span>
-                <span className="text-xs font-black uppercase tracking-wider text-sky-950">
-                  Option 1: Restore from Online Backup Catalog
-                </span>
+          {/* Option 1: Restore from Saved Backups (Individual vs All) */}
+          <section className="border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-4 bg-white dark:bg-slate-900">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Option 1: Restore from Backup Repository
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Switch between restoring a single section or all sections together.
+                </p>
               </div>
-              <span className="text-[10px] font-black uppercase tracking-wider bg-emerald-600 text-white px-2 py-0.5 rounded-full shadow-2xs">
-                Recommended
-              </span>
-            </div>
 
-            {/* Scope Filter Pills */}
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[11px] font-bold text-slate-600 uppercase flex items-center gap-1">
-                <Filter className="w-3 h-3 text-sky-700" /> Filter:
-              </span>
-              <button
-                type="button"
-                onClick={() => setSelectedScopeFilter('all')}
-                className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer transition ${
-                  selectedScopeFilter === 'all'
-                    ? 'bg-sky-800 text-white shadow-2xs'
-                    : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                All ({snapshots.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedScopeFilter('ppm_schedule')}
-                className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer transition ${
-                  selectedScopeFilter === 'ppm_schedule'
-                    ? 'bg-purple-700 text-white shadow-2xs'
-                    : 'bg-white border border-purple-200 text-purple-800 hover:bg-purple-50'
-                }`}
-              >
-                PPM Schedule
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedScopeFilter('assets')}
-                className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer transition ${
-                  selectedScopeFilter === 'assets'
-                    ? 'bg-blue-700 text-white shadow-2xs'
-                    : 'bg-white border border-blue-200 text-blue-800 hover:bg-blue-50'
-                }`}
-              >
-                Asset List
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedScopeFilter('contractors')}
-                className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer transition ${
-                  selectedScopeFilter === 'contractors'
-                    ? 'bg-amber-700 text-white shadow-2xs'
-                    : 'bg-white border border-amber-200 text-amber-800 hover:bg-amber-50'
-                }`}
-              >
-                Contractors
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedScopeFilter('changelog')}
-                className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer transition ${
-                  selectedScopeFilter === 'changelog'
-                    ? 'bg-indigo-700 text-white shadow-2xs'
-                    : 'bg-white border border-indigo-200 text-indigo-800 hover:bg-indigo-50'
-                }`}
-              >
-                Change Log
-              </button>
+              {/* Segmented Individual vs All Mode Toggle */}
+              <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-0.5 self-start sm:self-auto shrink-0">
+                <button
+                  id="btn-restore-mode-individual"
+                  type="button"
+                  onClick={() => setRestoreMode('individual')}
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition cursor-pointer whitespace-nowrap ${
+                    restoreMode === 'individual'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Individual Section
+                </button>
+                <button
+                  id="btn-restore-mode-all"
+                  type="button"
+                  onClick={() => setRestoreMode('all')}
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition cursor-pointer whitespace-nowrap ${
+                    restoreMode === 'all'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  All Sections
+                </button>
+              </div>
             </div>
 
             {loadingBackups ? (
-              <div className="p-6 flex flex-col items-center justify-center gap-2 text-slate-500">
-                <Loader2 className="w-6 h-6 animate-spin text-sky-600" />
-                <span className="text-xs font-bold">Scanning cloud and local repositories for latest backups...</span>
+              <div className="p-8 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-400">
+                <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
+                <span className="text-xs">Loading cloud and local backups...</span>
               </div>
-            ) : filteredSnapshots.length > 0 && selectedSnapshot ? (
-              <div className="space-y-3">
-                {/* Snapshot Selector if multiple snapshots exist */}
-                <div>
-                  <label 
-                    htmlFor="backup-snapshot-select" 
-                    className="block text-[11px] font-black text-slate-700 uppercase tracking-wider mb-1"
-                  >
-                    Select Online Backup Version ({filteredSnapshots.length} Available):
-                  </label>
-                  <div className="relative">
-                    <select
-                      id="backup-snapshot-select"
-                      value={selectedSnapshot.id}
-                      onChange={(e) => setSelectedSnapshotId(e.target.value)}
-                      disabled={isRestoring}
-                      className="w-full bg-white border-2 border-sky-300 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-800 pr-8 shadow-2xs focus:outline-hidden focus:border-sky-600 cursor-pointer"
-                    >
-                      {filteredSnapshots.map((s, idx) => {
-                        const sScope =
-                          s.backupType ||
-                          (s.changeLogCount && !s.assetsCount && !s.ppmScheduleCount && !s.contractorsCount
-                            ? 'changelog'
-                            : s.ppmScheduleCount && !s.assetsCount
-                            ? 'ppm_schedule'
-                            : 'all');
-                        const scopeBadge =
-                          sScope === 'ppm_schedule'
-                            ? '[PPM SCHEDULE]'
-                            : sScope === 'contractors'
-                            ? '[CONTRACTORS]'
-                            : sScope === 'assets'
-                            ? '[ASSET LIST]'
-                            : sScope === 'changelog'
-                            ? '[CHANGE LOG]'
-                            : '[FULL]';
-                        const countText =
-                          sScope === 'ppm_schedule'
-                            ? `${s.ppmScheduleCount || s.ppmScheduleItems?.length || 0} tasks`
-                            : sScope === 'contractors'
-                            ? `${s.contractorsCount} vendors`
-                            : sScope === 'changelog'
-                            ? `${s.changeLogCount ?? s.changeLogEntries?.length ?? 0} events`
-                            : `${s.assetsCount} assets`;
+            ) : restoreMode === 'individual' ? (
+              <div className="space-y-4">
+                {/* 7 Section Picker Grid */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {BACKUP_SECTIONS.map((sec) => {
+                    const Icon = getSectionIcon(sec.key);
+                    const isLockedAdmin = Boolean(sec.adminOnly && !isAdmin);
+                    const availableCount = snapshots.filter((snap) =>
+                      getAvailableSectionsInSnapshot(snap, { isAdmin, ownerUid }).includes(sec.key)
+                    ).length;
+                    const isSelected = selectedSection === sec.key;
 
-                        return (
-                          <option key={s.id} value={s.id}>
-                            {idx === 0 ? '★ [LATEST] ' : ''}{scopeBadge} {s.fileName} — {formatDateTime(s.createdAt)} ({countText})
-                          </option>
-                        );
-                      })}
-                    </select>
-                    <ChevronDown className="w-4 h-4 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  </div>
+                    return (
+                      <button
+                        key={sec.key}
+                        type="button"
+                        disabled={isLockedAdmin}
+                        onClick={() => setSelectedSection(sec.key)}
+                        className={`p-2.5 rounded-lg border text-left transition flex flex-col gap-1.5 ${
+                          isLockedAdmin
+                            ? 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40 opacity-50 cursor-not-allowed'
+                            : isSelected
+                            ? 'border-blue-600 dark:border-blue-500 bg-blue-50/70 dark:bg-blue-950/30 cursor-pointer'
+                            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <Icon
+                            className={`w-4 h-4 ${
+                              isSelected ? 'text-blue-700 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          />
+                          {sec.privatePerUser && <Lock className="w-3 h-3 text-slate-400" />}
+                          {sec.adminOnly && <Lock className="w-3 h-3 text-amber-600 dark:text-amber-400" />}
+                        </div>
+                        <div>
+                          <p className="text-xs font-semibold text-slate-900 dark:text-white leading-tight">
+                            {sec.shortLabel}
+                          </p>
+                          <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-0.5">
+                            {isLockedAdmin ? 'Admin only' : `${availableCount} backup${availableCount === 1 ? '' : 's'}`}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {/* Selected Snapshot Details Card */}
-                <div className="bg-white border-2 border-sky-200/90 rounded-lg p-3.5 space-y-2 shadow-2xs">
-                  <div className="flex items-start justify-between gap-2">
+                {/* Backup Version Selector for Chosen Section */}
+                {activeIndividualSnapshot ? (
+                  <div className="space-y-3">
                     <div>
-                      <div className="flex items-center gap-1.5">
-                        <FileText className="w-4 h-4 text-sky-700 shrink-0" />
-                        <span className="font-mono font-black text-xs text-sky-950">
-                          {selectedSnapshot.fileName}
+                      <label
+                        htmlFor="individual-backup-select"
+                        className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+                      >
+                        Backup version for {BACKUP_SECTION_MAP[selectedSection].label} ({matchingIndividualSnapshots.length} available)
+                      </label>
+                      <div className="relative">
+                        <select
+                          id="individual-backup-select"
+                          value={activeIndividualSnapshot.id}
+                          onChange={(e) => setSelectedIndividualSnapId(e.target.value)}
+                          disabled={isRestoring}
+                          className="w-full appearance-none bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 pr-9 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-blue-600 cursor-pointer"
+                        >
+                          {matchingIndividualSnapshots.map((s, idx) => {
+                            const recCount = getSnapshotSectionRecordCount(s, selectedSection);
+                            return (
+                              <option key={s.id} value={s.id}>
+                                {idx === 0 ? '[Latest] ' : ''}[{getBackupScopeLabel(normalizeBackupScope(s))}] {s.fileName} — {formatDateTime(s.createdAt)} ({recCount} records)
+                              </option>
+                            );
+                          })}
+                        </select>
+                        <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FileText className="w-4 h-4 text-slate-500 shrink-0" />
+                        <span className="font-mono text-slate-800 dark:text-slate-200 truncate">
+                          {activeIndividualSnapshot.fileName}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-500 font-semibold mt-0.5">
-                        Snapshot ID: {selectedSnapshot.id}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      {snapshotScope === 'ppm_schedule' ? (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-purple-100 text-purple-900 border border-purple-200">
-                          PPM Schedule Only
-                        </span>
-                      ) : snapshotScope === 'contractors' ? (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200">
-                          Contractors Only
-                        </span>
-                      ) : snapshotScope === 'assets' ? (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-900 border border-blue-200">
-                          Asset List Only
-                        </span>
-                      ) : snapshotScope === 'changelog' ? (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 border border-indigo-200">
-                          Change Log Only
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-200">
-                          Full CAFM Database
-                        </span>
-                      )}
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-200">
-                        {selectedSnapshot.target === 'firestore_cloud' ? 'Cloud Firestore DB' : 'IndexedDB Backup'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-slate-100 text-xs">
-                    <div className="bg-slate-50 p-2 rounded border border-slate-200">
-                      <span className="text-[10px] uppercase font-bold text-slate-500 block">Created</span>
-                      <span className="font-bold text-slate-800 text-[11px]">
-                        {formatDateTime(selectedSnapshot.createdAt)}
-                      </span>
-                    </div>
-                    <div className="bg-slate-50 p-2 rounded border border-slate-200">
-                      <span className="text-[10px] uppercase font-bold text-slate-500 block">
-                        {snapshotScope === 'ppm_schedule' ? 'PPM Tasks' : snapshotScope === 'changelog' ? 'Audit Events' : 'Assets Scope'}
-                      </span>
-                      <span className="font-bold text-slate-900 font-mono text-[11px]">
-                        {snapshotScope === 'ppm_schedule'
-                          ? `${selectedSnapshot.ppmScheduleCount || selectedSnapshot.ppmScheduleItems?.length || 0} Tasks`
-                          : snapshotScope === 'changelog'
-                          ? `${selectedSnapshot.changeLogCount ?? selectedSnapshot.changeLogEntries?.length ?? 0} Events`
-                          : `${selectedSnapshot.assetsCount} Records`}
-                      </span>
-                    </div>
-                    <div className="bg-slate-50 p-2 rounded border border-slate-200">
-                      <span className="text-[10px] uppercase font-bold text-slate-500 block">Contractors</span>
-                      <span className="font-bold text-slate-900 font-mono text-[11px]">
-                        {selectedSnapshot.contractorsCount} Companies
-                      </span>
-                    </div>
-                    <div className="bg-slate-50 p-2 rounded border border-slate-200">
-                      <span className="text-[10px] uppercase font-bold text-slate-500 block">Triggered By</span>
-                      <span className="font-bold text-slate-800 text-[11px] truncate block" title={selectedSnapshot.triggeredBy}>
-                        {selectedSnapshot.triggeredBy || 'System Daily'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Primary Action Button */}
-                <div className="flex items-center justify-end">
-                  <button
-                    type="button"
-                    id="btn-confirm-restore-snapshot"
-                    onClick={handleExecuteRestoreSnapshot}
-                    disabled={isRestoring}
-                    className="w-full sm:w-auto px-5 py-2.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
-                  >
-                    {isRestoring && restoreActionType === 'snapshot' ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Restoring Backup Data...</span>
-                      </>
-                    ) : (
-                      <>
-                        <CloudDownload className="w-4 h-4 stroke-[2.5]" />
+                      <div className="flex items-center gap-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                         <span>
-                          {snapshotScope === 'ppm_schedule'
-                            ? 'Restore PPM Schedule Only'
-                            : snapshotScope === 'contractors'
-                            ? 'Restore Contractors Only'
-                            : snapshotScope === 'changelog'
-                            ? 'Restore Change Log Only'
-                            : 'Restore from Online Backup'}
+                          Backup: {getSnapshotSectionRecordCount(activeIndividualSnapshot, selectedSection)} records
                         </span>
-                      </>
+                        <span>·</span>
+                        <span>Current: {getCurrentCount(selectedSection)}</span>
+                      </div>
+                    </div>
+
+                    {selectedSection === 'my_jobs' && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                        <Lock className="w-3.5 h-3.5 shrink-0" />
+                        <span>My Jobs restores privately to your account only and is excluded from the shared Change Log.</span>
+                      </p>
                     )}
-                  </button>
-                </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        id="btn-confirm-restore-snapshot"
+                        onClick={handleExecuteRestore}
+                        disabled={isRestoring}
+                        className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-medium flex items-center gap-2 transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                      >
+                        {isRestoring && restoreActionType === 'snapshot' ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Restoring...</span>
+                          </>
+                        ) : (
+                          <>
+                            <CloudDownload className="w-4 h-4" />
+                            <span>Restore {BACKUP_SECTION_MAP[selectedSection].label} Only</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-5 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-1">
+                    <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                      No backup found for {BACKUP_SECTION_MAP[selectedSection].label}.
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Create a backup from Cloud Backups &amp; Data Sync or select another section.
+                    </p>
+                  </div>
+                )}
               </div>
             ) : (
-              <div className="bg-white border border-slate-200 rounded-lg p-3 text-center space-y-1">
-                <p className="text-xs font-bold text-slate-800">
-                  No backups found for the selected scope filter.
-                </p>
-                <p className="text-[11px] text-slate-500">
-                  Try choosing "All" or create a backup from the Database Backups &amp; Cloud Sync modal.
-                </p>
+              /* ALL SECTIONS (OR CHERRY-PICK) MODE */
+              <div className="space-y-4">
+                {activeAllSnapshot ? (
+                  <>
+                    <div>
+                      <label
+                        htmlFor="all-backup-select"
+                        className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+                      >
+                        Choose backup source
+                      </label>
+                      <div className="relative">
+                        <select
+                          id="all-backup-select"
+                          value={selectedAllSnapId}
+                          onChange={(e) => setSelectedAllSnapId(e.target.value)}
+                          disabled={isRestoring}
+                          className="w-full appearance-none bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 pr-9 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-hidden focus:border-blue-600 cursor-pointer"
+                        >
+                          {combinedLatest.snapshot && (
+                            <option value={COMBINED_LATEST_ID}>
+                              ★ Latest Combined (newest backup for each of {combinedLatest.snapshot.includedSections?.length || 0} available sections)
+                            </option>
+                          )}
+                          {fullSnapshots.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              [All Sections] {s.fileName} — {formatDateTime(s.createdAt)}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
+                    </div>
+
+                    {/* Interactive Checkboxes to Restore All or Cherry-Pick */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-slate-700 dark:text-slate-300">
+                          Sections included ({checkedSections.length}/{allModeAvailableSections.length} selected)
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setCheckedSections(allModeAvailableSections)}
+                            className="text-blue-700 dark:text-blue-400 hover:underline font-medium cursor-pointer"
+                          >
+                            Select All
+                          </button>
+                          <span className="text-slate-300 dark:text-slate-700">|</span>
+                          <button
+                            type="button"
+                            onClick={() => setCheckedSections([])}
+                            className="text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-medium cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="border border-slate-200 dark:border-slate-800 rounded-lg divide-y divide-slate-200 dark:divide-slate-800">
+                        {allModeAvailableSections.map((secKey) => {
+                          const meta = BACKUP_SECTION_MAP[secKey];
+                          const checked = checkedSections.includes(secKey);
+                          const count = getSnapshotSectionRecordCount(activeAllSnapshot, secKey);
+                          const sourceSnap =
+                            selectedAllSnapId === COMBINED_LATEST_ID
+                              ? combinedLatest.sourcesBySection[secKey]
+                              : activeAllSnapshot;
+
+                          return (
+                            <label
+                              key={secKey}
+                              className="px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleCheckedSection(secKey)}
+                                  className="rounded border-slate-300 dark:border-slate-600 text-blue-700 focus:ring-blue-600"
+                                />
+                                <div className="min-w-0">
+                                  <span className="text-xs font-medium text-slate-900 dark:text-white flex items-center gap-1.5">
+                                    {meta.label}
+                                    {meta.privatePerUser && (
+                                      <span className="text-[11px] text-slate-500 dark:text-slate-400 font-normal">
+                                        (Private)
+                                      </span>
+                                    )}
+                                    {meta.adminOnly && (
+                                      <span className="text-[11px] text-amber-700 dark:text-amber-400 font-normal">
+                                        (Admin)
+                                      </span>
+                                    )}
+                                  </span>
+                                  {sourceSnap && (
+                                    <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 block truncate">
+                                      {formatDateTime(sourceSnap.createdAt)}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300 shrink-0">
+                                {count} records
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        id="btn-confirm-restore-all"
+                        onClick={handleExecuteRestore}
+                        disabled={isRestoring || checkedSections.length === 0}
+                        className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-medium flex items-center gap-2 transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                      >
+                        {isRestoring && restoreActionType === 'snapshot' ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Restoring...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Check className="w-4 h-4" />
+                            <span>
+                              {checkedSections.length === allModeAvailableSections.length
+                                ? `Restore All (${checkedSections.length} Sections)`
+                                : `Restore Selected (${checkedSections.length})`}
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="p-5 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-1">
+                    <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                      No saved backups available yet.
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Open Cloud Backups &amp; Data Sync to create your first section or full backup.
+                    </p>
+                  </div>
+                )}
               </div>
             )}
-          </div>
+          </section>
 
-          {/* Option 2: Live Cloud Sync Pull */}
-          <div className="border border-slate-200 bg-white rounded-xl p-4 space-y-2.5">
-            <div className="flex items-center justify-between">
+          {/* Option 2: Pull Live Cloud Database State */}
+          <section className="border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900">
+            <div className="space-y-0.5">
               <div className="flex items-center gap-2">
-                <span className="p-1 rounded bg-slate-700 text-white">
-                  <Cloud className="w-4 h-4" />
-                </span>
-                <span className="text-xs font-black uppercase tracking-wider text-slate-900">
-                  Option 2: Pull Current Live Cloud Database State
-                </span>
+                <Cloud className="w-4 h-4 text-slate-600 dark:text-slate-300" />
+                <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Option 2: Pull Live Cloud Database
+                </h4>
               </div>
-              <span className="text-[10px] font-bold text-slate-500 font-mono">
-                {cloudAssetsCount} Cloud Assets • {cloudContractorsCount} Vendors
-              </span>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Refresh all sections directly from Firebase Firestore ({cloudAssetsCount} assets · {cloudContractorsCount} contractors · {cloudCalloutsCount} callouts).
+              </p>
             </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              If other team members have updated the database or if you are switching devices, pull the latest documents directly from the live Firestore database.
-            </p>
-            <div className="flex items-center justify-end">
-              <button
-                type="button"
-                onClick={handleExecuteLiveCloudRestore}
-                disabled={isRestoring || !user}
-                className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
-              >
-                {isRestoring && restoreActionType === 'live_cloud' ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Synchronizing...</span>
-                  </>
-                ) : (
-                  <>
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Pull Live Cloud State</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
+            <button
+              type="button"
+              onClick={handleExecuteLiveCloudRestore}
+              disabled={isRestoring || !user}
+              className="px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 text-xs font-medium flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 self-end sm:self-center"
+            >
+              {isRestoring && restoreActionType === 'live_cloud' ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Pulling...</span>
+                </>
+              ) : (
+                <>
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Pull Live Cloud</span>
+                </>
+              )}
+            </button>
+          </section>
 
-          {/* Option 3: Reset to Baseline Factory Defaults */}
-          <div className="border border-red-200 bg-red-50/30 rounded-xl p-4 space-y-2.5">
-            <div className="flex items-center justify-between">
+          {/* Option 3: Reset to Baseline Defaults */}
+          <section className="border border-red-200 dark:border-red-900/60 bg-red-50/40 dark:bg-red-950/20 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
               <div className="flex items-center gap-2">
-                <span className="p-1 rounded bg-red-700 text-white">
-                  <RotateCcw className="w-4 h-4" />
-                </span>
-                <span className="text-xs font-black uppercase tracking-wider text-red-950">
-                  Option 3: Reset to Goodenough College Baseline Defaults
-                </span>
+                <Layers className="w-4 h-4 text-red-600 dark:text-red-400" />
+                <h4 className="text-sm font-semibold text-red-900 dark:text-red-200">
+                  Option 3: Reset to Baseline Defaults
+                </h4>
               </div>
-              <span className="text-[10px] font-bold text-red-700 font-mono">
-                Factory Baseline
-              </span>
+              <p className="text-xs text-red-800/80 dark:text-red-300/80">
+                Resets the Estates CAFM register and contractors directory back to the default baseline dataset.
+              </p>
             </div>
-            <p className="text-xs text-red-900/80 leading-relaxed">
-              Resets all assets and contractors to the initial Goodenough College demo dataset (232 SFG20/BSRIA assets). All local changes will be replaced.
-            </p>
-            <div className="flex items-center justify-end">
-              <button
-                type="button"
-                onClick={handleExecuteDefaultReset}
-                disabled={isRestoring}
-                className="px-4 py-2 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
-              >
-                {isRestoring && restoreActionType === 'default' ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Resetting...</span>
-                  </>
-                ) : (
-                  <>
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Reset to Baseline Dataset</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
+            <button
+              type="button"
+              onClick={handleExecuteDefaultReset}
+              disabled={isRestoring}
+              className="px-3.5 py-2 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-medium flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 self-end sm:self-center"
+            >
+              {isRestoring && restoreActionType === 'default' ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Resetting...</span>
+                </>
+              ) : (
+                <>
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset Baseline</span>
+                </>
+              )}
+            </button>
+          </section>
         </div>
 
-        {/* Modal Footer */}
-        <div className="px-5 py-3 bg-slate-50 border-t-2 border-slate-200 flex items-center justify-between shrink-0">
-          <div className="text-[11px] text-slate-500 font-medium flex items-center gap-1.5">
-            <Database className="w-3.5 h-3.5 text-slate-400" />
-            <span>Point-in-time recovery &bull; Goodenough College CAFM</span>
+        {/* Footer */}
+        <div className="px-5 py-3 bg-slate-50 dark:bg-slate-900/90 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+            <Database className="w-3.5 h-3.5" />
+            <span>Estates CAFM · Point-in-time recovery</span>
           </div>
           <button
             type="button"
             onClick={onClose}
             disabled={isRestoring}
-            className="px-4 py-1.5 text-xs font-bold text-slate-700 hover:text-slate-900 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition cursor-pointer"
+            className="px-3.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
           >
             Cancel
           </button>

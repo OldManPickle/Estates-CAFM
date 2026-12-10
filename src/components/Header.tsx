@@ -31,7 +31,10 @@ import {
   History,
   KeyRound,
   ClipboardList,
-  UserCog
+  UserCog,
+  Sun,
+  Moon,
+  Search
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { 
@@ -41,6 +44,7 @@ import {
   isPinUser 
 } from '../utils/userAuth';
 import { ThemeMode } from '../utils/theme';
+import { CompanyRecord } from '../types';
 
 interface HeaderProps {
   onOpenNewAsset: () => void;
@@ -58,15 +62,20 @@ interface HeaderProps {
   onOpenBatchEdit: () => void;
   onCloneSelected?: () => void;
   selectedCount: number;
-  activeView: 'table' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users';
-  setActiveView: (view: 'table' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users') => void;
+  activeView: 'table' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users' | 'companies';
+  setActiveView: (view: 'table' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users' | 'companies') => void;
   lastSaved?: Date;
   saveStatus?: 'saved' | 'saving';
   contractorsCount?: number;
   activeCalloutsCount?: number;
   personalJobsOpenCount?: number;
   isAdmin?: boolean;
+  isSuperAdmin?: boolean;
+  userRoleLabel?: string;
   teamMembersCount?: number;
+  activeCompany?: CompanyRecord | null;
+  companies?: CompanyRecord[];
+  onSwitchCompany?: (companyId: string) => void;
   user?: User | null;
   cloudSyncStatus?: 'connected' | 'syncing' | 'disconnected' | 'error' | 'quota_exceeded';
   onOpenCloudSync?: () => void;
@@ -78,7 +87,7 @@ interface HeaderProps {
   onRetryCloudSync?: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({
+export const Header: React.FC<HeaderProps> = React.memo(({
   onOpenNewAsset,
   onOpenUpload,
   onOpenPpmScheduleImport,
@@ -102,7 +111,12 @@ export const Header: React.FC<HeaderProps> = ({
   activeCalloutsCount = 0,
   personalJobsOpenCount = 0,
   isAdmin = false,
+  isSuperAdmin = false,
+  userRoleLabel,
   teamMembersCount = 0,
+  activeCompany,
+  companies = [],
+  onSwitchCompany,
   user,
   cloudSyncStatus = 'disconnected',
   onOpenCloudSync,
@@ -114,17 +128,29 @@ export const Header: React.FC<HeaderProps> = ({
   onRetryCloudSync,
 }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [isCompanySwitcherOpen, setIsCompanySwitcherOpen] = useState(false);
+  const [companySearch, setCompanySearch] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const companySwitcherRef = useRef<HTMLDivElement>(null);
 
   const formattedSavedTime = lastSaved
     ? lastSaved.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : 'Just now';
 
-  // Close dropdown on outside click
+  const filteredCompanies = companySearch.trim()
+    ? companies.filter((c) =>
+        `${c.name} ${c.code}`.toLowerCase().includes(companySearch.trim().toLowerCase())
+      )
+    : companies;
+
+  // Close dropdowns on outside click
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setIsDropdownOpen(false);
+      }
+      if (companySwitcherRef.current && !companySwitcherRef.current.contains(event.target as Node)) {
+        setIsCompanySwitcherOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -141,13 +167,119 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="flex items-center gap-2.5">
               <img
                 src="/favicon.ico"
-                alt="Goodenough College Estates CAFM"
+                alt="Estates CAFM"
                 className="h-9 w-9 rounded-lg object-cover shadow-2xs shrink-0 border border-slate-200 dark:border-slate-700 bg-white"
               />
               <div className="flex items-center gap-2">
                 <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white">
                   Estates CAFM
                 </h1>
+                {user && isSuperAdmin && onSwitchCompany ? (
+                  <div className="relative" ref={companySwitcherRef}>
+                    <button
+                      id="company-switcher-btn"
+                      type="button"
+                      onClick={() => {
+                        setIsCompanySwitcherOpen((prev) => !prev);
+                        setCompanySearch('');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-blue-900 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded-lg transition cursor-pointer max-w-[220px]"
+                      title="Switch isolated company workspace (Super Admin)"
+                    >
+                      <Building2 className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
+                      <span className="truncate">{activeCompany?.name || 'Primary Workspace'}</span>
+                      <ChevronDown className={`w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0 transition-transform ${isCompanySwitcherOpen ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    {isCompanySwitcherOpen && (
+                      <div
+                        id="company-switcher-menu"
+                        className="absolute left-0 mt-2 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-50 overflow-hidden"
+                      >
+                        <div className="p-2 border-b border-slate-100 dark:border-slate-800">
+                          <div className="relative">
+                            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              type="text"
+                              value={companySearch}
+                              onChange={(e) => setCompanySearch(e.target.value)}
+                              placeholder="Switch company workspace..."
+                              className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="max-h-60 overflow-y-auto p-1 space-y-0.5">
+                          {filteredCompanies.length === 0 ? (
+                            <div className="px-3 py-3 text-center text-xs text-slate-500">
+                              No companies found
+                            </div>
+                          ) : (
+                            filteredCompanies.map((comp) => {
+                              const isSelected = comp.id === activeCompany?.id;
+                              return (
+                                <button
+                                  key={comp.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setIsCompanySwitcherOpen(false);
+                                    if (!isSelected) {
+                                      onSwitchCompany(comp.id);
+                                    }
+                                  }}
+                                  className={`w-full text-left flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs transition cursor-pointer ${
+                                    isSelected
+                                      ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-900 dark:text-blue-200 font-semibold'
+                                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                                  }`}
+                                >
+                                  <div className="min-w-0">
+                                    <div className="truncate flex items-center gap-1.5">
+                                      <span>{comp.name}</span>
+                                      {comp.status === 'suspended' && (
+                                        <span className="text-[9px] font-bold px-1 py-0.2 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
+                                          Suspended
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                                      {comp.code}
+                                    </div>
+                                  </div>
+                                  {isSelected && (
+                                    <Check className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
+                                  )}
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+
+                        <div className="p-1.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsCompanySwitcherOpen(false);
+                              setActiveView('companies');
+                            }}
+                            className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
+                          >
+                            <Building2 className="w-3.5 h-3.5" />
+                            <span>Manage Companies</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : user && activeCompany ? (
+                  <div
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg max-w-[200px]"
+                    title={`Isolated Company Workspace: ${activeCompany.name}`}
+                  >
+                    <Building2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                    <span className="truncate">{activeCompany.name}</span>
+                  </div>
+                ) : null}
               </div>
             </div>
 
@@ -313,10 +445,10 @@ export const Header: React.FC<HeaderProps> = ({
                 <PhoneCall className="w-3.5 h-3.5 text-rose-500" />
                 <span>Callouts</span>
                 {activeCalloutsCount !== undefined && activeCalloutsCount > 0 && (
-                  <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
+                  <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold font-mono tabular-nums ${
                     activeView === 'callouts'
                       ? 'bg-rose-500 text-white'
-                      : 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 animate-pulse'
+                      : 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300'
                   }`}>
                     {activeCalloutsCount}
                   </span>
@@ -380,7 +512,7 @@ export const Header: React.FC<HeaderProps> = ({
                       ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
-                  title="Admin User Management — Add and remove portal team members"
+                  title="User Management — Add and remove users for this company"
                 >
                   <UserCog className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span>Users</span>
@@ -393,6 +525,33 @@ export const Header: React.FC<HeaderProps> = ({
                       }`}
                     >
                       {teamMembersCount}
+                    </span>
+                  )}
+                </button>
+              )}
+
+              {isSuperAdmin && (
+                <button
+                  id="view-superadmin-companies-btn"
+                  onClick={() => setActiveView('companies')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    activeView === 'companies'
+                      ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                  title="Platform Super Admin — Create and manage isolated companies"
+                >
+                  <Building2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                  <span>Companies</span>
+                  {companies.length > 0 && (
+                    <span
+                      className={`px-1.5 py-0.2 rounded text-[10px] font-semibold font-mono tabular-nums ${
+                        activeView === 'companies'
+                          ? 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300'
+                          : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {companies.length}
                     </span>
                   )}
                 </button>
@@ -470,15 +629,15 @@ export const Header: React.FC<HeaderProps> = ({
                         setIsDropdownOpen(false);
                         onOpenUpload();
                       }}
-                      className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-blue-50 hover:text-blue-900 rounded-lg transition-colors cursor-pointer"
+                      className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-900 dark:hover:text-blue-300 rounded-lg transition-colors cursor-pointer"
                       role="menuitem"
                     >
-                      <div className="p-1.5 bg-blue-100 text-blue-800 rounded">
+                      <div className="p-1.5 bg-blue-100 dark:bg-blue-950/80 text-blue-800 dark:text-blue-300 rounded">
                         <UploadCloud className="w-4 h-4" />
                       </div>
                       <div>
-                        <div className="font-semibold text-slate-900">Import Asset Register</div>
-                        <div className="text-[10px] text-slate-400">Upload Excel (.xlsx) register</div>
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">Import Asset Register</div>
+                        <div className="text-[10px] text-slate-400 dark:text-slate-500">Upload Excel (.xlsx) register</div>
                       </div>
                     </button>
 
@@ -489,18 +648,18 @@ export const Header: React.FC<HeaderProps> = ({
                           setIsDropdownOpen(false);
                           onOpenPpmScheduleImport();
                         }}
-                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-rose-50 hover:text-rose-950 rounded-lg transition-colors cursor-pointer"
+                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-rose-50 dark:hover:bg-slate-800 hover:text-rose-950 dark:hover:text-rose-300 rounded-lg transition-colors cursor-pointer"
                         role="menuitem"
                       >
-                        <div className="p-1.5 bg-rose-100 text-rose-800 rounded">
+                        <div className="p-1.5 bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300 rounded">
                           <CalendarRange className="w-4 h-4" />
                         </div>
                         <div>
-                          <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                          <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                             <span>Import PPM Schedule</span>
-                            <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-rose-100 text-rose-700">SFG20</span>
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300">SFG20</span>
                           </div>
-                          <div className="text-[10px] text-slate-400">Update frequencies, due dates &amp; service schedules</div>
+                          <div className="text-[10px] text-slate-400 dark:text-slate-500">Update frequencies, due dates &amp; service schedules</div>
                         </div>
                       </button>
                     )}
@@ -512,18 +671,18 @@ export const Header: React.FC<HeaderProps> = ({
                           setIsDropdownOpen(false);
                           onOpenContractorImport();
                         }}
-                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-emerald-50 hover:text-emerald-950 rounded-lg transition-colors cursor-pointer"
+                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800 hover:text-emerald-950 dark:hover:text-emerald-300 rounded-lg transition-colors cursor-pointer"
                         role="menuitem"
                       >
-                        <div className="p-1.5 bg-emerald-100 text-emerald-800 rounded">
+                        <div className="p-1.5 bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 rounded">
                           <Users className="w-4 h-4" />
                         </div>
                         <div>
-                          <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                          <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                             <span>Import Contractors</span>
-                            <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-emerald-100 text-emerald-700">CAFM</span>
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">CAFM</span>
                           </div>
-                          <div className="text-[10px] text-slate-400">Upload contractor directory &amp; vendor contacts</div>
+                          <div className="text-[10px] text-slate-400 dark:text-slate-500">Upload contractor directory &amp; vendor contacts</div>
                         </div>
                       </button>
                     )}
@@ -531,8 +690,8 @@ export const Header: React.FC<HeaderProps> = ({
 
                   {/* Export Section */}
                   <div className="px-1 py-1">
-                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Export & Reports
+                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                      Export &amp; Reports
                     </div>
 
                     {onExportPpmSchedule && (
@@ -542,18 +701,18 @@ export const Header: React.FC<HeaderProps> = ({
                           setIsDropdownOpen(false);
                           onExportPpmSchedule();
                         }}
-                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-rose-50 hover:text-rose-950 rounded-lg transition-colors cursor-pointer"
+                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-rose-50 dark:hover:bg-slate-800 hover:text-rose-950 dark:hover:text-rose-300 rounded-lg transition-colors cursor-pointer"
                         role="menuitem"
                       >
-                        <div className="p-1.5 bg-rose-100 text-rose-800 rounded">
-                          <ShieldCheck className="w-4 h-4 text-rose-700" />
+                        <div className="p-1.5 bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300 rounded">
+                          <ShieldCheck className="w-4 h-4 text-rose-700 dark:text-rose-300" />
                         </div>
                         <div>
-                          <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                          <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                             <span>Export PPM Schedule &amp; Matrix</span>
-                            <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-rose-100 text-rose-700">52-Wk</span>
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300">52-Wk</span>
                           </div>
-                          <div className="text-[10px] text-slate-400">Statutory schedule workbook with 52-week plan (.xlsx)</div>
+                          <div className="text-[10px] text-slate-400 dark:text-slate-500">Statutory schedule workbook with 52-week plan (.xlsx)</div>
                         </div>
                       </button>
                     )}
@@ -564,15 +723,15 @@ export const Header: React.FC<HeaderProps> = ({
                         setIsDropdownOpen(false);
                         onExport();
                       }}
-                      className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-emerald-50 hover:text-emerald-900 rounded-lg transition-colors cursor-pointer"
+                      className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800 hover:text-emerald-900 dark:hover:text-emerald-300 rounded-lg transition-colors cursor-pointer"
                       role="menuitem"
                     >
-                      <div className="p-1.5 bg-emerald-100 text-emerald-800 rounded">
+                      <div className="p-1.5 bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 rounded">
                         <FileSpreadsheet className="w-4 h-4" />
                       </div>
                       <div>
-                        <div className="font-semibold text-slate-900">Export Excel (.xlsx)</div>
-                        <div className="text-[10px] text-slate-400">Full spreadsheet with SFG20 codes</div>
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">Export Excel (.xlsx)</div>
+                        <div className="text-[10px] text-slate-400 dark:text-slate-500">Full spreadsheet with SFG20 codes</div>
                       </div>
                     </button>
 
@@ -582,15 +741,15 @@ export const Header: React.FC<HeaderProps> = ({
                         setIsDropdownOpen(false);
                         onExportCsv();
                       }}
-                      className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-100 hover:text-slate-900 rounded-lg transition-colors cursor-pointer"
+                      className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors cursor-pointer"
                       role="menuitem"
                     >
-                      <div className="p-1.5 bg-slate-100 text-slate-700 rounded">
+                      <div className="p-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded">
                         <FileText className="w-4 h-4" />
                       </div>
                       <div>
-                        <div className="font-semibold text-slate-900">Export CSV (.csv)</div>
-                        <div className="text-[10px] text-slate-400">Standard comma-separated file</div>
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">Export CSV (.csv)</div>
+                        <div className="text-[10px] text-slate-400 dark:text-slate-500">Standard comma-separated file</div>
                       </div>
                     </button>
 
@@ -600,15 +759,15 @@ export const Header: React.FC<HeaderProps> = ({
                         setIsDropdownOpen(false);
                         onExportPdf();
                       }}
-                      className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-red-50 hover:text-red-900 rounded-lg transition-colors cursor-pointer"
+                      className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-red-50 dark:hover:bg-slate-800 hover:text-red-900 dark:hover:text-rose-300 rounded-lg transition-colors cursor-pointer"
                       role="menuitem"
                     >
-                      <div className="p-1.5 bg-red-100 text-red-800 rounded">
+                      <div className="p-1.5 bg-red-100 dark:bg-rose-950/80 text-red-800 dark:text-rose-300 rounded">
                         <FileCheck2 className="w-4 h-4" />
                       </div>
                       <div>
-                        <div className="font-semibold text-slate-900">Export PDF Audit Report</div>
-                        <div className="text-[10px] text-slate-400">Official compliance audit document</div>
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">Export PDF Audit Report</div>
+                        <div className="text-[10px] text-slate-400 dark:text-slate-500">Official compliance audit document</div>
                       </div>
                     </button>
 
@@ -619,15 +778,15 @@ export const Header: React.FC<HeaderProps> = ({
                           setIsDropdownOpen(false);
                           onOpenQRStickerSheet();
                         }}
-                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-cyan-50 hover:text-blue-950 rounded-lg transition-colors cursor-pointer"
+                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-cyan-50 dark:hover:bg-slate-800 hover:text-blue-950 dark:hover:text-cyan-300 rounded-lg transition-colors cursor-pointer"
                         role="menuitem"
                       >
-                        <div className="p-1.5 bg-cyan-100 text-blue-900 rounded">
+                        <div className="p-1.5 bg-cyan-100 dark:bg-cyan-950/80 text-blue-900 dark:text-cyan-300 rounded">
                           <QrCode className="w-4 h-4" />
                         </div>
                         <div>
-                          <div className="font-semibold text-slate-900">Print QR Sticker Sheet</div>
-                          <div className="text-[10px] text-slate-400">Printable asset tags with mobile passports</div>
+                          <div className="font-semibold text-slate-900 dark:text-slate-100">Print QR Sticker Sheet</div>
+                          <div className="text-[10px] text-slate-400 dark:text-slate-500">Printable asset tags with mobile passports</div>
                         </div>
                       </button>
                     )}
@@ -639,15 +798,15 @@ export const Header: React.FC<HeaderProps> = ({
                           setIsDropdownOpen(false);
                           onOpenCloudSync();
                         }}
-                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-blue-50 hover:text-blue-900 rounded-lg transition-colors cursor-pointer"
+                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-900 dark:hover:text-blue-300 rounded-lg transition-colors cursor-pointer"
                         role="menuitem"
                       >
-                        <div className="p-1.5 bg-blue-100 text-blue-900 rounded">
+                        <div className="p-1.5 bg-blue-100 dark:bg-blue-950/80 text-blue-900 dark:text-blue-300 rounded">
                           <Database className="w-4 h-4" />
                         </div>
                         <div>
-                          <div className="font-semibold text-slate-900">Database Snapshots &amp; Backups</div>
-                          <div className="text-[10px] text-slate-400">Point-in-time JSON snapshots with current date</div>
+                          <div className="font-semibold text-slate-900 dark:text-slate-100">Database Snapshots &amp; Backups</div>
+                          <div className="text-[10px] text-slate-400 dark:text-slate-500">Point-in-time JSON snapshots with current date</div>
                         </div>
                       </button>
                     )}
@@ -682,6 +841,24 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
               )}
             </div>
+
+            {/* Theme Toggle */}
+            {onThemeChange && (
+              <button
+                id="theme-toggle-btn"
+                type="button"
+                onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
+                className="p-1.5 text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors shadow-2xs cursor-pointer"
+                title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              >
+                {theme === 'dark' ? (
+                  <Sun className="w-4 h-4 text-amber-400" />
+                ) : (
+                  <Moon className="w-4 h-4 text-slate-600" />
+                )}
+              </button>
+            )}
 
             {/* Restore Cloud Backup / Reset Defaults */}
             <button
@@ -722,11 +899,11 @@ export const Header: React.FC<HeaderProps> = ({
                         {getUserDisplayName(user)}
                       </span>
                       <span className={`text-[9px] font-semibold block leading-tight ${
-                        isPinUser(user)
-                          ? 'text-blue-700 dark:text-blue-300'
-                          : 'text-emerald-700 dark:text-emerald-400'
+                        isSuperAdmin || isAdmin
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-blue-700 dark:text-blue-300'
                       }`}>
-                        {isPinUser(user) ? 'Standard User' : 'Admin'}
+                        {userRoleLabel || (isPinUser(user) ? 'Standard User' : getUserRoleLabel(user))}
                       </span>
                     </div>
                   </button>
@@ -758,4 +935,5 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
     </header>
   );
-};
+});
+Header.displayName = 'Header';
