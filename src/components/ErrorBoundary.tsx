@@ -1,6 +1,7 @@
 import React, { ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, ShieldAlert } from 'lucide-react';
 import { BRAND_ICON_SRC, BRAND_NAME } from '../utils/branding';
+import { isDynamicImportError } from '../utils/lazyWithRetry';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -57,6 +58,10 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   }
 
   handleReset = () => {
+    if (isDynamicImportError(this.state.error)) {
+      window.location.reload();
+      return;
+    }
     this.setState({ hasError: false, error: null });
   };
 
@@ -77,13 +82,14 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     const isQuotaError =
       firestoreInfo?.error?.toLowerCase().includes('quota') ||
       rawMessage.toLowerCase().includes('resource-exhausted');
+    const isChunkError = isDynamicImportError(this.state.error);
 
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-center justify-center p-4">
         <div className="max-w-lg w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-lg p-6 sm:p-8 space-y-5">
           <div className="flex items-start gap-3.5">
             <div className={`p-2.5 rounded-xl shrink-0 border ${
-              isPermissionError || isQuotaError
+              isPermissionError || isQuotaError || isChunkError
                 ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800 text-amber-600 dark:text-amber-400'
                 : 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400'
             }`}>
@@ -109,6 +115,8 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
                   ? 'Cloud Daily Quota Reached'
                   : isPermissionError
                   ? 'Cloud Access Restricted'
+                  : isChunkError
+                  ? 'Workspace Update Ready'
                   : 'Something went wrong'}
               </h1>
               <p className="text-sm text-slate-600 dark:text-slate-400 mt-1.5 leading-relaxed">
@@ -116,6 +124,8 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
                   ? 'The daily cloud database allowance has been reached. Your local data remains safe and you can continue working once you reload.'
                   : isPermissionError
                   ? 'Your current session does not have permission for this cloud action. Try returning to the workspace or signing in again.'
+                  : isChunkError
+                  ? 'A module could not be loaded because the app was updated or reconnected. Reload to load the latest version safely—your saved data is intact.'
                   : 'The workspace encountered an unexpected error. Your locally saved register data is intact.'}
               </p>
             </div>

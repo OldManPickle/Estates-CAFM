@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo, useRef, useDeferredValue, lazy, Suspense, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useDeferredValue, Suspense, useCallback } from 'react';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 import { AssetItem, BackupSectionKey, CompanyMemberRole, CompanyRecord, FilterState, PPMFrequency, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
 import { 
   loadStoredAssets, 
@@ -198,39 +199,39 @@ import {
   withTimeout,
 } from './firebase';
 
-// Lazy-loaded secondary views and modals to minimize initial JS payload
-const SummaryCards = lazy(() => import('./components/SummaryCards').then((m) => ({ default: m.SummaryCards })));
-const MonthlyPpmScheduleView = lazy(() => import('./components/ppm/MonthlyPpmScheduleView').then((m) => ({ default: m.MonthlyPpmScheduleView })));
-const ContractorsView = lazy(() => import('./components/contractors/ContractorsView').then((m) => ({ default: m.ContractorsView })));
-const CalloutLogView = lazy(() => import('./components/callouts/CalloutLogView').then((m) => ({ default: m.CalloutLogView })));
-const PersonalJobTrackerView = lazy(() => import('./components/personal-jobs/PersonalJobTrackerView').then((m) => ({ default: m.PersonalJobTrackerView })));
-const ChangeLogView = lazy(() => import('./components/changelog/ChangeLogView').then((m) => ({ default: m.ChangeLogView })));
-const UserManagementView = lazy(() => import('./components/admin/UserManagementView').then((m) => ({ default: m.UserManagementView })));
-const CompaniesManagementView = lazy(() => import('./components/admin/CompaniesManagementView').then((m) => ({ default: m.CompaniesManagementView })));
+// Lazy-loaded secondary views and modals with automatic retry & stale-chunk recovery
+const SummaryCards = lazyWithRetry(() => import('./components/SummaryCards').then((m) => ({ default: m.SummaryCards })));
+const MonthlyPpmScheduleView = lazyWithRetry(() => import('./components/ppm/MonthlyPpmScheduleView').then((m) => ({ default: m.MonthlyPpmScheduleView })));
+const ContractorsView = lazyWithRetry(() => import('./components/contractors/ContractorsView').then((m) => ({ default: m.ContractorsView })));
+const CalloutLogView = lazyWithRetry(() => import('./components/callouts/CalloutLogView').then((m) => ({ default: m.CalloutLogView })));
+const PersonalJobTrackerView = lazyWithRetry(() => import('./components/personal-jobs/PersonalJobTrackerView').then((m) => ({ default: m.PersonalJobTrackerView })));
+const ChangeLogView = lazyWithRetry(() => import('./components/changelog/ChangeLogView').then((m) => ({ default: m.ChangeLogView })));
+const UserManagementView = lazyWithRetry(() => import('./components/admin/UserManagementView').then((m) => ({ default: m.UserManagementView })));
+const CompaniesManagementView = lazyWithRetry(() => import('./components/admin/CompaniesManagementView').then((m) => ({ default: m.CompaniesManagementView })));
 
-const AssetEditWindowModal = lazy(() => import('./components/AssetEditWindowModal').then((m) => ({ default: m.AssetEditWindowModal })));
-const BatchEditModal = lazy(() => import('./components/BatchEditModal').then((m) => ({ default: m.BatchEditModal })));
-const FileUploadModal = lazy(() => import('./components/FileUploadModal').then((m) => ({ default: m.FileUploadModal })));
-const ImportPpmScheduleModal = lazy(() => import('./components/ImportPpmScheduleModal').then((m) => ({ default: m.ImportPpmScheduleModal })));
-const DeletePpmScheduleModal = lazy(() => import('./components/DeletePpmScheduleModal').then((m) => ({ default: m.DeletePpmScheduleModal })));
-const CompletePpmModal = lazy(() => import('./components/ppm/CompletePpmModal').then((m) => ({ default: m.CompletePpmModal })));
-const FrameworkGuideModal = lazy(() => import('./components/FrameworkGuideModal').then((m) => ({ default: m.FrameworkGuideModal })));
-const UserGuideModal = lazy(() => import('./components/UserGuideModal').then((m) => ({ default: m.UserGuideModal })));
-const AssetPassportModal = lazy(() => import('./components/AssetPassportModal').then((m) => ({ default: m.AssetPassportModal })));
-const QRStickerModal = lazy(() => import('./components/QRStickerModal').then((m) => ({ default: m.QRStickerModal })));
-const AssetCreationWindowModal = lazy(() => import('./components/AssetCreationWindowModal').then((m) => ({ default: m.AssetCreationWindowModal })));
-const CloneAssetConfirmationModal = lazy(() => import('./components/CloneAssetConfirmationModal').then((m) => ({ default: m.CloneAssetConfirmationModal })));
-const ContractorModal = lazy(() => import('./components/contractors/ContractorModal').then((m) => ({ default: m.ContractorModal })));
-const ContractorPassportModal = lazy(() => import('./components/contractors/ContractorPassportModal').then((m) => ({ default: m.ContractorPassportModal })));
-const ContractorImportModal = lazy(() => import('./components/contractors/ContractorImportModal').then((m) => ({ default: m.ContractorImportModal })));
-const EmergencyDirectoryModal = lazy(() => import('./components/contractors/EmergencyDirectoryModal').then((m) => ({ default: m.EmergencyDirectoryModal })));
-const ContractorDeleteConfirmModal = lazy(() => import('./components/contractors/ContractorDeleteConfirmModal').then((m) => ({ default: m.ContractorDeleteConfirmModal })));
-const NewCalloutModal = lazy(() => import('./components/callouts/NewCalloutModal').then((m) => ({ default: m.NewCalloutModal })));
-const UpdateCalloutModal = lazy(() => import('./components/callouts/UpdateCalloutModal').then((m) => ({ default: m.UpdateCalloutModal })));
-const CalloutDetailModal = lazy(() => import('./components/callouts/CalloutDetailModal').then((m) => ({ default: m.CalloutDetailModal })));
-const PersonalJobModal = lazy(() => import('./components/personal-jobs/PersonalJobModal').then((m) => ({ default: m.PersonalJobModal })));
-const CloudSyncModal = lazy(() => import('./components/CloudSyncModal').then((m) => ({ default: m.CloudSyncModal })));
-const RestoreBackupModal = lazy(() => import('./components/RestoreBackupModal').then((m) => ({ default: m.RestoreBackupModal })));
+const AssetEditWindowModal = lazyWithRetry(() => import('./components/AssetEditWindowModal').then((m) => ({ default: m.AssetEditWindowModal })));
+const BatchEditModal = lazyWithRetry(() => import('./components/BatchEditModal').then((m) => ({ default: m.BatchEditModal })));
+const FileUploadModal = lazyWithRetry(() => import('./components/FileUploadModal').then((m) => ({ default: m.FileUploadModal })));
+const ImportPpmScheduleModal = lazyWithRetry(() => import('./components/ImportPpmScheduleModal').then((m) => ({ default: m.ImportPpmScheduleModal })));
+const DeletePpmScheduleModal = lazyWithRetry(() => import('./components/DeletePpmScheduleModal').then((m) => ({ default: m.DeletePpmScheduleModal })));
+const CompletePpmModal = lazyWithRetry(() => import('./components/ppm/CompletePpmModal').then((m) => ({ default: m.CompletePpmModal })));
+const FrameworkGuideModal = lazyWithRetry(() => import('./components/FrameworkGuideModal').then((m) => ({ default: m.FrameworkGuideModal })));
+const UserGuideModal = lazyWithRetry(() => import('./components/UserGuideModal').then((m) => ({ default: m.UserGuideModal })));
+const AssetPassportModal = lazyWithRetry(() => import('./components/AssetPassportModal').then((m) => ({ default: m.AssetPassportModal })));
+const QRStickerModal = lazyWithRetry(() => import('./components/QRStickerModal').then((m) => ({ default: m.QRStickerModal })));
+const AssetCreationWindowModal = lazyWithRetry(() => import('./components/AssetCreationWindowModal').then((m) => ({ default: m.AssetCreationWindowModal })));
+const CloneAssetConfirmationModal = lazyWithRetry(() => import('./components/CloneAssetConfirmationModal').then((m) => ({ default: m.CloneAssetConfirmationModal })));
+const ContractorModal = lazyWithRetry(() => import('./components/contractors/ContractorModal').then((m) => ({ default: m.ContractorModal })));
+const ContractorPassportModal = lazyWithRetry(() => import('./components/contractors/ContractorPassportModal').then((m) => ({ default: m.ContractorPassportModal })));
+const ContractorImportModal = lazyWithRetry(() => import('./components/contractors/ContractorImportModal').then((m) => ({ default: m.ContractorImportModal })));
+const EmergencyDirectoryModal = lazyWithRetry(() => import('./components/contractors/EmergencyDirectoryModal').then((m) => ({ default: m.EmergencyDirectoryModal })));
+const ContractorDeleteConfirmModal = lazyWithRetry(() => import('./components/contractors/ContractorDeleteConfirmModal').then((m) => ({ default: m.ContractorDeleteConfirmModal })));
+const NewCalloutModal = lazyWithRetry(() => import('./components/callouts/NewCalloutModal').then((m) => ({ default: m.NewCalloutModal })));
+const UpdateCalloutModal = lazyWithRetry(() => import('./components/callouts/UpdateCalloutModal').then((m) => ({ default: m.UpdateCalloutModal })));
+const CalloutDetailModal = lazyWithRetry(() => import('./components/callouts/CalloutDetailModal').then((m) => ({ default: m.CalloutDetailModal })));
+const PersonalJobModal = lazyWithRetry(() => import('./components/personal-jobs/PersonalJobModal').then((m) => ({ default: m.PersonalJobModal })));
+const CloudSyncModal = lazyWithRetry(() => import('./components/CloudSyncModal').then((m) => ({ default: m.CloudSyncModal })));
+const RestoreBackupModal = lazyWithRetry(() => import('./components/RestoreBackupModal').then((m) => ({ default: m.RestoreBackupModal })));
 
 const ViewLoadingFallback: React.FC = () => (
   <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 flex items-center justify-center gap-3 text-sm font-medium text-slate-600 dark:text-slate-300 shadow-2xs">
