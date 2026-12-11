@@ -232,7 +232,7 @@ export async function parseContractorsFile(file: File): Promise<ContractorParseR
       'engineer',
     ]) || 'Operations Helpdesk';
 
-    const email = getCol(row, ['email', 'emailaddress', 'contactemail', 'mail', 'helpdeskemail']) || 'estates-records@goodenough.ac.uk';
+    const email = getCol(row, ['email', 'emailaddress', 'contactemail', 'mail', 'helpdeskemail']) || 'estates-records@jamcollege.ac.uk';
 
     const officePhone = getCol(row, [
       'officephone',

@@ -52,7 +52,11 @@ import {
   buildPinSyntheticEmail,
   generateNewCompanyId,
   getActiveCompanyId,
+  needsLegacyBrandTextMigration,
+  needsLegacyCompanyRename,
   normalizeCompanyCode,
+  normalizeLegacyBrandText,
+  normalizeLegacyCompanyName,
   sanitizeCompanyId,
   scopedStorageKey,
 } from './utils/companyContext';
@@ -92,7 +96,8 @@ export interface FirestoreErrorInfo {
 }
 
 const QUOTA_COOLDOWN_STORAGE_KEY = 'estates_cafm_quota_cooldown_until_v1';
-const DEFAULT_COMPANY_BOOTSTRAPPED_KEY = 'estates_cafm_default_company_bootstrapped_v1';
+const DEFAULT_COMPANY_BOOTSTRAPPED_KEY = 'estates_cafm_default_company_bootstrapped_v2';
+const LEGACY_COMPANY_RENAME_MIGRATED_KEY = 'jam_college_cloud_brand_migration_v2';
 const QUOTA_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes cooldown before automatic retry (manual Retry clears immediately)
 
 export function isQuotaCooldownActive(): boolean {
@@ -377,7 +382,7 @@ export async function lookupCompanyByCode(rawCode: string): Promise<CompanyCodeL
         return {
           code: data.code || code,
           companyId: data.companyId,
-          companyName: data.companyName || data.companyId,
+          companyName: normalizeLegacyCompanyName(data.companyName || data.companyId, data.companyId),
           status: data.status === 'suspended' ? 'suspended' : 'active',
           updatedAt: data.updatedAt || new Date().toISOString(),
         };
@@ -443,18 +448,44 @@ export async function ensureDefaultCompanyBootstrapped(createdBy: string): Promi
 
   if (snap.exists()) {
     const data = snap.data() as CompanyRecord;
+    const normalizedName = normalizeLegacyCompanyName(data.name, DEFAULT_COMPANY_ID);
     const normalizedCode = normalizeCompanyCode(data.code || DEFAULT_COMPANY_CODE);
     const codeRef = doc(db, COMPANY_CODES_PATH, normalizedCode);
     const codeSnap = await getDoc(codeRef);
-    if (!codeSnap.exists()) {
-      await setDoc(codeRef, {
-        code: normalizedCode,
-        companyId: DEFAULT_COMPANY_ID,
-        companyName: data.name || DEFAULT_COMPANY_NAME,
-        status: data.status || 'active',
-        updatedAt: nowIso,
-      });
+
+    const needsCompanyDocRename = needsLegacyCompanyRename(data.name, DEFAULT_COMPANY_ID);
+    const codeData = codeSnap.exists() ? (codeSnap.data() as CompanyCodeLookup) : null;
+    const needsCodeDocSync =
+      !codeSnap.exists() ||
+      (codeData?.companyName || '').trim() !== normalizedName;
+
+    let finalRecord: CompanyRecord = {
+      ...data,
+      name: normalizedName,
+    };
+
+    if (needsCompanyDocRename || needsCodeDocSync) {
+      const syncBatch = writeBatch(db);
+      if (needsCompanyDocRename) {
+        finalRecord = {
+          ...data,
+          name: normalizedName,
+          updatedAt: nowIso,
+        };
+        syncBatch.set(existingRef, cleanForFirestore(finalRecord));
+      }
+      if (needsCodeDocSync) {
+        syncBatch.set(codeRef, {
+          code: normalizedCode,
+          companyId: DEFAULT_COMPANY_ID,
+          companyName: normalizedName,
+          status: data.status || 'active',
+          updatedAt: nowIso,
+        });
+      }
+      await syncBatch.commit();
     }
+
     try {
       if (typeof localStorage !== 'undefined') {
         localStorage.setItem(DEFAULT_COMPANY_BOOTSTRAPPED_KEY, 'true');
@@ -462,7 +493,7 @@ export async function ensureDefaultCompanyBootstrapped(createdBy: string): Promi
     } catch {
       // ignore
     }
-    return data;
+    return finalRecord;
   }
 
   const defaultRecord: CompanyRecord = {
@@ -507,7 +538,13 @@ export async function fetchCompanyById(companyId: string): Promise<CompanyRecord
   try {
     const snap = await getDoc(doc(db, COMPANIES_PATH, cid));
     if (snap.exists()) {
-      return snap.data() as CompanyRecord;
+      const data = snap.data() as CompanyRecord;
+      return {
+        ...data,
+        name: normalizeLegacyCompanyName(data.name, data.id || cid),
+        notes: data.notes ? normalizeLegacyBrandText(data.notes) : data.notes,
+        industry: data.industry ? normalizeLegacyBrandText(data.industry) : data.industry,
+      };
     }
   } catch (err) {
     if (isFirestoreQuotaError(err)) {
@@ -538,6 +575,122 @@ function sortCompaniesList(items: CompanyRecord[]): CompanyRecord[] {
 }
 
 /**
+ * One-time Super Admin migration: updates any Firestore company record, company code lookup,
+ * user_memberships entry, or primary team roster entry still referencing legacy
+ * "Goodenough College" / "William Goodenough House" / "@goodenough.ac.uk" to "JAM College".
+ */
+export async function migrateLegacyCompanyNamesInCloud(): Promise<void> {
+  try {
+    if (
+      typeof localStorage !== 'undefined' &&
+      localStorage.getItem(LEGACY_COMPANY_RENAME_MIGRATED_KEY) === 'true'
+    ) {
+      return;
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  try {
+    // 1. Migrate /companies and synced /company_codes documents
+    const snapshot = await getDocs(query(collection(db, COMPANIES_PATH), limit(100)));
+    const companyTargets: CompanyRecord[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as CompanyRecord;
+      if (
+        data &&
+        data.id &&
+        (needsLegacyCompanyRename(data.name, data.id) ||
+          needsLegacyBrandTextMigration(data.notes) ||
+          needsLegacyBrandTextMigration(data.industry))
+      ) {
+        companyTargets.push(data);
+      }
+    });
+
+    for (const company of companyTargets) {
+      await updateCompanyInCloud(company, {
+        name: normalizeLegacyCompanyName(company.name, company.id),
+        notes: company.notes ? normalizeLegacyBrandText(company.notes) : company.notes,
+        industry: company.industry ? normalizeLegacyBrandText(company.industry) : company.industry,
+      });
+    }
+
+    // 2. Migrate /user_memberships documents (preserving immutable uid, companyId, createdAt)
+    const membershipsSnap = await getDocs(
+      query(collection(db, USER_MEMBERSHIPS_PATH), limit(200))
+    );
+    const membershipTargets: UserMembershipRecord[] = [];
+    membershipsSnap.forEach((docSnap) => {
+      const data = docSnap.data() as UserMembershipRecord;
+      if (
+        data &&
+        data.uid &&
+        (needsLegacyBrandTextMigration(data.displayName) ||
+          needsLegacyBrandTextMigration(data.email))
+      ) {
+        membershipTargets.push(data);
+      }
+    });
+
+    const nowIso = new Date().toISOString();
+    for (const membership of membershipTargets) {
+      await upsertUserMembership({
+        ...membership,
+        displayName: normalizeLegacyBrandText(membership.displayName),
+        email: membership.email ? normalizeLegacyBrandText(membership.email) : membership.email,
+        updatedAt: nowIso,
+      });
+    }
+
+    // 3. Migrate primary default company /team_members roster entries if any mention legacy branding
+    const teamSnap = await getDocs(
+      query(companyCollectionRef(TEAM_MEMBERS_PATH, DEFAULT_COMPANY_ID), limit(200))
+    );
+    const teamTargets: ManagedTeamMember[] = [];
+    teamSnap.forEach((docSnap) => {
+      const data = docSnap.data() as ManagedTeamMember;
+      if (
+        data &&
+        data.id &&
+        data.username &&
+        (needsLegacyBrandTextMigration(data.name) ||
+          needsLegacyBrandTextMigration(data.jobTitle) ||
+          needsLegacyBrandTextMigration(data.email))
+      ) {
+        teamTargets.push(data);
+      }
+    });
+
+    for (const member of teamTargets) {
+      await saveTeamMemberToCloud(
+        {
+          ...member,
+          name: normalizeLegacyBrandText(member.name),
+          jobTitle: member.jobTitle ? normalizeLegacyBrandText(member.jobTitle) : member.jobTitle,
+          email: member.email ? normalizeLegacyBrandText(member.email) : member.email,
+          updatedAt: nowIso,
+        },
+        DEFAULT_COMPANY_ID
+      );
+    }
+
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(LEGACY_COMPANY_RENAME_MIGRATED_KEY, 'true');
+      }
+    } catch {
+      // ignore storage errors
+    }
+  } catch (err) {
+    if (isFirestoreQuotaError(err)) {
+      markQuotaExceededNow();
+    }
+    console.warn('Could not migrate legacy brand references in Firestore:', err);
+  }
+}
+
+/**
  * Quota-efficient one-time fetch of all companies (Super Admin only).
  */
 export async function fetchCompaniesOnce(): Promise<CompanyRecord[]> {
@@ -547,7 +700,12 @@ export async function fetchCompaniesOnce(): Promise<CompanyRecord[]> {
     snapshot.forEach((docSnap) => {
       const data = docSnap.data() as CompanyRecord;
       if (data && data.id && data.name) {
-        items.push(data);
+        items.push({
+          ...data,
+          name: normalizeLegacyCompanyName(data.name, data.id),
+          notes: data.notes ? normalizeLegacyBrandText(data.notes) : data.notes,
+          industry: data.industry ? normalizeLegacyBrandText(data.industry) : data.industry,
+        });
       }
     });
     return sortCompaniesList(items);
@@ -568,7 +726,12 @@ export function subscribeToCompanies(
       snapshot.forEach((docSnap) => {
         const data = docSnap.data() as CompanyRecord;
         if (data && data.id && data.name) {
-          items.push(data);
+          items.push({
+            ...data,
+            name: normalizeLegacyCompanyName(data.name, data.id),
+            notes: data.notes ? normalizeLegacyBrandText(data.notes) : data.notes,
+            industry: data.industry ? normalizeLegacyBrandText(data.industry) : data.industry,
+          });
         }
       });
       onData(sortCompaniesList(items));
@@ -717,12 +880,20 @@ export async function deleteCompanyInCloud(company: CompanyRecord): Promise<void
   }
 }
 
+function normalizeUserMembershipRecord(data: UserMembershipRecord): UserMembershipRecord {
+  return {
+    ...data,
+    displayName: normalizeLegacyBrandText(data.displayName),
+    email: data.email ? normalizeLegacyBrandText(data.email) : data.email,
+  };
+}
+
 export async function fetchUserMembership(uid: string): Promise<UserMembershipRecord | null> {
   if (!uid) return null;
   try {
     const snap = await getDoc(doc(db, USER_MEMBERSHIPS_PATH, uid));
     if (snap.exists()) {
-      return snap.data() as UserMembershipRecord;
+      return normalizeUserMembershipRecord(snap.data() as UserMembershipRecord);
     }
     return null;
   } catch (err) {
@@ -740,7 +911,11 @@ export function subscribeToUserMembership(
   return onSnapshot(
     ref,
     (snap) => {
-      onData(snap.exists() ? (snap.data() as UserMembershipRecord) : null);
+      onData(
+        snap.exists()
+          ? normalizeUserMembershipRecord(snap.data() as UserMembershipRecord)
+          : null
+      );
     },
     (error) => {
       if (onError) {
@@ -756,10 +931,12 @@ export async function upsertUserMembership(record: UserMembershipRecord): Promis
     companyId: resolveCompanyId(record.companyId),
     memberId: sanitizeDocId(record.memberId),
     username: record.username.trim().toLowerCase().slice(0, 64),
-    displayName: record.displayName.trim().slice(0, 128),
+    displayName: normalizeLegacyBrandText(record.displayName).trim().slice(0, 128),
     role: record.role === 'company_admin' ? 'company_admin' : 'standard',
     status: record.status === 'revoked' ? 'revoked' : 'active',
-    email: record.email?.trim().toLowerCase().slice(0, 200) || undefined,
+    email: record.email
+      ? normalizeLegacyBrandText(record.email).trim().toLowerCase().slice(0, 200)
+      : undefined,
     createdAt: (record.createdAt || new Date().toISOString()).slice(0, 64),
     updatedAt: (record.updatedAt || new Date().toISOString()).slice(0, 64),
   });
@@ -818,7 +995,7 @@ let isCloudPurgeActive = false;
 export function setCloudPurgeActive(active: boolean, companyId?: string): void {
   isCloudPurgeActive = active;
   if (typeof localStorage !== 'undefined') {
-    const key = scopedStorageKey('goodenough_purge_in_progress', companyId);
+    const key = scopedStorageKey('jam_college_purge_in_progress', companyId);
     if (active) {
       localStorage.setItem(key, 'true');
     } else {
@@ -830,7 +1007,7 @@ export function setCloudPurgeActive(active: boolean, companyId?: string): void {
 export function isCloudPurgeInProgress(companyId?: string): boolean {
   if (isCloudPurgeActive) return true;
   if (typeof localStorage !== 'undefined') {
-    const key = scopedStorageKey('goodenough_purge_in_progress', companyId);
+    const key = scopedStorageKey('jam_college_purge_in_progress', companyId);
     return localStorage.getItem(key) === 'true';
   }
   return false;
@@ -2275,6 +2452,9 @@ export function subscribeToTeamMembers(
         if (data && data.username && data.name) {
           items.push({
             ...data,
+            name: normalizeLegacyBrandText(data.name),
+            jobTitle: data.jobTitle ? normalizeLegacyBrandText(data.jobTitle) : data.jobTitle,
+            email: data.email ? normalizeLegacyBrandText(data.email) : data.email,
             role: data.role === 'company_admin' ? 'company_admin' : 'standard',
             companyId: data.companyId || cid,
           });
@@ -2355,6 +2535,9 @@ export async function fetchTeamMembersFromCloud(companyId?: string): Promise<Man
       if (data && data.username && data.name) {
         items.push({
           ...data,
+          name: normalizeLegacyBrandText(data.name),
+          jobTitle: data.jobTitle ? normalizeLegacyBrandText(data.jobTitle) : data.jobTitle,
+          email: data.email ? normalizeLegacyBrandText(data.email) : data.email,
           role: data.role === 'company_admin' ? 'company_admin' : 'standard',
           companyId: data.companyId || cid,
         });

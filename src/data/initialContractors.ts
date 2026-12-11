@@ -15,7 +15,7 @@ export const INITIAL_GOODENOUGH_CONTRACTORS: ContractorSupplier[] = [
     slaLevel: 'Gold - 2hr Emergency Callout',
     insuranceExpiry: '2027-04-30',
     contractRenewalDate: '2027-03-31',
-    notes: 'BS EN 795 & LOLER 1998 certified fall arrest pull-testing and anchor maintenance across London House and William Goodenough House roofscapes.',
+    notes: 'BS EN 795 & LOLER 1998 certified fall arrest pull-testing and anchor maintenance across London House and JAM College House roofscapes.',
     createdAt: '2025-01-10T09:00:00.000Z',
     updatedAt: '2026-02-15T14:30:00.000Z',
   },

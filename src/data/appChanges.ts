@@ -5,7 +5,7 @@ import { getActiveCompanyId, scopedStorageKey } from '../utils/companyContext';
 
 export const APP_CHANGELOG: AppChangeLogEntry[] = [];
 
-const SESSION_CHANGES_STORAGE_KEY = 'goodenough_cafm_session_changes_v1';
+const SESSION_CHANGES_STORAGE_KEY = 'jam_college_cafm_session_changes_v1';
 
 export const mergeAndSortChangeLogs = (
   primary: SessionChangeLogEntry[],

@@ -16,14 +16,14 @@ import { calculateSummaryStats, sanitizeDocId } from './storage';
 import { extractComplianceRiskItems, extractPpmScheduleItems } from '../firebase';
 import { DEFAULT_COMPANY_ID, getActiveCompanyId, scopedStorageKey } from './companyContext';
 
-const SNAPSHOTS_STORAGE_KEY = 'goodenough_db_snapshots_v1';
-const LAST_AUTO_SNAPSHOT_KEY = 'goodenough_last_auto_snapshot_date_v1';
-const AUTO_SNAPSHOT_ENABLED_KEY = 'goodenough_auto_snapshot_enabled_v1';
-export const AUTO_PURGE_ENABLED_KEY = 'goodenough_auto_purge_snapshots_enabled_v1';
+const SNAPSHOTS_STORAGE_KEY = 'jam_college_db_snapshots_v1';
+const LAST_AUTO_SNAPSHOT_KEY = 'jam_college_last_auto_snapshot_date_v1';
+const AUTO_SNAPSHOT_ENABLED_KEY = 'jam_college_auto_snapshot_enabled_v1';
+export const AUTO_PURGE_ENABLED_KEY = 'jam_college_auto_purge_snapshots_enabled_v1';
 export const AUTO_PURGE_RETENTION_LIMIT = 7;
 const MAX_STORED_SNAPSHOTS = 35;
 
-const IDB_DB_NAME = 'goodenough_snapshots_idb_v1';
+const IDB_DB_NAME = 'jam_college_snapshots_idb_v1';
 const IDB_STORE_NAME = 'snapshots';
 
 export interface BackupSectionMeta {

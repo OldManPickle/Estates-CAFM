@@ -1,7 +1,74 @@
 export const DEFAULT_COMPANY_ID = 'goodenough';
 export const DEFAULT_COMPANY_CODE = 'ESTATES-HQ';
-export const DEFAULT_COMPANY_NAME = 'Estates CAFM — Primary';
+export const DEFAULT_COMPANY_NAME = 'JAM College';
 export const SUPER_ADMIN_EMAIL = 'cjvasta@gmail.com';
+
+const LEGACY_GOODENOUGH_COLLEGE_TEST = /goodenough\s+college/i;
+const LEGACY_GOODENOUGH_COLLEGE_REPLACE = /goodenough\s+college/gi;
+const LEGACY_WILLIAM_HOUSE_TEST = /william\s+goodenough\s+house/i;
+const LEGACY_WILLIAM_HOUSE_REPLACE = /william\s+goodenough\s+house/gi;
+const LEGACY_EMAIL_DOMAIN_TEST = /@goodenough\.ac\.uk/i;
+const LEGACY_EMAIL_DOMAIN_REPLACE = /@goodenough\.ac\.uk/gi;
+
+/**
+ * Normalizes any legacy "Goodenough College", "William Goodenough House",
+ * or "@goodenough.ac.uk" references inside company notes, user memberships, or display names.
+ */
+export function normalizeLegacyBrandText(value?: string | null): string {
+  if (!value) return '';
+  let next = value;
+  if (LEGACY_WILLIAM_HOUSE_TEST.test(next)) {
+    next = next.replace(LEGACY_WILLIAM_HOUSE_REPLACE, 'JAM College House');
+  }
+  if (LEGACY_GOODENOUGH_COLLEGE_TEST.test(next)) {
+    next = next.replace(LEGACY_GOODENOUGH_COLLEGE_REPLACE, 'JAM College');
+  }
+  if (LEGACY_EMAIL_DOMAIN_TEST.test(next)) {
+    next = next.replace(LEGACY_EMAIL_DOMAIN_REPLACE, '@jamcollege.ac.uk');
+  }
+  return next;
+}
+
+export function needsLegacyBrandTextMigration(value?: string | null): boolean {
+  if (!value) return false;
+  return normalizeLegacyBrandText(value) !== value;
+}
+
+/**
+ * Normalizes any legacy "Goodenough College" (or initial placeholder default workspace)
+ * company display name to "JAM College".
+ */
+export function normalizeLegacyCompanyName(
+  name?: string | null,
+  companyId?: string | null
+): string {
+  const trimmed = (name || '').trim();
+  if (!trimmed) {
+    return companyId === DEFAULT_COMPANY_ID ? DEFAULT_COMPANY_NAME : '';
+  }
+  const normalized = normalizeLegacyBrandText(trimmed);
+  if (normalized !== trimmed) {
+    return normalized;
+  }
+  if (
+    companyId === DEFAULT_COMPANY_ID &&
+    (trimmed.toLowerCase() === 'estates cafm — primary' ||
+      trimmed.toLowerCase() === 'estates cafm - primary' ||
+      trimmed.toLowerCase() === 'goodenough')
+  ) {
+    return DEFAULT_COMPANY_NAME;
+  }
+  return trimmed;
+}
+
+export function needsLegacyCompanyRename(
+  name?: string | null,
+  companyId?: string | null
+): boolean {
+  const trimmed = (name || '').trim();
+  if (!trimmed) return companyId === DEFAULT_COMPANY_ID;
+  return normalizeLegacyCompanyName(trimmed, companyId) !== trimmed;
+}
 
 const ACTIVE_COMPANY_STORAGE_KEY = 'estates_cafm_active_company_id_v1';
 const REMEMBERED_COMPANY_CODE_KEY = 'estates_cafm_remembered_company_code_v1';

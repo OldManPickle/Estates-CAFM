@@ -5,7 +5,7 @@ import { AssetItem } from '../types';
  * Generate a direct web URL that opens the read-only asset passport when scanned.
  */
 export function getAssetScanUrl(assetId: string): string {
-  if (typeof window === 'undefined') return `https://goodenough-estates.ac.uk/?asset=${encodeURIComponent(assetId)}`;
+  if (typeof window === 'undefined') return `https://jamcollege-estates.ac.uk/?asset=${encodeURIComponent(assetId)}`;
   
   const origin = window.location.origin;
   const pathname = window.location.pathname;

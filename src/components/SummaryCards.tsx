@@ -64,7 +64,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = React.memo(({
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
   const [viewTab, setViewTab] = useState<SummaryViewTab>(() => {
     try {
-      const saved = localStorage.getItem('goodenough_risk_view_tab');
+      const saved = localStorage.getItem('jam_college_risk_view_tab');
       if (saved === 'cards' || saved === 'health_heatmap' || saved === 'combined') {
         return saved;
       }
@@ -78,7 +78,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = React.memo(({
   const handleSelectViewTab = (tab: SummaryViewTab) => {
     setViewTab(tab);
     try {
-      localStorage.setItem('goodenough_risk_view_tab', tab);
+      localStorage.setItem('jam_college_risk_view_tab', tab);
     } catch {
       // ignore
     }

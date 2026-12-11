@@ -57,7 +57,7 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = React.memo(
         try {
           new Notification('⚠️ Estates Compliance Alert: Overdue Assets', {
             body: `${overdueCount} assets (${statutoryCount} Statutory / Legal) are past their PPM due dates and require immediate action.`,
-            tag: 'goodenough-overdue-alert',
+            tag: 'jam-college-overdue-alert',
           });
           hasTriggeredInitialNotification.current = true;
         } catch (e) {
@@ -82,7 +82,7 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = React.memo(
       if (permission === 'granted') {
         new Notification('⚠️ Estates Compliance Alert: Overdue Assets', {
           body: `${overdueCount} assets (${statutoryCount} Statutory) are overdue for maintenance. Immediate attention required.`,
-          tag: 'goodenough-overdue-alert-manual',
+          tag: 'jam-college-overdue-alert-manual',
         });
         hasTriggeredInitialNotification.current = true;
       } else if (permission === 'denied') {

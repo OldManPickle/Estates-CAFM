@@ -691,7 +691,7 @@ export function downloadSamplePpmScheduleTemplate(): void {
     ],
     [
       'BOIL-01',
-      'William Goodenough House',
+      'JAM College House',
       'Basement Boiler House',
       'Commercial Condensing Gas Boiler 1',
       'Annual',
@@ -721,7 +721,7 @@ export function downloadSamplePpmScheduleTemplate(): void {
     ],
     [
       'LIFT-PASS-01',
-      'William Goodenough House',
+      'JAM College House',
       'Central Core Lift Shaft',
       'Passenger Lift 1 (LOLER 6-Month)',
       'Semi-Annual',

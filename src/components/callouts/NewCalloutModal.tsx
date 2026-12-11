@@ -16,6 +16,7 @@ import {
 import { AssetItem, ContractorSupplier, CalloutRecord, CalloutPriority } from '../../types';
 import { generateNextCalloutReference } from '../../utils/calloutStorage';
 import { findMatchingContractor } from '../../utils/storage';
+import { getActiveCompanyId } from '../../utils/companyContext';
 
 interface NewCalloutModalProps {
   isOpen: boolean;
@@ -141,7 +142,7 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
       loggedBy: loggedBy.trim() || 'Estates Staff',
       updatedAt: new Date().toISOString(),
       updatedBy: currentUser || 'Estates Staff',
-      orgId: 'goodenough',
+      orgId: getActiveCompanyId(),
     };
 
     onSave(newRecord);

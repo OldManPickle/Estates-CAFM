@@ -5,16 +5,16 @@ import { toNaturalLanguageSystem } from './assetSystems';
 import { inferSFG20Code, getSFG20Code, inferSFG20Frequency } from './sfg20Codes';
 import { DEFAULT_COMPANY_ID, getActiveCompanyId, scopedStorageKey } from './companyContext';
 
-const STORAGE_KEY = 'goodenough_college_asset_ppm_register_v1';
-const CONTRACTORS_STORAGE_KEY = 'goodenough_college_contractors_v1';
-const PURGED_SENTINEL_KEY = 'goodenough_system_purged';
-const PURGE_IN_PROGRESS_KEY = 'goodenough_purge_in_progress';
+const STORAGE_KEY = 'jam_college_asset_ppm_register_v1';
+const CONTRACTORS_STORAGE_KEY = 'jam_college_contractors_v1';
+const PURGED_SENTINEL_KEY = 'jam_college_system_purged';
+const PURGE_IN_PROGRESS_KEY = 'jam_college_purge_in_progress';
 
 // Proactively purge obsolete or heavy matrix caches to guarantee browser storage quota
 try {
   if (typeof localStorage !== 'undefined') {
-    localStorage.removeItem('goodenough_college_ppm_matrix_v1');
-    localStorage.removeItem('goodenough_db_snapshots_v1');
+    localStorage.removeItem('jam_college_ppm_matrix_v1');
+    localStorage.removeItem('jam_college_db_snapshots_v1');
   }
 } catch {
   // ignore
@@ -402,8 +402,8 @@ export function saveAssetsToStorage(assets: AssetItem[], companyId?: string): vo
     console.warn('First attempt to save assets to localStorage failed, executing quota cleanup:', err);
     try {
       // Purge non-essential caches
-      localStorage.removeItem('goodenough_college_ppm_matrix_v1');
-      localStorage.removeItem('goodenough_db_snapshots_v1');
+      localStorage.removeItem('jam_college_ppm_matrix_v1');
+      localStorage.removeItem('jam_college_db_snapshots_v1');
       
       // Retry saving
       localStorage.setItem(key, JSON.stringify(assets));
@@ -498,7 +498,7 @@ export function saveContractorsToStorage(contractors: ContractorSupplier[], comp
   } catch (err: unknown) {
     console.warn('First attempt to save contractors failed, attempting quota cleanup:', err);
     try {
-      localStorage.removeItem('goodenough_college_ppm_matrix_v1');
+      localStorage.removeItem('jam_college_ppm_matrix_v1');
       localStorage.setItem(key, JSON.stringify(contractors));
     } catch (finalErr: unknown) {
       console.warn('Unable to persist contractors to localStorage due to browser storage quota.', finalErr);
@@ -527,9 +527,9 @@ export function purgeSystemStorage(companyId?: string): void {
     localStorage.setItem(scopedStorageKey(PURGED_SENTINEL_KEY, cid), 'true');
     localStorage.setItem(scopedStorageKey(STORAGE_KEY, cid), JSON.stringify([]));
     localStorage.setItem(scopedStorageKey(CONTRACTORS_STORAGE_KEY, cid), JSON.stringify([]));
-    localStorage.removeItem(scopedStorageKey('goodenough_college_ppm_matrix_v1', cid));
-    localStorage.removeItem(scopedStorageKey('goodenough_db_snapshots_v1', cid));
-    localStorage.removeItem(scopedStorageKey('goodenough_last_auto_snapshot_date_v1', cid));
+    localStorage.removeItem(scopedStorageKey('jam_college_ppm_matrix_v1', cid));
+    localStorage.removeItem(scopedStorageKey('jam_college_db_snapshots_v1', cid));
+    localStorage.removeItem(scopedStorageKey('jam_college_last_auto_snapshot_date_v1', cid));
   } catch (err) {
     console.error('Error during purgeSystemStorage:', err);
   }

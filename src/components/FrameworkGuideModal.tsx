@@ -1,5 +1,27 @@
-import React from 'react';
-import { X, Zap, ShieldAlert, AlertTriangle, Info, BookOpen, Layers, CheckCircle2, Cpu, FileSpreadsheet } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  X,
+  Zap,
+  ShieldAlert,
+  AlertTriangle,
+  Info,
+  BookOpen,
+  Layers,
+  CheckCircle2,
+  Cpu,
+  FileSpreadsheet,
+  Search,
+  CalendarRange,
+  PhoneCall,
+  ClipboardList,
+  Activity,
+  Users,
+  History,
+  Building2,
+  QrCode,
+  MessageSquareText,
+  Sparkles,
+} from 'lucide-react';
 import { STANDARD_ASSET_SYSTEMS, SYSTEM_DISCIPLINE_COVERAGE } from '../utils/assetSystems';
 import { SFG20_CODES } from '../utils/sfg20Codes';
 
@@ -8,234 +30,727 @@ interface FrameworkGuideModalProps {
   onClose: () => void;
 }
 
+type StandardsTabId = 'core' | 'sfg20' | 'bsria' | 'data-rules' | 'platform-map';
+
+const TABS: { id: StandardsTabId; label: string; shortLabel: string; icon: React.ElementType }[] = [
+  { id: 'core', label: 'CLOC & PLR Principles', shortLabel: 'CLOC & PLR', icon: Zap },
+  { id: 'sfg20', label: 'SFG20 Tiers & Codes', shortLabel: 'SFG20', icon: ShieldAlert },
+  { id: 'bsria', label: 'BSRIA Risk Scale (1–5)', shortLabel: 'BSRIA Risk', icon: Activity },
+  { id: 'data-rules', label: 'Clean Data & Disciplines', shortLabel: 'Data Rules', icon: Cpu },
+  { id: 'platform-map', label: 'Where Standards Live', shortLabel: 'App Map', icon: Layers },
+];
+
+const BSRIA_LEVELS = [
+  {
+    score: 5,
+    name: 'Critical',
+    summary: 'Life safety or full campus shutdown risk',
+    dot: 'bg-red-600 dark:bg-red-500',
+    scoreColor: 'text-red-700 dark:text-red-400',
+    examples: 'Fire alarm panels, gas safety valves, passenger lifts, main HV/LV switchgear, Legionella hot water.',
+    action: 'Never let go overdue. Escalate immediately if a visit slips.',
+  },
+  {
+    score: 4,
+    name: 'High',
+    summary: 'Major building service loss if equipment fails',
+    dot: 'bg-orange-500 dark:bg-orange-400',
+    scoreColor: 'text-orange-700 dark:text-orange-400',
+    examples: 'Main heating boilers, roof chillers, primary booster pumps, main kitchen extraction.',
+    action: 'Book contractors 2 weeks ahead; log same-day reactive callout on fault.',
+  },
+  {
+    score: 3,
+    name: 'Moderate',
+    summary: 'Affects one wing, floor, or local plant zone',
+    dot: 'bg-amber-500 dark:bg-amber-400',
+    scoreColor: 'text-amber-700 dark:text-amber-400',
+    examples: 'Local air handling units (AHUs), secondary pumps, split AC units, CCTV servers.',
+    action: 'Keep on normal monthly PPM schedule; re-book within 7 days if missed.',
+  },
+  {
+    score: 2,
+    name: 'Low',
+    summary: 'Minor inconvenience with an easy backup',
+    dot: 'bg-blue-600 dark:bg-blue-400',
+    scoreColor: 'text-blue-700 dark:text-blue-400',
+    examples: 'Duty/standby equipment with built-in redundancy, small local extract fans.',
+    action: 'Bundle with routine contractor site visits during the scheduled month.',
+  },
+  {
+    score: 1,
+    name: 'Minimal',
+    summary: 'Comfort, appearance, or reserve equipment',
+    dot: 'bg-slate-400 dark:bg-slate-500',
+    scoreColor: 'text-slate-600 dark:text-slate-400',
+    examples: 'Decorative lighting, historic fixtures, spare standby units.',
+    action: 'Maintain on an annual or opportunistic schedule.',
+  },
+];
+
+const MODULE_ALIGNMENT_ROWS = [
+  {
+    icon: Layers,
+    module: 'Register',
+    location: 'Main Tab',
+    plainRole: 'Master list of every physical asset, its SFG20 tier, BSRIA score, contractor, and QR sticker.',
+    standardEnforced: 'SFG20 Coding · BSRIA 1–5 · Virtual Parent Segregation',
+  },
+  {
+    icon: CalendarRange,
+    module: 'PPM Schedule',
+    location: 'Main Tab',
+    plainRole: 'Visual 12-month stacked chart, urgency triage tabs (Overdue, Statutory, Unassigned, Major Annual), plus Contractor Board, Calendar Grid, and 12-Month Matrix views.',
+    standardEnforced: 'PLR 1-Click Sign-Off · CLOC Contractor Briefs · SFG20 Frequencies',
+  },
+  {
+    icon: PhoneCall,
+    module: 'Callouts',
+    location: 'Main Tab',
+    plainRole: 'Shared reactive fault log with live open counter so urgent breakdowns are linked to plant and tracked to closure.',
+    standardEnforced: 'CLOC Escalation SLAs · Fault History Traceability',
+  },
+  {
+    icon: ClipboardList,
+    module: 'My Jobs',
+    location: 'Main Tab',
+    plainRole: 'Private 4-column drag-and-drop Kanban board (Aware → Started → Ongoing → Completed) scoped strictly to the signed-in user.',
+    standardEnforced: 'PLR Personal Workflow · Zero Shared-Register Clutter',
+  },
+  {
+    icon: Activity,
+    module: 'Risk & Compliance',
+    location: 'More ▾ Menu',
+    plainRole: 'Executive KPI cards, quarterly completion trend chart, BSRIA Risk × Building heatmap, and automatic >5 overdue alert banner.',
+    standardEnforced: 'BSRIA BG 6 Surveillance · Board-Ready Governance',
+  },
+  {
+    icon: Users,
+    module: 'Contractors',
+    location: 'More ▾ Menu',
+    plainRole: 'Approved specialist vendor directory with 24/7 emergency hotlines, SLA response times, and two-way asset links.',
+    standardEnforced: 'CLOC Named Accountability · Out-of-Hours Readiness',
+  },
+  {
+    icon: History,
+    module: 'Change Log & Cloud Backups',
+    location: 'More ▾ / Data ▾',
+    plainRole: 'Shared audit history of edits plus daily cloud snapshots with section-scoped restore (Assets, PPM, Contractors, Callouts).',
+    standardEnforced: 'Golden Thread Audit Trail · Safe Recovery',
+  },
+  {
+    icon: Building2,
+    module: 'Workspaces, Users & PINs',
+    location: 'Header / More ▾',
+    plainRole: 'Isolated company workspaces (JAM College default), role-based access, 6-digit plant-room PIN login, and full Light/Dark mode.',
+    standardEnforced: 'Multi-Tenant Isolation · Role Accountability',
+  },
+];
+
 export const FrameworkGuideModal: React.FC<FrameworkGuideModalProps> = ({
   isOpen,
   onClose,
 }) => {
+  const [activeTab, setActiveTab] = useState<StandardsTabId>('core');
+  const [lookupQuery, setLookupQuery] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  const query = lookupQuery.trim().toLowerCase();
+
+  const filteredSfg20 = useMemo(() => {
+    if (!query) return SFG20_CODES;
+    return SFG20_CODES.filter(
+      (item) =>
+        item.code.toLowerCase().includes(query) ||
+        item.meaning.toLowerCase().includes(query) ||
+        item.category.toLowerCase().includes(query),
+    );
+  }, [query]);
+
+  const filteredSystems = useMemo(() => {
+    if (!query) return STANDARD_ASSET_SYSTEMS;
+    return STANDARD_ASSET_SYSTEMS.filter(
+      (sys) =>
+        sys.toLowerCase().includes(query) ||
+        (SYSTEM_DISCIPLINE_COVERAGE[sys] || '').toLowerCase().includes(query),
+    );
+  }, [query]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs overflow-y-auto animate-fadeIn">
-      <div className="bg-white dark:bg-slate-900 rounded-lg shadow-2xl border-2 border-slate-200 dark:border-slate-700 w-full max-w-3xl overflow-hidden my-8">
-        
-        {/* Header - Bold Typography */}
-        <div className="bg-blue-900 dark:bg-blue-950 text-white px-6 py-4 flex items-center justify-between border-b-2 border-blue-950 dark:border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded bg-blue-800 dark:bg-blue-900 text-white shrink-0 font-bold">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/70 backdrop-blur-xs overflow-hidden animate-fadeIn"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="standards-modal-title"
+    >
+      <div className="bg-white dark:bg-slate-950 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+        {/* Header */}
+        <header className="bg-slate-900 dark:bg-slate-950 text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-4 border-b border-slate-800 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2 rounded-lg bg-blue-700 text-white shrink-0">
               <BookOpen className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="text-base font-black tracking-tight uppercase">Estates Standards &amp; CAFM Alignment</h2>
-              <p className="text-xs font-bold text-slate-300 mt-0.5 uppercase tracking-wider">
-                Estates CAFM CLOC &amp; PLR Frameworks, SFG20 Compliance, and MRI Evolution
+            <div className="min-w-0">
+              <h2
+                id="standards-modal-title"
+                className="text-sm sm:text-base font-bold tracking-tight text-white truncate"
+              >
+                Estates Standards &amp; CAFM Alignment
+              </h2>
+              <p className="text-xs text-slate-300 mt-0.5 truncate">
+                Plain-English guide to CLOC, PLR, SFG20, BSRIA Risk &amp; how every tool enforces them
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="text-slate-300 hover:text-white p-1 rounded cursor-pointer">
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-300 hover:text-white hover:bg-slate-800 p-1.5 rounded-md transition-colors cursor-pointer shrink-0"
+            aria-label="Close Standards guide"
+          >
             <X className="w-5 h-5" />
           </button>
+        </header>
+
+        {/* Clean Tab Bar */}
+        <div className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-2 flex items-center gap-1.5 overflow-x-auto shrink-0">
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setLookupQuery('');
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  isActive
+                    ? 'bg-blue-700 text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-800'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">{tab.label}</span>
+                <span className="sm:hidden">{tab.shortLabel}</span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Body */}
-        <div className="p-6 space-y-6 text-xs text-slate-700 dark:text-slate-300 max-h-[80vh] overflow-y-auto">
-          
-          {/* Section 1: CLOC & PLR Frameworks */}
-          <div>
-            <h3 className="text-xs font-black uppercase tracking-wider text-blue-900 dark:text-blue-300 mb-3 flex items-center gap-1.5">
-              <Zap className="w-4 h-4 text-blue-700 dark:text-blue-400" />
-              1. CLOC &amp; PLR Operational Frameworks
-            </h3>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              
-              <div className="p-4 bg-blue-50/70 dark:bg-blue-950/35 rounded-lg border-2 border-blue-200 dark:border-blue-800/70 space-y-2">
-                <h4 className="text-sm font-black text-blue-950 dark:text-blue-200 uppercase flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-blue-700 dark:bg-blue-400"></span>
-                  CLOC: Clear Lines of Communication
-                </h4>
-                <p className="text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
-                  Establishes unmistakable accountability for every physical asset. Every statutory register line requires an assigned In-House Lead or Approved Specialist Contractor with explicit permit requirements (e.g. Working at Height, Hot Works) to eliminate operational ambiguity.
+        {/* Scrollable Body */}
+        <div className="p-5 sm:p-6 space-y-5 text-xs text-slate-700 dark:text-slate-300 flex-1 overflow-y-auto bg-white dark:bg-slate-950">
+          {/* ============================================================== */}
+          {/* TAB 1: CLOC & PLR PRINCIPLES                                   */}
+          {/* ============================================================== */}
+          {activeTab === 'core' && (
+            <div className="space-y-5">
+              {/* Plain-English Elevator Pitch */}
+              <div className="p-4 rounded-lg border border-blue-200 dark:border-blue-900/70 bg-blue-50/60 dark:bg-blue-950/30 space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-blue-900 dark:text-blue-300">
+                  <MessageSquareText className="w-4 h-4 shrink-0" />
+                  <span>How to explain this system in one sentence</span>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
+                  &ldquo;Every piece of JAM College plant has a clear owner, a clear legal priority,
+                  and a simple one-click way to plan, complete, and prove maintenance without
+                  spreadsheet headaches.&rdquo;
                 </p>
-                <div className="pt-2 border-t border-blue-200 dark:border-blue-800/70 flex items-center gap-2 text-[11px] text-blue-900 dark:text-blue-300 font-black uppercase">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
-                  Direct CAFM Task Routing &amp; Escalation SLAs
+              </div>
+
+              {/* CLOC & PLR Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-3">
+                  <div>
+                    <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+                      Rule 01 · Accountability
+                    </div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 flex items-center gap-1.5">
+                      <Zap className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
+                      CLOC — Clear Lines of Communication
+                    </h3>
+                  </div>
+
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <strong className="text-slate-900 dark:text-white">In plain English:</strong>{' '}
+                    No asset is left unowned. Everyone can see who maintains a machine, what safety
+                    permits are needed (Hot Works, Working at Height, Gas Safe), and who to call
+                    24/7 if it breaks down.
+                  </p>
+
+                  <div className="p-3 rounded-md bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
+                    <div className="text-[11px] font-bold text-slate-900 dark:text-slate-100">
+                      Where you see CLOC in the app:
+                    </div>
+                    <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400">
+                      <li className="flex items-start gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                        <span>
+                          <strong>PPM Schedule &rarr; Unassigned Triage</strong> flags any asset missing a contractor.
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                        <span>
+                          <strong>Contractor Briefs</strong> copy or email exact asset lists and permit notes in 1 click.
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                        <span>
+                          <strong>Callouts &amp; Contractors</strong> keep 24/7 emergency hotlines and SLAs two clicks away.
+                        </span>
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-3">
+                  <div>
+                    <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                      Rule 02 · Simplicity &amp; Speed
+                    </div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      PLR — Path of Least Resistance
+                    </h3>
+                  </div>
+
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <strong className="text-slate-900 dark:text-white">In plain English:</strong>{' '}
+                    If software is slow or clunky, people stop updating it. PLR removes repetitive
+                    typing so engineers can update records on the spot in seconds.
+                  </p>
+
+                  <div className="p-3 rounded-md bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
+                    <div className="text-[11px] font-bold text-slate-900 dark:text-slate-100">
+                      Where you see PLR in the app:
+                    </div>
+                    <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400">
+                      <li className="flex items-start gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                        <span>
+                          <strong>1-Click PPM Sign-Off</strong> marks work done and auto-advances the next due date (+1M, +3M, +1Y).
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                        <span>
+                          <strong>Batch Edit, Bulk Clone &amp; Excel Import</strong> update dozens of assets at once with 1-click Undo.
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                        <span>
+                          <strong>My Jobs Kanban &amp; 6-Digit PINs</strong> give engineers fast drag-and-drop personal tracking on site.
+                        </span>
+                      </li>
+                    </ul>
+                  </div>
                 </div>
               </div>
 
-              <div className="p-4 bg-emerald-50/70 dark:bg-emerald-950/35 rounded-lg border-2 border-emerald-200 dark:border-emerald-800/70 space-y-2">
-                <h4 className="text-sm font-black text-emerald-950 dark:text-emerald-200 uppercase flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-700 dark:bg-emerald-400"></span>
-                  PLR: Path of Least Resistance
-                </h4>
-                <p className="text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
-                  Removes administrative drag in PPM scheduling. Uses 1-click frequency presets (+1M, +3M, +1Y), instant client-side Excel ingestion, batch updates, and automated segregation of virtual parent categories to keep task counts accurate.
+              {/* Three-Pillar Summary Strip */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50">
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">
+                    1. What MUST be done?
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
+                    Answered by <strong>SFG20 Colours</strong> (Red = Legal, Orange = Critical, Blue = Good Practice).
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50">
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">
+                    2. What goes FIRST?
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
+                    Answered by <strong>BSRIA Risk Scores (1–5)</strong> and the visual <strong>Risk &amp; Compliance</strong> heatmap.
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50">
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">
+                    3. How do we PROVE it?
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
+                    Answered by the <strong>Change Log</strong>, <strong>PDF Audit Reports</strong>, and <strong>Daily Cloud Backups</strong>.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* TAB 2: SFG20 TIERS & CODES                                     */}
+          {/* ============================================================== */}
+          {activeTab === 'sfg20' && (
+            <div className="space-y-5">
+              <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60">
+                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                  <strong className="text-slate-900 dark:text-white">How to explain SFG20:</strong>{' '}
+                  SFG20 is the UK industry rulebook for building maintenance. Instead of guessing
+                  how often to service a boiler, fire alarm, or lift, we use a simple{' '}
+                  <strong>3-colour priority system</strong> so everyone instantly knows what is
+                  required by law versus good practice.
                 </p>
-                <div className="pt-2 border-t border-emerald-200 dark:border-emerald-800/70 flex items-center gap-2 text-[11px] text-emerald-900 dark:text-emerald-300 font-black uppercase">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                  Zero Friction Ingestion &amp; Live Storage Sync
-                </div>
               </div>
 
-            </div>
-          </div>
-
-          {/* Section 2: SFG20 Standards */}
-          <div className="pt-4 border-t-2 border-slate-100 dark:border-slate-800">
-            <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white mb-3 flex items-center gap-1.5">
-              <ShieldAlert className="w-4 h-4 text-red-600 dark:text-red-400" />
-              2. SFG20 Standard Color Coding &amp; Compliance Tiers
-            </h3>
-
-            <div className="space-y-3">
-              
-              <div className="flex items-start gap-3 p-3.5 bg-red-50/70 dark:bg-red-950/35 border-2 border-red-200 dark:border-red-800/70 rounded-lg">
-                <div className="p-2 rounded bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 shrink-0 font-bold">
-                  <ShieldAlert className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-black text-red-900 dark:text-red-200 uppercase">Statutory (Red - #DC2626)</span>
-                    <span className="text-[10px] bg-red-200 dark:bg-red-900/70 text-red-900 dark:text-red-200 px-2 py-0.5 rounded font-black uppercase">Legal Requirement</span>
+              {/* 3 Colour Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                <div className="p-4 rounded-lg border border-red-200 dark:border-red-900/70 bg-red-50/50 dark:bg-red-950/25 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-red-900 dark:text-red-300 uppercase">
+                      <ShieldAlert className="w-4 h-4 text-red-600 dark:text-red-400" />
+                      Statutory (Red)
+                    </span>
+                    <span className="font-mono text-[11px] text-red-700 dark:text-red-400">
+                      Required by Law
+                    </span>
                   </div>
-                  <p className="text-slate-700 dark:text-slate-300 font-medium mt-1 leading-relaxed">
-                    Legally mandated maintenance required under UK Health &amp; Safety legislation. Examples: LOLER 1998 Eyebolt Proof Testing, Passenger Lift Safety Examinations, Gas Safety (Installation and Use) Regs, BS 5839 Fire Alarm Panels &amp; BS 9999 Dampers, ACOP L8 Legionella Water Hygiene, and BS 5266 Emergency Lighting.
+                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                    <strong>Plain meaning:</strong> We are legally required to test and certify this
+                    on time under UK Health &amp; Safety law. Missing a date creates legal exposure.
+                  </p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 pt-1.5 border-t border-red-200/70 dark:border-red-900/50">
+                    <strong>Examples:</strong> LOLER lifts &amp; eyebolts, Gas Safety, BS 5839 fire
+                    alarms, BS 9999 fire dampers, ACOP L8 water hygiene, BS 5266 emergency lighting.
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-lg border border-orange-200 dark:border-orange-900/70 bg-orange-50/50 dark:bg-orange-950/25 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-orange-900 dark:text-orange-300 uppercase">
+                      <AlertTriangle className="w-4 h-4 text-orange-600 dark:text-orange-400" />
+                      Mandatory (Orange)
+                    </span>
+                    <span className="font-mono text-[11px] text-orange-700 dark:text-orange-400">
+                      Business Critical
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                    <strong>Plain meaning:</strong> Essential to keep buildings running, protect
+                    manufacturer warranties, and prevent expensive breakdowns.
+                  </p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 pt-1.5 border-t border-orange-200/70 dark:border-orange-900/50">
+                    <strong>Examples:</strong> Chiller F-Gas checks, AHU filter changes, booster
+                    pumps, BMS controls, and campus CCTV / access servers.
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-lg border border-blue-200 dark:border-blue-900/70 bg-blue-50/50 dark:bg-blue-950/25 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-900 dark:text-blue-300 uppercase">
+                      <Info className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                      Discretionary (Blue)
+                    </span>
+                    <span className="font-mono text-[11px] text-blue-700 dark:text-blue-400">
+                      Good Practice
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                    <strong>Plain meaning:</strong> Recommended upkeep for comfort, presentation,
+                    and extending equipment lifespan when time and budget allow.
+                  </p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 pt-1.5 border-t border-blue-200/70 dark:border-blue-900/50">
+                    <strong>Examples:</strong> Great Hall chandelier winches, decorative lighting,
+                    and spare standby equipment inspections.
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-start gap-3 p-3.5 bg-orange-50/70 dark:bg-orange-950/35 border-2 border-orange-200 dark:border-orange-800/70 rounded-lg">
-                <div className="p-2 rounded bg-orange-100 dark:bg-orange-900/50 text-orange-700 dark:text-orange-300 shrink-0 font-bold">
-                  <AlertTriangle className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-black text-orange-900 dark:text-orange-200 uppercase">Mandatory (Orange - #EA580C)</span>
-                    <span className="text-[10px] bg-orange-200 dark:bg-orange-900/70 text-orange-900 dark:text-orange-200 px-2 py-0.5 rounded font-black uppercase">Business Critical</span>
+              {/* Searchable SFG20 Code Table */}
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+                <div className="bg-slate-50 dark:bg-slate-900 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-[11px] uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
+                    SFG20 Standard Codes &amp; Plain-Language Meanings ({filteredSfg20.length})
+                  </span>
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={lookupQuery}
+                      onChange={(e) => setLookupQuery(e.target.value)}
+                      placeholder="Filter SFG20 codes..."
+                      className="pl-7 pr-2.5 py-1 text-xs rounded-md bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 w-44"
+                    />
                   </div>
-                  <p className="text-slate-700 dark:text-slate-300 font-medium mt-1 leading-relaxed">
-                    Essential operational tasks required to maintain equipment warranties, prevent costly breakdowns, and uphold college environmental conditions. Examples: Chiller F-Gas leak checks, AHU filter renewals, Grundfos booster pumps, and security CCTV servers.
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead className="bg-white dark:bg-slate-950 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 font-semibold text-[11px] uppercase">
+                      <tr>
+                        <th className="py-2 px-4 w-28">Code</th>
+                        <th className="py-2 px-4">Plain-Language Meaning</th>
+                        <th className="py-2 px-4 w-44 text-right">Category</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                      {filteredSfg20.map((item, idx) => (
+                        <tr
+                          key={item.code}
+                          className={
+                            idx % 2 === 0
+                              ? 'bg-white dark:bg-slate-950'
+                              : 'bg-slate-50/50 dark:bg-slate-900/40'
+                          }
+                        >
+                          <td className="py-2 px-4 font-mono font-bold text-blue-700 dark:text-blue-400 tabular-nums">
+                            {item.code}
+                          </td>
+                          <td className="py-2 px-4 font-semibold text-slate-800 dark:text-slate-200">
+                            {item.meaning}
+                          </td>
+                          <td className="py-2 px-4 text-right text-slate-500 dark:text-slate-400">
+                            {item.category}
+                          </td>
+                        </tr>
+                      ))}
+                      {filteredSfg20.length === 0 && (
+                        <tr>
+                          <td colSpan={3} className="py-6 text-center text-slate-500 dark:text-slate-400">
+                            No SFG20 codes matched &ldquo;{lookupQuery}&rdquo;.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* TAB 3: BSRIA RISK SCALE (1–5)                                  */}
+          {/* ============================================================== */}
+          {activeTab === 'bsria' && (
+            <div className="space-y-5">
+              <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60">
+                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                  <strong className="text-slate-900 dark:text-white">How to explain BSRIA Risk Scoring:</strong>{' '}
+                  Every asset gets a simple score from <strong>1 (Minimal)</strong> to{' '}
+                  <strong>5 (Critical)</strong> based on what happens if it fails. The app uses
+                  these scores to power the <strong>Risk &amp; Compliance Heatmap</strong> (under{' '}
+                  <strong>More &rarr; Risk &amp; Compliance</strong>) and tell engineers which jobs
+                  must be tackled first on a busy day.
+                </p>
+              </div>
+
+              <div className="space-y-2.5">
+                {BSRIA_LEVELS.map((level) => (
+                  <div
+                    key={level.score}
+                    className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 flex flex-col sm:flex-row sm:items-start gap-3"
+                  >
+                    <div className="sm:w-32 shrink-0 flex items-center gap-2">
+                      <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${level.dot}`} />
+                      <span className={`font-mono font-bold text-xs tabular-nums ${level.scoreColor}`}>
+                        Score {level.score}/5 · {level.name}
+                      </span>
+                    </div>
+                    <div className="flex-1 space-y-1 min-w-0">
+                      <div className="text-xs font-bold text-slate-900 dark:text-white">
+                        {level.summary}
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                        <strong>Typical plant:</strong> {level.examples}
+                      </p>
+                      <p className="text-[11px] text-slate-700 dark:text-slate-300">
+                        <strong>Team action:</strong> {level.action}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="p-3.5 rounded-lg border border-amber-200 dark:border-amber-900/70 bg-amber-50/50 dark:bg-amber-950/25 flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                  <strong className="text-slate-900 dark:text-white">Automatic Overdue Trigger:</strong>{' '}
+                  If more than <strong>5 assets</strong> become overdue across the estate, the
+                  platform highlights a proactive alert banner in <strong>Risk &amp; Compliance</strong>{' '}
+                  and surfaces them immediately under <strong>PPM Schedule &rarr; Overdue Triage</strong>.
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* TAB 4: CLEAN DATA RULES & 14 DISCIPLINES                       */}
+          {/* ============================================================== */}
+          {activeTab === 'data-rules' && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                    Virtual Parent Segregation (MRI Evolution)
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <strong>In plain English:</strong> Legacy spreadsheets from Concept / MRI
+                    Evolution often include folder-style header rows like{' '}
+                    <strong>&ldquo;Parent Eyebolts&rdquo;</strong> that aren&apos;t actual machines.
+                    Our tracker automatically separates these virtual parents so they never inflate
+                    monthly PPM counts or skew compliance percentages.
                   </p>
                 </div>
+
+                <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <QrCode className="w-4 h-4 text-blue-700 dark:text-blue-400" />
+                    Standard Codes, Locations &amp; Workspaces
+                  </h3>
+                  <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
+                    <li>• <strong>Asset Codes:</strong> Automatically formatted uppercase with clean hyphens for reliable QR scanning.</li>
+                    <li>• <strong>Blank Locations:</strong> Automatically labelled <em>General Campus</em> so no row goes missing in filters.</li>
+                    <li>• <strong>Tenant Isolation:</strong> JAM College data stays strictly separated from any other company workspace.</li>
+                  </ul>
+                </div>
               </div>
 
-              <div className="flex items-start gap-3 p-3.5 bg-blue-50/70 dark:bg-blue-950/35 border-2 border-blue-200 dark:border-blue-800/70 rounded-lg">
-                <div className="p-2 rounded bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 shrink-0 font-bold">
-                  <Info className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-black text-blue-900 dark:text-blue-200 uppercase">Discretionary (Blue - #2563EB)</span>
-                    <span className="text-[10px] bg-blue-200 dark:bg-blue-900/70 text-blue-900 dark:text-blue-200 px-2 py-0.5 rounded font-black uppercase">Good Practice</span>
+              {/* Searchable 14 Disciplines Table */}
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+                <div className="bg-slate-50 dark:bg-slate-900 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-[11px] uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    <Cpu className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
+                    14 Standard Asset System Disciplines ({filteredSystems.length})
+                  </span>
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={lookupQuery}
+                      onChange={(e) => setLookupQuery(e.target.value)}
+                      placeholder="Filter disciplines..."
+                      className="pl-7 pr-2.5 py-1 text-xs rounded-md bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 w-44"
+                    />
                   </div>
-                  <p className="text-slate-700 dark:text-slate-300 font-medium mt-1 leading-relaxed">
-                    Tasks undertaken for aesthetic upkeep, comfort, or discretionary lifecycle enhancement. Examples: Great Hall historic chandelier winch checks, decorative lighting, and estate reserve equipment testing.
-                  </p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead className="bg-white dark:bg-slate-950 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 font-semibold text-[11px] uppercase">
+                      <tr>
+                        <th className="py-2 px-4 w-2/5">Natural-Language Discipline</th>
+                        <th className="py-2 px-4 w-3/5">What Equipment Belongs Here</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                      {filteredSystems.map((sys, idx) => (
+                        <tr
+                          key={sys}
+                          className={
+                            idx % 2 === 0
+                              ? 'bg-white dark:bg-slate-950'
+                              : 'bg-slate-50/50 dark:bg-slate-900/40'
+                          }
+                        >
+                          <td className="py-2 px-4 font-semibold text-slate-900 dark:text-slate-100">
+                            {sys}
+                          </td>
+                          <td className="py-2 px-4 text-slate-600 dark:text-slate-400">
+                            {SYSTEM_DISCIPLINE_COVERAGE[sys] || 'General Equipment'}
+                          </td>
+                        </tr>
+                      ))}
+                      {filteredSystems.length === 0 && (
+                        <tr>
+                          <td colSpan={2} className="py-6 text-center text-slate-500 dark:text-slate-400">
+                            No disciplines matched &ldquo;{lookupQuery}&rdquo;.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </div>
-
             </div>
+          )}
 
-            {/* SFG20 Code Taxonomy Table */}
-            <div className="mt-4 border-2 border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
-              <div className="bg-slate-100 dark:bg-slate-800 px-3 py-2 border-b-2 border-slate-200 dark:border-slate-700 flex items-center justify-between">
-                <span className="font-black text-[11px] uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
-                  SFG20 Standard Codes &amp; Full Natural Language Meanings (13 Standard Schedules)
-                </span>
-                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">CAFM &amp; Export Standard</span>
+          {/* ============================================================== */}
+          {/* TAB 5: WHERE STANDARDS LIVE IN THE APP                         */}
+          {/* ============================================================== */}
+          {activeTab === 'platform-map' && (
+            <div className="space-y-4">
+              <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60">
+                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                  <strong className="text-slate-900 dark:text-white">Quick Cheat-Sheet for Presentations &amp; Audits:</strong>{' '}
+                  Use this table whenever you need to show a new team member, contractor, or
+                  college governor exactly where each standard is enforced in the software.
+                </p>
               </div>
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 font-black text-[11px] uppercase">
-                  <tr>
-                    <th className="py-2 px-3 w-28">SFG20 Code</th>
-                    <th className="py-2 px-3">Natural Language Meaning</th>
-                    <th className="py-2 px-3 w-36 text-right">Engineering Category</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-medium">
-                  {SFG20_CODES.map((item, idx) => (
-                    <tr key={item.code} className={idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/50 dark:bg-slate-800/40'}>
-                      <td className="py-1.5 px-3 font-mono font-bold text-blue-900 dark:text-blue-300 text-xs">
-                        <span className="bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-800">
-                          {item.code}
-                        </span>
-                      </td>
-                      <td className="py-1.5 px-3 font-bold text-slate-800 dark:text-slate-200">
-                        {item.meaning}
-                      </td>
-                      <td className="py-1.5 px-3 text-right">
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded uppercase bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                          {item.category}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
 
-          {/* Section 3: BSRIA Risk & Virtual Parent Segregation */}
-          <div className="pt-4 border-t-2 border-slate-100 dark:border-slate-800">
-            <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white mb-3 flex items-center gap-1.5">
-              <Layers className="w-4 h-4 text-purple-700 dark:text-purple-400" />
-              3. Virtual Parent Segregation &amp; MRI Evolution Alignment
-            </h3>
-
-            <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border-2 border-slate-200 dark:border-slate-700 rounded-lg space-y-2">
-              <p className="text-slate-700 dark:text-slate-300 font-medium leading-relaxed">
-                In CAFM exports (Concept / MRI Evolution), top-level grouping items such as <strong className="text-purple-900 dark:text-purple-300 font-black">&quot;Parent Eyebolts&quot;</strong> represent administrative anchors rather than distinct physical equipment. The tracker automatically detects and segregates these records using the <strong>Asset Group</strong> column, preventing false inflation of maintenance work orders while retaining full hierarchy visibility.
-              </p>
-              <div className="pt-2 flex items-center gap-4 flex-wrap text-[11px] font-black uppercase text-slate-600 dark:text-slate-400">
-                <span>• BSRIA Criticality Score: 1 (Low) to 5 (Critical)</span>
-                <span>• Default Sanitization: General Campus for blank location spaces</span>
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead className="bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 font-semibold text-[11px] uppercase">
+                      <tr>
+                        <th className="py-2.5 px-4 w-44">Section</th>
+                        <th className="py-2.5 px-4">What It Does (Plain English)</th>
+                        <th className="py-2.5 px-4 w-56">Standards Enforced</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                      {MODULE_ALIGNMENT_ROWS.map((row, idx) => {
+                        const Icon = row.icon;
+                        return (
+                          <tr
+                            key={row.module}
+                            className={
+                              idx % 2 === 0
+                                ? 'bg-white dark:bg-slate-950'
+                                : 'bg-slate-50/50 dark:bg-slate-900/40'
+                            }
+                          >
+                            <td className="py-2.5 px-4 align-top">
+                              <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+                                <Icon className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
+                                <span>{row.module}</span>
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 pl-5.5">
+                                {row.location}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-4 text-slate-700 dark:text-slate-300 leading-relaxed align-top">
+                              {row.plainRole}
+                            </td>
+                            <td className="py-2.5 px-4 text-[11px] font-medium text-blue-800 dark:text-blue-300 align-top">
+                              {row.standardEnforced}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
-          </div>
-
-          {/* Section 4: Industry-Standard Natural Language Systems / Disciplines */}
-          <div className="pt-4 border-t-2 border-slate-100 dark:border-slate-800">
-            <h3 className="text-xs font-black uppercase tracking-wider text-blue-900 dark:text-blue-300 mb-3 flex items-center gap-1.5">
-              <Cpu className="w-4 h-4 text-blue-700 dark:text-blue-400" />
-              4. Asset System / Discipline Standard Taxonomy (14 Disciplines)
-            </h3>
-
-            <div className="border-2 border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-200 border-b-2 border-slate-200 dark:border-slate-700">
-                  <tr>
-                    <th className="py-2.5 px-3 font-black uppercase tracking-wider w-1/2">Natural Language Option</th>
-                    <th className="py-2.5 px-3 font-black uppercase tracking-wider w-1/2">Covers Industry Disciplines / Subsystems</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                  {STANDARD_ASSET_SYSTEMS.map((sys, idx) => (
-                    <tr key={sys} className={idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/60 dark:bg-slate-800/40'}>
-                      <td className="py-2 px-3 font-bold text-slate-900 dark:text-slate-100">
-                        {sys}
-                      </td>
-                      <td className="py-2 px-3 text-slate-600 dark:text-slate-400 font-medium">
-                        {SYSTEM_DISCIPLINE_COVERAGE[sys] || 'General Equipment'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
+          )}
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 bg-slate-50 dark:bg-slate-900/90 border-t-2 border-slate-200 dark:border-slate-800 flex items-center justify-end">
+        <footer className="px-5 sm:px-6 py-3.5 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+            JAM College Estates Standards · Need step-by-step instructions? Open <strong>SOP</strong> next to Standards.
+          </span>
           <button
+            type="button"
             onClick={onClose}
-            className="px-5 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors shadow-xs uppercase tracking-wider cursor-pointer"
+            className="px-4 py-1.5 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors cursor-pointer"
           >
             Understood &amp; Close
           </button>
-        </div>
-
+        </footer>
       </div>
     </div>
   );

@@ -8,11 +8,11 @@ import {
   scopedStorageKey,
 } from './companyContext';
 
-const USER_PINS_STORAGE_KEY = 'goodenough_cafm_user_pins_v1';
-const ACTIVE_USER_STORAGE_KEY = 'goodenough_cafm_active_user_v1';
-const LAST_ACTIVITY_STORAGE_KEY = 'goodenough_cafm_last_activity_v1';
-const TEAM_MEMBERS_STORAGE_KEY = 'goodenough_cafm_team_members_v1';
-const TEAM_MEMBERS_CLEARED_KEY = 'goodenough_cafm_team_members_cleared_v1';
+const USER_PINS_STORAGE_KEY = 'jam_college_cafm_user_pins_v1';
+const ACTIVE_USER_STORAGE_KEY = 'jam_college_cafm_active_user_v1';
+const LAST_ACTIVITY_STORAGE_KEY = 'jam_college_cafm_last_activity_v1';
+const TEAM_MEMBERS_STORAGE_KEY = 'jam_college_cafm_team_members_v1';
+const TEAM_MEMBERS_CLEARED_KEY = 'jam_college_cafm_team_members_cleared_v1';
 
 /**
  * Clean up legacy PIN storage entries from previous versions

@@ -1,7 +1,10 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import {
   AlertTriangle,
+  ArrowUpRight,
+  Briefcase,
   Building2,
+  CalendarDays,
   CalendarRange,
   Check,
   CheckCircle2,
@@ -11,15 +14,16 @@ import {
   Copy,
   FileSpreadsheet,
   Filter,
+  Grid3X3,
+  LayoutList,
   Mail,
+  MoreHorizontal,
   QrCode,
   RotateCcw,
   Search,
   ShieldAlert,
   UserCheck,
   Wrench,
-  Briefcase,
-  ArrowUpRight,
   X,
 } from 'lucide-react';
 import { AssetItem, ContractorSupplier } from '../../types';
@@ -30,6 +34,17 @@ import {
   MonthlyContractorGroup,
   RollingMonthBucket,
 } from '../../utils/monthlyPpmSchedule';
+import {
+  FilteredMonthProjection,
+  formatDateUk,
+  PpmScheduleViewMode,
+  PpmTriageFilter,
+} from './ppmScheduleTypes';
+import { TwelveMonthWorkloadChart } from './TwelveMonthWorkloadChart';
+import { PpmCalendarGridView } from './PpmCalendarGridView';
+import { PpmTwelveMonthMatrixView } from './PpmTwelveMonthMatrixView';
+
+const PPM_VIEW_MODE_STORAGE_KEY = 'jam_college_ppm_schedule_view_mode_v1';
 
 interface MonthlyPpmScheduleViewProps {
   assets: AssetItem[];
@@ -45,29 +60,145 @@ interface MonthlyPpmScheduleViewProps {
   onCompletePpmMonthBatch?: (assets: AssetItem[], monthLabel: string) => void;
 }
 
-interface FilteredMonthProjection {
-  bucket: RollingMonthBucket;
-  groups: MonthlyContractorGroup[];
-  taskCount: number;
-  uniqueAssetsCount: number;
-  servicingCompaniesCount: number;
-  unassignedCount: number;
-  statutoryCount: number;
-  mandatoryCount: number;
-  majorAnnualCount: number;
-  overdueCount: number;
-  totalEstimatedHours: number;
-}
+function projectMonths(
+  rollingSchedule: RollingMonthBucket[],
+  options: {
+    searchQuery: string;
+    selectedBuilding: string;
+    selectedCompanyKey: string;
+    selectedTier: string;
+    triageFilter: PpmTriageFilter;
+  }
+): FilteredMonthProjection[] {
+  const { searchQuery, selectedBuilding, selectedCompanyKey, selectedTier, triageFilter } = options;
+  const q = searchQuery.trim().toLowerCase();
 
-function formatDateUk(isoDate?: string): string {
-  if (!isoDate) return '—';
-  const parts = isoDate.split('-');
-  if (parts.length !== 3) return isoDate;
-  const [y, m, d] = parts;
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const idx = Number(m) - 1;
-  if (idx < 0 || idx > 11) return isoDate;
-  return `${d} ${monthNames[idx]} ${y}`;
+  return rollingSchedule.map((bucket) => {
+    const filteredGroups: MonthlyContractorGroup[] = [];
+    const uniqueAssetIds = new Set<string>();
+    let taskCount = 0;
+    let statutoryCount = 0;
+    let mandatoryCount = 0;
+    let discretionaryCount = 0;
+    let majorAnnualCount = 0;
+    let overdueCount = 0;
+    let totalEstimatedHours = 0;
+    let unassignedCount = 0;
+
+    for (const group of bucket.groups) {
+      if (selectedCompanyKey !== 'All' && group.key !== selectedCompanyKey) {
+        continue;
+      }
+      if (triageFilter === 'unassigned' && group.kind !== 'unassigned') {
+        continue;
+      }
+
+      const matchedEntries = group.entries.filter((entry) => {
+        const { asset, task, isOverdue } = entry;
+        if (selectedBuilding !== 'All' && (asset.building || task.building) !== selectedBuilding) {
+          return false;
+        }
+        if (selectedTier !== 'All' && asset.sfg20Tier !== selectedTier) {
+          return false;
+        }
+        if (triageFilter === 'overdue' && !isOverdue) {
+          return false;
+        }
+        if (triageFilter === 'statutory' && asset.sfg20Tier !== 'Statutory') {
+          return false;
+        }
+        if (triageFilter === 'major_annual' && !task.is_major_annual) {
+          return false;
+        }
+        if (q) {
+          const haystack = [
+            asset.assetCode,
+            asset.assetDescription,
+            asset.building,
+            asset.location,
+            asset.assetSystem,
+            asset.sfg20Code,
+            asset.sfg20Tier,
+            group.displayName,
+            group.tradeCategory,
+            task.task_frequency,
+            asset.permitRequired,
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          if (!haystack.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (matchedEntries.length === 0) continue;
+
+      const groupAssetIds = new Set<string>();
+      const groupBuildings = new Set<string>();
+      let gStat = 0;
+      let gMand = 0;
+      let gDisc = 0;
+      let gMajor = 0;
+      let gOverdue = 0;
+      let gHours = 0;
+
+      for (const entry of matchedEntries) {
+        groupAssetIds.add(entry.asset.id);
+        uniqueAssetIds.add(entry.asset.id);
+        const b = (entry.asset.building || entry.task.building || '').trim();
+        if (b) groupBuildings.add(b);
+        if (entry.asset.sfg20Tier === 'Statutory') gStat += 1;
+        else if (entry.asset.sfg20Tier === 'Mandatory') gMand += 1;
+        else gDisc += 1;
+        if (entry.task.is_major_annual) gMajor += 1;
+        if (entry.isOverdue) gOverdue += 1;
+        gHours += Number(entry.task.estimated_hours ?? entry.asset.estimatedHours ?? 0) || 0;
+      }
+
+      filteredGroups.push({
+        ...group,
+        entries: matchedEntries,
+        uniqueAssetCount: groupAssetIds.size,
+        taskCount: matchedEntries.length,
+        statutoryCount: gStat,
+        mandatoryCount: gMand,
+        discretionaryCount: gDisc,
+        majorAnnualCount: gMajor,
+        overdueCount: gOverdue,
+        totalEstimatedHours: Math.round(gHours * 10) / 10,
+        buildings: Array.from(groupBuildings).sort((a, b) => a.localeCompare(b)),
+      });
+
+      taskCount += matchedEntries.length;
+      statutoryCount += gStat;
+      mandatoryCount += gMand;
+      discretionaryCount += gDisc;
+      majorAnnualCount += gMajor;
+      overdueCount += gOverdue;
+      totalEstimatedHours += gHours;
+      if (group.kind === 'unassigned') {
+        unassignedCount += matchedEntries.length;
+      }
+    }
+
+    const servicingCompaniesCount = filteredGroups.filter((g) => g.kind !== 'unassigned').length;
+
+    return {
+      bucket,
+      groups: filteredGroups,
+      taskCount,
+      uniqueAssetsCount: uniqueAssetIds.size,
+      servicingCompaniesCount,
+      unassignedCount,
+      statutoryCount,
+      mandatoryCount,
+      discretionaryCount,
+      majorAnnualCount,
+      overdueCount,
+      totalEstimatedHours: Math.round(totalEstimatedHours * 10) / 10,
+    };
+  });
 }
 
 export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = React.memo(({
@@ -92,12 +223,34 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
   const currentMonthId = rollingSchedule[0]?.id || '';
   const [selectedMonthId, setSelectedMonthId] = useState<string>(currentMonthId);
 
-  // Filter states
+  // Switchable planning view mode (persisted locally)
+  const [viewMode, setViewMode] = useState<PpmScheduleViewMode>(() => {
+    try {
+      const saved = localStorage.getItem(PPM_VIEW_MODE_STORAGE_KEY);
+      if (saved === 'board' || saved === 'calendar' || saved === 'matrix') {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'board';
+  });
+
+  const handleChangeViewMode = (mode: PpmScheduleViewMode) => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem(PPM_VIEW_MODE_STORAGE_KEY, mode);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  // Filter & triage states
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBuilding, setSelectedBuilding] = useState('All');
   const [selectedCompanyKey, setSelectedCompanyKey] = useState('All');
   const [selectedTier, setSelectedTier] = useState('All');
-  const [majorAnnualOnly, setMajorAnnualOnly] = useState(false);
+  const [triageFilter, setTriageFilter] = useState<PpmTriageFilter>('all');
 
   // Quick servicing company dropdown state
   const [isCompanyMenuOpen, setIsCompanyMenuOpen] = useState(false);
@@ -105,13 +258,12 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
   const companyDropdownRef = useRef<HTMLDivElement>(null);
   const companySearchInputRef = useRef<HTMLInputElement>(null);
 
-  // Collapsible accordion state (store collapsed keys so newly surfaced groups default open)
+  // Collapsible contractor card state & overflow menu state
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
-
-  // Inline clipboard confirmation per group key
+  const [openGroupMenuKey, setOpenGroupMenuKey] = useState<string | null>(null);
   const [copiedGroupKey, setCopiedGroupKey] = useState<string | null>(null);
 
-  // Close quick company filter dropdown on outside click or Escape
+  // Close quick company dropdown on outside click / Escape
   useEffect(() => {
     if (!isCompanyMenuOpen) return;
     const handlePointerDown = (event: MouseEvent) => {
@@ -136,7 +288,28 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
     };
   }, [isCompanyMenuOpen]);
 
-  // Ensure selectedMonthId stays valid if company changes or clock crosses a month
+  // Close contractor card overflow menu on outside click / Escape
+  useEffect(() => {
+    if (!openGroupMenuKey) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-ppm-group-menu="true"]')) return;
+      setOpenGroupMenuKey(null);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenGroupMenuKey(null);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openGroupMenuKey]);
+
+  // Keep selectedMonthId valid if company changes or clock crosses a month
   useEffect(() => {
     if (rollingSchedule.length > 0 && !rollingSchedule.some((m) => m.id === selectedMonthId)) {
       setSelectedMonthId(rollingSchedule[0].id);
@@ -248,14 +421,19 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
     setIsCompanyMenuOpen(false);
     setCompanyMenuSearch('');
 
-    // If the chosen servicing company has no work in the currently selected month,
-    // jump immediately to the first upcoming month where they are scheduled.
     if (companyKey !== 'All') {
       const option = companyFilterOptions.find((opt) => opt.key === companyKey);
       if (option && option.activeMonthIds.length > 0 && !option.activeMonthIds.includes(selectedMonthId)) {
         setSelectedMonthId(option.activeMonthIds[0]);
       }
     }
+  };
+
+  const handleDrillDownMatrixCell = (companyKey: string, monthId: string) => {
+    setSelectedCompanyKey(companyKey);
+    setSelectedMonthId(monthId);
+    setCollapsedGroups((prev) => ({ ...prev, [companyKey]: false }));
+    handleChangeViewMode('board');
   };
 
   const buildingFilterOptions = useMemo(() => {
@@ -275,134 +453,40 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
     selectedBuilding !== 'All' ||
     selectedCompanyKey !== 'All' ||
     selectedTier !== 'All' ||
-    majorAnnualOnly;
+    triageFilter !== 'all';
 
-  // Apply active filters across all 12 months so the month selector strip reflects filtered counts immediately
-  const filteredMonths = useMemo<FilteredMonthProjection[]>(() => {
-    const q = searchQuery.trim().toLowerCase();
+  // Base projection without triage filter (powers live counts on the Triage Tabs)
+  const baseMonths = useMemo(
+    () =>
+      projectMonths(rollingSchedule, {
+        searchQuery,
+        selectedBuilding,
+        selectedCompanyKey,
+        selectedTier,
+        triageFilter: 'all',
+      }),
+    [rollingSchedule, searchQuery, selectedBuilding, selectedCompanyKey, selectedTier]
+  );
 
-    return rollingSchedule.map((bucket) => {
-      const filteredGroups: MonthlyContractorGroup[] = [];
-      const uniqueAssetIds = new Set<string>();
-      let taskCount = 0;
-      let statutoryCount = 0;
-      let mandatoryCount = 0;
-      let majorAnnualCount = 0;
-      let overdueCount = 0;
-      let totalEstimatedHours = 0;
-      let unassignedCount = 0;
+  // Fully filtered projection across all 12 months (powers chart, KPI strip, board, calendar, matrix)
+  const filteredMonths = useMemo(
+    () =>
+      triageFilter === 'all'
+        ? baseMonths
+        : projectMonths(rollingSchedule, {
+            searchQuery,
+            selectedBuilding,
+            selectedCompanyKey,
+            selectedTier,
+            triageFilter,
+          }),
+    [baseMonths, rollingSchedule, searchQuery, selectedBuilding, selectedCompanyKey, selectedTier, triageFilter]
+  );
 
-      for (const group of bucket.groups) {
-        if (selectedCompanyKey !== 'All' && group.key !== selectedCompanyKey) {
-          continue;
-        }
-
-        const matchedEntries = group.entries.filter((entry) => {
-          const { asset, task } = entry;
-          if (selectedBuilding !== 'All' && (asset.building || task.building) !== selectedBuilding) {
-            return false;
-          }
-          if (selectedTier !== 'All' && asset.sfg20Tier !== selectedTier) {
-            return false;
-          }
-          if (majorAnnualOnly && !task.is_major_annual) {
-            return false;
-          }
-          if (q) {
-            const haystack = [
-              asset.assetCode,
-              asset.assetDescription,
-              asset.building,
-              asset.location,
-              asset.assetSystem,
-              asset.sfg20Code,
-              asset.sfg20Tier,
-              group.displayName,
-              group.tradeCategory,
-              task.task_frequency,
-              asset.permitRequired,
-            ]
-              .filter(Boolean)
-              .join(' ')
-              .toLowerCase();
-            if (!haystack.includes(q)) return false;
-          }
-          return true;
-        });
-
-        if (matchedEntries.length === 0) continue;
-
-        const groupAssetIds = new Set<string>();
-        const groupBuildings = new Set<string>();
-        let gStat = 0;
-        let gMand = 0;
-        let gDisc = 0;
-        let gMajor = 0;
-        let gOverdue = 0;
-        let gHours = 0;
-
-        for (const entry of matchedEntries) {
-          groupAssetIds.add(entry.asset.id);
-          uniqueAssetIds.add(entry.asset.id);
-          const b = (entry.asset.building || entry.task.building || '').trim();
-          if (b) groupBuildings.add(b);
-          if (entry.asset.sfg20Tier === 'Statutory') gStat += 1;
-          else if (entry.asset.sfg20Tier === 'Mandatory') gMand += 1;
-          else gDisc += 1;
-          if (entry.task.is_major_annual) gMajor += 1;
-          if (entry.isOverdue) gOverdue += 1;
-          gHours += Number(entry.task.estimated_hours ?? entry.asset.estimatedHours ?? 0) || 0;
-        }
-
-        filteredGroups.push({
-          ...group,
-          entries: matchedEntries,
-          uniqueAssetCount: groupAssetIds.size,
-          taskCount: matchedEntries.length,
-          statutoryCount: gStat,
-          mandatoryCount: gMand,
-          discretionaryCount: gDisc,
-          majorAnnualCount: gMajor,
-          overdueCount: gOverdue,
-          totalEstimatedHours: Math.round(gHours * 10) / 10,
-          buildings: Array.from(groupBuildings).sort((a, b) => a.localeCompare(b)),
-        });
-
-        taskCount += matchedEntries.length;
-        statutoryCount += gStat;
-        mandatoryCount += gMand;
-        majorAnnualCount += gMajor;
-        overdueCount += gOverdue;
-        totalEstimatedHours += gHours;
-        if (group.kind === 'unassigned') {
-          unassignedCount += matchedEntries.length;
-        }
-      }
-
-      const servicingCompaniesCount = filteredGroups.filter((g) => g.kind !== 'unassigned').length;
-
-      return {
-        bucket,
-        groups: filteredGroups,
-        taskCount,
-        uniqueAssetsCount: uniqueAssetIds.size,
-        servicingCompaniesCount,
-        unassignedCount,
-        statutoryCount,
-        mandatoryCount,
-        majorAnnualCount,
-        overdueCount,
-        totalEstimatedHours: Math.round(totalEstimatedHours * 10) / 10,
-      };
-    });
-  }, [
-    rollingSchedule,
-    searchQuery,
-    selectedBuilding,
-    selectedCompanyKey,
-    selectedTier,
-    majorAnnualOnly,
-  ]);
+  const activeBaseProjection = useMemo(
+    () => baseMonths.find((m) => m.bucket.id === selectedMonthId) || baseMonths[0] || null,
+    [baseMonths, selectedMonthId]
+  );
 
   const activeProjection = useMemo(
     () =>
@@ -412,7 +496,6 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
     [filteredMonths, selectedMonthId]
   );
 
-  // Nearest month with scheduled tasks (for empty-state quick jump)
   const nextPopulatedMonth = useMemo(() => {
     if (!activeProjection) return null;
     const currentIdx = filteredMonths.findIndex((m) => m.bucket.id === activeProjection.bucket.id);
@@ -453,7 +536,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
     setSelectedBuilding('All');
     setSelectedCompanyKey('All');
     setSelectedTier('All');
-    setMajorAnnualOnly(false);
+    setTriageFilter('all');
   };
 
   const handleCopyBrief = async (group: MonthlyContractorGroup, monthLabel: string) => {
@@ -465,7 +548,6 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
         setCopiedGroupKey((current) => (current === group.key ? null : current));
       }, 2200);
     } catch {
-      // Fallback for restricted clipboard contexts
       const textarea = document.createElement('textarea');
       textarea.value = text;
       textarea.style.position = 'fixed';
@@ -481,14 +563,65 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
     }
   };
 
-  if (!activeProjection) {
+  if (!activeProjection || !activeBaseProjection) {
     return null;
   }
 
   const { bucket } = activeProjection;
 
+  const triageTabs: Array<{
+    id: PpmTriageFilter;
+    label: string;
+    count: number;
+    tone: 'neutral' | 'danger' | 'rose' | 'amber' | 'blue';
+  }> = [
+    {
+      id: 'all',
+      label: 'All Scheduled',
+      count: activeBaseProjection.taskCount,
+      tone: 'neutral',
+    },
+    {
+      id: 'overdue',
+      label: 'Overdue',
+      count: activeBaseProjection.overdueCount,
+      tone: 'danger',
+    },
+    {
+      id: 'statutory',
+      label: 'Statutory',
+      count: activeBaseProjection.statutoryCount,
+      tone: 'rose',
+    },
+    {
+      id: 'unassigned',
+      label: 'Unassigned',
+      count: activeBaseProjection.unassignedCount,
+      tone: 'amber',
+    },
+    {
+      id: 'major_annual',
+      label: 'Major Annual',
+      count: activeBaseProjection.majorAnnualCount,
+      tone: 'blue',
+    },
+  ];
+
+  const handleCompleteMonthBatchClick = () => {
+    if (!onCompletePpmMonthBatch) return;
+    const uniqueMap = new Map<string, AssetItem>();
+    for (const g of activeProjection.groups) {
+      for (const e of g.entries) {
+        if (!uniqueMap.has(e.asset.id)) {
+          uniqueMap.set(e.asset.id, e.asset);
+        }
+      }
+    }
+    onCompletePpmMonthBatch(Array.from(uniqueMap.values()), bucket.fullLabel);
+  };
+
   return (
-    <div id="monthly-ppm-schedule-view" className="space-y-5">
+    <div id="monthly-ppm-schedule-view" className="space-y-4">
       {/* Top Operational Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
@@ -502,7 +635,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
             Monthly PPM Schedule &amp; Servicing Companies
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Select a month to inspect scheduled assets grouped by their responsible servicing company and issue monthly briefs.
+            Track compliance peaks across 12 months, triage urgent tasks, and coordinate contractor briefs or batch sign-offs.
           </p>
         </div>
 
@@ -516,7 +649,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                 onClick={() => setIsCompanyMenuOpen((prev) => !prev)}
                 aria-expanded={isCompanyMenuOpen}
                 aria-haspopup="listbox"
-                className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold border transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                   selectedCompanyOption
                     ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-900 dark:text-blue-200 rounded-l-lg'
                     : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg'
@@ -524,10 +657,10 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                 title="Quick filter PPM schedule by servicing company"
               >
                 <Filter className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                <span className="max-w-[200px] truncate">
+                <span className="max-w-[190px] truncate">
                   {selectedCompanyOption
                     ? selectedCompanyOption.label
-                    : `All Servicing Companies (${companyFilterOptions.length})`}
+                    : `All Companies (${companyFilterOptions.length})`}
                 </span>
                 {selectedCompanyOption && (
                   <span className="font-mono tabular-nums text-[11px] text-blue-700 dark:text-blue-300">
@@ -678,7 +811,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
             <button
               type="button"
               onClick={() => setSelectedMonthId(currentMonthId)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
               <span>Current Month</span>
@@ -688,7 +821,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
             <button
               type="button"
               onClick={onExportPpmSchedule}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Export 52-Wk Excel</span>
@@ -697,7 +830,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
         </div>
       </div>
 
-      {/* Focused Servicing Company 12-Month Summary Strip */}
+      {/* Focused Servicing Company Summary Strip */}
       {selectedCompanyOption && (
         <div
           id="ppm-focused-company-banner"
@@ -705,7 +838,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
         >
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+              <span className="text-xs font-semibold text-blue-700 dark:text-blue-400">
                 Focused Servicing Company
               </span>
               <span className="text-slate-300 dark:text-slate-700">·</span>
@@ -728,7 +861,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
               </span>
               <span className="text-slate-300 dark:text-slate-700">·</span>
               <span className="font-mono tabular-nums">
-                {selectedCompanyOption.totalHours12m.toFixed(1)} hrs (12m)
+                {selectedCompanyOption.totalHours12m.toFixed(1)}h (12m)
               </span>
             </div>
           </div>
@@ -738,7 +871,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
               <button
                 type="button"
                 onClick={() => onOpenContractorPassport(selectedCompanyOption.contractor!)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               >
                 <UserCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                 <span>Contractor Passport</span>
@@ -748,7 +881,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
               <button
                 type="button"
                 onClick={() => onViewCompanyAssetsInRegister(selectedCompanyOption.label)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               >
                 <span>View in Register</span>
                 <ArrowUpRight className="w-3.5 h-3.5 text-slate-400" />
@@ -757,7 +890,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
             <button
               type="button"
               onClick={() => handleSelectCompanyQuickFilter('All')}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-blue-800 dark:text-blue-300 hover:bg-blue-100/80 dark:hover:bg-blue-900/50 rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-blue-800 dark:text-blue-300 hover:bg-blue-100/80 dark:hover:bg-blue-900/50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               <X className="w-3.5 h-3.5" />
               <span>Show All Companies</span>
@@ -766,111 +899,17 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
         </div>
       )}
 
-      {/* Rolling 12-Month Calendar Selector Strip */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3">
-        <div className="flex items-center justify-between gap-2 mb-2.5 px-0.5">
-          <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-            Rolling 12 Months ({rollingSchedule[0]?.shortYearLabel} – {rollingSchedule[rollingSchedule.length - 1]?.shortYearLabel})
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-            {hasActiveFilters ? 'Filtered counts shown' : 'Scheduled tasks per month'}
-          </div>
-        </div>
+      {/* 1. Interactive 12-Month Stacked Compliance Bar Chart */}
+      <TwelveMonthWorkloadChart
+        months={filteredMonths}
+        selectedMonthId={selectedMonthId}
+        onSelectMonth={setSelectedMonthId}
+        hasActiveFilters={hasActiveFilters}
+      />
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-12 gap-2">
-          {filteredMonths.map((item) => {
-            const isSelected = item.bucket.id === selectedMonthId;
-            const yearTwoDigit = String(item.bucket.year).slice(-2);
-
-            return (
-              <button
-                key={item.bucket.id}
-                id={`ppm-month-tile-${item.bucket.id}`}
-                type="button"
-                onClick={() => setSelectedMonthId(item.bucket.id)}
-                className={`group text-left rounded-lg border px-2.5 py-2 transition-colors cursor-pointer ${
-                  isSelected
-                    ? 'bg-blue-700 dark:bg-blue-600 border-blue-700 dark:border-blue-500 text-white'
-                    : item.bucket.isCurrentMonth
-                    ? 'bg-blue-50/50 dark:bg-blue-950/30 border-blue-300 dark:border-blue-800 text-slate-900 dark:text-slate-100 hover:bg-blue-50 dark:hover:bg-blue-950/50'
-                    : 'bg-slate-50/60 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 hover:border-slate-300 dark:hover:border-slate-700'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span
-                    className={`text-[11px] font-semibold tracking-tight ${
-                      isSelected
-                        ? 'text-blue-100'
-                        : item.bucket.isCurrentMonth
-                        ? 'text-blue-700 dark:text-blue-300'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    {item.bucket.shortLabel} &apos;{yearTwoDigit}
-                  </span>
-                  {item.bucket.isCurrentMonth && (
-                    <span
-                      className={`text-[9px] font-semibold uppercase tracking-wider ${
-                        isSelected ? 'text-blue-100' : 'text-blue-600 dark:text-blue-400'
-                      }`}
-                    >
-                      Now
-                    </span>
-                  )}
-                </div>
-
-                <div className="mt-1 flex items-baseline justify-between gap-1">
-                  <span
-                    className={`text-lg font-bold font-mono tabular-nums leading-none ${
-                      isSelected
-                        ? 'text-white'
-                        : item.taskCount === 0
-                        ? 'text-slate-400 dark:text-slate-600'
-                        : 'text-slate-900 dark:text-white'
-                    }`}
-                  >
-                    {item.taskCount}
-                  </span>
-                  <span
-                    className={`text-[10px] font-mono tabular-nums ${
-                      isSelected ? 'text-blue-100' : 'text-slate-400 dark:text-slate-500'
-                    }`}
-                  >
-                    {item.servicingCompaniesCount} {item.servicingCompaniesCount === 1 ? 'co' : 'cos'}
-                  </span>
-                </div>
-
-                <div className="mt-1.5 flex items-center justify-between text-[10px] font-mono tabular-nums">
-                  {item.statutoryCount > 0 ? (
-                    <span
-                      className={
-                        isSelected
-                          ? 'text-rose-200 font-semibold'
-                          : 'text-rose-600 dark:text-rose-400 font-semibold'
-                      }
-                    >
-                      {item.statutoryCount} Stat
-                    </span>
-                  ) : (
-                    <span className={isSelected ? 'text-blue-200' : 'text-slate-400 dark:text-slate-600'}>
-                      0 Stat
-                    </span>
-                  )}
-                  {item.majorAnnualCount > 0 && (
-                    <span className={isSelected ? 'text-blue-100' : 'text-slate-500 dark:text-slate-400'}>
-                      {item.majorAnnualCount} Ann
-                    </span>
-                  )}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Selected Month KPI Summary Strip (Flat Single-Elevation) */}
+      {/* 2. Flat Single-Elevation Month KPI Strip */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800">
-        <div className="p-4">
+        <div className="p-3.5 sm:p-4">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Scheduled Assets · {bucket.shortYearLabel}
           </div>
@@ -889,7 +928,19 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
           </div>
         </div>
 
-        <div className="p-4">
+        <button
+          type="button"
+          onClick={() => {
+            if (activeBaseProjection.unassignedCount > 0) {
+              setTriageFilter((curr) => (curr === 'unassigned' ? 'all' : 'unassigned'));
+            }
+          }}
+          className={`p-3.5 sm:p-4 text-left transition-colors ${
+            activeBaseProjection.unassignedCount > 0
+              ? 'hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer'
+              : 'cursor-default'
+          }`}
+        >
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Servicing Companies Attending
           </div>
@@ -913,11 +964,25 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
               </span>
             )}
           </div>
-        </div>
+        </button>
 
-        <div className="p-4">
+        <button
+          type="button"
+          onClick={() =>
+            setTriageFilter((curr) =>
+              activeBaseProjection.overdueCount > 0
+                ? curr === 'overdue'
+                  ? 'all'
+                  : 'overdue'
+                : curr === 'statutory'
+                ? 'all'
+                : 'statutory'
+            )
+          }
+          className="p-3.5 sm:p-4 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+        >
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Statutory Compliance Tasks
+            Statutory &amp; Overdue Exposure
           </div>
           <div className="mt-1 flex items-baseline gap-2">
             <span
@@ -930,24 +995,24 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
               {activeProjection.statutoryCount}
             </span>
             <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-              {activeProjection.mandatoryCount} Mandatory
+              Statutory · {activeProjection.mandatoryCount} Mandatory
             </span>
           </div>
           <div className="mt-1 text-xs">
             {activeProjection.overdueCount > 0 ? (
-              <span className="ppm-overdue-pulse inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/80 text-rose-700 dark:text-rose-300 font-semibold font-mono tabular-nums">
-                <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400 ppm-overdue-icon-pulse shrink-0" />
-                <span>{activeProjection.overdueCount} currently overdue</span>
+              <span className="inline-flex items-center gap-1 text-red-700 dark:text-red-400 font-semibold font-mono tabular-nums">
+                <AlertTriangle className="w-3 h-3 shrink-0" />
+                <span>{activeProjection.overdueCount} overdue needing attention</span>
               </span>
             ) : (
-              <span className="compliance-status-badge text-slate-500 dark:text-slate-400">
-                No overdue assets in this selection
+              <span className="text-slate-500 dark:text-slate-400">
+                No overdue tasks in this view
               </span>
             )}
           </div>
-        </div>
+        </button>
 
-        <div className="p-4">
+        <div className="p-3.5 sm:p-4">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Estimated Engineer Workload
           </div>
@@ -964,502 +1029,680 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
         </div>
       </div>
 
-      {/* Filter & Controls Toolbar */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 flex flex-col lg:flex-row lg:items-center gap-2.5">
-        <div className="relative flex-1 min-w-[220px]">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            id="ppm-schedule-search-input"
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search asset code, description, contractor, location, SFG20..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-blue-600 dark:focus:border-blue-500"
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="Filter by building"
-            value={selectedBuilding}
-            onChange={(e) => setSelectedBuilding(e.target.value)}
-            className="px-2.5 py-1.5 text-xs font-medium bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-600 max-w-[180px]"
+      {/* 3. Quick Triage Bar + 3-Way View Switcher + Search/Building Controls */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-3">
+        {/* Row 1: Urgency Triage Tabs (left) + View Switcher (right) */}
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+          {/* Quick Triage Segmented Tabs */}
+          <div
+            role="tablist"
+            aria-label="Quick urgency triage"
+            className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-lg overflow-x-auto"
           >
-            <option value="All">All Buildings</option>
-            {buildingFilterOptions.map((b) => (
-              <option key={b} value={b}>
-                {b}
-              </option>
-            ))}
-          </select>
+            {triageTabs.map((tab) => {
+              const isActive = triageFilter === tab.id;
+              const countClass = isActive
+                ? tab.tone === 'danger'
+                  ? 'text-red-700 dark:text-red-400'
+                  : tab.tone === 'rose'
+                  ? 'text-rose-700 dark:text-rose-400'
+                  : tab.tone === 'amber'
+                  ? 'text-amber-700 dark:text-amber-400'
+                  : 'text-blue-700 dark:text-blue-400'
+                : tab.count > 0 && tab.tone === 'danger'
+                ? 'text-red-600 dark:text-red-400'
+                : tab.count > 0 && tab.tone === 'rose'
+                ? 'text-rose-600 dark:text-rose-400'
+                : tab.count > 0 && tab.tone === 'amber'
+                ? 'text-amber-600 dark:text-amber-400'
+                : 'text-slate-400 dark:text-slate-500';
 
-          <select
-            aria-label="Filter by SFG20 tier"
-            value={selectedTier}
-            onChange={(e) => setSelectedTier(e.target.value)}
-            className="px-2.5 py-1.5 text-xs font-medium bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-600"
-          >
-            <option value="All">All SFG20 Tiers</option>
-            <option value="Statutory">Statutory</option>
-            <option value="Mandatory">Mandatory</option>
-            <option value="Discretionary">Discretionary</option>
-          </select>
-
-          <button
-            type="button"
-            onClick={() => setMajorAnnualOnly((prev) => !prev)}
-            className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
-              majorAnnualOnly
-                ? 'bg-blue-700 border-blue-700 text-white'
-                : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-            }`}
-          >
-            Major Annual Only
-          </button>
-
-          {activeProjection.groups.length > 0 && (
-            <button
-              type="button"
-              onClick={handleToggleAllGroups}
-              className="px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
-            >
-              {allGroupsExpanded ? 'Collapse All' : 'Expand All'}
-            </button>
-          )}
-
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={handleResetFilters}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 rounded-lg transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Selected Month Section Title */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <div className="flex items-center gap-2">
-          <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-            {bucket.fullLabel}
-          </h3>
-          {bucket.isCurrentMonth && (
-            <span className="text-xs font-semibold text-blue-700 dark:text-blue-400">
-              · Current Month
-            </span>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-            {activeProjection.groups.length}{' '}
-            {activeProjection.groups.length === 1 ? 'servicing group' : 'servicing groups'} ·{' '}
-            {activeProjection.taskCount}{' '}
-            {activeProjection.taskCount === 1 ? 'scheduled task' : 'scheduled tasks'}
+              return (
+                <button
+                  key={tab.id}
+                  id={`ppm-triage-tab-${tab.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setTriageFilter(tab.id)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    isActive
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span className={`font-mono tabular-nums text-[11px] font-bold ${countClass}`}>
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-          {onCompletePpmMonthBatch && activeProjection.uniqueAssetsCount > 0 && (
-            <button
-              id="ppm-complete-month-batch-btn"
-              type="button"
-              onClick={() => {
-                const uniqueMap = new Map<string, AssetItem>();
-                for (const g of activeProjection.groups) {
-                  for (const e of g.entries) {
-                    if (!uniqueMap.has(e.asset.id)) {
-                      uniqueMap.set(e.asset.id, e.asset);
-                    }
-                  }
-                }
-                onCompletePpmMonthBatch(Array.from(uniqueMap.values()), bucket.fullLabel);
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-              title={`Mark scheduled ${bucket.fullLabel} PPMs done in a batch`}
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Complete Month Batch ({activeProjection.uniqueAssetsCount})</span>
-            </button>
-          )}
-        </div>
-      </div>
 
-      {/* Grouped Servicing Companies & Linked Assets */}
-      {activeProjection.groups.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center">
-          <CalendarRange className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
-          <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
-            No scheduled PPM tasks in {bucket.fullLabel}
-          </h4>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
-            {hasActiveFilters
-              ? 'None of the assets scheduled for this month match your current filters.'
-              : 'There are no active assets with preventative maintenance due in this calendar month.'}
-          </p>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+          {/* 3-Way View Mode Switcher */}
+          <div
+            role="tablist"
+            aria-label="Schedule display mode"
+            className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-lg self-start xl:self-auto shrink-0"
+          >
+            <button
+              id="ppm-view-mode-board"
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'board'}
+              onClick={() => handleChangeViewMode('board')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                viewMode === 'board'
+                  ? 'bg-blue-700 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <LayoutList className="w-3.5 h-3.5" />
+              <span>Contractor Board</span>
+            </button>
+            <button
+              id="ppm-view-mode-calendar"
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'calendar'}
+              onClick={() => handleChangeViewMode('calendar')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                viewMode === 'calendar'
+                  ? 'bg-blue-700 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <CalendarDays className="w-3.5 h-3.5" />
+              <span>Calendar Grid</span>
+            </button>
+            <button
+              id="ppm-view-mode-matrix"
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'matrix'}
+              onClick={() => handleChangeViewMode('matrix')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                viewMode === 'matrix'
+                  ? 'bg-blue-700 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Grid3X3 className="w-3.5 h-3.5" />
+              <span>12-Month Matrix</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Row 2: Search, Building, SFG20 Tier & Batch Action */}
+        <div className="flex flex-col lg:flex-row lg:items-center gap-2">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              id="ppm-schedule-search-input"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search asset code, description, contractor, location, SFG20..."
+              className="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-blue-600 dark:focus:border-blue-500"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter by building"
+              value={selectedBuilding}
+              onChange={(e) => setSelectedBuilding(e.target.value)}
+              className="px-2.5 py-1.5 text-xs font-medium bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-600 max-w-[180px]"
+            >
+              <option value="All">All Buildings</option>
+              {buildingFilterOptions.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by SFG20 tier"
+              value={selectedTier}
+              onChange={(e) => setSelectedTier(e.target.value)}
+              className="px-2.5 py-1.5 text-xs font-medium bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-600"
+            >
+              <option value="All">All SFG20 Tiers</option>
+              <option value="Statutory">Statutory</option>
+              <option value="Mandatory">Mandatory</option>
+              <option value="Discretionary">Discretionary</option>
+            </select>
+
+            {viewMode === 'board' && activeProjection.groups.length > 0 && (
+              <button
+                type="button"
+                onClick={handleToggleAllGroups}
+                className="px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {allGroupsExpanded ? 'Collapse All' : 'Expand All'}
+              </button>
+            )}
+
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset Filters</span>
+                <span>Reset</span>
               </button>
             )}
-            {nextPopulatedMonth && (
+
+            {onCompletePpmMonthBatch && activeProjection.uniqueAssetsCount > 0 && viewMode !== 'matrix' && (
               <button
+                id="ppm-complete-month-batch-btn"
                 type="button"
-                onClick={() => setSelectedMonthId(nextPopulatedMonth.bucket.id)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors cursor-pointer"
+                onClick={handleCompleteMonthBatchClick}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                title={`Mark scheduled ${bucket.fullLabel} PPMs done in a batch`}
               >
-                <span>
-                  Jump to {nextPopulatedMonth.bucket.fullLabel} ({nextPopulatedMonth.taskCount})
-                </span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Complete Month ({activeProjection.uniqueAssetsCount})</span>
               </button>
             )}
           </div>
         </div>
-      ) : (
-        <div className="space-y-3">
-          {activeProjection.groups.map((group) => {
-            const isCollapsed = Boolean(collapsedGroups[group.key]);
-            const isCopied = copiedGroupKey === group.key;
-            const mailtoHref = buildMonthlyContractorMailto(
-              group,
-              bucket.fullLabel,
-              activeCompanyName
-            );
+      </div>
 
-            return (
-              <section
-                key={group.key}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden"
-              >
-                {/* Servicing Company Group Header */}
-                <div className="px-4 py-3.5 flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-950/40">
+      {/* 4. Active View Canvas */}
+      {viewMode === 'matrix' ? (
+        <PpmTwelveMonthMatrixView
+          months={filteredMonths}
+          selectedMonthId={selectedMonthId}
+          selectedCompanyKey={selectedCompanyKey}
+          onDrillDownCell={handleDrillDownMatrixCell}
+          onFocusCompany={handleSelectCompanyQuickFilter}
+          onSelectMonth={setSelectedMonthId}
+        />
+      ) : viewMode === 'calendar' ? (
+        <PpmCalendarGridView
+          projection={activeProjection}
+          months={filteredMonths}
+          onSelectMonth={setSelectedMonthId}
+          onOpenAssetPassport={onOpenAssetPassport}
+          onCompletePpmAsset={onCompletePpmAsset}
+          onCompletePpmDayBatch={onCompletePpmMonthBatch}
+        />
+      ) : (
+        /* CONTRACTOR BOARD VIEW */
+        <div id="ppm-contractor-board-view" className="space-y-3">
+          {/* Month Heading Row */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <div className="flex items-center gap-2">
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                {bucket.fullLabel}
+              </h3>
+              {bucket.isCurrentMonth && (
+                <span className="text-xs font-semibold text-blue-700 dark:text-blue-400">
+                  · Current Month
+                </span>
+              )}
+              {triageFilter !== 'all' && (
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  · Showing {triageTabs.find((t) => t.id === triageFilter)?.label}
+                </span>
+              )}
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+              {activeProjection.groups.length}{' '}
+              {activeProjection.groups.length === 1 ? 'servicing group' : 'servicing groups'} ·{' '}
+              {activeProjection.taskCount}{' '}
+              {activeProjection.taskCount === 1 ? 'scheduled task' : 'scheduled tasks'}
+            </div>
+          </div>
+
+          {activeProjection.groups.length === 0 ? (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center">
+              <CalendarRange className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+              <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                No scheduled PPM tasks in {bucket.fullLabel}
+              </h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
+                {hasActiveFilters
+                  ? 'None of the assets scheduled for this month match your current triage or filter selection.'
+                  : 'There are no active assets with preventative maintenance due in this calendar month.'}
+              </p>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                {hasActiveFilters && (
                   <button
                     type="button"
-                    onClick={() => handleToggleGroup(group.key)}
-                    aria-expanded={!isCollapsed}
-                    className="flex items-start gap-3 text-left min-w-0 flex-1 cursor-pointer group"
+                    onClick={handleResetFilters}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors cursor-pointer"
                   >
-                    <span className="mt-0.5 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 transition-colors shrink-0">
-                      {isCollapsed ? (
-                        <ChevronRight className="w-4 h-4" />
-                      ) : (
-                        <ChevronDown className="w-4 h-4" />
-                      )}
-                    </span>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        {group.kind === 'contractor' ? (
-                          <Building2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-                        ) : group.kind === 'in_house' ? (
-                          <Wrench className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                        ) : group.kind === 'unassigned' ? (
-                          <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                        ) : (
-                          <Briefcase className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-                        )}
-
-                        <h4 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white truncate">
-                          {group.displayName}
-                        </h4>
-
-                        {group.kind === 'in_house' && (
-                          <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                            · Internal Team
-                          </span>
-                        )}
-                        {group.kind === 'unassigned' && (
-                          <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
-                            · Assign Servicing Company
-                          </span>
-                        )}
-                        {group.kind === 'unlisted_contractor' && (
-                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                            · Not in Contractors Directory
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Clean Single-Line Metadata Separated by Middle Dots */}
-                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-                        <span>{group.tradeCategory}</span>
-                        {group.primaryContactName && (
-                          <>
-                            <span className="text-slate-300 dark:text-slate-700">·</span>
-                            <span>{group.primaryContactName}</span>
-                          </>
-                        )}
-                        {(group.officePhone || group.emergencyPhone) && (
-                          <>
-                            <span className="text-slate-300 dark:text-slate-700">·</span>
-                            <span className="font-mono tabular-nums">
-                              {group.officePhone || group.emergencyPhone}
-                            </span>
-                          </>
-                        )}
-                        {group.slaLevel && (
-                          <>
-                            <span className="text-slate-300 dark:text-slate-700">·</span>
-                            <span>{group.slaLevel}</span>
-                          </>
-                        )}
-                        {group.buildings.length > 0 && (
-                          <>
-                            <span className="text-slate-300 dark:text-slate-700">·</span>
-                            <span>
-                              {group.buildings.length === 1
-                                ? group.buildings[0]
-                                : `${group.buildings.length} buildings`}
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    </div>
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset Filters</span>
                   </button>
+                )}
+                {nextPopulatedMonth && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMonthId(nextPopulatedMonth.bucket.id)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <span>
+                      Jump to {nextPopulatedMonth.bucket.fullLabel} ({nextPopulatedMonth.taskCount})
+                    </span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {activeProjection.groups.map((group) => {
+                const isCollapsed = Boolean(collapsedGroups[group.key]);
+                const isCopied = copiedGroupKey === group.key;
+                const isMenuOpen = openGroupMenuKey === group.key;
+                const mailtoHref = buildMonthlyContractorMailto(
+                  group,
+                  bucket.fullLabel,
+                  activeCompanyName
+                );
 
-                  {/* Metrics + Quick Actions */}
-                  <div className="flex flex-wrap items-center justify-between xl:justify-end gap-2 pl-7 xl:pl-0 shrink-0">
-                    <div className="flex items-center gap-2 text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300 mr-1">
-                      <span className="font-semibold text-slate-900 dark:text-white">
-                        {group.taskCount} {group.taskCount === 1 ? 'asset' : 'assets'}
-                      </span>
-                      {group.statutoryCount > 0 && (
-                        <>
-                          <span className="text-slate-300 dark:text-slate-700">·</span>
-                          <span className="font-semibold text-rose-600 dark:text-rose-400">
-                            {group.statutoryCount} Statutory
-                          </span>
-                        </>
-                      )}
-                      <span className="text-slate-300 dark:text-slate-700">·</span>
-                      <span>{group.totalEstimatedHours.toFixed(1)}h</span>
-                    </div>
+                const statPct = group.taskCount > 0 ? (group.statutoryCount / group.taskCount) * 100 : 0;
+                const mandPct = group.taskCount > 0 ? (group.mandatoryCount / group.taskCount) * 100 : 0;
+                const discPct = Math.max(0, 100 - statPct - mandPct);
+                const hoursSharePct =
+                  activeProjection.totalEstimatedHours > 0
+                    ? Math.round((group.totalEstimatedHours / activeProjection.totalEstimatedHours) * 100)
+                    : 0;
 
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {onCompletePpmGroup && group.uniqueAssetCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => onCompletePpmGroup(group, bucket.fullLabel)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-                          title={`Mark ${group.displayName}'s ${bucket.fullLabel} PPMs done and advance next due dates`}
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Complete Group ({group.uniqueAssetCount})</span>
-                        </button>
-                      )}
-
-                      {group.contractor && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenContractorPassport(group.contractor!)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
-                          title={`Open ${group.displayName} Contractor Passport`}
-                        >
-                          <UserCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                          <span>Contractor Passport</span>
-                        </button>
-                      )}
-
-                      {group.kind !== 'unassigned' && onViewCompanyAssetsInRegister && (
-                        <button
-                          type="button"
-                          onClick={() => onViewCompanyAssetsInRegister(group.displayName)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
-                          title={`Filter Asset Register by ${group.displayName}`}
-                        >
-                          <span>Register</span>
-                          <ArrowUpRight className="w-3.5 h-3.5 text-slate-400" />
-                        </button>
-                      )}
-
+                return (
+                  <section
+                    key={group.key}
+                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl"
+                  >
+                    {/* Streamlined Contractor Header with Visual Compliance Split */}
+                    <div className="px-4 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-950/40 rounded-t-xl">
                       <button
                         type="button"
-                        onClick={() => handleCopyBrief(group, bucket.fullLabel)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
-                          isCopied
-                            ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
-                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-                        }`}
-                        title={`Copy formatted ${bucket.fullLabel} checklist for ${group.displayName}`}
+                        onClick={() => handleToggleGroup(group.key)}
+                        aria-expanded={!isCollapsed}
+                        className="flex items-start gap-3 text-left min-w-0 flex-1 cursor-pointer group"
                       >
-                        {isCopied ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                            <span>Copied Brief</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                            <span>Copy Brief</span>
-                          </>
-                        )}
+                        <span className="mt-1 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 transition-colors shrink-0">
+                          {isCollapsed ? (
+                            <ChevronRight className="w-4 h-4" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4" />
+                          )}
+                        </span>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            {group.kind === 'contractor' ? (
+                              <Building2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                            ) : group.kind === 'in_house' ? (
+                              <Wrench className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            ) : group.kind === 'unassigned' ? (
+                              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                            ) : (
+                              <Briefcase className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                            )}
+
+                            <h4 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white truncate">
+                              {group.displayName}
+                            </h4>
+
+                            {group.kind === 'in_house' && (
+                              <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                                · Internal Team
+                              </span>
+                            )}
+                            {group.kind === 'unassigned' && (
+                              <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                                · Assign Servicing Company
+                              </span>
+                            )}
+                            {group.kind === 'unlisted_contractor' && (
+                              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                · Not in Directory
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Clean Unboxed Metadata */}
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                            <span>{group.tradeCategory}</span>
+                            {group.primaryContactName && (
+                              <>
+                                <span className="text-slate-300 dark:text-slate-700">·</span>
+                                <span>{group.primaryContactName}</span>
+                              </>
+                            )}
+                            {(group.officePhone || group.emergencyPhone) && (
+                              <>
+                                <span className="text-slate-300 dark:text-slate-700">·</span>
+                                <span className="font-mono tabular-nums">
+                                  {group.officePhone || group.emergencyPhone}
+                                </span>
+                              </>
+                            )}
+                            {group.buildings.length > 0 && (
+                              <>
+                                <span className="text-slate-300 dark:text-slate-700">·</span>
+                                <span>
+                                  {group.buildings.length === 1
+                                    ? group.buildings[0]
+                                    : `${group.buildings.length} buildings`}
+                                </span>
+                              </>
+                            )}
+                          </div>
+
+                          {/* Visual Compliance Split & Workload Share Bar */}
+                          <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 max-w-xl">
+                            <div
+                              className="h-1.5 w-32 sm:w-44 rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800 shrink-0"
+                              title={`Statutory: ${group.statutoryCount} · Mandatory: ${group.mandatoryCount} · Discretionary: ${group.discretionaryCount}`}
+                            >
+                              {group.statutoryCount > 0 && (
+                                <div className="h-full bg-rose-500" style={{ width: `${statPct}%` }} />
+                              )}
+                              {group.mandatoryCount > 0 && (
+                                <div className="h-full bg-amber-500" style={{ width: `${mandPct}%` }} />
+                              )}
+                              {group.discretionaryCount > 0 && (
+                                <div
+                                  className="h-full bg-slate-400 dark:bg-slate-500"
+                                  style={{ width: `${discPct}%` }}
+                                />
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                              <span className="font-semibold text-slate-900 dark:text-white">
+                                {group.taskCount} {group.taskCount === 1 ? 'task' : 'tasks'}
+                              </span>
+                              {group.statutoryCount > 0 && (
+                                <>
+                                  <span className="text-slate-300 dark:text-slate-700">·</span>
+                                  <span className="font-semibold text-rose-700 dark:text-rose-400">
+                                    {group.statutoryCount} Stat
+                                  </span>
+                                </>
+                              )}
+                              {group.overdueCount > 0 && (
+                                <>
+                                  <span className="text-slate-300 dark:text-slate-700">·</span>
+                                  <span className="inline-flex items-center gap-0.5 font-semibold text-red-700 dark:text-red-400">
+                                    <AlertTriangle className="w-3 h-3 shrink-0" />
+                                    <span>{group.overdueCount} Overdue</span>
+                                  </span>
+                                </>
+                              )}
+                              <span className="text-slate-300 dark:text-slate-700">·</span>
+                              <span>
+                                {group.totalEstimatedHours.toFixed(1)}h
+                                {hoursSharePct > 0 ? ` (${hoursSharePct}%)` : ''}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
                       </button>
 
-                      <a
-                        href={mailtoHref}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
-                        title={
-                          group.email
-                            ? `Draft monthly email brief to ${group.email}`
-                            : 'Draft monthly email brief in your mail client'
-                        }
-                      >
-                        <Mail className="w-3.5 h-3.5" />
-                        <span>Email Brief</span>
-                      </a>
-                    </div>
-                  </div>
-                </div>
+                      {/* Clean Action Hierarchy: 2 Primary Actions + Compact More Menu */}
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 pl-7 lg:pl-0 shrink-0">
+                        {onCompletePpmGroup && group.uniqueAssetCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => onCompletePpmGroup(group, bucket.fullLabel)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                            title={`Mark ${group.displayName}'s ${bucket.fullLabel} PPMs done and advance next due dates`}
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Complete Group ({group.uniqueAssetCount})</span>
+                          </button>
+                        )}
 
-                {/* Linked Scheduled Assets Table */}
-                {!isCollapsed && (
-                  <div className="border-t border-slate-200 dark:border-slate-800 overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          <th className="py-2.5 pl-4 pr-3 whitespace-nowrap">Asset Code</th>
-                          <th className="py-2.5 px-3">Asset &amp; Location</th>
-                          <th className="py-2.5 px-3 whitespace-nowrap">SFG20 Compliance</th>
-                          <th className="py-2.5 px-3 whitespace-nowrap">Frequency &amp; Target</th>
-                          <th className="py-2.5 px-3 whitespace-nowrap">Permit &amp; Est.</th>
-                          <th className="py-2.5 pl-3 pr-4 text-right whitespace-nowrap">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
-                        {group.entries.map((entry) => {
-                          const { asset, task, isOverdue } = entry;
-                          const permit = (asset.permitRequired || task.permit_required || '').trim();
-                          const hasPermit = Boolean(permit && permit.toLowerCase() !== 'none');
-                          const estHours = Number(task.estimated_hours ?? asset.estimatedHours ?? 0) || 0;
+                        <a
+                          href={mailtoHref}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
+                          title={
+                            group.email
+                              ? `Draft monthly email brief to ${group.email}`
+                              : 'Draft monthly email brief in your mail client'
+                          }
+                        >
+                          <Mail className="w-3.5 h-3.5" />
+                          <span>Email Brief</span>
+                        </a>
 
-                          return (
-                            <tr
-                              key={task.id}
-                              className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                        {/* Compact Secondary Actions Overflow Menu */}
+                        <div className="relative" data-ppm-group-menu="true">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOpenGroupMenuKey((curr) => (curr === group.key ? null : group.key))
+                            }
+                            aria-expanded={isMenuOpen}
+                            aria-haspopup="menu"
+                            aria-label={`More actions for ${group.displayName}`}
+                            className={`inline-flex items-center justify-center px-2 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
+                              isCopied
+                                ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                            title="Copy brief, open contractor passport, or view in register"
+                          >
+                            {isCopied ? (
+                              <span className="inline-flex items-center gap-1 px-0.5">
+                                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                                <span>Copied</span>
+                              </span>
+                            ) : (
+                              <MoreHorizontal className="w-4 h-4" />
+                            )}
+                          </button>
+
+                          {isMenuOpen && (
+                            <div
+                              role="menu"
+                              className="absolute right-0 mt-1.5 w-52 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-30 py-1 text-xs"
                             >
-                              <td className="py-2.5 pl-4 pr-3 whitespace-nowrap align-top">
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  handleCopyBrief(group, bucket.fullLabel);
+                                  setOpenGroupMenuKey(null);
+                                }}
+                                className="w-full text-left px-3 py-2 flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+                              >
+                                <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                                <span>Copy Monthly Brief</span>
+                              </button>
+
+                              {group.contractor && (
                                 <button
                                   type="button"
-                                  onClick={() => onOpenAssetPassport(asset)}
-                                  className="font-mono font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer text-left"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    onOpenContractorPassport(group.contractor!);
+                                    setOpenGroupMenuKey(null);
+                                  }}
+                                  className="w-full text-left px-3 py-2 flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
                                 >
-                                  {asset.assetCode}
+                                  <UserCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                                  <span>Contractor Passport</span>
                                 </button>
-                              </td>
+                              )}
 
-                              <td className="py-2.5 px-3 align-top min-w-[240px]">
-                                <div className="font-medium text-slate-900 dark:text-slate-100 leading-snug">
-                                  {asset.assetDescription}
-                                  {task.is_major_annual && (
-                                    <span className="ml-2 text-[11px] font-semibold text-blue-700 dark:text-blue-400">
-                                      · Major Annual
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                                  {[asset.building, asset.location].filter(Boolean).join(' · ') || 'Site-wide'}
-                                  {asset.assetSystem ? ` · ${asset.assetSystem}` : ''}
-                                </div>
-                              </td>
-
-                              <td className="py-2.5 px-3 whitespace-nowrap align-top">
-                                <div className="flex items-center gap-1.5">
-                                  {asset.sfg20Tier === 'Statutory' && (
-                                    <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
-                                  )}
-                                  <span
-                                    className={`font-semibold ${
-                                      asset.sfg20Tier === 'Statutory'
-                                        ? 'text-rose-700 dark:text-rose-400'
-                                        : asset.sfg20Tier === 'Mandatory'
-                                        ? 'text-amber-700 dark:text-amber-400'
-                                        : 'text-slate-600 dark:text-slate-300'
-                                    }`}
-                                  >
-                                    {asset.sfg20Tier}
-                                  </span>
-                                  {asset.sfg20Code && (
-                                    <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                                      · {asset.sfg20Code}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                                  BSRIA: {asset.bsriaRisk}
-                                </div>
-                              </td>
-
-                              <td className="py-2.5 px-3 whitespace-nowrap align-top">
-                                <div className="font-medium text-slate-800 dark:text-slate-200">
-                                  {task.task_frequency}
-                                </div>
-                                <div className="mt-0.5 flex items-center gap-1.5 font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
-                                  <span>{formatDateUk(task.target_date)}</span>
-                                  {isOverdue && (
-                                    <span className="ppm-overdue-pulse inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-rose-50 dark:bg-rose-950/70 border border-rose-200 dark:border-rose-800/80 font-sans text-[10px] font-semibold text-rose-700 dark:text-rose-300">
-                                      <AlertTriangle className="w-2.5 h-2.5 text-rose-600 dark:text-rose-400 ppm-overdue-icon-pulse shrink-0" />
-                                      <span>Overdue</span>
-                                    </span>
-                                  )}
-                                </div>
-                              </td>
-
-                              <td className="py-2.5 px-3 whitespace-nowrap align-top">
-                                <div
-                                  className={
-                                    hasPermit
-                                      ? 'font-medium text-amber-700 dark:text-amber-400'
-                                      : 'text-slate-400 dark:text-slate-500'
-                                  }
+                              {group.kind !== 'unassigned' && onViewCompanyAssetsInRegister && (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    onViewCompanyAssetsInRegister(group.displayName);
+                                    setOpenGroupMenuKey(null);
+                                  }}
+                                  className="w-full text-left px-3 py-2 flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
                                 >
-                                  {hasPermit ? permit : 'No permit'}
-                                </div>
-                                <div className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                                  <Clock className="w-3 h-3 text-slate-400" />
-                                  <span>{estHours.toFixed(1)}h</span>
-                                </div>
-                              </td>
+                                  <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                                  <span>View Assets in Register</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
 
-                              <td className="py-2.5 pl-3 pr-4 text-right whitespace-nowrap align-top">
-                                <div className="inline-flex items-center justify-end gap-1.5">
-                                  {onCompletePpmAsset && (
+                    {/* Linked Scheduled Assets Table */}
+                    {!isCollapsed && (
+                      <div className="border-t border-slate-200 dark:border-slate-800 overflow-x-auto rounded-b-xl">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                              <th className="py-2.5 pl-4 pr-3 whitespace-nowrap">Asset Code</th>
+                              <th className="py-2.5 px-3">Asset &amp; Location</th>
+                              <th className="py-2.5 px-3 whitespace-nowrap">SFG20 Compliance</th>
+                              <th className="py-2.5 px-3 whitespace-nowrap">Frequency &amp; Target</th>
+                              <th className="py-2.5 px-3 whitespace-nowrap">Permit &amp; Est.</th>
+                              <th className="py-2.5 pl-3 pr-4 text-right whitespace-nowrap">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
+                            {group.entries.map((entry) => {
+                              const { asset, task, isOverdue } = entry;
+                              const permit = (asset.permitRequired || task.permit_required || '').trim();
+                              const hasPermit = Boolean(permit && permit.toLowerCase() !== 'none');
+                              const estHours =
+                                Number(task.estimated_hours ?? asset.estimatedHours ?? 0) || 0;
+
+                              return (
+                                <tr
+                                  key={task.id}
+                                  className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                                >
+                                  <td className="py-2.5 pl-4 pr-3 whitespace-nowrap align-top">
                                     <button
                                       type="button"
-                                      onClick={() => onCompletePpmAsset(asset)}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/80 rounded-md transition-colors cursor-pointer whitespace-nowrap"
-                                      title={`Mark PPM done for ${asset.assetCode} and advance next due date`}
+                                      onClick={() => onOpenAssetPassport(asset)}
+                                      className="font-mono font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer text-left"
                                     >
-                                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                                      <span>Done</span>
+                                      {asset.assetCode}
                                     </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => onOpenAssetPassport(asset)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/60 hover:text-blue-700 dark:hover:text-blue-300 border border-slate-200 dark:border-slate-700 rounded-md transition-colors cursor-pointer"
-                                    title={`Open Asset Passport for ${asset.assetCode}`}
-                                  >
-                                    <QrCode className="w-3.5 h-3.5" />
-                                    <span>Passport</span>
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </section>
-            );
-          })}
+                                  </td>
+
+                                  <td className="py-2.5 px-3 align-top min-w-[240px]">
+                                    <div className="font-medium text-slate-900 dark:text-slate-100 leading-snug">
+                                      {asset.assetDescription}
+                                      {task.is_major_annual && (
+                                        <span className="ml-2 text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+                                          · Major Annual
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                      {[asset.building, asset.location].filter(Boolean).join(' · ') ||
+                                        'Site-wide'}
+                                      {asset.assetSystem ? ` · ${asset.assetSystem}` : ''}
+                                    </div>
+                                  </td>
+
+                                  <td className="py-2.5 px-3 whitespace-nowrap align-top">
+                                    <div className="flex items-center gap-1.5">
+                                      {asset.sfg20Tier === 'Statutory' && (
+                                        <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                                      )}
+                                      <span
+                                        className={`font-semibold ${
+                                          asset.sfg20Tier === 'Statutory'
+                                            ? 'text-rose-700 dark:text-rose-400'
+                                            : asset.sfg20Tier === 'Mandatory'
+                                            ? 'text-amber-700 dark:text-amber-400'
+                                            : 'text-slate-600 dark:text-slate-300'
+                                        }`}
+                                      >
+                                        {asset.sfg20Tier}
+                                      </span>
+                                      {asset.sfg20Code && (
+                                        <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                                          · {asset.sfg20Code}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                      BSRIA: {asset.bsriaRisk}
+                                    </div>
+                                  </td>
+
+                                  <td className="py-2.5 px-3 whitespace-nowrap align-top">
+                                    <div className="font-medium text-slate-800 dark:text-slate-200">
+                                      {task.task_frequency}
+                                    </div>
+                                    <div className="mt-0.5 flex items-center gap-1.5 font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+                                      <span>{formatDateUk(task.target_date)}</span>
+                                      {isOverdue && (
+                                        <span className="inline-flex items-center gap-1 font-sans text-[11px] font-semibold text-red-700 dark:text-red-400">
+                                          <AlertTriangle className="w-3 h-3 shrink-0" />
+                                          <span>Overdue</span>
+                                        </span>
+                                      )}
+                                    </div>
+                                  </td>
+
+                                  <td className="py-2.5 px-3 whitespace-nowrap align-top">
+                                    <div
+                                      className={
+                                        hasPermit
+                                          ? 'font-medium text-amber-700 dark:text-amber-400'
+                                          : 'text-slate-400 dark:text-slate-500'
+                                      }
+                                    >
+                                      {hasPermit ? permit : 'No permit'}
+                                    </div>
+                                    <div className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                                      <Clock className="w-3 h-3 text-slate-400" />
+                                      <span>{estHours.toFixed(1)}h</span>
+                                    </div>
+                                  </td>
+
+                                  <td className="py-2.5 pl-3 pr-4 text-right whitespace-nowrap align-top">
+                                    <div className="inline-flex items-center justify-end gap-1.5">
+                                      {onCompletePpmAsset && (
+                                        <button
+                                          type="button"
+                                          onClick={() => onCompletePpmAsset(asset)}
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/80 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                                          title={`Mark PPM done for ${asset.assetCode} and advance next due date`}
+                                        >
+                                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                                          <span>Done</span>
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() => onOpenAssetPassport(asset)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/60 hover:text-blue-700 dark:hover:text-blue-300 border border-slate-200 dark:border-slate-700 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                                        title={`Open Asset Passport for ${asset.assetCode}`}
+                                      >
+                                        <QrCode className="w-3.5 h-3.5" />
+                                        <span>Passport</span>
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

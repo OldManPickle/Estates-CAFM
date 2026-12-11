@@ -136,6 +136,7 @@ export const LiveSpeedSandbox: React.FC<LiveSpeedSandboxProps> = ({
       }
       if (
         quickFilter === 'wgh' &&
+        !(asset.building || '').toLowerCase().includes('jam college house') &&
         !(asset.building || '').toLowerCase().includes('william goodenough')
       ) {
         return false;
@@ -166,7 +167,7 @@ export const LiveSpeedSandbox: React.FC<LiveSpeedSandboxProps> = ({
     { key: 'statutory', label: 'Statutory SFG20' },
     { key: 'high-risk', label: 'Critical & High Risk' },
     { key: 'london-house', label: 'London House' },
-    { key: 'wgh', label: 'William Goodenough' },
+    { key: 'wgh', label: 'JAM College House' },
   ];
 
   return (

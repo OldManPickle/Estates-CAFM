@@ -11,7 +11,7 @@ export interface SystemMapping {
 
 export const DEFAULT_BUILDINGS: string[] = [
   'London House',
-  'William Goodenough House',
+  'JAM College House',
   'The Georgian House',
   'The Burn',
 ];
@@ -46,7 +46,7 @@ export const DEFAULT_LOCATIONS_BY_BUILDING: Record<string, string[]> = {
     'Porters Lodge & Security Hub',
     'Roof Plant Room 3',
   ],
-  'William Goodenough House': [
+  'JAM College House': [
     'Mecklenburgh Wing Roof Level 5',
     'Ground Floor Tank Room',
     'Electrical Switchroom Ground Floor',

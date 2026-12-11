@@ -1,38 +1,38 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BRAND_ICON_SRC, BRAND_NAME } from '../utils/branding';
-import { 
-  X, 
-  FileText, 
-  Printer, 
-  Search, 
-  CheckCircle2, 
-  AlertTriangle, 
-  ShieldAlert, 
-  Info, 
-  Users, 
-  Shield, 
-  Clock, 
-  Layers, 
-  Wrench, 
-  FileCheck, 
-  QrCode, 
-  BarChart3, 
-  HelpCircle, 
+import {
+  X,
+  FileText,
+  Printer,
+  Search,
+  CheckCircle2,
+  AlertTriangle,
+  Shield,
+  Users,
+  Layers,
+  FileCheck,
+  QrCode,
+  BarChart3,
+  HelpCircle,
   ClipboardList,
   Building2,
   PhoneCall,
-  SlidersHorizontal,
-  Check,
   Trash2,
   UploadCloud,
   CloudDownload,
   RotateCcw,
   TableProperties,
-  ArrowRight,
   Download,
-  Database,
   CalendarRange,
-  Copy
+  Copy,
+  ListTree,
+  MessageSquareText,
+  History,
+  Lock,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  SunMoon,
 } from 'lucide-react';
 
 interface UserGuideModalProps {
@@ -40,13 +40,14 @@ interface UserGuideModalProps {
   onClose: () => void;
 }
 
-type GuideSectionId = 
-  | 'overview' 
-  | 'assets' 
-  | 'contractors' 
-  | 'ingestion' 
-  | 'reporting' 
-  | 'cloud_backups' 
+type GuideSectionId =
+  | 'overview'
+  | 'assets'
+  | 'ppm_schedule'
+  | 'callouts_jobs'
+  | 'risk_contractors'
+  | 'ingestion_exports'
+  | 'governance_backups'
   | 'troubleshooting';
 
 interface GuideSectionDef {
@@ -54,846 +55,1060 @@ interface GuideSectionDef {
   number: string;
   title: string;
   shortTitle: string;
+  keywords: string;
+  isNew?: boolean;
   icon: React.ElementType;
 }
 
 const GUIDE_SECTIONS: GuideSectionDef[] = [
-  { id: 'overview', number: '01', title: 'System Overview & Navigation', shortTitle: '01. Overview', icon: Shield },
-  { id: 'assets', number: '02', title: 'Asset Lifecycle & Bulk Management', shortTitle: '02. Asset Management', icon: Layers },
-  { id: 'contractors', number: '03', title: 'Contractor Directory & Two-Way Assignments', shortTitle: '03. Contractors', icon: Users },
-  { id: 'ingestion', number: '04', title: 'Data Ingestion & One-Click Undo Rollback', shortTitle: '04. Data Ingestion & Undo', icon: UploadCloud },
-  { id: 'reporting', number: '05', title: 'Reporting, Auditing & Compliance Exports', shortTitle: '05. Exports & Audits', icon: FileCheck },
-  { id: 'cloud_backups', number: '06', title: 'Cloud Sync, Daily Snapshots & Disaster Recovery', shortTitle: '06. Cloud & Backups', icon: CloudDownload },
-  { id: 'troubleshooting', number: '07', title: 'Troubleshooting, FAQs & Plant Room Reference', shortTitle: '07. Troubleshooting', icon: HelpCircle },
+  {
+    id: 'overview',
+    number: '01',
+    title: 'Quick Start & Navigation',
+    shortTitle: 'Quick Start',
+    keywords: 'overview navigation header register ppm callouts my jobs more menu dark mode tour pin workspace jam college explain',
+    icon: Shield,
+  },
+  {
+    id: 'assets',
+    number: '02',
+    title: 'Asset Register, Bulk Edits & QR Stickers',
+    shortTitle: 'Asset Register',
+    keywords: 'asset new add commission filter bulk batch edit clone delete qr sticker passport plant room',
+    icon: Layers,
+  },
+  {
+    id: 'ppm_schedule',
+    number: '03',
+    title: 'Visual Monthly PPM Schedule & Servicing Companies',
+    shortTitle: 'PPM Schedule',
+    keywords: 'ppm monthly schedule servicing companies stacked bar chart overdue statutory unassigned major annual contractor board calendar grid day detail 12 month matrix brief email sign off advance',
+    isNew: true,
+    icon: CalendarRange,
+  },
+  {
+    id: 'callouts_jobs',
+    number: '04',
+    title: 'Reactive Callouts & My Jobs Kanban Board',
+    shortTitle: 'Callouts & My Jobs',
+    keywords: 'callout reactive breakdown defect fault my jobs private kanban board aware started ongoing completed drag drop personal',
+    isNew: true,
+    icon: ClipboardList,
+  },
+  {
+    id: 'risk_contractors',
+    number: '05',
+    title: 'Risk & Compliance & Approved Contractors',
+    shortTitle: 'Risk & Contractors',
+    keywords: 'risk compliance intelligence kpi quarterly trend heatmap bsria overdue alert banner contractor vendor directory 24/7 emergency hotline sla assign two-way',
+    icon: BarChart3,
+  },
+  {
+    id: 'ingestion_exports',
+    number: '06',
+    title: 'Importing Data, 1-Click Undo & Compliance Exports',
+    shortTitle: 'Import & Exports',
+    keywords: 'import excel csv ingestion ppm schedule contractors undo rollback export 52 week matrix pdf audit report qr sheet',
+    icon: UploadCloud,
+  },
+  {
+    id: 'governance_backups',
+    number: '07',
+    title: 'Change Log, Team Access & Cloud Backups',
+    shortTitle: 'Access & Backups',
+    keywords: 'change log audit trail users pin role admin super admin companies workspace cloud sync firebase snapshot backup restore selective disaster recovery offline',
+    icon: CloudDownload,
+  },
+  {
+    id: 'troubleshooting',
+    number: '08',
+    title: 'Quick Answers & Troubleshooting',
+    shortTitle: 'Quick Answers',
+    keywords: 'troubleshooting faq help missing assets filters undo qr sticker hotline dark mode print binder my jobs private',
+    icon: HelpCircle,
+  },
 ];
 
 export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose }) => {
-  const [activeSection, setActiveSection] = useState<GuideSectionId | 'all'>('overview');
+  const [activeSection, setActiveSection] = useState<GuideSectionId>('overview');
+  const [showAllSections, setShowAllSections] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const matchingSectionIds = useMemo(() => {
+    if (!normalizedQuery) return new Set<GuideSectionId>(GUIDE_SECTIONS.map((s) => s.id));
+    const matches = new Set<GuideSectionId>();
+    GUIDE_SECTIONS.forEach((sec) => {
+      const haystack = `${sec.title} ${sec.shortTitle} ${sec.keywords}`.toLowerCase();
+      if (haystack.includes(normalizedQuery)) {
+        matches.add(sec.id);
+      }
+    });
+    return matches;
+  }, [normalizedQuery]);
 
   if (!isOpen) return null;
 
-  const handlePrint = () => {
-    window.print();
+  const activeIndex = GUIDE_SECTIONS.findIndex((s) => s.id === activeSection);
+  const prevSection = activeIndex > 0 ? GUIDE_SECTIONS[activeIndex - 1] : null;
+  const nextSection = activeIndex < GUIDE_SECTIONS.length - 1 ? GUIDE_SECTIONS[activeIndex + 1] : null;
+
+  const shouldShow = (id: GuideSectionId) => {
+    if (normalizedQuery) return matchingSectionIds.has(id);
+    if (showAllSections) return true;
+    return activeSection === id;
   };
 
-  const isSearchMatch = (text: string) => {
-    if (!searchQuery.trim()) return true;
-    return text.toLowerCase().includes(searchQuery.toLowerCase().trim());
+  const handlePrint = () => {
+    setShowAllSections(true);
+    setTimeout(() => {
+      window.print();
+    }, 150);
   };
 
   return (
-    <div 
+    <div
       id="user-guide-modal-backdrop"
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/70 dark:bg-slate-950/85 backdrop-blur-xs overflow-y-auto animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/70 backdrop-blur-xs overflow-hidden animate-fadeIn"
       role="dialog"
       aria-modal="true"
       aria-labelledby="user-guide-title"
     >
-      <div 
+      <div
         id="user-guide-modal-container"
-        className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border-2 border-slate-300 dark:border-slate-700 w-full max-w-5xl overflow-hidden my-4 sm:my-8 flex flex-col max-h-[92vh]"
+        className="bg-white dark:bg-slate-950 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-5xl overflow-hidden flex flex-col max-h-[92vh]"
       >
-        {/* Modal Top Header */}
-        <div className="bg-slate-900 dark:bg-slate-950 text-white px-5 sm:px-7 py-4 flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-950 dark:border-slate-800 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 p-1 rounded-lg bg-white border border-slate-700 shrink-0 shadow-xs flex items-center justify-center">
+        {/* Top Header */}
+        <header className="bg-slate-900 dark:bg-slate-950 text-white px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 p-1 rounded-lg bg-white border border-slate-700 shrink-0 flex items-center justify-center">
               <img
                 src={BRAND_ICON_SRC}
                 alt={BRAND_NAME}
                 className="w-full h-full object-contain"
               />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-400/30">
-                  Document Ref: SOP-EST-2026-V3
-                </span>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest hidden sm:inline">
-                  Approved CAFM Protocol &amp; Contractor Framework
-                </span>
+            <div className="min-w-0">
+              <div className="text-[11px] font-mono text-blue-300 truncate">
+                SOP-EST-2026-V4 · JAM College Estates CAFM
               </div>
-              <h2 id="user-guide-title" className="text-base sm:text-lg font-black tracking-tight text-white uppercase mt-0.5">
+              <h2
+                id="user-guide-title"
+                className="text-sm sm:text-base font-bold tracking-tight text-white truncate"
+              >
                 Standard Operating Procedure (SOP) &amp; CAFM User Guide
               </h2>
-              <p className="text-xs text-slate-300 font-medium hidden sm:block">
-                Operational Compliance Manual for Estates Engineering, Supervisors &amp; Facilities Management
+              <p className="text-xs text-slate-300 hidden sm:block truncate">
+                Simple, step-by-step instructions for engineers, supervisors &amp; facilities managers
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setShowAllSections((prev) => !prev);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
+                showAllSections
+                  ? 'bg-blue-700 text-white border-blue-600'
+                  : 'text-slate-200 bg-slate-800 hover:bg-slate-700 border-slate-700'
+              }`}
+              title="Toggle between single-section view and reading the entire SOP"
+            >
+              <ListTree className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">{showAllSections ? 'Single Section' : 'Read All'}</span>
+            </button>
+
             <button
               id="print-sop-btn"
               type="button"
               onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer"
-              title="Print standard operating procedure for plant room binder"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-md transition-colors cursor-pointer"
+              title="Expand all sections and print for the estates control room binder"
             >
               <Printer className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Print SOP</span>
             </button>
+
             <button
               id="close-guide-modal-btn"
               type="button"
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+              className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded-md transition-colors cursor-pointer"
               aria-label="Close user manual"
             >
-              <X className="w-6 h-6" />
+              <X className="w-5 h-5" />
             </button>
+          </div>
+        </header>
+
+        {/* Search & Section Strip */}
+        <div className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-2.5 space-y-2.5 shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="relative flex-1 min-w-[220px] max-w-md">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="guide-search-input"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search any task (e.g. PPM calendar, Kanban, callout, QR, undo, backup)..."
+                className="w-full pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-600 text-slate-800 dark:text-slate-100 placeholder:text-slate-400"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                  aria-label="Clear search"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            {normalizedQuery && (
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Showing {matchingSectionIds.size} matching section{matchingSectionIds.size === 1 ? '' : 's'}
+              </span>
+            )}
+          </div>
+
+          {/* Section Tabs */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {GUIDE_SECTIONS.map((sec) => {
+              const Icon = sec.icon;
+              const isCurrent = !showAllSections && !normalizedQuery && activeSection === sec.id;
+              const isMatch = matchingSectionIds.has(sec.id);
+              return (
+                <button
+                  key={sec.id}
+                  id={`guide-nav-tab-${sec.id}`}
+                  type="button"
+                  onClick={() => {
+                    setShowAllSections(false);
+                    setSearchQuery('');
+                    setActiveSection(sec.id);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    isCurrent
+                      ? 'bg-blue-700 text-white shadow-2xs'
+                      : isMatch
+                      ? 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-600'
+                      : 'bg-white/60 dark:bg-slate-950/40 text-slate-400 dark:text-slate-600 border border-slate-200/60 dark:border-slate-800/60'
+                  }`}
+                >
+                  <span className="font-mono text-[11px] opacity-75">{sec.number}</span>
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{sec.shortTitle}</span>
+                  {sec.isNew && (
+                    <span
+                      className={`text-[10px] font-bold uppercase ${
+                        isCurrent ? 'text-blue-200' : 'text-blue-700 dark:text-blue-400'
+                      }`}
+                    >
+                      New
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Sub-toolbar: Search & Section Selector */}
-        <div className="bg-slate-100 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 px-4 sm:px-7 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          {/* Quick Search */}
-          <div className="relative flex-1 min-w-[220px] max-w-md">
-            <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              id="guide-search-input"
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Quick search procedures (e.g. add asset, batch edit, undo, cloud backup, contractor)..."
-              className="w-full pl-9 pr-8 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500"
-            />
-            {searchQuery && (
+        {/* Scrollable Content */}
+        <div className="p-5 sm:p-7 overflow-y-auto flex-1 space-y-10 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 text-xs leading-relaxed">
+          {normalizedQuery && matchingSectionIds.size === 0 && (
+            <div className="p-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-center space-y-2">
+              <Search className="w-6 h-6 text-slate-400 mx-auto" />
+              <p className="text-sm font-bold text-slate-900 dark:text-white">
+                No SOP sections matched &ldquo;{searchQuery}&rdquo;
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Try searching for PPM, Calendar, Matrix, Kanban, Callouts, QR, Undo, or Backup.
+              </p>
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs"
+                className="mt-2 px-3 py-1.5 rounded-md text-xs font-semibold bg-blue-700 text-white hover:bg-blue-800 cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" />
+                Clear Search
               </button>
-            )}
-          </div>
-        </div>
+            </div>
+          )}
 
-        {/* Section Navigation Tabs */}
-        <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-7 overflow-x-auto shrink-0 flex gap-2 py-2">
-          {GUIDE_SECTIONS.map((sec) => {
-            const Icon = sec.icon;
-            const isCurrent = activeSection === sec.id;
-            return (
-              <button
-                key={sec.id}
-                id={`guide-nav-tab-${sec.id}`}
-                type="button"
-                onClick={() => setActiveSection(sec.id)}
-                className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer border ${
-                  isCurrent
-                    ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-900 dark:text-blue-200 border-blue-300 dark:border-blue-700 shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 border-transparent'
-                }`}
-              >
-                <span className={`text-[10px] font-black px-1.5 py-0.5 rounded ${
-                  isCurrent ? 'bg-blue-800 dark:bg-blue-600 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                }`}>
-                  {sec.number}
-                </span>
-                <Icon className={`w-3.5 h-3.5 ${isCurrent ? 'text-blue-700 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'}`} />
-                <span>{sec.shortTitle}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Main Content Area */}
-        <div className="p-5 sm:p-8 overflow-y-auto flex-1 space-y-10 text-slate-800 dark:text-slate-200 text-xs sm:text-sm leading-relaxed">
-          
-          {/* ========================================== */}
-          {/* SECTION 1: System Overview & Navigation */}
-          {/* ========================================== */}
-          {(activeSection === 'overview' || activeSection === 'all') && isSearchMatch('overview navigation header register compliance contractors view') && (
-            <section id="sop-section-1" className="space-y-5 pb-6 border-b border-slate-200 dark:border-slate-800 last:border-b-0">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-lg bg-blue-900 dark:bg-blue-800 text-white font-black flex items-center justify-center text-sm shrink-0">
-                  01
-                </span>
-                <div>
-                  <h3 className="text-base sm:text-lg font-black uppercase tracking-tight text-slate-900 dark:text-white">
-                    System Overview &amp; Core Navigation
-                  </h3>
-                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                    Application Architecture, View Modes &amp; Global Actions
-                  </p>
+          {/* ============================================================== */}
+          {/* SECTION 01: QUICK START & NAVIGATION                           */}
+          {/* ============================================================== */}
+          {shouldShow('overview') && (
+            <section id="sop-section-1" className="space-y-5 pb-8 border-b border-slate-200 dark:border-slate-800 last:border-b-0">
+              <div>
+                <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+                  Section 01 · Getting Oriented
                 </div>
-              </div>
-
-              {/* Core Purpose Callout */}
-              <div className="p-4 rounded-xl bg-blue-50/80 dark:bg-blue-950/40 border-2 border-blue-200 dark:border-blue-800/70 space-y-2">
-                <h4 className="text-xs sm:text-sm font-black text-blue-950 dark:text-blue-200 uppercase flex items-center gap-2">
-                  <Shield className="w-4 h-4 text-blue-700 dark:text-blue-400" />
-                  Statutory Duty &amp; Golden Thread Verification
-                </h4>
-                <p className="text-xs text-blue-900 dark:text-blue-200/90">
-                  The Estates CAFM &amp; Planned Preventative Maintenance (PPM) Tracker enforces statutory compliance under the <strong>Building Safety Act 2022</strong>, <strong>SFG20 maintenance standards</strong>, and <strong>BSRIA BG 29 risk scoring</strong>. It maintains an immutable audit trail for every asset, service schedule, and assigned contractor.
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">
+                  Quick Start &amp; Navigation
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Everything you need to know—and explain to a new colleague—in under a minute.
                 </p>
               </div>
 
-              {/* Primary Views Breakdown */}
-              <div className="space-y-3">
-                <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                  <SlidersHorizontal className="w-4 h-4 text-slate-600 dark:text-slate-400" />
-                  Primary Application Views
-                </h4>
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Switch between functional views using the central segmented tabs in the top navigation bar:
+              {/* 30-Second Script */}
+              <div className="p-4 rounded-lg border border-blue-200 dark:border-blue-900/70 bg-blue-50/60 dark:bg-blue-950/30 space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-blue-900 dark:text-blue-300">
+                  <MessageSquareText className="w-4 h-4 shrink-0" />
+                  <span>30-Second Script: How to explain the whole app to a new starter</span>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
+                  &ldquo;There are four main tabs at the top. <strong>Register</strong> lists every
+                  machine on site. <strong>PPM Schedule</strong> shows what maintenance is due each
+                  month and lets you sign jobs off. <strong>Callouts</strong> tracks shared
+                  breakdowns, and <strong>My Jobs</strong> is your own private to-do board. Reports,
+                  Contractors, Change Log, and Admin sit neatly under <strong>More</strong>.&rdquo;
                 </p>
+              </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 shadow-2xs space-y-1.5">
-                    <div className="flex items-center gap-2">
-                      <TableProperties className="w-4 h-4 text-blue-700 dark:text-blue-400" />
-                      <span className="font-bold text-slate-900 dark:text-white text-xs">Asset Register</span>
+              {/* 4 Main Tabs */}
+              <div className="space-y-2.5">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                  The 4 Main Workspace Tabs
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
+                    <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                      <TableProperties className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                      <span>1. Register</span>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      High-density operational table showing all equipment, building locations, SFG20 codes, service frequencies, next due dates, and assigned contractors.
+                      Search, filter, add, bulk-edit, and print QR stickers for every piece of plant.
                     </p>
                   </div>
 
-                  <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 shadow-2xs space-y-1.5">
-                    <div className="flex items-center gap-2">
-                      <BarChart3 className="w-4 h-4 text-indigo-700 dark:text-indigo-400" />
-                      <span className="font-bold text-slate-900 dark:text-white text-xs">Estate Compliance &amp; Risk</span>
+                  <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
+                    <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                      <CalendarRange className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                      <span>2. PPM Schedule</span>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      Live KPI cards, BSRIA risk matrix, statutory SFG20 tier distributions, overdue maintenance alerts, and 52-week compliance heatmaps.
+                      Visual 12-month bar chart, urgency triage, Contractor Board, Calendar &amp; Matrix.
                     </p>
                   </div>
 
-                  <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 shadow-2xs space-y-1.5">
-                    <div className="flex items-center gap-2">
-                      <Users className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-                      <span className="font-bold text-slate-900 dark:text-white text-xs">Contractors Directory</span>
+                  <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
+                    <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                      <PhoneCall className="w-4 h-4 text-rose-500" />
+                      <span>3. Callouts</span>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      Approved vendor directory with trade categories, primary engineer contacts, 24/7 emergency hotlines, SLA response terms, and linked asset inventories.
+                      Shared breakdown &amp; defect log with a live red counter of open jobs in the header.
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
+                    <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                      <ClipboardList className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                      <span>4. My Jobs</span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                      Your private 4-column drag-and-drop Kanban board synced only to your account.
                     </p>
                   </div>
                 </div>
               </div>
 
-              {/* Global Header Actions */}
-              <div className="space-y-2">
-                <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
-                  <Building2 className="w-4 h-4 text-slate-600 dark:text-slate-400" />
-                  Top Bar Action Controls
-                </h4>
-                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                  <li className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-start gap-2">
-                    <strong className="text-blue-900 dark:text-blue-300 font-bold whitespace-nowrap">+ New Asset:</strong>
-                    <span className="text-slate-600 dark:text-slate-300">Opens the modal window to commission and log a new physical or virtual asset.</span>
-                  </li>
-                  <li className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-start gap-2">
-                    <strong className="text-blue-900 dark:text-blue-300 font-bold whitespace-nowrap">Data:</strong>
-                    <span className="text-slate-600 dark:text-slate-300">Accesses Ingestion (Excel registers, PPM schedules, Contractors) and Exports (Excel, CSV, PDF, PPM Matrix).</span>
-                  </li>
-                  <li className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-start gap-2">
-                    <strong className="text-blue-900 dark:text-blue-300 font-bold whitespace-nowrap">Sync / Cloud:</strong>
-                    <span className="text-slate-600 dark:text-slate-300">Monitors real-time Firestore database connection, Google login status, and manual push/pull options.</span>
-                  </li>
-                  <li className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-start gap-2">
-                    <strong className="text-blue-900 dark:text-blue-300 font-bold whitespace-nowrap">SOP:</strong>
-                    <span className="text-slate-600 dark:text-slate-300">Launches this Standard Operating Procedure manual with quick keyword searching and printable layout.</span>
-                  </li>
-                </ul>
-              </div>
-            </section>
-          )}
-
-          {/* ========================================== */}
-          {/* SECTION 2: Asset Lifecycle & Bulk Management */}
-          {/* ========================================== */}
-          {(activeSection === 'assets' || activeSection === 'all') && isSearchMatch('asset new bulk batch edit clone delete qr create commission') && (
-            <section id="sop-section-2" className="space-y-6 pb-6 border-b border-slate-200 dark:border-slate-800 last:border-b-0">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-lg bg-blue-900 dark:bg-blue-800 text-white font-black flex items-center justify-center text-sm shrink-0">
-                  02
-                </span>
-                <div>
-                  <h3 className="text-base sm:text-lg font-black uppercase tracking-tight text-slate-900 dark:text-white">
-                    Asset Lifecycle &amp; Bulk Management
-                  </h3>
-                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                    Commissioning New Plant, Mass Attribute Updates, QR Badging &amp; Deletion
-                  </p>
-                </div>
-              </div>
-
-              {/* 2.1 Adding a New Asset (Single Entry) */}
-              <div className="space-y-3 p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 shadow-2xs">
-                <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white uppercase flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-900 dark:text-blue-200 text-[10px] font-black">2.1</span>
-                  Adding a New Asset (Single Entry Procedure)
-                </h4>
-                
-                <ol className="list-decimal list-inside space-y-2 text-xs text-slate-700 dark:text-slate-300">
-                  <li>
-                    Click the <strong>[+ New Asset]</strong> button located at the top-right of the navigation bar.
-                  </li>
-                  <li>
-                    Fill in the required <strong>General Details</strong>:
-                    <ul className="list-disc list-inside pl-4 mt-1 space-y-0.5 text-slate-600 dark:text-slate-400">
-                      <li><strong>Asset Code:</strong> Must follow the Estates CAFM standard format (e.g., <code className="font-mono bg-slate-100 dark:bg-slate-700/80 text-slate-800 dark:text-slate-200 px-1 rounded">ME-AHU-001</code>, <code className="font-mono bg-slate-100 dark:bg-slate-700/80 text-slate-800 dark:text-slate-200 px-1 rounded">LH-BLR-002</code>).</li>
-                      <li><strong>Description:</strong> Clear engineering title (e.g., <em>Air Handling Unit Supply Fan</em>).</li>
-                      <li><strong>Building &amp; Floor/Room:</strong> Select from London House, William Goodenough House, The Mecklenburgh, etc.</li>
-                      <li><strong>Asset System:</strong> Categorize under HVAC, Electrical, Public Health, Life Safety, Fabric, or Mechanical.</li>
-                    </ul>
-                  </li>
-                  <li>
-                    Assign <strong>Statutory Compliance &amp; PPM Parameters</strong>:
-                    <ul className="list-disc list-inside pl-4 mt-1 space-y-0.5 text-slate-600 dark:text-slate-400">
-                      <li><strong>SFG20 Tier:</strong> Select <em>Statutory</em> (legal duty), <em>Mandatory</em> (building regs), or <em>Advisory</em> (manufacturer best practice).</li>
-                      <li><strong>PPM Frequency:</strong> Set maintenance cycle (e.g. <em>Monthly</em>, <em>Quarterly</em>, <em>Annually</em>).</li>
-                      <li><strong>Assigned Contractor:</strong> Pick an approved specialist vendor from the directory dropdown.</li>
-                    </ul>
-                  </li>
-                  <li>
-                    Optionally verify the live <strong>QR Code Preview</strong> generated in real time for plant room labelling.
-                  </li>
-                  <li>
-                    Click <strong>[Commission &amp; Save Asset]</strong> to log the record into the database, or check <strong>Save &amp; Add Another</strong> to rapidly register multiple plant items sequentially.
-                  </li>
-                </ol>
-
-                <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 rounded-lg text-emerald-900 dark:text-emerald-200 text-xs flex items-start gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                  <span><strong>Tip:</strong> The Asset Code automatically forces clean uppercase letters and replaces invalid punctuation with standard hyphens to ensure barcode scanner and mobile camera compatibility.</span>
-                </div>
-              </div>
-
-              {/* 2.2 Bulk Asset Managing & Batch Operations */}
-              <div className="space-y-3 p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 shadow-2xs">
-                <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white uppercase flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-900 dark:text-blue-200 text-[10px] font-black">2.2</span>
-                  Bulk Asset Managing &amp; Batch Operations
-                </h4>
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  When performing estate-wide adjustments, reallocating maintenance vendors, or updating locations, manage assets in bulk rather than editing records one by one:
-                </p>
-
-                <ol className="list-decimal list-inside space-y-2 text-xs text-slate-700 dark:text-slate-300">
-                  <li>
-                    <strong>Select Assets:</strong> Use the row checkboxes on the left side of the Asset Register table. To select all visible rows matching current filters, click the master checkbox in the table header.
-                  </li>
-                  <li>
-                    <strong>Open Batch Edit:</strong> The floating batch action bar will appear showing the number of selected assets. Click <strong>[Batch Edit Selected]</strong>.
-                  </li>
-                  <li>
-                    <strong>Select Attributes to Mass-Update:</strong>
-                    <ul className="list-disc list-inside pl-4 mt-1 space-y-0.5 text-slate-600 dark:text-slate-400">
-                      <li><strong>Operational Status:</strong> Mass switch assets between <em>In Service</em>, <em>Requires Maintenance</em>, <em>Offline</em>, or <em>Decommissioned</em>.</li>
-                      <li><strong>Building &amp; Location:</strong> Bulk move assets to a new building or wing.</li>
-                      <li><strong>Asset System:</strong> Reclassify a group of equipment.</li>
-                      <li><strong>PPM Frequency:</strong> Align maintenance cycles across an entire system.</li>
-                      <li><strong>Assigned Contractor:</strong> Bulk reassign all selected assets to a new contractor or service provider in one click.</li>
-                    </ul>
-                  </li>
-                  <li>
-                    Click <strong>[Apply Batch Changes]</strong>. The changes are immediately written to local storage and mirrored to the Firestore database.
-                  </li>
-                </ol>
-
-                {/* Additional Bulk Actions */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2">
-                  <div className="p-2.5 rounded bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-                    <strong className="text-xs text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <Copy className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
-                      Bulk Clone Selected
-                    </strong>
-                    <span className="text-[11px] text-slate-600 dark:text-slate-400">Duplicates chosen assets with an auto-incremented suffix (e.g. <code className="font-mono text-slate-700 dark:text-slate-300">-CLONE1</code>) for rapid repeat commissioning.</span>
-                  </div>
-
-                  <div className="p-2.5 rounded bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-                    <strong className="text-xs text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <QrCode className="w-3.5 h-3.5 text-purple-700 dark:text-purple-400" />
-                      Batch QR Sticker Sheet
-                    </strong>
-                    <span className="text-[11px] text-slate-600 dark:text-slate-400">Click <strong>[QR Sheet]</strong> in the toolbar to generate an Avery-compliant printable sticker sheet for physical asset labelling.</span>
-                  </div>
-
-                  <div className="p-2.5 rounded bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-                    <strong className="text-xs text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <Trash2 className="w-3.5 h-3.5 text-rose-700 dark:text-rose-400" />
-                      Batch Deletion
-                    </strong>
-                    <span className="text-[11px] text-slate-600 dark:text-slate-400">Click <strong>[Delete Selected]</strong> in the batch bar. A safety modal will require typing <strong>DELETE</strong> before purging the records.</span>
-                  </div>
-                </div>
-              </div>
-            </section>
-          )}
-
-          {/* ========================================== */}
-          {/* SECTION 3: Contractor Management & Two-Way Assignments */}
-          {/* ========================================== */}
-          {(activeSection === 'contractors' || activeSection === 'all') && isSearchMatch('contractor vendor assign assignment telephone emergency trade directory') && (
-            <section id="sop-section-3" className="space-y-6 pb-6 border-b border-slate-200 dark:border-slate-800 last:border-b-0">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-lg bg-blue-900 dark:bg-blue-800 text-white font-black flex items-center justify-center text-sm shrink-0">
-                  03
-                </span>
-                <div>
-                  <h3 className="text-base sm:text-lg font-black uppercase tracking-tight text-slate-900 dark:text-white">
-                    Contractor Directory &amp; Two-Way Asset Assignments
-                  </h3>
-                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                    Vendor Onboarding, Emergency Hotlines, SLA Governance &amp; Machinery Allocation
-                  </p>
-                </div>
-              </div>
-
-              {/* 3.1 Adding a New Contractor */}
-              <div className="space-y-3 p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 shadow-2xs">
-                <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white uppercase flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-900 dark:text-blue-200 text-[10px] font-black">3.1</span>
-                  Adding a New Contractor / Specialist Vendor
-                </h4>
-                
-                <ol className="list-decimal list-inside space-y-2 text-xs text-slate-700 dark:text-slate-300">
-                  <li>
-                    Switch to the <strong>Contractors Directory</strong> view by clicking the <strong>[Contractors]</strong> tab in the top navigation bar.
-                  </li>
-                  <li>
-                    Click the <strong>[+ Add Contractor]</strong> button at the top-right of the directory header.
-                  </li>
-                  <li>
-                    Complete the vendor onboarding fields:
-                    <ul className="list-disc list-inside pl-4 mt-1 space-y-0.5 text-slate-600 dark:text-slate-400">
-                      <li><strong>Company Name &amp; Account Number:</strong> Unique trade identifier (e.g., <em>Apex Water Hygiene Ltd</em>, Ref: <code className="font-mono bg-slate-100 dark:bg-slate-700/80 text-slate-800 dark:text-slate-200 px-1 rounded">APEX-HYG-01</code>).</li>
-                      <li><strong>Primary Trade Category:</strong> Select from Water Hygiene, Mechanical &amp; Gas, Electrical &amp; Fire, Lifts &amp; Conveyance, Refrigeration, etc.</li>
-                      <li><strong>Key Contacts:</strong> Lead engineer/account manager name, office telephone, and email address.</li>
-                      <li><strong>24/7 Emergency Hotline:</strong> Mandatory phone number for after-hours plant room callouts (e.g. major burst pipe, lift entrapment, boiler lock-out).</li>
-                      <li><strong>SLA Response Tier:</strong> Defined SLA agreement (e.g., <em>2-Hour Emergency / 24-Hour Routine</em>).</li>
-                      <li><strong>SFG20 Disciplines:</strong> Select statutory and advisory disciplines the vendor is accredited to certify.</li>
-                    </ul>
-                  </li>
-                  <li>
-                    Click <strong>[Save Contractor Record]</strong>. The vendor is immediately available throughout all asset assignment pickers across the CAFM platform.
-                  </li>
-                </ol>
-              </div>
-
-              {/* 3.2 Two-Way Assignment Workflows */}
-              <div className="space-y-4 p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 shadow-2xs">
-                <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white uppercase flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-900 dark:text-blue-200 text-[10px] font-black">3.2</span>
-                  Two-Way Assignment Workflows
-                </h4>
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Estates CAFM enforces <strong>two-way relational assignment</strong>: you can assign contractors to equipment from the Asset Register, or inspect and reassign machinery from the Contractors Directory.
-                </p>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Flow A: Assign Contractor to Asset */}
-                  <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2">
-                    <h5 className="font-bold text-blue-950 dark:text-blue-300 text-xs flex items-center gap-1.5 uppercase">
-                      <Layers className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
-                      A. Assign Contractor &rarr; To Asset
-                    </h5>
-                    <ol className="list-decimal list-inside space-y-1 text-xs text-slate-600 dark:text-slate-300">
-                      <li><strong>Individual Asset:</strong> In the Asset Register table, click the <strong>Edit</strong> icon on any row. Under the <em>Assigned Contractor / Supplier</em> field, pick the vendor from the approved list. Click Save.</li>
-                      <li><strong>Bulk Assets:</strong> Check the boxes next to multiple assets in the register, click <strong>[Batch Edit Selected]</strong>, select the target contractor in the <em>Assigned Contractor</em> dropdown, and click <strong>Apply</strong>. All chosen assets are immediately linked.</li>
-                    </ol>
-                  </div>
-
-                  {/* Flow B: Assign Asset to Contractor */}
-                  <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2">
-                    <h5 className="font-bold text-emerald-950 dark:text-emerald-300 text-xs flex items-center gap-1.5 uppercase">
-                      <Users className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                      B. Assign Asset &rarr; To Contractor
-                    </h5>
-                    <ol className="list-decimal list-inside space-y-1 text-xs text-slate-600 dark:text-slate-300">
-                      <li><strong>From Contractor Card:</strong> In the Contractors Directory, click <strong>[View Assigned Assets]</strong> on any contractor's card. This instantly filters the Asset Register to display only equipment maintained by that vendor.</li>
-                      <li><strong>Reassigning Machinery:</strong> From this filtered view, select any unassigned or transferred assets, click <strong>[Batch Edit Selected]</strong>, and reassign them to a new specialist vendor.</li>
-                    </ol>
-                  </div>
+              {/* More Menu & Top-Right Tools */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 space-y-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                    Inside the &ldquo;More ▾&rdquo; Menu
+                  </h4>
+                  <ul className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
+                    <li>• <strong>Risk &amp; Compliance:</strong> KPIs, quarterly trends &amp; BSRIA Risk × Building heatmap.</li>
+                    <li>• <strong>Contractors:</strong> Approved vendors, 24/7 emergency phone lines &amp; SLAs.</li>
+                    <li>• <strong>Change Log:</strong> Shared audit history of edits and sign-offs.</li>
+                    <li>• <strong>Users / Companies:</strong> Team PINs, roles &amp; JAM College workspace admin.</li>
+                  </ul>
                 </div>
 
-                <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 rounded-lg text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                  <span><strong>Warning:</strong> Deleting a contractor who currently has active assets assigned will prompt a safety verification showing the number of affected plant items. Those assets will automatically have their contractor status updated to <em>Unassigned</em> to avoid orphan links.</span>
-                </div>
-              </div>
-            </section>
-          )}
-
-          {/* ========================================== */}
-          {/* SECTION 4: Data Ingestion & Undo Operations */}
-          {/* ========================================== */}
-          {(activeSection === 'ingestion' || activeSection === 'all') && isSearchMatch('import excel ingestion undo rollback data contractor register ppm') && (
-            <section id="sop-section-4" className="space-y-6 pb-6 border-b border-slate-200 dark:border-slate-800 last:border-b-0">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-lg bg-blue-900 dark:bg-blue-800 text-white font-black flex items-center justify-center text-sm shrink-0">
-                  04
-                </span>
-                <div>
-                  <h3 className="text-base sm:text-lg font-black uppercase tracking-tight text-slate-900 dark:text-white">
-                    Data Ingestion &amp; One-Click Undo Rollback
-                  </h3>
-                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                    Importing Excel Registers, Ingesting Contractors, PPM Schedules &amp; Instant Rollback
-                  </p>
-                </div>
-              </div>
-
-              {/* 4.1 Importing Asset Registers */}
-              <div className="space-y-3 p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 shadow-2xs">
-                <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white uppercase flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-900 dark:text-blue-200 text-[10px] font-black">4.1</span>
-                  Importing Asset Registers (.xlsx / .xls)
-                </h4>
-                
-                <ol className="list-decimal list-inside space-y-2 text-xs text-slate-700 dark:text-slate-300">
-                  <li>
-                    In the top navigation bar, click the <strong>[Data]</strong> dropdown menu and select <strong>Import Asset Register</strong> (`#import-excel-btn`).
-                  </li>
-                  <li>
-                    Drag and drop your CAFM Excel file or click <strong>Browse Files</strong>. Supported column headers include <em>Asset Code</em>, <em>Description</em>, <em>Building</em>, <em>Level/Room</em>, <em>Asset System</em>, <em>SFG20 Code</em>, <em>PPM Frequency</em>, and <em>Assigned Contractor</em>.
-                  </li>
-                  <li>
-                    Select your <strong>Ingestion Mode</strong>:
-                    <ul className="list-disc list-inside pl-4 mt-1 space-y-0.5 text-slate-600 dark:text-slate-400">
-                      <li><strong>Replace Entire Register:</strong> Wipes current assets and initializes the register strictly with the uploaded file.</li>
-                      <li><strong>Append to Existing Register:</strong> Merges new rows into the current register while preserving existing assets.</li>
-                    </ul>
-                  </li>
-                  <li>
-                    Click <strong>[Confirm &amp; Import Assets]</strong>. The system automatically creates a local database snapshot before applying the file.
-                  </li>
-                </ol>
-              </div>
-
-              {/* 4.2 Importing Contractors Directory */}
-              <div className="space-y-3 p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 shadow-2xs">
-                <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white uppercase flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-900 dark:text-blue-200 text-[10px] font-black">4.2</span>
-                  Importing Contractors Directory (Excel / CSV)
-                </h4>
-                
-                <ol className="list-decimal list-inside space-y-2 text-xs text-slate-700 dark:text-slate-300">
-                  <li>
-                    Click the <strong>[Data]</strong> dropdown menu and select <strong>Import Contractors</strong> (`#import-contractors-btn`), or click <strong>[Import Contractors]</strong> within the Contractors Directory.
-                  </li>
-                  <li>
-                    Upload your spreadsheet. The parser reads Company Name, Account Number, Primary Contact, Phone, Emergency Hotline, Email, and Trade Category.
-                  </li>
-                  <li>
-                    Choose the merge behavior:
-                    <ul className="list-disc list-inside pl-4 mt-1 space-y-0.5 text-slate-600 dark:text-slate-400">
-                      <li><strong>Merge:</strong> Matches existing contractors by account number or company name and updates their details without duplicating entries.</li>
-                      <li><strong>Append:</strong> Adds imported vendors as new directory entries.</li>
-                      <li><strong>Replace:</strong> Completely overwrites the existing directory with the new vendor list.</li>
-                    </ul>
-                  </li>
-                  <li>
-                    Click <strong>[Ingest Contractors]</strong>.
-                  </li>
-                </ol>
-              </div>
-
-              {/* 4.3 Undoing Imports (One-Click Rollback) */}
-              <div className="space-y-3 p-4 rounded-xl bg-sky-50/80 dark:bg-sky-950/40 border-2 border-sky-300 dark:border-sky-800/70 shadow-2xs">
-                <h4 className="text-xs sm:text-sm font-black text-sky-950 dark:text-sky-200 uppercase flex items-center gap-2">
-                  <RotateCcw className="w-4 h-4 text-sky-800 dark:text-sky-400" />
-                  4.3 How to Undo an Import (Instant Rollback)
-                </h4>
-                <p className="text-xs text-sky-900 dark:text-sky-200/90">
-                  If an accidental file was uploaded, incorrect columns were mapped, or wrong ingestion mode was selected, you can immediately roll back the change without data loss:
-                </p>
-
-                <div className="p-3 rounded-lg bg-white dark:bg-slate-900/80 border border-sky-200 dark:border-sky-800/60 space-y-2 text-xs text-slate-800 dark:text-slate-200">
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded bg-sky-100 dark:bg-sky-900/60 text-sky-900 dark:text-sky-200 font-bold text-[11px]">Notice Banner:</span>
-                    <span className="text-slate-600 dark:text-slate-300">Immediately following any import, a prominent status banner appears at the top of the screen.</span>
-                  </div>
-                  
-                  <div className="flex items-center gap-3 p-2 rounded bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-                    <button type="button" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider text-sky-950 dark:text-sky-100 bg-white dark:bg-sky-950/80 border-2 border-sky-400 dark:border-sky-600 pointer-events-none">
-                      <RotateCcw className="w-3.5 h-3.5 text-sky-800 dark:text-sky-300" />
-                      <span>Undo</span>
-                    </button>
-                    <span className="text-xs text-slate-600 dark:text-slate-300">
-                      Click the <strong>[Undo]</strong> button in the banner.
-                    </span>
-                  </div>
-
-                  <ul className="list-disc list-inside space-y-1 text-slate-600 dark:text-slate-400 pt-1">
-                    <li>The system immediately restores the exact pre-import state of the asset register or contractor directory.</li>
-                    <li>Synchronously updates both local storage and live cloud Firestore collections.</li>
-                    <li>Records the rollback event in the immutable Session Audit Log.</li>
+                <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 space-y-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                    Top-Right Everyday Controls
+                  </h4>
+                  <ul className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
+                    <li>• <strong>+ New Asset:</strong> Quickly commission a single new piece of equipment.</li>
+                    <li>• <strong>Data ▾:</strong> Import Excel files, export reports, print QR sheets, or open Backups.</li>
+                    <li>• <strong>Standards / SOP / Tour:</strong> Rules guide, this manual, and the 6-step walkthrough.</li>
+                    <li>• <strong>Sun / Moon Icon:</strong> Switch cleanly between Light Mode and Dark Mode anytime.</li>
                   </ul>
                 </div>
               </div>
             </section>
           )}
 
-          {/* ========================================== */}
-          {/* SECTION 5: Reporting, Auditing & Compliance Exports */}
-          {/* ========================================== */}
-          {(activeSection === 'reporting' || activeSection === 'all') && isSearchMatch('export report audit excel csv pdf ppm matrix sfg20 compliance') && (
-            <section id="sop-section-5" className="space-y-6 pb-6 border-b border-slate-200 dark:border-slate-800 last:border-b-0">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-lg bg-blue-900 dark:bg-blue-800 text-white font-black flex items-center justify-center text-sm shrink-0">
-                  05
-                </span>
-                <div>
-                  <h3 className="text-base sm:text-lg font-black uppercase tracking-tight text-slate-900 dark:text-white">
-                    Reporting, Auditing &amp; Compliance Exports
-                  </h3>
-                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                    Statutory Audits, Spreadsheets, PDF Registers &amp; 52-Week Compliance Matrices
-                  </p>
+          {/* ============================================================== */}
+          {/* SECTION 02: ASSET REGISTER, BULK EDITS & QR STICKERS           */}
+          {/* ============================================================== */}
+          {shouldShow('assets') && (
+            <section id="sop-section-2" className="space-y-5 pb-8 border-b border-slate-200 dark:border-slate-800 last:border-b-0">
+              <div>
+                <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+                  Section 02 · Register Tab
+                </div>
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">
+                  Asset Register, Bulk Edits &amp; QR Stickers
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Adding plant, filtering in seconds, updating dozens of items at once, and tagging machinery.
+                </p>
+              </div>
+
+              {/* 2.1 Adding a Single Asset */}
+              <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/60 space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                  2.1 Adding a New Asset
+                </h4>
+                <ol className="list-decimal list-inside space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+                  <li>Click <strong>+ New Asset</strong> at the top right.</li>
+                  <li>
+                    Enter the <strong>Asset Code</strong> (e.g. <code className="font-mono bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-1 rounded">ME-AHU-001</code>), plain-English <strong>Description</strong>, <strong>Building / Location</strong>, and one of the 14 standard <strong>Asset Systems</strong>.
+                  </li>
+                  <li>
+                    Pick the <strong>SFG20 Compliance Tier</strong> (Red = Statutory, Orange = Mandatory, Blue = Discretionary), <strong>BSRIA Risk Score (1–5)</strong>, <strong>PPM Frequency</strong>, and <strong>Assigned Contractor</strong>.
+                  </li>
+                  <li>
+                    Click <strong>Save Asset</strong> (or tick <strong>Save &amp; Add Another</strong> to log multiple machines back-to-back).
+                  </li>
+                </ol>
+                <div className="p-2.5 rounded-md bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/70 text-emerald-900 dark:text-emerald-200 flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Auto-clean codes:</strong> Asset codes automatically format to uppercase with clean hyphens so mobile QR scanners always read them reliably.
+                  </span>
                 </div>
               </div>
 
-              <div className="space-y-3">
+              {/* 2.2 Fast Filtering & Bulk Actions */}
+              <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                  2.2 Filtering &amp; Bulk Operations (Update Many Assets Together)
+                </h4>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  All export functions are accessible under the <strong>[Data]</strong> dropdown menu &gt; <em>Export &amp; Reports</em> section:
+                  Use the filter toolbar above the table to narrow by <strong>Building</strong>,{' '}
+                  <strong>System</strong>, <strong>SFG20 Tier</strong>, <strong>BSRIA Risk</strong>, or{' '}
+                  <strong>Contractor</strong>. Tick row checkboxes (or the top-left select-all box) to reveal the batch toolbar:
                 </p>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 space-y-1.5">
-                    <div className="flex items-center gap-2">
-                      <Download className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-                      <strong className="text-xs text-slate-900 dark:text-white uppercase">Export Excel Register (.xlsx)</strong>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  <div className="p-3 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900">
+                    <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                      Batch Edit
                     </div>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      Generates a styled, multi-column Microsoft Excel workbook containing full asset metadata, statutory tiers, next maintenance dates, and assigned contractor details. Respects all currently active search filters.
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                      Change status, building, system, PPM frequency, or contractor for all selected items in one step.
                     </p>
                   </div>
 
-                  <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 space-y-1.5">
-                    <div className="flex items-center gap-2">
-                      <FileText className="w-4 h-4 text-blue-700 dark:text-blue-400" />
-                      <strong className="text-xs text-slate-900 dark:text-white uppercase">Export Raw CSV Data (.csv)</strong>
+                  <div className="p-3 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900">
+                    <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <Copy className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                      Bulk Clone
                     </div>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      Outputs raw comma-separated values compatible with third-party CAFM platforms, Microsoft PowerBI, and SQL database import routines.
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                      Duplicate identical units (like twin pumps or fan coils) with automatic <code className="font-mono">-CLONE</code> codes.
                     </p>
                   </div>
 
-                  <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 space-y-1.5">
-                    <div className="flex items-center gap-2">
-                      <Printer className="w-4 h-4 text-indigo-700 dark:text-indigo-400" />
-                      <strong className="text-xs text-slate-900 dark:text-white uppercase">Export PDF Summary Report</strong>
+                  <div className="p-3 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900">
+                    <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <QrCode className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                      QR Sticker Sheet
                     </div>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      Compiles a formal executive summary document formatted for college governors, insurance underwriters, and plant room engineering binders.
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                      Print scannable QR plant-room labels so engineers can pull up an asset passport on their phone.
                     </p>
                   </div>
 
-                  <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 space-y-1.5">
-                    <div className="flex items-center gap-2">
-                      <CalendarRange className="w-4 h-4 text-rose-700 dark:text-rose-400" />
-                      <strong className="text-xs text-slate-900 dark:text-white uppercase">Export 52-Week PPM Schedule</strong>
+                  <div className="p-3 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900">
+                    <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <Trash2 className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                      Safe Batch Delete
                     </div>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      Produces the annual 52-week compliance schedule showing week-by-week planned service cycles across all mechanical, electrical, and public health systems.
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                      Protected by a confirmation screen requiring you to type <strong>DELETE</strong> to prevent accidents.
                     </p>
                   </div>
                 </div>
-              </div>
-
-              {/* Audit Trail Note */}
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-xs space-y-1">
-                <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <ClipboardList className="w-3.5 h-3.5 text-slate-700 dark:text-slate-300" />
-                  Immutable Audit Trail &amp; Session Changes
-                </span>
-                <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                  Every asset edit, contractor reassignment, batch modification, and import operation is recorded in the session audit trail. Click the <strong>Session Changes</strong> badge in the footer to review timestamps, user actions, and affected asset counts.
-                </p>
               </div>
             </section>
           )}
 
-          {/* ========================================== */}
-          {/* SECTION 6: Cloud Sync, Daily Snapshots & Disaster Recovery */}
-          {/* ========================================== */}
-          {(activeSection === 'cloud_backups' || activeSection === 'all') && isSearchMatch('cloud backup sync snapshot restore disaster recovery firebase google') && (
-            <section id="sop-section-6" className="space-y-6 pb-6 border-b border-slate-200 dark:border-slate-800 last:border-b-0">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-lg bg-blue-900 dark:bg-blue-800 text-white font-black flex items-center justify-center text-sm shrink-0">
-                  06
-                </span>
-                <div>
-                  <h3 className="text-base sm:text-lg font-black uppercase tracking-tight text-slate-900 dark:text-white">
-                    Cloud Database Sync, Daily Snapshots &amp; Disaster Recovery
-                  </h3>
-                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                    Firebase Multi-Device Real-Time Mirroring, Automated Snapshots &amp; Granular Restoration
+          {/* ============================================================== */}
+          {/* SECTION 03: VISUAL MONTHLY PPM SCHEDULE (NEW)                  */}
+          {/* ============================================================== */}
+          {shouldShow('ppm_schedule') && (
+            <section id="sop-section-3" className="space-y-5 pb-8 border-b border-slate-200 dark:border-slate-800 last:border-b-0">
+              <div>
+                <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+                  Section 03 · PPM Schedule Tab · New Visual Planner
+                </div>
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">
+                  Visual Monthly PPM Schedule &amp; Servicing Companies
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Spot busy months at a glance, filter urgent work in one click, and switch between three layouts.
+                </p>
+              </div>
+
+              {/* Part 1: 12-Month Stacked Bar Chart + Quick Triage */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-2.5">
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">
+                    1. The 12-Month Stacked Compliance Chart
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    At the top of PPM Schedule, each bar represents one month across the rolling year.
+                    <strong> Click any month bar</strong> to immediately load that month&apos;s jobs.
                   </p>
+                  <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-semibold">
+                    <span className="inline-flex items-center gap-1.5 text-rose-700 dark:text-rose-400">
+                      <span className="w-2.5 h-2.5 rounded-xs bg-rose-600" />
+                      Statutory (Legal)
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
+                      <span className="w-2.5 h-2.5 rounded-xs bg-amber-500" />
+                      Mandatory
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
+                      <span className="w-2.5 h-2.5 rounded-xs bg-slate-400" />
+                      Discretionary
+                    </span>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-2.5">
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">
+                    2. Quick Urgency Triage Tabs
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    One-click filters sit right below the chart so you never hunt through long lists:
+                  </p>
+                  <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400">
+                    <li>• <strong>Overdue:</strong> Past-due visits needing immediate action.</li>
+                    <li>• <strong>Statutory:</strong> Legally mandated H&amp;S checks only.</li>
+                    <li>• <strong>Unassigned:</strong> Assets with no contractor allocated yet.</li>
+                    <li>• <strong>Major Annual:</strong> Heavy yearly overhauls needing extra planning.</li>
+                  </ul>
                 </div>
               </div>
 
-              {/* 6.1 How Cloud Backup Works */}
-              <div className="space-y-3 p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 shadow-2xs">
-                <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white uppercase flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-900 dark:text-blue-200 text-[10px] font-black">6.1</span>
-                  How Real-Time Cloud Synchronization Works
+              {/* Part 2: Pick Your View */}
+              <div className="space-y-2.5">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                  3. Three Switchable Views — Pick the Best View for Your Task
                 </h4>
-                
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  The Estates CAFM application uses Google Firebase Firestore for cloud persistence:
-                </p>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 space-y-1.5">
+                    <div className="text-xs font-bold text-blue-700 dark:text-blue-400">
+                      A. Contractor Board
+                    </div>
+                    <p className="text-[11px] text-slate-700 dark:text-slate-300">
+                      <strong>Best for:</strong> Briefing vendors &amp; signing off monthly work.
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                      Groups due assets under each Servicing Company card. Click <strong>Copy Brief</strong> or{' '}
+                      <strong>Email Brief</strong> to send their exact asset list, and tick assets to batch sign them off.
+                    </p>
+                  </div>
 
-                <ul className="list-disc list-inside space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
-                  <li>
-                    <strong>Authentication:</strong> Users log in using their verified Google institutional account via the <strong>[Sync / Cloud]</strong> button in the top navigation bar.
-                  </li>
-                  <li>
-                    <strong>Real-Time Snapshot Listeners:</strong> When signed in, any change made on one terminal (e.g. an engineer commissioning a pump in London House) immediately updates all other connected devices in real time without refreshing.
-                  </li>
-                  <li>
-                    <strong>Automated Daily Snapshots:</strong> Once per calendar day upon launch, the system automatically archives an immutable local snapshot containing all assets, PPM schedules, and contractor directories.
-                  </li>
-                  <li>
-                    <strong>Offline Resilience:</strong> If internet connectivity is interrupted in a basement plant room, the application operates offline using browser LocalStorage. When internet is restored, changes automatically sync with the cloud.
-                  </li>
-                </ul>
+                  <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 space-y-1.5">
+                    <div className="text-xs font-bold text-blue-700 dark:text-blue-400">
+                      B. Calendar Grid
+                    </div>
+                    <p className="text-[11px] text-slate-700 dark:text-slate-300">
+                      <strong>Best for:</strong> Day-by-day site access &amp; permit planning.
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                      Shows exact visit dates on a monthly calendar. Click any date to open the{' '}
+                      <strong>Day Detail</strong> panel, see who is attending, and sign off visits on the spot.
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 space-y-1.5">
+                    <div className="text-xs font-bold text-blue-700 dark:text-blue-400">
+                      C. 12-Month Matrix
+                    </div>
+                    <p className="text-[11px] text-slate-700 dark:text-slate-300">
+                      <strong>Best for:</strong> Yearly planning &amp; spotting contractor peaks.
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                      Shows every Servicing Company across all 12 months in one clean grid. Click any numbered cell to jump straight to that vendor and month.
+                    </p>
+                  </div>
+                </div>
               </div>
 
-              {/* 6.2 Restoring Backups */}
-              <div className="space-y-3 p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 shadow-2xs">
-                <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white uppercase flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900/60 text-blue-900 dark:text-blue-200 text-[10px] font-black">6.2</span>
-                  Restoring Backups &amp; Disaster Recovery
+              {/* Monthly Step-by-Step Routine */}
+              <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                  Monthly 4-Step Routine (Easy to Follow Every Month)
                 </h4>
-
-                <ol className="list-decimal list-inside space-y-2 text-xs text-slate-700 dark:text-slate-300">
-                  <li>
-                    Click the <strong>[Data]</strong> dropdown menu and select <strong>Restore Backup</strong> (`#restore-backup-btn`).
-                  </li>
-                  <li>
-                    Review the list of available snapshots, which include:
-                    <ul className="list-disc list-inside pl-4 mt-1 space-y-0.5 text-slate-600 dark:text-slate-400">
-                      <li><strong>Automated Daily Backups:</strong> Saved with date and time stamps.</li>
-                      <li><strong>Pre-Import Snapshots:</strong> Created automatically before any major Excel import or total database purge.</li>
-                      <li><strong>Live Cloud Repository:</strong> Pulls the live production database directly from Firestore.</li>
-                    </ul>
-                  </li>
-                  <li>
-                    Choose your <strong>Restoration Scope</strong>:
-                    <ul className="list-disc list-inside pl-4 mt-1 space-y-0.5 text-slate-600 dark:text-slate-400">
-                      <li><strong>Full System Restore:</strong> Restores the entire asset register, contractor directory, and PPM schedules simultaneously.</li>
-                      <li><strong>Contractors Only:</strong> Replaces the contractor directory while keeping active assets untouched.</li>
-                      <li><strong>PPM Schedule Only:</strong> Updates maintenance frequencies and service dates while preserving asset IDs and locations.</li>
-                    </ul>
-                  </li>
-                  <li>
-                    Click <strong>[Restore Snapshot]</strong>. The system loads the selected records, unflags any previous purge sentinels, and syncs the recovered data.
-                  </li>
+                <ol className="list-decimal list-inside space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+                  <li><strong>Clear Triage First:</strong> Click <em>Overdue</em> and <em>Unassigned</em> so no statutory item slips through the cracks.</li>
+                  <li><strong>Send Briefs 2 Weeks Early:</strong> Click next month on the bar chart and send each contractor their brief from the Contractor Board.</li>
+                  <li><strong>Check Clashes on Calendar:</strong> Switch to <em>Calendar</em> to avoid overlapping shutdowns or roof permits on the same day.</li>
+                  <li><strong>Sign Off on Certificate Receipt:</strong> Once the service sheet arrives, click <strong>Complete / Sign Off</strong>—the system records today&apos;s date and automatically rolls the Next Due Date forward (+1M, +3M, +6M, or +1Y).</li>
                 </ol>
               </div>
             </section>
           )}
 
-          {/* ========================================== */}
-          {/* SECTION 7: Troubleshooting & Quick Reference */}
-          {/* ========================================== */}
-          {(activeSection === 'troubleshooting' || activeSection === 'all') && isSearchMatch('troubleshooting faq print error quota filter search support') && (
-            <section id="sop-section-7" className="space-y-6 pb-6">
-              <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-lg bg-blue-900 dark:bg-blue-800 text-white font-black flex items-center justify-center text-sm shrink-0">
-                  07
-                </span>
-                <div>
-                  <h3 className="text-base sm:text-lg font-black uppercase tracking-tight text-slate-900 dark:text-white">
-                    Troubleshooting, FAQs &amp; Plant Room Quick Reference
-                  </h3>
-                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                    Common Resolutions, Filter Combinations &amp; Fast Help
+          {/* ============================================================== */}
+          {/* SECTION 04: REACTIVE CALLOUTS & MY JOBS KANBAN (NEW)           */}
+          {/* ============================================================== */}
+          {shouldShow('callouts_jobs') && (
+            <section id="sop-section-4" className="space-y-5 pb-8 border-b border-slate-200 dark:border-slate-800 last:border-b-0">
+              <div>
+                <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+                  Section 04 · Callouts &amp; My Jobs Tabs · Everyday Operations
+                </div>
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">
+                  Reactive Callouts &amp; My Jobs Private Kanban Board
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Keeping team-wide breakdowns transparent while giving every engineer a clean private workspace.
+                </p>
+              </div>
+
+              {/* Plain-English Comparison Box */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-4 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50/40 dark:bg-rose-950/20 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-bold uppercase text-rose-900 dark:text-rose-300 flex items-center gap-1.5">
+                      <PhoneCall className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                      Callouts (Shared Team Log)
+                    </h4>
+                    <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-400">
+                      Visible to Whole Team
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-700 dark:text-slate-300">
+                    <strong>Use Callouts when:</strong> Equipment breaks down, a contractor is
+                    called out, or a defect affects the building and everyone on shift needs to see
+                    its status.
                   </p>
+                  <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400 pt-1">
+                    <li>• Link the fault directly to the broken Asset and Servicing Company.</li>
+                    <li>• Open callouts show a live red badge count right in the top header.</li>
+                    <li>• Close with resolution notes to build an automatic repair history.</li>
+                  </ul>
+                </div>
+
+                <div className="p-4 rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50/40 dark:bg-blue-950/20 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-bold uppercase text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
+                      <Lock className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                      My Jobs (Your Private Board)
+                    </h4>
+                    <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+                      Private to Your Login
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-700 dark:text-slate-300">
+                    <strong>Use My Jobs when:</strong> You want to track your own personal to-dos,
+                    quotes, follow-ups, or snagging reminders without cluttering the shared team log.
+                  </p>
+                  <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400 pt-1">
+                    <li>• Strictly private—only your signed-in account can view or edit your board.</li>
+                    <li>• Syncs automatically to the cloud across your desktop and phone/tablet.</li>
+                    <li>• Shows your active open count right on the <strong>My Jobs</strong> tab.</li>
+                  </ul>
                 </div>
               </div>
 
-              <div className="space-y-3">
-                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 space-y-1">
-                  <strong className="text-xs text-slate-900 dark:text-white flex items-center gap-1.5 font-bold">
-                    <HelpCircle className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
-                    Q: Why are my assets not appearing in the table after searching?
-                  </strong>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                    Check if active filters (Building, System, SFG20 Tier, or Contractor) are restricting visible records. Look at the toolbar filter indicators and click <strong>[Clear Filters]</strong> to reset the view.
-                  </p>
+              {/* Visual 4-Column Kanban Flow */}
+              <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-3">
+                <div className="text-xs font-bold text-slate-900 dark:text-white">
+                  How the 4-Column My Jobs Kanban Board Works (Drag &amp; Drop)
                 </div>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                  {[
+                    { step: '1. Aware', desc: 'Logged on your radar; not started yet.' },
+                    { step: '2. Started', desc: 'Initial check, quote, or parts order underway.' },
+                    { step: '3. Ongoing', desc: 'Active work in progress or awaiting vendor visit.' },
+                    { step: '4. Completed', desc: 'Done and archived cleanly off your active count.' },
+                  ].map((col, i) => (
+                    <div
+                      key={col.step}
+                      className="p-3 rounded-md bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1"
+                    >
+                      <div className="flex items-center justify-between text-xs font-bold text-slate-900 dark:text-white">
+                        <span>{col.step}</span>
+                        {i < 3 && <ArrowRight className="w-3.5 h-3.5 text-slate-400 hidden sm:block" />}
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400">{col.desc}</p>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <strong>Tip:</strong> Simply drag and drop any card from one column to the next (or use the status menu on mobile) as work progresses.
+                </p>
+              </div>
+            </section>
+          )}
 
-                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 space-y-1">
-                  <strong className="text-xs text-slate-900 dark:text-white flex items-center gap-1.5 font-bold">
-                    <HelpCircle className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
-                    Q: I accidentally imported an Excel file with the wrong columns. What do I do?
-                  </strong>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                    Immediately click the <strong>[Undo]</strong> button in the banner at the top of the screen. Alternatively, open <strong>Data &gt; Restore Backup</strong> and select the auto-snapshot created prior to the import.
-                  </p>
+          {/* ============================================================== */}
+          {/* SECTION 05: RISK & COMPLIANCE + APPROVED CONTRACTORS           */}
+          {/* ============================================================== */}
+          {shouldShow('risk_contractors') && (
+            <section id="sop-section-5" className="space-y-5 pb-8 border-b border-slate-200 dark:border-slate-800 last:border-b-0">
+              <div>
+                <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+                  Section 05 · More ▾ Menu · Governance &amp; Vendors
                 </div>
-
-                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 space-y-1">
-                  <strong className="text-xs text-slate-900 dark:text-white flex items-center gap-1.5 font-bold">
-                    <HelpCircle className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
-                    Q: How do I print physical QR code stickers for machinery?
-                  </strong>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                    Select the equipment rows using table checkboxes, then click <strong>[QR Sheet]</strong> in the toolbar. A printable sheet of high-contrast QR labels will open ready for physical asset tagging.
-                  </p>
-                </div>
-
-                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 space-y-1">
-                  <strong className="text-xs text-slate-900 dark:text-white flex items-center gap-1.5 font-bold">
-                    <HelpCircle className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
-                    Q: What should I do if a contractor's 24/7 hotline is unavailable during an emergency?
-                  </strong>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                    Switch to the <strong>Contractors Directory</strong> and review secondary approved vendors listed under the same Trade Category (e.g. alternative Gas Safe or Lift engineers) for immediate escalation.
-                  </p>
-                </div>
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">
+                  Risk &amp; Compliance Intelligence &amp; Approved Contractors
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  How managers monitor campus compliance health and manage specialist servicing companies.
+                </p>
               </div>
 
-              {/* Plant Room Print Notice */}
-              <div className="p-4 rounded-xl bg-slate-900 dark:bg-slate-800 dark:border dark:border-slate-700 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h4 className="font-bold text-xs uppercase tracking-wider text-slate-200">
-                    Plant Room Engineering Binder Copy
+              {/* Risk & Compliance */}
+              <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-2.5">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <BarChart3 className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                  5.1 Using More &rarr; Risk &amp; Compliance
+                </h4>
+                <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+                  <li>• <strong>Live KPI Cards:</strong> Instant readouts of Statutory Compliance %, Overdue counts, and critical Score 5 exposure.</li>
+                  <li>• <strong>Quarterly Completion Trend:</strong> Shows whether compliance is improving quarter-by-quarter for governors and auditors.</li>
+                  <li>• <strong>BSRIA Risk × Building Heatmap:</strong> Highlights which campus buildings hold the most Score 4–5 critical plant so you can focus attention there first.</li>
+                  <li>• <strong>&gt;5 Overdue Alert Banner:</strong> Appears automatically whenever more than 5 assets become overdue so nothing stays hidden.</li>
+                </ul>
+              </div>
+
+              {/* Contractors Directory */}
+              <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <Users className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                  5.2 Using More &rarr; Contractors (Two-Way Linking)
+                </h4>
+                <ol className="list-decimal list-inside space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+                  <li>Click <strong>More &rarr; Contractors</strong> and press <strong>+ Add Contractor</strong> to onboard a vendor (Company Name, Trade, Account Ref, Lead Contact, <strong>24/7 Emergency Hotline</strong>, and SLA).</li>
+                  <li><strong>Link Vendor &rarr; Assets:</strong> Assign a contractor inside any asset row or via <strong>Batch Edit</strong> in the Register.</li>
+                  <li><strong>Inspect Vendor &rarr; Assets:</strong> Click <strong>View Assigned Assets</strong> on any contractor card to filter the Register instantly to just their equipment.</li>
+                </ol>
+                <div className="p-2.5 rounded-md bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/70 text-amber-900 dark:text-amber-200 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Safe deletion:</strong> Removing a contractor automatically marks their linked assets as <em>Unassigned</em> (and flags them in PPM Triage) so no machine is silently forgotten.
+                  </span>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* ============================================================== */}
+          {/* SECTION 06: IMPORTING DATA, 1-CLICK UNDO & EXPORTS             */}
+          {/* ============================================================== */}
+          {shouldShow('ingestion_exports') && (
+            <section id="sop-section-6" className="space-y-5 pb-8 border-b border-slate-200 dark:border-slate-800 last:border-b-0">
+              <div>
+                <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+                  Section 06 · Data ▾ Menu · Spreadsheets &amp; Reports
+                </div>
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">
+                  Importing Data, 1-Click Undo &amp; Compliance Exports
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Bring in Excel files safely, reverse mistakes in one click, and generate audit-ready reports.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <UploadCloud className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                    3 Types of Excel Imports (Data ▾)
                   </h4>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    Click "Print SOP" at the top-right of this window to print this complete manual for the London House &amp; William Goodenough House estates control room.
+                  <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+                    <li>• <strong>Import Asset Register (.xlsx):</strong> Replace the whole register or Append new plant rows.</li>
+                    <li>• <strong>Import PPM Schedule (SFG20):</strong> Bulk-update service frequencies and due dates from a schedule sheet.</li>
+                    <li>• <strong>Import Contractors:</strong> Merge, Append, or Replace vendor contacts without duplicates.</li>
+                  </ul>
+                </div>
+
+                <div className="p-4 rounded-lg border border-sky-200 dark:border-sky-900/70 bg-sky-50/60 dark:bg-sky-950/30 space-y-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-sky-900 dark:text-sky-300 flex items-center gap-1.5">
+                    <RotateCcw className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                    Safety Net: 1-Click Undo Rollback
+                  </h4>
+                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                    Uploaded the wrong spreadsheet? Immediately click the <strong>Undo</strong>{' '}
+                    button on the banner at the top of the screen. The app instantly restores your
+                    exact pre-import data both locally and in the cloud—and logs the rollback in
+                    the Change Log.
+                  </p>
+                </div>
+              </div>
+
+              {/* Export Cards */}
+              <div className="space-y-2.5">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <FileCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  Exports &amp; Reports (Under Data ▾ &rarr; Export &amp; Reports)
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50">
+                    <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <CalendarRange className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                      52-Week PPM Matrix (.xlsx)
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                      Full annual week-by-week statutory maintenance plan workbook.
+                    </p>
+                  </div>
+
+                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50">
+                    <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      Excel (.xlsx) &amp; Raw CSV
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                      Styled spreadsheet or raw CSV respecting your currently active table filters.
+                    </p>
+                  </div>
+
+                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50">
+                    <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                      PDF Audit Report &amp; QR Sheet
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                      Formal PDF report for governors/insurers plus printable plant-room QR labels.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* ============================================================== */}
+          {/* SECTION 07: CHANGE LOG, ACCESS & CLOUD BACKUPS                 */}
+          {/* ============================================================== */}
+          {shouldShow('governance_backups') && (
+            <section id="sop-section-7" className="space-y-5 pb-8 border-b border-slate-200 dark:border-slate-800 last:border-b-0">
+              <div>
+                <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+                  Section 07 · Audit, Security &amp; Recovery
+                </div>
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">
+                  Change Log, Team Access &amp; Section-Scoped Cloud Backups
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  How data stays synced, audited, isolated to JAM College, and easy to recover.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <History className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                    Shared Change Log &amp; Team Access
+                  </h4>
+                  <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+                    <li>• <strong>Change Log (More ▾):</strong> Records who added, edited, signed off, or imported records with exact timestamps.</li>
+                    <li>• <strong>Users &amp; 6-Digit PINs (More &rarr; Users):</strong> Company Admins manage team roles and quick plant-room PIN access.</li>
+                    <li>• <strong>Workspaces (JAM College):</strong> Super Admins can manage multiple isolated company workspaces from <strong>More &rarr; Companies</strong>.</li>
+                  </ul>
+                </div>
+
+                <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <CloudDownload className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    Real-Time Sync &amp; Offline Resilience
+                  </h4>
+                  <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+                    <li>• <strong>Live Sync:</strong> Updates made on one device appear automatically on all signed-in team devices.</li>
+                    <li>• <strong>Basement Plant-Room Safety:</strong> If Wi-Fi drops, your browser saves locally and syncs once reconnected.</li>
+                    <li>• <strong>Daily Snapshots:</strong> The app saves an automatic daily snapshot plus a snapshot before every Excel import.</li>
+                  </ul>
+                </div>
+              </div>
+
+              {/* Section-Scoped Restore */}
+              <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 space-y-2.5">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <Building2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                  How to Restore Only One Section (Without Overwriting Everything Else)
+                </h4>
+                <ol className="list-decimal list-inside space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+                  <li>Open <strong>Data &rarr; Database Snapshots &amp; Backups</strong> (or the Restore Backup screen).</li>
+                  <li>Choose a timestamped Daily Snapshot, Pre-Import Snapshot, or Live Cloud backup.</li>
+                  <li>
+                    Pick your exact <strong>Scope</strong>: restore the <strong>Full System</strong>, OR select only <strong>Asset Register</strong>, <strong>PPM Schedule</strong>, <strong>Contractors</strong>, or <strong>Reactive Callouts</strong> so healthy sections stay untouched.
+                  </li>
+                  <li>Click <strong>Restore</strong>—recovered records immediately sync back to your workspace.</li>
+                </ol>
+              </div>
+            </section>
+          )}
+
+          {/* ============================================================== */}
+          {/* SECTION 08: QUICK ANSWERS & TROUBLESHOOTING                    */}
+          {/* ============================================================== */}
+          {shouldShow('troubleshooting') && (
+            <section id="sop-section-8" className="space-y-5 pb-4">
+              <div>
+                <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+                  Section 08 · Everyday Help
+                </div>
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">
+                  Quick Answers &amp; Troubleshooting
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Fast plain-English solutions to the most common questions on site.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
+                  <div className="font-bold text-slate-900 dark:text-white">
+                    Why are some assets hidden in the Register?
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    An active filter (Building, System, SFG20 Tier, or Contractor) is still selected. Click <strong>Clear Filters</strong> in the filter bar to show everything again.
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
+                  <div className="font-bold text-slate-900 dark:text-white">
+                    Can anyone else see my &ldquo;My Jobs&rdquo; Kanban cards?
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    No. <strong>My Jobs</strong> is strictly private to your signed-in account. If the whole team needs to see a breakdown, log it in <strong>Callouts</strong> instead.
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
+                  <div className="font-bold text-slate-900 dark:text-white">
+                    I imported the wrong Excel sheet—how do I fix it?
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    Click <strong>Undo</strong> in the top notice banner right away, or open <strong>Data &rarr; Database Snapshots &amp; Backups</strong> to restore the automatic pre-import snapshot.
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
+                  <div className="font-bold text-slate-900 dark:text-white">
+                    How do I sign off a PPM visit and update next year&apos;s date?
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    Open <strong>PPM Schedule</strong>, tick the completed item on the Contractor Board (or click its date on the Calendar Grid), and sign it off—the Next Due Date advances automatically.
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
+                  <div className="font-bold text-slate-900 dark:text-white">
+                    How do I print QR stickers for a plant room?
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    Select the equipment checkboxes in the Register and click <strong>QR Sheet</strong> (or open <strong>Data &rarr; Print QR Sticker Sheet</strong>).
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
+                  <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <SunMoon className="w-3.5 h-3.5 text-amber-500" />
+                    How do I switch between Light and Dark Mode?
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    Click the Sun / Moon icon in the top-right header. Every screen, filter bar, calendar, and guide remembers your preference.
+                  </p>
+                </div>
+              </div>
+
+              {/* Plant Room Binder Print Card */}
+              <div className="p-4 rounded-lg bg-slate-900 dark:bg-slate-900 border border-slate-800 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h4 className="font-bold text-xs uppercase tracking-wider text-slate-100">
+                    Plant Room &amp; Estates Office Binder Copy
+                  </h4>
+                  <p className="text-[11px] text-slate-300 mt-0.5">
+                    Print all 8 sections of this manual for the JAM College estates control room or new-starter induction pack.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={handlePrint}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-900 bg-white hover:bg-slate-100 rounded-lg shadow-xs cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-900 bg-white hover:bg-slate-100 rounded-md cursor-pointer shrink-0"
                 >
                   <Printer className="w-3.5 h-3.5 text-slate-800" />
-                  <span>Print Manual</span>
+                  <span>Print Complete SOP</span>
                 </button>
               </div>
             </section>
           )}
-
         </div>
 
-        {/* Modal Bottom Footer */}
-        <div className="bg-slate-50 dark:bg-slate-900/90 border-t border-slate-200 dark:border-slate-800 px-5 sm:px-7 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0 text-xs">
-          <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-[11px]">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>Estates CAFM Operating Standard</span>
-            <span aria-hidden="true">&bull;</span>
-            <span>Version 3.0</span>
+        {/* Bottom Footer */}
+        <footer className="bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-5 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0 text-xs">
+          <div className="flex items-center gap-2">
+            {!showAllSections && !normalizedQuery ? (
+              <>
+                <button
+                  type="button"
+                  disabled={!prevSection}
+                  onClick={() => prevSection && setActiveSection(prevSection.id)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Previous</span>
+                </button>
+                <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums px-1">
+                  {String(activeIndex + 1).padStart(2, '0')} / {String(GUIDE_SECTIONS.length).padStart(2, '0')}
+                </span>
+                <button
+                  type="button"
+                  disabled={!nextSection}
+                  onClick={() => nextSection && setActiveSection(nextSection.id)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <span className="hidden sm:inline">Next</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </>
+            ) : (
+              <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-[11px]">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>JAM College Estates SOP · Version 4.0</span>
+              </div>
+            )}
           </div>
+
           <button
             id="btn-close-sop-footer"
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 transition-colors cursor-pointer"
+            className="px-4 py-1.5 rounded-md text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 transition-colors cursor-pointer"
           >
             Close Guide
           </button>
-        </div>
-
+        </footer>
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 export type ThemeMode = 'light' | 'system' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
 
-export const THEME_STORAGE_KEY = 'gc_cafm_theme_mode';
+export const THEME_STORAGE_KEY = 'jam_college_theme_mode';
 
 export function getSystemTheme(): ResolvedTheme {
   if (typeof window !== 'undefined' && window.matchMedia) {

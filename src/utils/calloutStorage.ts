@@ -2,7 +2,7 @@ import { CalloutRecord } from '../types';
 import { INITIAL_GOODENOUGH_CALLOUTS } from '../data/defaultCallouts';
 import { DEFAULT_COMPANY_ID, getActiveCompanyId, scopedStorageKey } from './companyContext';
 
-const CALLOUTS_STORAGE_KEY = 'goodenough_cafm_callouts_v3';
+const CALLOUTS_STORAGE_KEY = 'jam_college_cafm_callouts_v3';
 
 /**
  * Ensures zero callouts fall into November (month 10) or December (month 11) of 2026,
@@ -58,7 +58,7 @@ export function loadCalloutsFromStorage(companyId?: string): CalloutRecord[] {
         return [];
       }
       // Check legacy v2 / v1 keys for primary company only
-      const legacyRaw = localStorage.getItem('goodenough_cafm_callouts_v2') || localStorage.getItem('goodenough_cafm_callouts_v1');
+      const legacyRaw = localStorage.getItem('jam_college_cafm_callouts_v2') || localStorage.getItem('jam_college_cafm_callouts_v1');
       if (legacyRaw) {
         try {
           const legacyParsed = JSON.parse(legacyRaw);
@@ -112,7 +112,7 @@ export function clearCalloutsStorage(companyId?: string): void {
   try {
     localStorage.removeItem(key);
     if (cid === DEFAULT_COMPANY_ID) {
-      localStorage.removeItem('goodenough_cafm_callouts_v1');
+      localStorage.removeItem('jam_college_cafm_callouts_v1');
     }
   } catch (err) {
     console.error('Failed to clear callouts storage:', err);

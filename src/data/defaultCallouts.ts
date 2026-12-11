@@ -9,7 +9,7 @@ interface CalloutTemplate {
   assetId: string;
   assetCode: string;
   assetDescription: string;
-  building: 'London House' | 'William Goodenough House';
+  building: 'London House' | 'JAM College House';
   location: string;
   assetSystem: string;
   defectDescription: string;
@@ -71,7 +71,7 @@ const TEMPLATES: CalloutTemplate[] = [
     assetId: 'EYE-WGH-002',
     assetCode: 'GC-WGH-EYE-002',
     assetDescription: 'Domestic Hot Water Calorifier Sentinel Return - WGH Wing',
-    building: 'William Goodenough House',
+    building: 'JAM College House',
     location: 'Mecklenburgh Wing Roof Level 5',
     assetSystem: 'Water Hygiene & Public Health',
     defectDescription: 'Hot water return temperature dropped below statutory 50°C (reading 44.2°C at 08:00 log). Potential circulation stall.',
@@ -171,7 +171,7 @@ const TEMPLATES: CalloutTemplate[] = [
     assetId: 'CHIL-WGH-01',
     assetCode: 'GC-WGH-CHIL-01',
     assetDescription: 'Daikin EWAD-TZ-B Air-Cooled Screw Chiller 240kW',
-    building: 'William Goodenough House',
+    building: 'JAM College House',
     location: 'Roof Plant Gantry',
     assetSystem: 'Heating, Ventilation, Air Conditioning & Mechanical',
     defectDescription: 'Condenser Fan 3 VFD tripped on DC bus over-voltage (Code F002). High head pressure during warm ambient afternoon.',
@@ -211,7 +211,7 @@ const TEMPLATES: CalloutTemplate[] = [
     assetId: 'PUMP-WGH-01',
     assetCode: 'GC-WGH-BOOST-01',
     assetDescription: 'Grundfos Hydro Multi-E Variable Speed Potable Booster Set',
-    building: 'William Goodenough House',
+    building: 'JAM College House',
     location: 'Ground Floor Tank Room',
     assetSystem: 'Plumbing, Water Services & Drainage',
     defectDescription: 'Pump 2 mechanical shaft seal spraying fine water mist across motor terminal enclosure. Pressure dropping in upper residential floors.',

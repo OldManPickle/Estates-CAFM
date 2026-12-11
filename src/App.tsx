@@ -101,6 +101,7 @@ import {
   DEFAULT_COMPANY_CODE,
   DEFAULT_COMPANY_NAME,
   loadPersistedCompanyId,
+  normalizeLegacyCompanyName,
   setActiveCompanyId,
 } from './utils/companyContext';
 import { 
@@ -132,6 +133,7 @@ import {
   createAccountWithPin,
   logoutUser,
   ensureDefaultCompanyBootstrapped,
+  migrateLegacyCompanyNamesInCloud,
   fetchCompanyById,
   fetchCompaniesOnce,
   subscribeToCompanies,
@@ -268,7 +270,12 @@ export default function App() {
       const cached = localStorage.getItem('estates_cafm_superadmin_companies_cache_v1');
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) {
+          return parsed.map((c: CompanyRecord) => ({
+            ...c,
+            name: normalizeLegacyCompanyName(c.name, c.id),
+          }));
+        }
       }
     } catch {
       // ignore storage errors
@@ -612,6 +619,9 @@ export default function App() {
 
     ensureDefaultCompanyBootstrapped(currentIdentity)
       .then(async () => {
+        if (isUnsubscribed) return;
+
+        await migrateLegacyCompanyNamesInCloud();
         if (isUnsubscribed) return;
 
         if (!hasTriggeredAutoDemoSeedRef.current && !hasAutoSeededThreeDemoCompanies()) {

@@ -21,7 +21,7 @@
     <script>
       (function() {
         try {
-          var stored = localStorage.getItem('gc_cafm_theme_mode');
+          var stored = localStorage.getItem('jam_college_theme_mode') || localStorage.getItem('gc_cafm_theme_mode');
           var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
           var isDark = stored === 'dark' || (stored === 'system' && prefersDark);
           document.documentElement.classList.toggle('dark', isDark);

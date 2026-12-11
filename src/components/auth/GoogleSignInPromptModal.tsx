@@ -437,7 +437,7 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
                   Explore a Live Estate Register Using JAM College
                 </h1>
                 <p className="text-sm text-slate-300 leading-relaxed">
-                  Test how Estates CAFM unifies statutory SFG20 maintenance, BSRIA risk analytics, approved specialist contractors, and reactive breakdown callouts across London House and William Goodenough House—without creating an account.
+                  Test how Estates CAFM unifies statutory SFG20 maintenance, BSRIA risk analytics, approved specialist contractors, and reactive breakdown callouts across London House and JAM College House—without creating an account.
                 </p>
               </div>
 

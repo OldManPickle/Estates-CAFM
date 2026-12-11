@@ -11,11 +11,11 @@ import { INITIAL_GOODENOUGH_CALLOUTS } from './defaultCallouts';
 import { migrateCalloutDatesAwayFromNovDec } from '../utils/calloutStorage';
 import { sortPersonalJobs } from '../utils/personalJobsStorage';
 
-export const DEMO_USER_ID = 'demo-visitor-goodenough';
+export const DEMO_USER_ID = 'demo-visitor-jam-college';
 export const DEMO_USER_DISPLAY_NAME = 'Estates Director (Preview)';
 
 export const DEMO_COMPANY_RECORD: CompanyRecord = {
-  id: 'demo-goodenough-college',
+  id: 'demo-jam-college',
   name: 'JAM College',
   code: 'DEMO-JAM',
   status: 'active',
@@ -286,7 +286,7 @@ function buildCuratedGoodenoughDemoJobs(assets: AssetItem[]): PersonalJob[] {
       stage: 'started',
       priority: 'High',
       dueDate: formatOffsetDate(4),
-      linkedBuilding: eyeboltAsset?.building || 'William Goodenough House',
+      linkedBuilding: eyeboltAsset?.building || 'JAM College House',
       linkedAssetId: eyeboltAsset?.id,
       linkedAssetCode: eyeboltAsset?.assetCode,
       notes: 'Verify RAMS, BS EN 795 calibration certificates, and North Quad parapet roof hatch keys for Specialist Fall Protection Ltd.',
@@ -331,7 +331,7 @@ function buildCuratedGoodenoughDemoJobs(assets: AssetItem[]): PersonalJob[] {
       stage: 'aware',
       priority: 'Medium',
       dueDate: formatOffsetDate(8),
-      linkedBuilding: fireAsset?.building || 'William Goodenough House',
+      linkedBuilding: fireAsset?.building || 'JAM College House',
       linkedAssetId: fireAsset?.id,
       linkedAssetCode: fireAsset?.assetCode,
       notes: 'Confirm zone charts and weekly bell-test logbook entries match the CAFM statutory compliance schedule.',

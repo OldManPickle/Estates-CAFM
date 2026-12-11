@@ -1,7 +1,7 @@
 import { PersonalJob } from '../types';
 import { getActiveCompanyId, scopedStorageKey } from './companyContext';
 
-const STORAGE_KEY_PREFIX = 'goodenough_cafm_personal_jobs_v1_';
+const STORAGE_KEY_PREFIX = 'jam_college_cafm_personal_jobs_v1_';
 const EXAMPLES_SEEDED_KEY_PREFIX = 'estates_cafm_personal_jobs_examples_seeded_v1_';
 
 function getStorageKey(uid: string, companyId?: string): string {
