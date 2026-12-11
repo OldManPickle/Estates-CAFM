@@ -58,7 +58,6 @@ import {
   AlertTriangle, 
   RotateCcw, 
   X, 
-  Clock, 
   Check, 
   QrCode,
   CloudDownload,
@@ -69,6 +68,7 @@ import {
 import { Header } from './components/Header';
 import { FilterToolbar } from './components/FilterToolbar';
 import { AssetTable } from './components/AssetTable';
+import { FooterClock } from './components/FooterClock';
 import type { ImportPpmSummary } from './components/ImportPpmScheduleModal';
 import type { AddTeamMemberInput } from './components/admin/UserManagementView';
 import type { CreateCompanyInput, UpdateCompanyInput } from './components/admin/CompaniesManagementView';
@@ -90,7 +90,7 @@ import {
   DEMO_PREVIEW_COUNTS,
   DEMO_TOUR_STEPS,
   DEMO_USER_DISPLAY_NAME,
-  type DemoTourStep,
+  type DemoTourTryActionId,
 } from './data/liveDemoData';
 import {
   DEFAULT_COMPANY_ID,
@@ -249,6 +249,8 @@ const INITIAL_FILTERS: FilterState = {
   assignedContractor: '',
 };
 
+const EMPTY_COMPANIES: CompanyRecord[] = [];
+
 export default function App() {
   const { theme, setTheme } = useTheme();
   const [activeCompanyId, setActiveCompanyIdState] = useState<string>(() => {
@@ -280,9 +282,7 @@ export default function App() {
   const [teamMembers, setTeamMembers] = useState<ManagedTeamMember[]>(() => loadStoredTeamMembers(activeCompanyId));
   const [hasLoadedTeamMembersFromCloud, setHasLoadedTeamMembersFromCloud] = useState<boolean>(false);
   const [accessRevokedMessage, setAccessRevokedMessage] = useState<string | null>(null);
-  const [currentTime, setCurrentTime] = useState<string>(() =>
-    new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-  );
+  const lastPersistedAssetsRef = useRef<AssetItem[] | null>(null);
 
   // Contractors & Suppliers Module State
   const [contractors, setContractors] = useState<ContractorSupplier[]>(() => loadStoredContractors(activeCompanyId));
@@ -796,11 +796,12 @@ export default function App() {
   }, [user?.uid, isSuperAdmin, activeCompanyId, cloudSyncStatus === 'quota_exceeded']);
 
   // On-demand Team Members roster subscription (scoped strictly to activeCompanyId)
-  // Quota optimization: attach live listener only when viewing Users tab, Cloud Sync modal, or for PIN users
+  // Quota optimization: attach live listener only when viewing Users tab or for PIN sessions
+  // (Cloud Sync modal counts are fetched via lightweight getCountFromServer in Effect #5)
   const shouldSyncTeamMembers = Boolean(
     user?.uid &&
       cloudSyncStatus !== 'quota_exceeded' &&
-      (activeView === 'users' || isCloudSyncModalOpen || isPinUser(user))
+      (activeView === 'users' || isPinUser(user))
   );
 
   useEffect(() => {
@@ -954,11 +955,14 @@ export default function App() {
 
         if (cloudAssets.length > 0) {
           clearPurgedSentinel(targetCompanyId);
+          lastPersistedAssetsRef.current = cloudAssets;
           setAssets(cloudAssets);
           saveAssetsToStorage(cloudAssets, targetCompanyId);
         } else {
-          setAssets([]);
-          saveAssetsToStorage([], targetCompanyId);
+          const emptyAssets: AssetItem[] = [];
+          lastPersistedAssetsRef.current = emptyAssets;
+          setAssets(emptyAssets);
+          saveAssetsToStorage(emptyAssets, targetCompanyId);
         }
       },
       (err) => {
@@ -989,7 +993,6 @@ export default function App() {
       cloudSyncStatus !== 'quota_exceeded' &&
       (activeView === 'contractors' ||
         activeView === 'ppm-schedule' ||
-        isCloudSyncModalOpen ||
         isContractorModalOpen ||
         isContractorImportModalOpen ||
         isEmergencyDirectoryOpen)
@@ -1043,7 +1046,6 @@ export default function App() {
     user?.uid &&
       cloudSyncStatus !== 'quota_exceeded' &&
       (activeView === 'callouts' ||
-        isCloudSyncModalOpen ||
         isNewCalloutOpen ||
         Boolean(calloutToUpdate) ||
         Boolean(viewingCalloutDetail))
@@ -1097,7 +1099,7 @@ export default function App() {
   const shouldSyncChangeLogs = Boolean(
     user?.uid &&
       cloudSyncStatus !== 'quota_exceeded' &&
-      (activeView === 'changelog' || isCloudSyncModalOpen)
+      activeView === 'changelog'
   );
 
   useEffect(() => {
@@ -1217,7 +1219,7 @@ export default function App() {
   const shouldSyncPersonalJobs = Boolean(
     user?.uid &&
       cloudSyncStatus !== 'quota_exceeded' &&
-      (activeView === 'my-jobs' || isCloudSyncModalOpen || isPersonalJobModalOpen)
+      (activeView === 'my-jobs' || isPersonalJobModalOpen)
   );
 
   useEffect(() => {
@@ -2674,9 +2676,11 @@ export default function App() {
   // Debounced Sync to localStorage (strictly disabled in Interactive Live Demo mode)
   useEffect(() => {
     if (isDemoMode) return;
+    if (lastPersistedAssetsRef.current === assets) return;
     setSaveStatus('saving');
     const timer = setTimeout(() => {
       saveAssetsToStorage(assets);
+      lastPersistedAssetsRef.current = assets;
       setLastSaved(new Date());
       setSaveStatus('saved');
     }, 400);
@@ -2740,18 +2744,18 @@ export default function App() {
   }, [assets]);
 
   // Handler to filter directly to overdue assets
-  const handleFilterOverdueFromBanner = () => {
+  const handleFilterOverdueFromBanner = useCallback(() => {
     setActiveView('table');
     setFilters((prev) => ({
       ...prev,
       assetGroupFilter: 'physical_only',
       ppmDueStatus: 'overdue',
     }));
-  };
+  }, []);
 
-  const handleViewScheduleFromBanner = () => {
+  const handleViewScheduleFromBanner = useCallback(() => {
     setActiveView('table');
-  };
+  }, []);
 
   // Defer search query updates so keystrokes stay instantaneous while filtering large registers
   const deferredSearchQuery = useDeferredValue(filters.searchQuery);
@@ -2877,27 +2881,29 @@ export default function App() {
     filters.assignedContractor,
   ]);
 
-  // Selection handlers
-  const handleToggleSelect = (id: string) => {
+  // Selection handlers (memoized so AssetTable skips redundant re-renders)
+  const handleToggleSelect = useCallback((id: string) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
-  };
+  }, []);
 
-  const handleToggleSelectAll = () => {
-    const selectedSet = new Set(selectedIds);
+  const handleToggleSelectAll = useCallback(() => {
     const filteredIdList = filteredAssets.map((a) => a.id);
-    const allSelected = filteredIdList.length > 0 && filteredIdList.every((id) => selectedSet.has(id));
-    if (allSelected) {
-      const filteredSet = new Set(filteredIdList);
-      setSelectedIds((prev) => prev.filter((id) => !filteredSet.has(id)));
-    } else {
+    const filteredSet = new Set(filteredIdList);
+    setSelectedIds((prev) => {
+      const selectedSet = new Set(prev);
+      const allSelected =
+        filteredIdList.length > 0 && filteredIdList.every((id) => selectedSet.has(id));
+      if (allSelected) {
+        return prev.filter((id) => !filteredSet.has(id));
+      }
       for (const id of filteredIdList) {
         selectedSet.add(id);
       }
-      setSelectedIds(Array.from(selectedSet));
-    }
-  };
+      return Array.from(selectedSet);
+    });
+  }, [filteredAssets]);
 
   // Create new asset upon confirmation
   const handleCreateAsset = (newAsset: AssetItem, options?: { openQR?: boolean; addAnother?: boolean }) => {
@@ -2909,13 +2915,8 @@ export default function App() {
       updatedAt: new Date().toISOString(),
     };
 
-    // 1. Immediately merge the object into the main asset state
+    // 1. Immediately merge the object into the main asset state (persisted via debounced auto-save)
     setAssets((prev) => [sanitizedAsset, ...prev]);
-
-    // 2. Synchronously write to database / local storage
-    saveAssetsToStorage([sanitizedAsset, ...assets]);
-    setLastSaved(new Date());
-    setSaveStatus('saved');
 
     // Cloud DB write-through
     if (user) {
@@ -4268,15 +4269,35 @@ export default function App() {
     }
   }, []);
 
+  const handleToggleGuidedTour = useCallback(() => {
+    if (isDemoTourOpen) {
+      setIsDemoTourOpen(false);
+      return;
+    }
+    const matchingStepIndex = DEMO_TOUR_STEPS.findIndex((s) => s.targetView === activeView);
+    if (matchingStepIndex >= 0) {
+      setDemoTourStepIndex(matchingStepIndex);
+    } else {
+      setDemoTourStepIndex(0);
+      setActiveView('table');
+    }
+    setIsDemoTourOpen(true);
+  }, [isDemoTourOpen, activeView]);
+
   const handleDemoTourTryAction = useCallback(
-    (actionId: NonNullable<DemoTourStep['tryActionId']>) => {
+    (actionId: DemoTourTryActionId) => {
       if (actionId === 'open-sample-passport') {
         const sampleAsset =
           assets.find((a) => !a.isVirtualParent && a.assetCode.toLowerCase().includes('boil')) ||
           assets.find((a) => !a.isVirtualParent);
         if (sampleAsset) {
           setViewingPassportAsset(sampleAsset);
+        } else if (!blockIfDemo('register a new equipment asset')) {
+          setActiveView('table');
+          setIsNewAssetOpen(true);
         }
+      } else if (actionId === 'export-ppm-schedule') {
+        void handleExportPpmSchedule();
       } else if (actionId === 'open-emergency-directory') {
         setIsEmergencyDirectoryOpen(true);
       } else if (actionId === 'open-sample-callout') {
@@ -4286,13 +4307,232 @@ export default function App() {
           callouts[0];
         if (sampleCallout) {
           setViewingCalloutDetail(sampleCallout);
+        } else if (!blockIfDemo('log a reactive maintenance callout')) {
+          setActiveView('callouts');
+          setIsNewCalloutOpen(true);
         }
-      } else if (actionId === 'download-sample-pdf') {
+      } else if (actionId === 'open-new-personal-job') {
+        setActiveView('my-jobs');
+        handleOpenNewPersonalJob('aware');
+      } else if (actionId === 'download-compliance-pdf' || actionId === 'download-sample-pdf') {
         void handleExportPdf();
       }
     },
-    [assets, callouts, handleExportPdf]
+    [assets, callouts, blockIfDemo, handleExportPpmSchedule, handleExportPdf, handleOpenNewPersonalJob]
   );
+
+  // Memoized derived badge counts & stable references for React.memo child views
+  const activeCalloutsCount = useMemo(
+    () => callouts.reduce((count, c) => count + (c.status === 'active' ? 1 : 0), 0),
+    [callouts]
+  );
+
+  const personalJobsOpenCount = useMemo(
+    () => personalJobs.reduce((count, j) => count + (j.stage !== 'completed' ? 1 : 0), 0),
+    [personalJobs]
+  );
+
+  const headerCompanies = useMemo(
+    () => (!isDemoMode && user && isSuperAdmin ? companies : EMPTY_COMPANIES),
+    [isDemoMode, user, isSuperAdmin, companies]
+  );
+
+  const highlightedTourView = useMemo(
+    () =>
+      isDemoTourOpen
+        ? DEMO_TOUR_STEPS[demoTourStepIndex]?.targetView ?? null
+        : null,
+    [isDemoTourOpen, demoTourStepIndex]
+  );
+
+  const handleOpenNewAssetModal = useCallback(() => {
+    if (blockIfDemo('register a new equipment asset')) return;
+    setIsNewAssetOpen(true);
+  }, [blockIfDemo]);
+
+  const handleOpenUploadModal = useCallback(() => {
+    if (blockIfDemo('import an Excel asset register')) return;
+    setIsUploadOpen(true);
+  }, [blockIfDemo]);
+
+  const handleOpenPpmScheduleImportModal = useCallback(() => {
+    if (blockIfDemo('import or modify a PPM schedule')) return;
+    setIsPpmScheduleImportOpen(true);
+  }, [blockIfDemo]);
+
+  const handleOpenContractorImportModal = useCallback(() => {
+    if (blockIfDemo('import contractors into the directory')) return;
+    setIsContractorImportModalOpen(true);
+  }, [blockIfDemo]);
+
+  const handleOpenQRStickerSheet = useCallback(() => {
+    setQrStickerAssets(filteredAssets.length > 0 ? filteredAssets : assets);
+  }, [filteredAssets, assets]);
+
+  const handleOpenFrameworkGuideModal = useCallback(() => setIsFrameworkGuideOpen(true), []);
+  const handleOpenUserGuideModal = useCallback(() => setIsUserGuideOpen(true), []);
+
+  const handleOpenBatchEditModal = useCallback(() => {
+    if (blockIfDemo('batch edit selected assets')) return;
+    setIsBatchOpen(true);
+  }, [blockIfDemo]);
+
+  const handleOpenBatchDeleteModal = useCallback(() => {
+    if (blockIfDemo('batch delete selected assets')) return;
+    setIsBatchDeleteConfirmOpen(true);
+  }, [blockIfDemo]);
+
+  const handleClearAssetSelection = useCallback(() => setSelectedIds([]), []);
+
+  const handleCompleteTableSelectedPpms = useCallback(
+    (selected: AssetItem[]) => {
+      if (selected.length === 0) return;
+      handleOpenBulkPpmComplete(
+        {
+          mode: 'bulk',
+          assets: selected,
+          title: `Mark ${selected.length} Selected PPM${selected.length === 1 ? '' : 's'} Done`,
+          subtitle: 'Asset Register multi-select batch',
+          defaultPerformedBy: currentIdentity,
+          initialSelectedAssetIds: selected.map((a) => a.id),
+        },
+        'mark selected PPMs as done'
+      );
+    },
+    [currentIdentity, handleOpenBulkPpmComplete]
+  );
+
+  const handleCompleteHeaderSelectedPpms = useCallback(() => {
+    const selectedSet = new Set(selectedIds);
+    const selected = assets.filter((a) => selectedSet.has(a.id));
+    handleCompleteTableSelectedPpms(selected);
+  }, [assets, selectedIds, handleCompleteTableSelectedPpms]);
+
+  const handleCloneSelectedAssets = useCallback(() => {
+    if (blockIfDemo('clone selected equipment assets')) return;
+    const selectedSet = new Set(selectedIds);
+    const selected = assets.filter((a) => selectedSet.has(a.id));
+    if (selected.length > 0) setAssetsToClone(selected);
+  }, [assets, selectedIds, blockIfDemo]);
+
+  const handleHeaderSetActiveView = useCallback(
+    (nextView: typeof activeView) => {
+      if (isDemoMode && (nextView === 'companies' || nextView === 'users' || nextView === 'changelog')) return;
+      if (nextView === 'companies' && (!user || !isSuperAdmin)) return;
+      if (nextView === 'users' && (!user || !isAdmin)) return;
+      setActiveView(nextView);
+      if (isDemoMode || isDemoTourOpen) {
+        const matchingStepIndex = DEMO_TOUR_STEPS.findIndex((s) => s.targetView === nextView);
+        if (matchingStepIndex >= 0) {
+          setDemoTourStepIndex(matchingStepIndex);
+        }
+      }
+    },
+    [isDemoMode, isDemoTourOpen, user, isSuperAdmin, isAdmin]
+  );
+
+  const handleHeaderSwitchCompany = useMemo(
+    () =>
+      !isDemoMode && user && isSuperAdmin
+        ? (companyId: string) => handleSwitchCompany(companyId, true)
+        : undefined,
+    [isDemoMode, user, isSuperAdmin, handleSwitchCompany]
+  );
+
+  const handleOpenCloudSyncModal = useCallback(() => {
+    if (blockIfDemo('manage cloud sync and backups')) return;
+    setIsCloudSyncModalOpen(true);
+  }, [blockIfDemo]);
+
+  const handleHeaderSignIn = useCallback(
+    () => handleOpenSignInModal('sign in to your estates account'),
+    [handleOpenSignInModal]
+  );
+
+  const handleResetAssetFilters = useCallback(() => setFilters(INITIAL_FILTERS), []);
+
+  const handleEditAssetFromTable = useCallback(
+    (asset: AssetItem) => {
+      if (blockIfDemo(`edit asset ${asset.assetCode}`)) return;
+      setEditingAsset(asset);
+    },
+    [blockIfDemo]
+  );
+
+  const handleOpenSingleQrSticker = useCallback((asset: AssetItem) => setQrStickerAssets([asset]), []);
+  const handleOpenBatchQrStickers = useCallback((batch: AssetItem[]) => setQrStickerAssets(batch), []);
+  const handleOpenAssetPassport = useCallback((asset: AssetItem) => setViewingPassportAsset(asset), []);
+
+  const handleOpenCloneAssets = useCallback(
+    (batch: AssetItem[]) => {
+      if (blockIfDemo('clone equipment assets')) return;
+      setAssetsToClone(batch);
+    },
+    [blockIfDemo]
+  );
+
+  const handleOpenCalloutDetail = useCallback((callout: CalloutRecord) => setViewingCalloutDetail(callout), []);
+  const handleOpenContractorPassport = useCallback(
+    (contractor: ContractorSupplier) => setViewingContractorPassport(contractor),
+    []
+  );
+
+  const handleOpenNewContractorModal = useCallback(() => {
+    if (blockIfDemo('add a new approved contractor')) return;
+    setContractorToEdit(null);
+    setIsContractorModalOpen(true);
+  }, [blockIfDemo]);
+
+  const handleEditContractorFromView = useCallback(
+    (contractor: ContractorSupplier) => {
+      if (blockIfDemo(`edit contractor ${contractor.companyName}`)) return;
+      setContractorToEdit(contractor);
+      setIsContractorModalOpen(true);
+    },
+    [blockIfDemo]
+  );
+
+  const handleDeleteContractorFromView = useCallback(
+    (contractor: ContractorSupplier) => {
+      if (blockIfDemo(`remove contractor ${contractor.companyName}`)) return;
+      setDeletingContractor(contractor);
+    },
+    [blockIfDemo]
+  );
+
+  const handleOpenEmergencyDirectory = useCallback(() => setIsEmergencyDirectoryOpen(true), []);
+
+  const handleFilterSFGFromSummary = useCallback((tier: SFG20Tier | '') => {
+    setFilters((prev) => ({ ...prev, sfg20Tier: tier }));
+    setActiveView('table');
+  }, []);
+
+  const handleFilterGroupFromSummary = useCallback((group: FilterState['assetGroupFilter']) => {
+    setFilters((prev) => ({ ...prev, assetGroupFilter: group }));
+    setActiveView('table');
+  }, []);
+
+  const handleFilterDueFromSummary = useCallback((due: FilterState['ppmDueStatus']) => {
+    setFilters((prev) => ({ ...prev, ppmDueStatus: due }));
+    setActiveView('table');
+  }, []);
+
+  const handleFilterBuildingFromSummary = useCallback((building: string) => {
+    setFilters((prev) => ({ ...prev, building }));
+    setActiveView('table');
+  }, []);
+
+  const handleFilterBSRIAFromSummary = useCallback((bsriaRisk: BSRIARisk | '') => {
+    setFilters((prev) => ({ ...prev, bsriaRisk }));
+    setActiveView('table');
+  }, []);
+
+  const handleFilterBuildingAndRiskFromSummary = useCallback((building: string, bsriaRisk: BSRIARisk) => {
+    setFilters((prev) => ({ ...prev, building, bsriaRisk }));
+    setActiveView('table');
+  }, []);
+
+  const handleNavigateToRegister = useCallback(() => setActiveView('table'), []);
 
   if (isAuthChecking) {
     return (
@@ -4341,7 +4581,7 @@ export default function App() {
           currentTourStepIndex={demoTourStepIndex}
           totalTourSteps={DEMO_TOUR_STEPS.length}
           isTourOpen={isDemoTourOpen}
-          onToggleTour={() => setIsDemoTourOpen((prev) => !prev)}
+          onToggleTour={handleToggleGuidedTour}
           onOpenRequestAccess={() => setIsRequestAccessOpen(true)}
           onExitDemo={handleExitDemoMode}
         />
@@ -4349,92 +4589,43 @@ export default function App() {
       
       {/* Header */}
       <Header
-        onOpenNewAsset={() => {
-          if (blockIfDemo('register a new equipment asset')) return;
-          setIsNewAssetOpen(true);
-        }}
-        onOpenUpload={() => {
-          if (blockIfDemo('import an Excel asset register')) return;
-          setIsUploadOpen(true);
-        }}
-        onOpenPpmScheduleImport={() => {
-          if (blockIfDemo('import or modify a PPM schedule')) return;
-          setIsPpmScheduleImportOpen(true);
-        }}
-        onOpenContractorImport={() => {
-          if (blockIfDemo('import contractors into the directory')) return;
-          setIsContractorImportModalOpen(true);
-        }}
+        onOpenNewAsset={handleOpenNewAssetModal}
+        onOpenUpload={handleOpenUploadModal}
+        onOpenPpmScheduleImport={handleOpenPpmScheduleImportModal}
+        onOpenContractorImport={handleOpenContractorImportModal}
         onExport={handleExport}
         onExportCsv={handleExportCsv}
         onExportPdf={handleExportPdf}
         onExportPpmSchedule={handleExportPpmSchedule}
-        onOpenQRStickerSheet={() => setQrStickerAssets(filteredAssets.length > 0 ? filteredAssets : assets)}
+        onOpenQRStickerSheet={handleOpenQRStickerSheet}
         onReset={handleOpenReset}
-        onOpenFrameworkGuide={() => setIsFrameworkGuideOpen(true)}
-        onOpenUserGuide={() => setIsUserGuideOpen(true)}
-        onOpenBatchEdit={() => {
-          if (blockIfDemo('batch edit selected assets')) return;
-          setIsBatchOpen(true);
-        }}
-        onCompleteSelectedPpms={() => {
-          const selected = assets.filter((a) => selectedIds.includes(a.id));
-          if (selected.length === 0) return;
-          handleOpenBulkPpmComplete(
-            {
-              mode: 'bulk',
-              assets: selected,
-              title: `Mark ${selected.length} Selected PPM${selected.length === 1 ? '' : 's'} Done`,
-              subtitle: 'Asset Register multi-select batch',
-              defaultPerformedBy: currentIdentity,
-              initialSelectedAssetIds: selected.map((a) => a.id),
-            },
-            'mark selected PPMs as done'
-          );
-        }}
-        onCloneSelected={() => {
-          if (blockIfDemo('clone selected equipment assets')) return;
-          const selected = assets.filter((a) => selectedIds.includes(a.id));
-          if (selected.length > 0) setAssetsToClone(selected);
-        }}
+        onOpenFrameworkGuide={handleOpenFrameworkGuideModal}
+        onOpenUserGuide={handleOpenUserGuideModal}
+        onOpenGuidedTour={handleToggleGuidedTour}
+        isGuidedTourOpen={isDemoTourOpen}
+        onOpenBatchEdit={handleOpenBatchEditModal}
+        onCompleteSelectedPpms={handleCompleteHeaderSelectedPpms}
+        onCloneSelected={handleCloneSelectedAssets}
         selectedCount={selectedIds.length}
         activeView={activeView}
-        setActiveView={(nextView) => {
-          if (isDemoMode && (nextView === 'companies' || nextView === 'users' || nextView === 'changelog')) return;
-          if (nextView === 'companies' && (!user || !isSuperAdmin)) return;
-          if (nextView === 'users' && (!user || !isAdmin)) return;
-          setActiveView(nextView);
-          if (isDemoMode) {
-            const matchingStepIndex = DEMO_TOUR_STEPS.findIndex((s) => s.targetView === nextView);
-            if (matchingStepIndex >= 0) {
-              setDemoTourStepIndex(matchingStepIndex);
-            }
-          }
-        }}
+        setActiveView={handleHeaderSetActiveView}
         lastSaved={lastSaved}
         saveStatus={saveStatus}
         currentMonthPpmCount={currentMonthPpmCount}
         contractorsCount={contractors.length}
-        activeCalloutsCount={callouts.filter((c) => c.status === 'active').length}
-        personalJobsOpenCount={personalJobs.filter((j) => j.stage !== 'completed').length}
+        activeCalloutsCount={activeCalloutsCount}
+        personalJobsOpenCount={personalJobsOpenCount}
         isAdmin={isAdmin}
         isSuperAdmin={Boolean(user && isSuperAdmin)}
         userRoleLabel={userRoleLabel}
         teamMembersCount={teamMembers.length}
         activeCompany={activeCompany}
-        companies={!isDemoMode && user && isSuperAdmin ? companies : []}
-        onSwitchCompany={
-          !isDemoMode && user && isSuperAdmin
-            ? (companyId) => handleSwitchCompany(companyId, true)
-            : undefined
-        }
+        companies={headerCompanies}
+        onSwitchCompany={handleHeaderSwitchCompany}
         user={isDemoMode ? null : user}
         cloudSyncStatus={cloudSyncStatus}
-        onOpenCloudSync={() => {
-          if (blockIfDemo('manage cloud sync and backups')) return;
-          setIsCloudSyncModalOpen(true);
-        }}
-        onSignIn={() => handleOpenSignInModal('sign in to your estates account')}
+        onOpenCloudSync={handleOpenCloudSyncModal}
+        onSignIn={handleHeaderSignIn}
         onSignOut={handleSignOutUser}
         changeCount={sessionChanges.length}
         theme={theme}
@@ -4442,11 +4633,7 @@ export default function App() {
         onRetryCloudSync={handleRetryCloudSync}
         isDemoMode={isDemoMode}
         onExitDemo={handleExitDemoMode}
-        highlightedTourView={
-          isDemoMode && isDemoTourOpen
-            ? DEMO_TOUR_STEPS[demoTourStepIndex]?.targetView ?? null
-            : null
-        }
+        highlightedTourView={highlightedTourView}
       />
 
       {/* Main Workspace - Modern Expansive CAFM Workspace */}
@@ -4497,11 +4684,11 @@ export default function App() {
             contractors={contractors}
             buildings={buildings}
             activeCompanyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
-            onOpenAssetPassport={(asset) => setViewingPassportAsset(asset)}
-            onOpenContractorPassport={(contractor) => setViewingContractorPassport(contractor)}
+            onOpenAssetPassport={handleOpenAssetPassport}
+            onOpenContractorPassport={handleOpenContractorPassport}
             onViewCompanyAssetsInRegister={handleViewContractorAssets}
             onExportPpmSchedule={handleExportPpmSchedule}
-            onCompletePpmAsset={(asset) => handleOpenSinglePpmComplete(asset)}
+            onCompletePpmAsset={handleOpenSinglePpmComplete}
             onCompletePpmGroup={handleCompletePpmGroup}
             onCompletePpmMonthBatch={handleCompletePpmMonthBatch}
           />
@@ -4556,27 +4743,13 @@ export default function App() {
             <ContractorsView
               contractors={contractors}
               assets={assets}
-              onOpenNewContractor={() => {
-                if (blockIfDemo('add a new approved contractor')) return;
-                setContractorToEdit(null);
-                setIsContractorModalOpen(true);
-              }}
-              onOpenImportContractors={() => {
-                if (blockIfDemo('import contractors into the directory')) return;
-                setIsContractorImportModalOpen(true);
-              }}
-              onViewContractorDetails={(contractor) => setViewingContractorPassport(contractor)}
-              onEditContractor={(contractor) => {
-                if (blockIfDemo(`edit contractor ${contractor.companyName}`)) return;
-                setContractorToEdit(contractor);
-                setIsContractorModalOpen(true);
-              }}
-              onDeleteContractor={(contractor) => {
-                if (blockIfDemo(`remove contractor ${contractor.companyName}`)) return;
-                setDeletingContractor(contractor);
-              }}
+              onOpenNewContractor={handleOpenNewContractorModal}
+              onOpenImportContractors={handleOpenContractorImportModal}
+              onViewContractorDetails={handleOpenContractorPassport}
+              onEditContractor={handleEditContractorFromView}
+              onDeleteContractor={handleDeleteContractorFromView}
               onStatusChange={handleContractorStatusChange}
-              onOpenEmergencyDirectory={() => setIsEmergencyDirectoryOpen(true)}
+              onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
               onViewContractorAssets={handleViewContractorAssets}
               onCompleteContractorPpms={handleCompleteContractorPpms}
             />
@@ -4919,18 +5092,15 @@ export default function App() {
             {/* Filter Toolbar */}
             <FilterToolbar
               filters={filters}
-              onFilterChange={(newFilters) => setFilters(newFilters)}
-              onResetFilters={() => setFilters(INITIAL_FILTERS)}
+              onFilterChange={setFilters}
+              onResetFilters={handleResetAssetFilters}
               buildings={buildings}
               systems={systems}
               costCentres={costCentres}
               totalFiltered={filteredAssets.length}
               totalAssets={assets.length}
               unassignedCount={unassignedCount}
-              onOpenNewAsset={() => {
-                if (blockIfDemo('register a new equipment asset')) return;
-                setIsNewAssetOpen(true);
-              }}
+              onOpenNewAsset={handleOpenNewAssetModal}
               contractors={contractors}
               assets={assets}
             />
@@ -4942,98 +5112,49 @@ export default function App() {
               totalAssetsCount={assets.length}
               onToggleSelect={handleToggleSelect}
               onToggleSelectAll={handleToggleSelectAll}
-              onEditAsset={(asset) => {
-                if (blockIfDemo(`edit asset ${asset.assetCode}`)) return;
-                setEditingAsset(asset);
-              }}
+              onEditAsset={handleEditAssetFromTable}
               onQuickUpdatePPM={handleQuickUpdatePPM}
               onDeleteAsset={handleDeleteAsset}
-              onOpenBatchEdit={() => {
-                if (blockIfDemo('batch edit selected assets')) return;
-                setIsBatchOpen(true);
-              }}
-              onBatchDelete={() => {
-                if (blockIfDemo('batch delete selected assets')) return;
-                setIsBatchDeleteConfirmOpen(true);
-              }}
-              onClearSelection={() => setSelectedIds([])}
+              onOpenBatchEdit={handleOpenBatchEditModal}
+              onBatchDelete={handleOpenBatchDeleteModal}
+              onClearSelection={handleClearAssetSelection}
               onAutoAssignSFG20={handleAutoAssignSFG20}
-              onOpenQRSticker={(asset) => setQrStickerAssets([asset])}
-              onOpenBatchQRStickers={(batch) => setQrStickerAssets(batch)}
-              onOpenPassport={(asset) => setViewingPassportAsset(asset)}
-              onOpenNewAsset={() => {
-                if (blockIfDemo('register a new equipment asset')) return;
-                setIsNewAssetOpen(true);
-              }}
-              onOpenUpload={() => {
-                if (blockIfDemo('import an Excel asset register')) return;
-                setIsUploadOpen(true);
-              }}
+              onOpenQRSticker={handleOpenSingleQrSticker}
+              onOpenBatchQRStickers={handleOpenBatchQrStickers}
+              onOpenPassport={handleOpenAssetPassport}
+              onOpenNewAsset={handleOpenNewAssetModal}
+              onOpenUpload={handleOpenUploadModal}
               onResetToDefault={handleConfirmReset}
-              onCloneAssets={(assets) => {
-                if (blockIfDemo('clone equipment assets')) return;
-                setAssetsToClone(assets);
-              }}
+              onCloneAssets={handleOpenCloneAssets}
               newlyCreatedAssetId={newlyCreatedAssetId}
               callouts={callouts}
-              onOpenCalloutModal={(callout) => setViewingCalloutDetail(callout)}
-              onCompletePpm={(asset) => handleOpenSinglePpmComplete(asset)}
-              onCompleteSelectedPpms={(selected) => {
-                if (selected.length === 0) return;
-                handleOpenBulkPpmComplete(
-                  {
-                    mode: 'bulk',
-                    assets: selected,
-                    title: `Mark ${selected.length} Selected PPM${selected.length === 1 ? '' : 's'} Done`,
-                    subtitle: 'Asset Register multi-select batch',
-                    defaultPerformedBy: currentIdentity,
-                    initialSelectedAssetIds: selected.map((a) => a.id),
-                  },
-                  'mark selected PPMs as done'
-                );
-              }}
+              onOpenCalloutModal={handleOpenCalloutDetail}
+              onCompletePpm={handleOpenSinglePpmComplete}
+              onCompleteSelectedPpms={handleCompleteTableSelectedPpms}
             />
           </>
         ) : (
           <>
             <SummaryCards
               stats={summaryStats}
-            assets={assets}
-            buildings={buildings}
-            currentSFGFilter={filters.sfg20Tier}
-            onFilterSFG={(tier) => {
-              setFilters((prev) => ({ ...prev, sfg20Tier: tier }));
-              setActiveView('table');
-            }}
-            currentGroupFilter={filters.assetGroupFilter}
-            onFilterGroup={(group) => {
-              setFilters((prev) => ({ ...prev, assetGroupFilter: group }));
-              setActiveView('table');
-            }}
-            currentDueFilter={filters.ppmDueStatus}
-            onFilterDue={(due) => {
-              setFilters((prev) => ({ ...prev, ppmDueStatus: due }));
-              setActiveView('table');
-            }}
-            currentBuildingFilter={filters.building}
-            currentBSRIAFilter={filters.bsriaRisk}
-            onFilterBuilding={(building) => {
-              setFilters((prev) => ({ ...prev, building }));
-              setActiveView('table');
-            }}
-            onFilterBSRIA={(bsriaRisk) => {
-              setFilters((prev) => ({ ...prev, bsriaRisk }));
-              setActiveView('table');
-            }}
-            onFilterBuildingAndRisk={(building, bsriaRisk) => {
-              setFilters((prev) => ({ ...prev, building, bsriaRisk }));
-              setActiveView('table');
-            }}
-            activeView={activeView}
-            onNavigateToRegister={() => setActiveView('table')}
-          />
-        </>
-      )}
+              assets={assets}
+              buildings={buildings}
+              currentSFGFilter={filters.sfg20Tier}
+              onFilterSFG={handleFilterSFGFromSummary}
+              currentGroupFilter={filters.assetGroupFilter}
+              onFilterGroup={handleFilterGroupFromSummary}
+              currentDueFilter={filters.ppmDueStatus}
+              onFilterDue={handleFilterDueFromSummary}
+              currentBuildingFilter={filters.building}
+              currentBSRIAFilter={filters.bsriaRisk}
+              onFilterBuilding={handleFilterBuildingFromSummary}
+              onFilterBSRIA={handleFilterBSRIAFromSummary}
+              onFilterBuildingAndRisk={handleFilterBuildingAndRiskFromSummary}
+              activeView={activeView}
+              onNavigateToRegister={handleNavigateToRegister}
+            />
+          </>
+        )}
     </>
   )}
         </Suspense>
@@ -5058,14 +5179,7 @@ export default function App() {
           <div className="flex items-center gap-3 text-[11px] text-slate-300 font-medium">
             <span>SFG20 &amp; BSRIA Aligned</span>
             <span className="text-slate-600">·</span>
-            <span
-              id="footer-realtime-clock"
-              className="inline-flex items-center gap-1.5 text-slate-200 font-mono tabular-nums"
-              title="Current Local Real-Time Clock"
-            >
-              <Clock className="w-3 h-3 text-slate-400" />
-              <span>{currentTime}</span>
-            </span>
+            <FooterClock />
             <span className="text-slate-600">·</span>
             <span className={isDemoMode ? 'text-sky-300' : 'text-emerald-300'}>
               {isDemoMode ? 'Read-Only Interactive Demo' : 'Storage Synced'}
@@ -5477,21 +5591,24 @@ export default function App() {
         accessRevokedMessage={accessRevokedMessage}
       />
 
-      {/* Interactive Live Demo Guided Walkthrough & Conversion Modals */}
+      {/* Interactive Guided Walkthrough (available in Live Demo and signed-in Help toolbar) */}
+      <DemoGuidedTourCard
+        isOpen={isDemoTourOpen}
+        steps={DEMO_TOUR_STEPS}
+        currentStepIndex={demoTourStepIndex}
+        onSelectStep={handleSelectDemoTourStep}
+        onNext={() => handleSelectDemoTourStep(demoTourStepIndex + 1)}
+        onPrev={() => handleSelectDemoTourStep(demoTourStepIndex - 1)}
+        onClose={() => setIsDemoTourOpen(false)}
+        onTryAction={handleDemoTourTryAction}
+        onOpenRequestAccess={() => setIsRequestAccessOpen(true)}
+        isDemoMode={isDemoMode}
+        companyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
+      />
+
+      {/* Interactive Live Demo Conversion & Read-Only Modals */}
       {isDemoMode && (
         <>
-          <DemoGuidedTourCard
-            isOpen={isDemoTourOpen}
-            steps={DEMO_TOUR_STEPS}
-            currentStepIndex={demoTourStepIndex}
-            onSelectStep={handleSelectDemoTourStep}
-            onNext={() => handleSelectDemoTourStep(demoTourStepIndex + 1)}
-            onPrev={() => handleSelectDemoTourStep(demoTourStepIndex - 1)}
-            onClose={() => setIsDemoTourOpen(false)}
-            onTryAction={handleDemoTourTryAction}
-            onOpenRequestAccess={() => setIsRequestAccessOpen(true)}
-          />
-
           <DemoReadOnlyModal
             isOpen={Boolean(demoReadOnlyAction)}
             attemptedAction={demoReadOnlyAction || 'modify Goodenough College demo data'}

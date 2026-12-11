@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { AssetItem, SFG20Tier, BSRIARisk, PPMFrequency, AssetStatus, MaintenanceLogEntry, ContractorSupplier } from '../types';
 import { STANDARD_ASSET_SYSTEMS, DEFAULT_BUILDINGS, toNaturalLanguageSystem, getSystemCoverage } from '../utils/assetSystems';
 import { SFG20_CODES, getSFG20Meaning, getSFG20Code, formatSFG20Label, inferSFG20Frequency, getSFG20FrequencyExplanation } from '../utils/sfg20Codes';
-import { generateSingleAssetPdf } from '../utils/pdfGenerator';
 import { ConfirmationDialog } from './ConfirmationDialog';
 import { findMatchingContractor, doesAssetMatchContractor } from '../utils/storage';
 import { 
@@ -318,7 +317,10 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
             <button
               type="button"
               id="btn-export-single-asset-pdf"
-              onClick={() => generateSingleAssetPdf(formData)}
+              onClick={async () => {
+                const { generateSingleAssetPdf } = await import('../utils/pdfGenerator');
+                generateSingleAssetPdf(formData);
+              }}
               className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-blue-900 bg-blue-100 hover:bg-white rounded transition-colors uppercase tracking-wider"
               title="Export Asset Compliance Passport & Audit PDF"
             >
@@ -1549,7 +1551,10 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                   <button
                     type="button"
                     id="btn-footer-export-single-pdf"
-                    onClick={() => generateSingleAssetPdf(formData)}
+                    onClick={async () => {
+                      const { generateSingleAssetPdf } = await import('../utils/pdfGenerator');
+                      generateSingleAssetPdf(formData);
+                    }}
                     className="px-3.5 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border-2 border-slate-300 hover:border-slate-400 rounded-lg transition-colors uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
                     title="Export Asset Compliance Passport & Audit PDF"
                   >

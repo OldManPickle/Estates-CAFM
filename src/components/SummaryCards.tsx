@@ -19,6 +19,8 @@ import {
   ChevronDown,
   TableProperties
 } from 'lucide-react';
+import { MaintenanceCompletionChart } from './MaintenanceCompletionChart';
+import { PpmHistoricalTrendCard } from './PpmHistoricalTrendCard';
 
 interface SummaryCardsProps {
   stats: SummaryStats;
@@ -598,6 +600,28 @@ export const SummaryCards: React.FC<SummaryCardsProps> = React.memo(({
           </div>
 
         </div>
+      )}
+
+      {/* 1B. VISUAL KPI COMPLETION RATE BREAKDOWN CHART (Visible in 'cards' or 'combined' tab) */}
+      {(viewTab === 'cards' || viewTab === 'combined') && (
+        <MaintenanceCompletionChart
+          assets={assets}
+          onFilterDue={onFilterDue}
+          onFilterSFG={onFilterSFG}
+          onFilterBuilding={onFilterBuilding}
+          currentDueFilter={currentDueFilter}
+          currentSFGFilter={currentSFGFilter}
+          currentBuildingFilter={currentBuildingFilter}
+        />
+      )}
+
+      {/* 1C. HISTORICAL PPM COMPLETION RATE TREND CARD (Current Month vs Previous Quarters) */}
+      {(viewTab === 'cards' || viewTab === 'combined') && (
+        <PpmHistoricalTrendCard
+          assets={assets}
+          onFilterDue={onFilterDue}
+          onFilterSFG={onFilterSFG}
+        />
       )}
 
       {/* 2. COMPLIANCE HEALTH HEATMAP VIEW (Visible in 'health_heatmap' or 'combined' tab) */}

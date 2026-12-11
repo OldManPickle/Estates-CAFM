@@ -70,7 +70,7 @@ function formatDateUk(isoDate?: string): string {
   return `${d} ${monthNames[idx]} ${y}`;
 }
 
-export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = ({
+export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = React.memo(({
   assets,
   contractors,
   buildings,
@@ -1464,4 +1464,6 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = ({
       )}
     </div>
   );
-};
+});
+
+MonthlyPpmScheduleView.displayName = 'MonthlyPpmScheduleView';

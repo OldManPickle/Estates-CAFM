@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { AssetItem, SFG20Tier, BSRIARisk, ContractorSupplier, CalloutRecord } from '../types';
 import { toNaturalLanguageSystem, getSystemCoverage } from '../utils/assetSystems';
 import { getSFG20Meaning, getSFG20Code, inferSFG20Frequency, getSFG20FrequencyExplanation } from '../utils/sfg20Codes';
-import { generateSingleAssetPdf } from '../utils/pdfGenerator';
 import { generateQrDataUrl, getAssetScanUrl } from '../utils/qrCodeGenerator';
 import { findMatchingContractor } from '../utils/storage';
 import { BRAND_ICON_SRC, BRAND_NAME } from '../utils/branding';
@@ -731,7 +730,10 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
 
             <button
               type="button"
-              onClick={() => generateSingleAssetPdf(asset)}
+              onClick={async () => {
+                const { generateSingleAssetPdf } = await import('../utils/pdfGenerator');
+                generateSingleAssetPdf(asset);
+              }}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-black text-red-800 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition uppercase tracking-wider cursor-pointer shadow-2xs"
             >
               <FileCheck2 className="w-3.5 h-3.5" />

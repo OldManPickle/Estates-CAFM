@@ -24,77 +24,211 @@ export const DEMO_COMPANY_RECORD: CompanyRecord = {
   createdBy: 'Estates CAFM Live Showcase',
 };
 
+export interface DemoTourHighlight {
+  label: string;
+  detail: string;
+}
+
+export type DemoTourTryActionId =
+  | 'open-sample-passport'
+  | 'export-ppm-schedule'
+  | 'download-compliance-pdf'
+  | 'open-emergency-directory'
+  | 'open-sample-callout'
+  | 'open-new-personal-job'
+  | 'download-sample-pdf';
+
 export interface DemoTourStep {
   id: string;
   stepNumber: string;
   title: string;
-  targetView: 'table' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs';
+  targetView: 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs';
   viewLabel: string;
   goal: string;
-  mechanism: string;
+  highlights: DemoTourHighlight[];
   outcome: string;
   tryActionLabel?: string;
-  tryActionId?: 'open-sample-passport' | 'open-emergency-directory' | 'open-sample-callout' | 'download-sample-pdf';
+  tryActionId?: DemoTourTryActionId;
+  signedInTryActionLabel?: string;
+  signedInTryActionId?: DemoTourTryActionId;
 }
 
 export const DEMO_TOUR_STEPS: DemoTourStep[] = [
   {
     id: 'register',
     stepNumber: '01',
-    title: 'Central Asset Register & QR Passports',
+    title: 'Asset Register, QR Passports & Bulk Management',
     targetView: 'table',
     viewLabel: 'Asset Register',
-    goal: 'Locate any building plant item and verify its statutory maintenance history in seconds.',
-    mechanism: 'Filter London House and William Goodenough House assets by SFG20 tier, BSRIA risk, or system, then open mobile-ready QR Asset Passports.',
-    outcome: 'Eliminates spreadsheet silos and gives engineers instant plant-room visibility.',
+    goal: 'Maintain one authoritative record of every physical plant asset across all buildings without spreadsheet drift.',
+    highlights: [
+      {
+        label: 'Create, Edit & Clone',
+        detail: 'Add new equipment with SFG20 tiers and BSRIA risk scores, clone identical units in seconds, or batch-edit multiple selected rows at once.',
+      },
+      {
+        label: 'Multi-Facet Filtering',
+        detail: 'Filter instantaneously by building, system, SFG20 discipline, risk tier, servicing contractor, or overdue status.',
+      },
+      {
+        label: 'QR Passports & Stickers',
+        detail: 'Open any asset’s full compliance passport, print plant-room QR sticker sheets, or export single-asset PDFs.',
+      },
+      {
+        label: 'Direct PPM Sign-Off & Exports',
+        detail: 'Mark individual or multi-selected PPMs done right from the table, import registers, or export filtered Excel, CSV, and PDF packs.',
+      },
+    ],
+    outcome: 'Replaces scattered spreadsheets with instant plant-room visibility and one-click audit documentation.',
     tryActionLabel: 'Inspect Sample Asset Passport',
     tryActionId: 'open-sample-passport',
   },
   {
-    id: 'compliance',
+    id: 'ppm-schedule',
     stepNumber: '02',
+    title: 'Rolling 12-Month PPM Schedule & Sign-Off',
+    targetView: 'ppm-schedule',
+    viewLabel: 'PPM Schedule',
+    goal: 'Plan preventative maintenance month by month so every statutory inspection and contractor visit lands on time.',
+    highlights: [
+      {
+        label: '12-Month Calendar Grouping',
+        detail: 'Automatically projects upcoming services into monthly buckets grouped by Approved Contractor, In-House Estates, or Unassigned plant.',
+      },
+      {
+        label: 'Contractor Checklists & Email Briefs',
+        detail: 'Review estimated engineer hours and permits per visit, copy formatted checklists, or launch pre-filled email briefs to each supplier.',
+      },
+      {
+        label: 'Individual, Group & Month Batch Sign-Off',
+        detail: 'Mark a single asset, a contractor group, or an entire month batch done—logging date, condition, WO ref, and notes while rolling Next Due Dates forward.',
+      },
+      {
+        label: 'Schedule Import & Workbook Export',
+        detail: 'Ingest external maintenance schedules or export the full planned maintenance matrix to Excel anytime.',
+      },
+    ],
+    outcome: 'Turns reactive chasing into predictable monthly contractor coordination with full sign-off traceability.',
+    tryActionLabel: 'Download PPM Schedule (Excel)',
+    tryActionId: 'export-ppm-schedule',
+  },
+  {
+    id: 'compliance',
+    stepNumber: '03',
     title: 'Compliance & BSRIA Risk Intelligence',
     targetView: 'risk-intelligence',
     viewLabel: 'Compliance & Risk',
-    goal: 'Spot statutory exposure before inspections or insurance audits arrive.',
-    mechanism: 'Interactive SFG20 compliance KPIs, BSRIA risk heatmap cells, and a 52-week PPM planner drill directly back into filtered asset rows.',
-    outcome: 'Gives leadership board-ready compliance oversight across every building.',
+    goal: 'Spot statutory exposure, overdue clusters, and quarterly completion trends before inspections or insurance audits arrive.',
+    highlights: [
+      {
+        label: 'Interactive SFG20 KPIs & Breakdowns',
+        detail: 'Click Statutory, Mandatory, Overdue, or Due ≤30 Days segments to drill directly into matching rows in the register.',
+      },
+      {
+        label: 'Historical Quarterly Trend',
+        detail: 'Compare current-month PPM completion rates against the previous four quarters and a rolling benchmark across All, Statutory, or Mandatory tiers.',
+      },
+      {
+        label: 'BSRIA Risk × Building Heatmap',
+        detail: 'Cross-reference Critical through Low risk counts by building and click any cell to isolate high-risk plant zones.',
+      },
+      {
+        label: 'Proactive Overdue Alerts',
+        detail: 'Automatic priority alert banners surface whenever overdue statutory or operational items require immediate action.',
+      },
+    ],
+    outcome: 'Delivers board-ready compliance oversight and early warning across every site and risk tier.',
+    tryActionLabel: 'Download Compliance PDF Report',
+    tryActionId: 'download-compliance-pdf',
   },
   {
     id: 'contractors',
-    stepNumber: '03',
-    title: 'Approved Contractors & 24/7 Emergency Dispatch',
+    stepNumber: '04',
+    title: 'Contractors Directory, Asset Linking & 24/7 Dispatch',
     targetView: 'contractors',
     viewLabel: 'Contractors',
-    goal: 'Verify specialist SLAs, insurance expiries, and out-of-hours contacts without digging through folders.',
-    mechanism: 'Each contractor passport links directly to the Goodenough College plant assets they maintain alongside a one-click Emergency Directory.',
-    outcome: 'Cuts emergency escalation time and prevents lapsed-insurance compliance gaps.',
+    goal: 'Manage specialist supplier profiles, compliance dates, and exact asset assignments in one live directory.',
+    highlights: [
+      {
+        label: 'Manage Supplier Profiles',
+        detail: 'Add, edit, or import approved contractors with trade categories, SFG20 disciplines, SLA levels, insurance expiry, and contract renewal dates.',
+      },
+      {
+        label: 'Assign & View Linked Assets',
+        detail: 'Assign contractors to assets via Asset Edit or Batch Edit, then open a Contractor Passport or asset count to see every plant item they service.',
+      },
+      {
+        label: 'Contractor Bulk PPM Completion',
+        detail: 'Complete due PPMs for a contractor’s entire assigned portfolio straight from their directory card or Contractor Passport.',
+      },
+      {
+        label: '24/7 Emergency Directory',
+        detail: 'Open a rapid-call out-of-hours escalation directory filtered by trade for immediate breakdown dispatch.',
+      },
+    ],
+    outcome: 'Cuts emergency escalation time and prevents lapsed-insurance or unassigned-asset compliance gaps.',
     tryActionLabel: 'Open 24/7 Emergency Directory',
     tryActionId: 'open-emergency-directory',
   },
   {
     id: 'callouts',
-    stepNumber: '04',
-    title: 'Reactive Callouts & Ongoing Defect Log',
+    stepNumber: '05',
+    title: 'Reactive Callouts Monitoring & Resolution Tracking',
     targetView: 'callouts',
-    viewLabel: 'Callouts',
-    goal: 'Track live breakdowns, parts on order, and temporary mitigations until sign-off.',
-    mechanism: 'Log and monitor Emergency, Urgent, and Routine callouts tied directly to physical assets and assigned specialist contractors.',
-    outcome: 'Prevents unresolved defects from slipping between shift handovers.',
+    viewLabel: 'Reactive Callouts',
+    goal: 'Monitor reactive faults, contractor dispatches, and ongoing defects from first report through verified sign-off.',
+    highlights: [
+      {
+        label: 'Log Breakdowns Linked to Plant',
+        detail: 'Record Emergency, Urgent, or Routine callouts tied directly to buildings, physical assets, responding contractors, and reference numbers.',
+      },
+      {
+        label: 'Live Status Monitoring & Trends',
+        detail: 'Track open vs resolved callout counts, priority exposure, and monthly breakdown charts to pinpoint recurring problem assets.',
+      },
+      {
+        label: 'Shift Handover & Parts Tracking',
+        detail: 'Add progress updates, engineer attendance notes, parts-on-order status, and temporary mitigations so nothing slips between shifts.',
+      },
+      {
+        label: 'Full Ticket Audit Trail',
+        detail: 'Inspect any callout’s timeline, asset history, and final completion confirmation from a single detail modal.',
+      },
+    ],
+    outcome: 'Eliminates lost breakdown updates and keeps estates teams aligned across shift handovers.',
     tryActionLabel: 'Inspect Active Callout Ticket',
     tryActionId: 'open-sample-callout',
   },
   {
-    id: 'jobs-exports',
-    stepNumber: '05',
-    title: 'Engineer Job Board & Instant Audit Reports',
+    id: 'my-jobs',
+    stepNumber: '06',
+    title: 'My Jobs Board, Audit Trail & Cloud Backups',
     targetView: 'my-jobs',
     viewLabel: 'My Jobs',
-    goal: 'Keep daily estate tasks organized and export clean audit evidence on demand.',
-    mechanism: 'Track personal operational tasks across Aware, Started, Ongoing, and Completed stages—and download live PDF or Excel compliance packs anytime.',
-    outcome: 'Turns daily estates work into effortless audit-ready documentation.',
+    goal: 'Give every team member a private task board to create, track, and complete their assigned work alongside full governance.',
+    highlights: [
+      {
+        label: 'Create & Link Personal Jobs',
+        detail: 'Add tasks with priority, target due date, notes, and optional linked estate assets directly to your personal workspace.',
+      },
+      {
+        label: 'Track & Complete Across Stages',
+        detail: 'Move jobs smoothly from Aware → Started → Ongoing → Completed with one-click stage controls and automatic completion timestamps.',
+      },
+      {
+        label: 'Private & Cloud-Synced',
+        detail: 'Personal jobs stay strictly private to your signed-in account while syncing cleanly across desktop and mobile devices.',
+      },
+      {
+        label: 'Change Log, Roles & Snapshots',
+        detail: 'Signed-in workspaces also track shared Change Logs, company-scoped team permissions, and point-in-time cloud backup snapshots.',
+      },
+    ],
+    outcome: 'Keeps individual daily workloads organized while preserving clean audit history and backup resilience.',
     tryActionLabel: 'Download Sample PDF Audit Report',
     tryActionId: 'download-sample-pdf',
+    signedInTryActionLabel: 'Create a New Personal Job',
+    signedInTryActionId: 'open-new-personal-job',
   },
 ];
 

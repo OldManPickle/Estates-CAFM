@@ -21,6 +21,7 @@ export default defineConfig(() => {
             if (id.includes('xlsx')) return 'vendor-xlsx';
             if (id.includes('jspdf')) return 'vendor-pdf';
             if (id.includes('qrcode')) return 'vendor-qrcode';
+            if (id.includes('lucide-react')) return 'vendor-icons';
           },
         },
       },

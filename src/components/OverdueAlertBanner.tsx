@@ -20,14 +20,14 @@ interface OverdueAlertBannerProps {
   onViewSchedule?: () => void;
 }
 
-export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
+export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = React.memo(({
   overdueAssets,
   onFilterOverdue,
 }) => {
   const [isDismissed, setIsDismissed] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'unsupported'>('default');
-  const [notificationSent, setNotificationSent] = useState(false);
+  const [notificationNotice, setNotificationNotice] = useState<string | null>(null);
   const hasTriggeredInitialNotification = useRef(false);
 
   const overdueCount = overdueAssets.length;
@@ -59,7 +59,6 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
             body: `${overdueCount} assets (${statutoryCount} Statutory / Legal) are past their PPM due dates and require immediate action.`,
             tag: 'goodenough-overdue-alert',
           });
-          setNotificationSent(true);
           hasTriggeredInitialNotification.current = true;
         } catch (e) {
           console.warn('Browser notification failed:', e);
@@ -69,8 +68,10 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
   }, [overdueCount, statutoryCount]);
 
   const handleRequestNotification = async () => {
+    setNotificationNotice(null);
     if (typeof window === 'undefined' || !('Notification' in window)) {
-      alert('Desktop notifications are not supported in this browser environment.');
+      setNotificationPermission('unsupported');
+      setNotificationNotice('Desktop alerts are not available in this browser view.');
       return;
     }
 
@@ -83,11 +84,13 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
           body: `${overdueCount} assets (${statutoryCount} Statutory) are overdue for maintenance. Immediate attention required.`,
           tag: 'goodenough-overdue-alert-manual',
         });
-        setNotificationSent(true);
         hasTriggeredInitialNotification.current = true;
+      } else if (permission === 'denied') {
+        setNotificationNotice('Browser notifications are blocked in site settings.');
       }
     } catch (e) {
-      console.error('Error requesting notification permission:', e);
+      console.warn('Error requesting notification permission:', e);
+      setNotificationNotice('Desktop alerts could not be enabled in this embedded view.');
     }
   };
 
@@ -246,10 +249,28 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
                 )}
               </button>
             )}
+            {notificationNotice && (
+              <div
+                role="status"
+                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-900/80 border border-amber-500/50 text-[11px] text-amber-200 leading-snug"
+              >
+                <span>{notificationNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setNotificationNotice(null)}
+                  className="text-amber-300 hover:text-white shrink-0 cursor-pointer"
+                  aria-label="Dismiss notification status"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            )}
           </div>
 
         </div>
       </div>
     </div>
   );
-};
+});
+
+OverdueAlertBanner.displayName = 'OverdueAlertBanner';

@@ -35,7 +35,8 @@ import {
   UserCog,
   Sun,
   Moon,
-  Search
+  Search,
+  Compass
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { BRAND_ICON_SRC, BRAND_NAME } from '../utils/branding';
@@ -62,6 +63,8 @@ interface HeaderProps {
   onReset: () => void;
   onOpenFrameworkGuide: () => void;
   onOpenUserGuide?: () => void;
+  onOpenGuidedTour?: () => void;
+  isGuidedTourOpen?: boolean;
   onOpenBatchEdit: () => void;
   onCloneSelected?: () => void;
   onCompleteSelectedPpms?: () => void;
@@ -92,7 +95,7 @@ interface HeaderProps {
   onRetryCloudSync?: () => void;
   isDemoMode?: boolean;
   onExitDemo?: () => void;
-  highlightedTourView?: 'table' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | null;
+  highlightedTourView?: 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | null;
 }
 
 export const Header: React.FC<HeaderProps> = React.memo(({
@@ -108,6 +111,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   onReset,
   onOpenFrameworkGuide,
   onOpenUserGuide,
+  onOpenGuidedTour,
+  isGuidedTourOpen = false,
   onOpenBatchEdit,
   onCloneSelected,
   onCompleteSelectedPpms,
@@ -436,7 +441,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   activeView === 'ppm-schedule'
                     ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
+                } ${highlightedTourView === 'ppm-schedule' ? 'z-10 text-blue-800 dark:text-sky-300' : ''}`}
                 title="Rolling 12-Month PPM Schedule grouped by linked servicing company"
               >
                 <CalendarRange className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
@@ -909,6 +914,27 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 >
                   <FileText className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                   <span>SOP</span>
+                </button>
+              )}
+
+              {onOpenGuidedTour && (
+                <button
+                  id="guided-tour-header-btn"
+                  type="button"
+                  onClick={onOpenGuidedTour}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    isGuidedTourOpen
+                      ? 'bg-blue-700 text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-700'
+                  }`}
+                  title="Launch interactive 6-step Guided Walkthrough"
+                >
+                  <Compass
+                    className={`w-3.5 h-3.5 ${
+                      isGuidedTourOpen ? 'text-white' : 'text-blue-600 dark:text-sky-400'
+                    }`}
+                  />
+                  <span>Tour</span>
                 </button>
               )}
             </div>

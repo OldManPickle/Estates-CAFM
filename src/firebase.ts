@@ -1194,7 +1194,9 @@ export async function seedPpmSchedulesToCloud(
 export async function fetchPpmSchedulesFromCloud(companyId?: string): Promise<PpmScheduleItem[]> {
   const cid = resolveCompanyId(companyId);
   try {
-    const snapshot = await getDocs(companyCollectionRef(PPM_SCHEDULES_PATH, cid));
+    const snapshot = await getDocs(
+      query(companyCollectionRef(PPM_SCHEDULES_PATH, cid), limit(1500))
+    );
     const items: PpmScheduleItem[] = [];
     snapshot.forEach((docSnap) => {
       items.push(docSnap.data() as PpmScheduleItem);
@@ -1310,7 +1312,9 @@ export async function seedContractorsToCloud(
 export async function fetchAssetsFromCloud(companyId?: string): Promise<AssetItem[]> {
   const cid = resolveCompanyId(companyId);
   try {
-    const snapshot = await getDocs(companyCollectionRef(ASSETS_PATH, cid));
+    const snapshot = await getDocs(
+      query(companyCollectionRef(ASSETS_PATH, cid), limit(1500))
+    );
     const items: AssetItem[] = [];
     snapshot.forEach((docSnap) => {
       items.push(docSnap.data() as AssetItem);
@@ -1325,7 +1329,9 @@ export async function fetchAssetsFromCloud(companyId?: string): Promise<AssetIte
 export async function fetchContractorsFromCloud(companyId?: string): Promise<ContractorSupplier[]> {
   const cid = resolveCompanyId(companyId);
   try {
-    const snapshot = await getDocs(companyCollectionRef(CONTRACTORS_PATH, cid));
+    const snapshot = await getDocs(
+      query(companyCollectionRef(CONTRACTORS_PATH, cid), limit(500))
+    );
     const items: ContractorSupplier[] = [];
     snapshot.forEach((docSnap) => {
       items.push(docSnap.data() as ContractorSupplier);
@@ -1909,7 +1915,9 @@ export async function seedCalloutsToCloud(
 export async function fetchCalloutsFromCloud(companyId?: string): Promise<CalloutRecord[]> {
   const cid = resolveCompanyId(companyId);
   try {
-    const snapshot = await getDocs(companyCollectionRef(CALLOUTS_PATH, cid));
+    const snapshot = await getDocs(
+      query(companyCollectionRef(CALLOUTS_PATH, cid), limit(500))
+    );
     const items: CalloutRecord[] = [];
     snapshot.forEach((docSnap) => {
       items.push(docSnap.data() as CalloutRecord);
@@ -2018,7 +2026,9 @@ export async function seedChangeLogsToCloud(
 export async function fetchChangeLogsFromCloud(companyId?: string): Promise<SessionChangeLogEntry[]> {
   const cid = resolveCompanyId(companyId);
   try {
-    const snapshot = await getDocs(companyCollectionRef(CHANGELOG_PATH, cid));
+    const snapshot = await getDocs(
+      query(companyCollectionRef(CHANGELOG_PATH, cid), limit(300))
+    );
     const items: SessionChangeLogEntry[] = [];
     snapshot.forEach((docSnap) => {
       items.push(docSnap.data() as SessionChangeLogEntry);
@@ -2170,7 +2180,8 @@ export async function fetchPersonalJobsFromCloud(
   try {
     const q = query(
       companyCollectionRef(PERSONAL_JOBS_PATH, cid),
-      where('ownerUid', '==', ownerUid)
+      where('ownerUid', '==', ownerUid),
+      limit(300)
     );
     const snapshot = await getDocs(q);
     const items: PersonalJob[] = [];
@@ -2335,7 +2346,9 @@ export async function seedTeamMembersToCloud(
 export async function fetchTeamMembersFromCloud(companyId?: string): Promise<ManagedTeamMember[]> {
   const cid = resolveCompanyId(companyId);
   try {
-    const snapshot = await getDocs(companyCollectionRef(TEAM_MEMBERS_PATH, cid));
+    const snapshot = await getDocs(
+      query(companyCollectionRef(TEAM_MEMBERS_PATH, cid), limit(200))
+    );
     const items: ManagedTeamMember[] = [];
     snapshot.forEach((docSnap) => {
       const data = docSnap.data() as ManagedTeamMember;

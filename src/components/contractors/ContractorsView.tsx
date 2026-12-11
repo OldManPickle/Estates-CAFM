@@ -30,11 +30,16 @@ import {
   UploadCloud,
   Info
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import { STANDARD_TRADES } from './ContractorModal';
 import { SFG20_CODES, getSFG20Code } from '../../utils/sfg20Codes';
 import { doesAssetMatchContractor } from '../../utils/storage';
 import { isAssetPpmDueOrOverdue } from '../../utils/ppmCompletion';
+
+const sanitizePhoneHref = (raw?: string): string =>
+  `tel:${(raw || '').replace(/[^0-9+*#()-]/g, '')}`;
+
+const sanitizeMailtoHref = (raw?: string): string =>
+  `mailto:${(raw || '').replace(/[\r\n\s<>"]/g, '')}`;
 
 // Direct mapping of approved contractor trades to standard SFG20 discipline codes
 const TRADE_TO_SFG20_CODES: Record<string, string[]> = {
@@ -102,7 +107,7 @@ interface ContractorsViewProps {
   onCompleteContractorPpms?: (contractor: ContractorSupplier, linkedAssets: AssetItem[]) => void;
 }
 
-export const ContractorsView: React.FC<ContractorsViewProps> = ({
+export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
   contractors,
   assets,
   onOpenNewContractor,
@@ -301,8 +306,8 @@ export const ContractorsView: React.FC<ContractorsViewProps> = ({
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  // Export to Excel
-  const handleExportExcel = () => {
+  // Export to Excel (dynamically loads spreadsheet engine on demand)
+  const handleExportExcel = async () => {
     const data = filteredContractors.map((c) => ({
       'Account Number': c.accountNumber,
       'Company Name': c.companyName,
@@ -320,6 +325,7 @@ export const ContractorsView: React.FC<ContractorsViewProps> = ({
       'Notes': c.notes || '',
     }));
 
+    const XLSX = await import('xlsx');
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Contractors');
@@ -834,7 +840,7 @@ export const ContractorsView: React.FC<ContractorsViewProps> = ({
                       <div className="flex items-center gap-2 text-slate-700 truncate">
                         <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <a
-                          href={`mailto:${c.email}`}
+                          href={sanitizeMailtoHref(c.email)}
                           className="font-medium hover:text-blue-800 hover:underline truncate"
                           title={`Email ${c.email}`}
                         >
@@ -859,7 +865,7 @@ export const ContractorsView: React.FC<ContractorsViewProps> = ({
                     <div className="flex items-center gap-2 text-slate-700">
                       <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       <a
-                        href={`tel:${c.officePhone.replace(/\s+/g, '')}`}
+                        href={sanitizePhoneHref(c.officePhone)}
                         className="font-mono font-bold hover:text-blue-800 hover:underline"
                         title="Call office phone"
                       >
@@ -878,7 +884,7 @@ export const ContractorsView: React.FC<ContractorsViewProps> = ({
                               24/7 Emergency Line
                             </span>
                             <a
-                              href={`tel:${c.emergencyPhone.replace(/\s+/g, '')}`}
+                              href={sanitizePhoneHref(c.emergencyPhone)}
                               className="font-mono text-xs font-black text-red-950 hover:underline"
                               title="Direct call out-of-hours line"
                             >
@@ -889,7 +895,7 @@ export const ContractorsView: React.FC<ContractorsViewProps> = ({
 
                         <a
                           id={`quick-call-btn-${c.id}`}
-                          href={`tel:${c.emergencyPhone.replace(/\s+/g, '')}`}
+                          href={sanitizePhoneHref(c.emergencyPhone)}
                           className="px-2.5 py-1 bg-red-700 hover:bg-red-800 text-white text-[10px] font-black uppercase rounded shadow-2xs transition active:scale-95"
                         >
                           Call
@@ -1066,7 +1072,7 @@ export const ContractorsView: React.FC<ContractorsViewProps> = ({
                       {/* Office Phone */}
                       <td className="py-3 px-4 whitespace-nowrap">
                         <a
-                          href={`tel:${c.officePhone.replace(/\s+/g, '')}`}
+                          href={sanitizePhoneHref(c.officePhone)}
                           className="font-mono text-xs font-bold text-slate-800 hover:text-blue-800 hover:underline"
                         >
                           {c.officePhone}
@@ -1076,7 +1082,7 @@ export const ContractorsView: React.FC<ContractorsViewProps> = ({
                       {/* 24/7 Emergency Line */}
                       <td className="py-3 px-4 whitespace-nowrap">
                         <a
-                          href={`tel:${c.emergencyPhone.replace(/\s+/g, '')}`}
+                          href={sanitizePhoneHref(c.emergencyPhone)}
                           className="inline-flex items-center gap-1.5 font-mono text-xs font-black text-red-700 bg-red-50 hover:bg-red-100 px-2.5 py-1 rounded border border-red-200 transition"
                         >
                           <PhoneCall className="w-3 h-3 text-red-600" />
@@ -1087,7 +1093,7 @@ export const ContractorsView: React.FC<ContractorsViewProps> = ({
                       {/* Email */}
                       <td className="py-3 px-4">
                         <a
-                          href={`mailto:${c.email}`}
+                          href={sanitizeMailtoHref(c.email)}
                           className="text-xs text-blue-700 hover:underline font-medium truncate block max-w-44"
                         >
                           {c.email}
@@ -1165,4 +1171,6 @@ export const ContractorsView: React.FC<ContractorsViewProps> = ({
       )}
     </div>
   );
-};
+});
+
+ContractorsView.displayName = 'ContractorsView';
