@@ -36,7 +36,7 @@ const TARGET_TAB_ELEMENT_IDS: Record<DemoTourStep['targetView'], string> = {
 const TARGET_TAB_POINTER_LABELS: Record<DemoTourStep['targetView'], string> = {
   table: 'Assets Register',
   'ppm-schedule': 'PPM Schedule',
-  'risk-intelligence': 'Compliance & Risk',
+  'risk-intelligence': 'Risk & Compliance',
   contractors: 'Contractors',
   callouts: 'Reactive Callouts',
   'my-jobs': 'My Jobs Board',
@@ -117,7 +117,11 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
     let rafId = 0;
 
     const updateRect = () => {
-      const el = document.getElementById(targetId);
+      const el =
+        document.getElementById(targetId) ||
+        (step.targetView === 'risk-intelligence' || step.targetView === 'contractors'
+          ? document.getElementById('view-more-menu-btn')
+          : null);
       if (!el) {
         setSpotlightRect(null);
         return;

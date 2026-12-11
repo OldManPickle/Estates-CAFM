@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Plus,
   Search,
@@ -14,6 +14,7 @@ import {
   X,
   AlertTriangle,
   Shuffle,
+  GripVertical,
 } from 'lucide-react';
 import {
   AssetItem,
@@ -21,6 +22,11 @@ import {
   PersonalJobPriority,
   PersonalJobStage,
 } from '../../types';
+import {
+  PersonalJobsDashboard,
+  PersonalJobDueFilter,
+  classifyPersonalJobDueStatus,
+} from './PersonalJobsDashboard';
 
 interface PersonalJobTrackerViewProps {
   jobs: PersonalJob[];
@@ -134,10 +140,38 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
 }) => {
   const [stageFilter, setStageFilter] = useState<'all' | PersonalJobStage>('all');
   const [priorityFilter, setPriorityFilter] = useState<'all' | PersonalJobPriority>('all');
+  const [dueFilter, setDueFilter] = useState<PersonalJobDueFilter>('all');
+  const [buildingFilter, setBuildingFilter] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [draggedJobId, setDraggedJobId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<PersonalJobStage | null>(null);
+  const [recentlyLanded, setRecentlyLanded] = useState<{
+    jobId: string;
+    stage: PersonalJobStage;
+    nonce: number;
+  } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const landingTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (landingTimerRef.current !== null) {
+        window.clearTimeout(landingTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerMoveWithLandingAnimation = (jobId: string, targetStage: PersonalJobStage) => {
+    onMoveJobStage(jobId, targetStage);
+    if (landingTimerRef.current !== null) {
+      window.clearTimeout(landingTimerRef.current);
+    }
+    setRecentlyLanded({ jobId, stage: targetStage, nonce: Date.now() });
+    landingTimerRef.current = window.setTimeout(() => {
+      setRecentlyLanded(null);
+      landingTimerRef.current = null;
+    }, 520);
+  };
 
   const assetMap = useMemo(() => {
     const map = new Map<string, AssetItem>();
@@ -163,12 +197,41 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
   }, [jobs]);
 
   const openJobsCount = stageCounts.aware + stageCounts.started + stageCounts.ongoing;
+  const hasActiveFilters =
+    stageFilter !== 'all' ||
+    priorityFilter !== 'all' ||
+    dueFilter !== 'all' ||
+    buildingFilter !== '' ||
+    searchQuery.trim() !== '';
+
+  const handleResetFilters = () => {
+    setStageFilter('all');
+    setPriorityFilter('all');
+    setDueFilter('all');
+    setBuildingFilter('');
+    setSearchQuery('');
+  };
 
   const filteredJobs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const now = new Date();
+    const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+
     return jobs.filter((job) => {
       if (priorityFilter !== 'all' && job.priority !== priorityFilter) return false;
       if (stageFilter !== 'all' && job.stage !== stageFilter) return false;
+      if (dueFilter !== 'all') {
+        const status = classifyPersonalJobDueStatus(job, todayMs);
+        if (status !== dueFilter) return false;
+      }
+      if (buildingFilter !== '') {
+        const normalizedBuilding = (job.linkedBuilding || '').trim();
+        if (buildingFilter === '__UNLINKED__') {
+          if (normalizedBuilding !== '') return false;
+        } else if (normalizedBuilding !== buildingFilter) {
+          return false;
+        }
+      }
       if (q) {
         const hay = [
           job.title,
@@ -182,7 +245,7 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
       }
       return true;
     });
-  }, [jobs, priorityFilter, stageFilter, searchQuery]);
+  }, [jobs, priorityFilter, stageFilter, dueFilter, buildingFilter, searchQuery]);
 
   const visibleStages = useMemo(() => {
     if (stageFilter === 'all') return STAGES;
@@ -204,6 +267,11 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
     return grouped;
   }, [filteredJobs]);
 
+  const draggedJobStage = useMemo(() => {
+    if (!draggedJobId) return null;
+    return jobs.find((j) => j.id === draggedJobId)?.stage ?? null;
+  }, [draggedJobId, jobs]);
+
   const handleDragStart = (e: React.DragEvent, jobId: string) => {
     setDraggedJobId(jobId);
     e.dataTransfer.setData('text/plain', jobId);
@@ -223,6 +291,16 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
     }
   };
 
+  const handleDragLeaveColumn = (e: React.DragEvent, stageId: PersonalJobStage) => {
+    const related = e.relatedTarget as Node | null;
+    if (related && e.currentTarget.contains(related)) {
+      return;
+    }
+    if (dragOverStage === stageId) {
+      setDragOverStage(null);
+    }
+  };
+
   const handleDropOnColumn = (e: React.DragEvent, targetStage: PersonalJobStage) => {
     e.preventDefault();
     const droppedId = e.dataTransfer.getData('text/plain') || draggedJobId;
@@ -231,7 +309,7 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
     if (!droppedId) return;
     const job = jobs.find((j) => j.id === droppedId);
     if (job && job.stage !== targetStage) {
-      onMoveJobStage(job.id, targetStage);
+      triggerMoveWithLandingAnimation(job.id, targetStage);
     }
   };
 
@@ -242,29 +320,46 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
     const dueInfo = formatDueDateLabel(job.dueDate, job.stage === 'completed');
     const linkedAsset = job.linkedAssetId ? assetMap.get(job.linkedAssetId) : undefined;
     const isConfirmingDelete = confirmDeleteId === job.id;
+    const isDragging = draggedJobId === job.id;
+    const isJustLanded =
+      recentlyLanded?.jobId === job.id && recentlyLanded.stage === job.stage;
 
     return (
       <article
-        key={job.id}
+        key={isJustLanded ? `${job.id}-landed-${recentlyLanded.nonce}` : job.id}
         draggable={!isConfirmingDelete}
         onDragStart={(e) => handleDragStart(e, job.id)}
         onDragEnd={handleDragEnd}
-        className={`group bg-white dark:bg-slate-900 border rounded-lg p-3.5 transition-colors ${
-          draggedJobId === job.id
-            ? 'opacity-50 border-blue-400 dark:border-blue-600'
+        className={`group kanban-job-card bg-white dark:bg-slate-900 border rounded-lg p-3.5 ${
+          !isConfirmingDelete ? 'cursor-grab active:cursor-grabbing' : ''
+        } ${
+          isDragging
+            ? 'is-dragging border-dashed border-blue-400 dark:border-blue-500'
+            : isJustLanded
+            ? job.stage === 'completed'
+              ? 'animate-kanban-drop-settle-complete border-emerald-400/90 dark:border-emerald-500/80'
+              : 'animate-kanban-drop-settle border-blue-400/90 dark:border-blue-500/80'
             : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
         }`}
       >
-        {/* Top Row: Title + Quick Actions */}
+        {/* Top Row: Drag Handle + Title + Quick Actions */}
         <div className="flex items-start justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug break-words">
-            {job.title}
-          </h3>
-          <div className="flex items-center gap-0.5 shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+          <div className="flex items-start gap-1.5 min-w-0">
+            {!isConfirmingDelete && (
+              <GripVertical
+                className="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-300 dark:text-slate-600 group-hover:text-slate-500 dark:group-hover:text-slate-400 transition-colors"
+                aria-hidden="true"
+              />
+            )}
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug break-words">
+              {job.title}
+            </h3>
+          </div>
+          <div className="flex items-center gap-0.5 shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
             <button
               type="button"
               onClick={() => onOpenEditJob(job)}
-              className="p-1 text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition cursor-pointer"
+              className="p-1 text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-all duration-150 active:scale-95 cursor-pointer"
               title="Edit personal job"
               aria-label={`Edit ${job.title}`}
             >
@@ -273,7 +368,7 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
             <button
               type="button"
               onClick={() => setConfirmDeleteId(isConfirmingDelete ? null : job.id)}
-              className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded transition cursor-pointer"
+              className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded transition-all duration-150 active:scale-95 cursor-pointer"
               title="Delete personal job"
               aria-label={`Delete ${job.title}`}
             >
@@ -379,11 +474,11 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
               {prevStage && (
                 <button
                   type="button"
-                  onClick={() => onMoveJobStage(job.id, prevStage)}
-                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition cursor-pointer whitespace-nowrap shrink-0"
+                  onClick={() => triggerMoveWithLandingAnimation(job.id, prevStage)}
+                  className="group/prev inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors duration-150 active:scale-[0.97] cursor-pointer whitespace-nowrap shrink-0"
                   title={`Move back to ${STAGES.find((s) => s.id === prevStage)?.label}`}
                 >
-                  <ArrowLeft className="w-3 h-3" />
+                  <ArrowLeft className="w-3 h-3 transition-transform duration-150 group-hover/prev:-translate-x-0.5" />
                   <span>{STAGES.find((s) => s.id === prevStage)?.label}</span>
                 </button>
               )}
@@ -393,12 +488,12 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
               {nextStage ? (
                 <button
                   type="button"
-                  onClick={() => onMoveJobStage(job.id, nextStage)}
-                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 rounded transition cursor-pointer whitespace-nowrap shrink-0"
+                  onClick={() => triggerMoveWithLandingAnimation(job.id, nextStage)}
+                  className="group/next inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 rounded transition-colors duration-150 active:scale-[0.97] cursor-pointer whitespace-nowrap shrink-0"
                   title={`Advance to ${STAGES.find((s) => s.id === nextStage)?.label}`}
                 >
                   <span>{STAGES.find((s) => s.id === nextStage)?.label}</span>
-                  <ArrowRight className="w-3 h-3" />
+                  <ArrowRight className="w-3 h-3 transition-transform duration-150 group-hover/next:translate-x-0.5" />
                 </button>
               ) : (
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
@@ -415,8 +510,8 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
 
   return (
     <section className="space-y-4">
-      {/* Header & Controls Surface */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 space-y-4">
+      {/* Top Header Strip */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -459,9 +554,24 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
             </button>
           </div>
         </div>
+      </div>
 
-        {/* Filter Toolbar */}
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+      {/* Visual My Jobs Analytics Dashboard (mirrors Maintenance Completion Rate Breakdown) */}
+      <PersonalJobsDashboard
+        jobs={jobs}
+        stageFilter={stageFilter}
+        priorityFilter={priorityFilter}
+        dueFilter={dueFilter}
+        buildingFilter={buildingFilter}
+        onFilterStage={setStageFilter}
+        onFilterPriority={setPriorityFilter}
+        onFilterDue={setDueFilter}
+        onFilterBuilding={setBuildingFilter}
+      />
+
+      {/* Filter Toolbar */}
+      {jobs.length > 0 && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           {/* Stage Filter Tabs */}
           <div
             className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg overflow-x-auto max-w-full"
@@ -506,9 +616,9 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
             })}
           </div>
 
-          {/* Search & Priority Controls */}
+          {/* Search, Priority & Due Controls */}
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-            <div className="relative flex-1 sm:w-64">
+            <div className="relative flex-1 sm:w-56">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -541,9 +651,46 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
               <option value="Medium">Medium</option>
               <option value="Low">Low</option>
             </select>
+
+            <select
+              value={dueFilter}
+              onChange={(e) => setDueFilter(e.target.value as PersonalJobDueFilter)}
+              aria-label="Filter by due window"
+              className="px-3 py-1.5 text-xs font-medium bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-600 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <option value="all">All Due Dates</option>
+              <option value="overdue">Overdue</option>
+              <option value="due_soon">Due ≤3 Days</option>
+              <option value="upcoming">Upcoming</option>
+              <option value="no_date">No Due Date</option>
+            </select>
+
+            {buildingFilter && (
+              <button
+                type="button"
+                onClick={() => setBuildingFilter('')}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-950 transition cursor-pointer whitespace-nowrap shrink-0"
+                title="Clear building filter"
+              >
+                <span className="truncate max-w-[130px]">
+                  {buildingFilter === '__UNLINKED__' ? 'General / Unlinked' : buildingFilter}
+                </span>
+                <X className="w-3 h-3 shrink-0" />
+              </button>
+            )}
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="px-2.5 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Reset
+              </button>
+            )}
           </div>
         </div>
-      </div>
+      )}
 
       {/* First-Time Empty State */}
       {jobs.length === 0 ? (
@@ -589,20 +736,20 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
         >
           {visibleStages.map((stage) => {
             const columnJobs = jobsByStage[stage.id];
-            const isDropTarget = dragOverStage === stage.id;
+            const isValidDropTarget =
+              dragOverStage === stage.id && draggedJobStage !== null && draggedJobStage !== stage.id;
+            const isReceivingLandedJob = recentlyLanded?.stage === stage.id;
 
             return (
               <div
                 key={stage.id}
                 onDragOver={(e) => handleDragOverColumn(e, stage.id)}
-                onDragLeave={() => {
-                  if (dragOverStage === stage.id) setDragOverStage(null);
-                }}
+                onDragLeave={(e) => handleDragLeaveColumn(e, stage.id)}
                 onDrop={(e) => handleDropOnColumn(e, stage.id)}
-                className={`bg-slate-100/70 dark:bg-slate-900/50 border rounded-xl p-3 min-h-[260px] flex flex-col transition-colors ${
-                  isDropTarget
-                    ? 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/20'
-                    : 'border-slate-200 dark:border-slate-800'
+                className={`kanban-column-surface bg-slate-100/70 dark:bg-slate-900/50 border rounded-xl p-3 min-h-[260px] flex flex-col ${
+                  isValidDropTarget
+                    ? 'kanban-column-drop-active border-blue-500 bg-blue-50/60 dark:bg-blue-950/30'
+                    : 'border-slate-200 dark:border-slate-800 hover:border-slate-300/90 dark:hover:border-slate-700/90'
                 }`}
               >
                 {/* Column Header */}
@@ -613,7 +760,12 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
                       <h3 className={`text-xs font-bold uppercase tracking-wider ${stage.headerTintClass}`}>
                         {stage.label}
                       </h3>
-                      <span className="font-mono text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                      <span
+                        key={isReceivingLandedJob ? `count-${stage.id}-${recentlyLanded.nonce}` : `count-${stage.id}`}
+                        className={`font-mono text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums ${
+                          isReceivingLandedJob ? 'animate-kanban-count-pop text-blue-700 dark:text-blue-400' : ''
+                        }`}
+                      >
                         {columnJobs.length}
                       </span>
                     </div>
@@ -625,23 +777,38 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenNewJob(stage.id)}
-                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 rounded-md transition cursor-pointer whitespace-nowrap shrink-0"
+                    className="group/add inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 rounded-md transition-all duration-150 active:scale-[0.97] cursor-pointer whitespace-nowrap shrink-0"
                     title={`Add job to ${stage.label}`}
                   >
-                    <Plus className="w-3.5 h-3.5" />
+                    <Plus className="w-3.5 h-3.5 transition-transform duration-150 group-hover/add:rotate-90" />
                     <span>Add</span>
                   </button>
                 </div>
 
+                {/* Animated Drop Preview Indicator */}
+                {isValidDropTarget && (
+                  <div className="animate-kanban-dropzone mb-2.5 px-3 py-2.5 rounded-lg border-2 border-dashed border-blue-400/90 dark:border-blue-500/80 bg-blue-50/80 dark:bg-blue-950/40 text-center pointer-events-none">
+                    <span className="text-xs font-semibold text-blue-700 dark:text-blue-300">
+                      Drop to move to {stage.label}
+                    </span>
+                  </div>
+                )}
+
                 {/* Cards Stack */}
                 {columnJobs.length === 0 ? (
-                  <div className="flex-1 flex flex-col items-center justify-center py-8 px-3 text-center border border-dashed border-slate-300/80 dark:border-slate-800 rounded-lg">
+                  <div
+                    className={`flex-1 flex flex-col items-center justify-center py-8 px-3 text-center border border-dashed rounded-lg transition-colors duration-150 ${
+                      isValidDropTarget
+                        ? 'border-blue-400/70 dark:border-blue-600/70 bg-blue-50/30 dark:bg-blue-950/20'
+                        : 'border-slate-300/80 dark:border-slate-800'
+                    }`}
+                  >
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {searchQuery || priorityFilter !== 'all'
+                      {hasActiveFilters
                         ? `No matching jobs in ${stage.label}`
                         : `No jobs in ${stage.label}`}
                     </p>
-                    {!searchQuery && priorityFilter === 'all' && (
+                    {!hasActiveFilters && (
                       <button
                         type="button"
                         onClick={() => onOpenNewJob(stage.id)}

@@ -625,7 +625,6 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
                 const isNewlyCreated = Boolean(newlyCreatedAssetId && asset.id === newlyCreatedAssetId);
                 const isOddRow = index % 2 === 1;
                 const activeCallout = activeCalloutMap.get(asset.id) || activeCalloutMap.get(asset.assetCode);
-                const staggerClass = `stagger-row-${Math.min(index, 12)}`;
                 const meta = pageRowMeta.get(asset.id);
                 const naturalSystem = meta?.naturalSystem ?? toNaturalLanguageSystem(asset.assetSystem);
                 const systemCoverage = meta?.systemCoverage ?? getSystemCoverage(asset.assetSystem);
@@ -640,7 +639,7 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
                     id={`asset-row-${asset.id}`}
                     ref={isNewlyCreated ? (el) => { if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } : undefined}
                     onClick={() => onEditAsset(asset)}
-                    className={`animate-row-enter ${staggerClass} cafm-row-lift border-b border-slate-100 dark:border-slate-800/80 cursor-pointer group ${
+                    className={`border-b border-slate-100 dark:border-slate-800/80 cursor-pointer group transition-colors duration-100 ${
                       isNewlyCreated
                         ? 'bg-emerald-50/90 dark:bg-emerald-950/50 hover:bg-emerald-100/90 dark:hover:bg-emerald-900/50 border-l-4 border-l-emerald-600 ring-2 ring-emerald-400 dark:ring-emerald-600 ring-inset shadow-xs'
                         : isSelected

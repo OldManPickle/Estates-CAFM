@@ -147,9 +147,11 @@ export const Header: React.FC<HeaderProps> = React.memo(({
 }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCompanySwitcherOpen, setIsCompanySwitcherOpen] = useState(false);
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [companySearch, setCompanySearch] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
   const companySwitcherRef = useRef<HTMLDivElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
 
   const formattedSavedTime = lastSaved
     ? lastSaved.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -161,7 +163,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
       )
     : companies;
 
-  // Close dropdowns on outside click
+  // Close dropdowns on outside click or Escape key
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
@@ -170,10 +172,69 @@ export const Header: React.FC<HeaderProps> = React.memo(({
       if (companySwitcherRef.current && !companySwitcherRef.current.contains(event.target as Node)) {
         setIsCompanySwitcherOpen(false);
       }
+      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target as Node)) {
+        setIsMoreMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsDropdownOpen(false);
+        setIsCompanySwitcherOpen(false);
+        setIsMoreMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
+
+  const secondaryViewMeta: Record<
+    'risk-intelligence' | 'contractors' | 'changelog' | 'users' | 'companies',
+    { label: string; icon: React.ReactNode }
+  > = {
+    'risk-intelligence': {
+      label: 'Risk & Compliance',
+      icon: <Activity className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />,
+    },
+    contractors: {
+      label: 'Contractors',
+      icon: <Users className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />,
+    },
+    changelog: {
+      label: 'Change Log',
+      icon: <History className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />,
+    },
+    users: {
+      label: 'Users',
+      icon: <UserCog className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />,
+    },
+    companies: {
+      label: 'Companies',
+      icon: <Building2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />,
+    },
+  };
+
+  const activeSecondaryMeta =
+    activeView === 'risk-intelligence' ||
+    activeView === 'contractors' ||
+    activeView === 'changelog' ||
+    activeView === 'users' ||
+    activeView === 'companies'
+      ? secondaryViewMeta[activeView]
+      : null;
+
+  const isTourHighlightingMore =
+    highlightedTourView === 'risk-intelligence' || highlightedTourView === 'contractors';
+
+  const handleSelectSecondaryView = (
+    view: 'risk-intelligence' | 'contractors' | 'changelog' | 'users' | 'companies'
+  ) => {
+    setIsMoreMenuOpen(false);
+    setActiveView(view);
+  };
 
   return (
     <header className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/90 dark:border-slate-800 sticky top-0 z-30 shadow-2xs transition-colors duration-150">
@@ -198,6 +259,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                       id="company-switcher-btn"
                       type="button"
                       onClick={() => {
+                        setIsMoreMenuOpen(false);
+                        setIsDropdownOpen(false);
                         setIsCompanySwitcherOpen((prev) => !prev);
                         setCompanySearch('');
                       }}
@@ -420,97 +483,72 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           {/* Controls & Action Buttons */}
           <div className="flex flex-wrap items-center gap-2">
             
-            {/* View Switcher */}
-            <div className="bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg flex items-center border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300">
+            {/* View Switcher: 4 Primary Daily-Ops Tabs + Grouped More Menu */}
+            <div className="bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg flex items-center gap-0.5 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300">
               <button
                 id="view-table-btn"
-                onClick={() => setActiveView('table')}
-                className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
+                type="button"
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  setActiveView('table');
+                }}
+                className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
                   activeView === 'table'
                     ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 } ${highlightedTourView === 'table' ? 'z-10 text-blue-800 dark:text-sky-300' : ''}`}
+                title="Equipment Asset Register & SFG20 Maintenance Tracker"
               >
-                <TableProperties className="w-3.5 h-3.5" />
+                <TableProperties className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                 <span>Register</span>
               </button>
+
               <button
                 id="view-ppm-schedule-btn"
-                onClick={() => setActiveView('ppm-schedule')}
-                className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                type="button"
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  setActiveView('ppm-schedule');
+                }}
+                className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
                   activeView === 'ppm-schedule'
                     ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 } ${highlightedTourView === 'ppm-schedule' ? 'z-10 text-blue-800 dark:text-sky-300' : ''}`}
-                title="Rolling 12-Month PPM Schedule grouped by linked servicing company"
+                title={
+                  currentMonthPpmCount > 0
+                    ? `Rolling 12-Month PPM Schedule (${currentMonthPpmCount} due this month)`
+                    : 'Rolling 12-Month PPM Schedule grouped by linked servicing company'
+                }
               >
-                <CalendarRange className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                <CalendarRange className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                 <span>PPM Schedule</span>
-                {currentMonthPpmCount > 0 && (
-                  <span
-                    className={`px-1.5 py-0.2 rounded text-[10px] font-semibold font-mono tabular-nums ${
-                      activeView === 'ppm-schedule'
-                        ? 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300'
-                        : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
-                    }`}
-                  >
-                    {currentMonthPpmCount}
-                  </span>
-                )}
-              </button>
-              <button
-                id="view-risk-intelligence-btn"
-                onClick={() => setActiveView('risk-intelligence')}
-                className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
-                  activeView === 'risk-intelligence'
-                    ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                } ${highlightedTourView === 'risk-intelligence' ? 'z-10 text-blue-800 dark:text-sky-300' : ''}`}
-                title="Estate Compliance & Risk Intelligence, BSRIA Risk Matrix & SFG20 Health Analytics"
-              >
-                <Activity className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                <span>Estate Compliance &amp; Risk Intelligence</span>
-              </button>
-              <button
-                id="view-contractors-btn"
-                onClick={() => setActiveView('contractors')}
-                className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
-                  activeView === 'contractors'
-                    ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                } ${highlightedTourView === 'contractors' ? 'z-10 text-blue-800 dark:text-sky-300' : ''}`}
-              >
-                <Users className="w-3.5 h-3.5" />
-                <span>Contractors</span>
-                {contractorsCount > 0 && (
-                  <span className={`px-1.5 py-0.2 rounded text-[10px] font-semibold ${
-                    activeView === 'contractors'
-                      ? 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300'
-                      : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
-                  }`}>
-                    {contractorsCount}
-                  </span>
-                )}
               </button>
 
               <button
                 id="view-callouts-btn"
-                onClick={() => setActiveView('callouts')}
-                className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
+                type="button"
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  setActiveView('callouts');
+                }}
+                className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
                   activeView === 'callouts'
                     ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 } ${highlightedTourView === 'callouts' ? 'z-10 text-blue-800 dark:text-sky-300' : ''}`}
                 title="Reactive Maintenance Callout Log & Ongoing Defect Tracking"
               >
-                <PhoneCall className="w-3.5 h-3.5 text-rose-500" />
+                <PhoneCall className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                 <span>Callouts</span>
                 {activeCalloutsCount !== undefined && activeCalloutsCount > 0 && (
-                  <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold font-mono tabular-nums ${
-                    activeView === 'callouts'
-                      ? 'bg-rose-500 text-white'
-                      : 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300'
-                  }`}>
+                  <span
+                    className={`px-1.5 py-0.2 rounded text-[10px] font-bold font-mono tabular-nums ${
+                      activeView === 'callouts'
+                        ? 'bg-rose-500 text-white'
+                        : 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300'
+                    }`}
+                  >
                     {activeCalloutsCount}
                   </span>
                 )}
@@ -518,15 +556,19 @@ export const Header: React.FC<HeaderProps> = React.memo(({
 
               <button
                 id="view-my-jobs-btn"
-                onClick={() => setActiveView('my-jobs')}
-                className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                type="button"
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  setActiveView('my-jobs');
+                }}
+                className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
                   activeView === 'my-jobs'
                     ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 } ${highlightedTourView === 'my-jobs' ? 'z-10 text-blue-800 dark:text-sky-300' : ''}`}
                 title="Private Personal Job Tracker (Aware, Started, Ongoing, Completed)"
               >
-                <ClipboardList className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                <ClipboardList className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                 <span>My Jobs</span>
                 {personalJobsOpenCount > 0 && (
                   <span
@@ -541,84 +583,244 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 )}
               </button>
 
-              {!isDemoMode && (
+              {/* Grouped More Dropdown (Risk & Compliance, Contractors, Change Log, Users, Companies) */}
+              <div className="relative" ref={moreMenuRef}>
                 <button
-                  id="view-changelog-btn"
-                  onClick={() => setActiveView('changelog')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
-                    activeView === 'changelog'
+                  id="view-more-menu-btn"
+                  type="button"
+                  onClick={() => {
+                    setIsDropdownOpen(false);
+                    setIsCompanySwitcherOpen(false);
+                    setIsMoreMenuOpen((prev) => !prev);
+                  }}
+                  aria-expanded={isMoreMenuOpen}
+                  aria-haspopup="menu"
+                  className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
+                    activeSecondaryMeta
                       ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
+                      : isMoreMenuOpen
+                      ? 'bg-white/75 dark:bg-slate-900/75 text-slate-900 dark:text-white'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
-                  title="CAFM Audit Change Log & Activity Stream"
+                  } ${isTourHighlightingMore ? 'z-10 text-blue-800 dark:text-sky-300' : ''}`}
+                  title="Risk & Compliance, Contractors, Change Log & Administration"
                 >
-                  <History className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                  <span>Change Log</span>
-                  {changeCount !== undefined && changeCount > 0 && (
-                    <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
-                      activeView === 'changelog'
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300'
-                    }`}>
-                      {changeCount}
-                    </span>
+                  {activeSecondaryMeta ? (
+                    <>
+                      {activeSecondaryMeta.icon}
+                      <span>{activeSecondaryMeta.label}</span>
+                    </>
+                  ) : (
+                    <span>More</span>
                   )}
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-slate-400 dark:text-slate-400 shrink-0 transition-transform duration-150 ${
+                      isMoreMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
                 </button>
-              )}
 
-              {!isDemoMode && isAdmin && (
-                <button
-                  id="view-admin-users-btn"
-                  onClick={() => setActiveView('users')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                    activeView === 'users'
-                      ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
-                  title="User Management — Add and remove users for this company"
-                >
-                  <UserCog className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>Users</span>
-                  {teamMembersCount > 0 && (
-                    <span
-                      className={`px-1.5 py-0.2 rounded text-[10px] font-semibold font-mono tabular-nums ${
-                        activeView === 'users'
-                          ? 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300'
-                          : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
-                      }`}
-                    >
-                      {teamMembersCount}
-                    </span>
-                  )}
-                </button>
-              )}
+                {isMoreMenuOpen && (
+                  <div
+                    id="view-more-menu"
+                    role="menu"
+                    aria-label="Additional workspace views"
+                    className="absolute right-0 mt-2 w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-50 py-1.5 divide-y divide-slate-100 dark:divide-slate-800 animate-fadeIn text-slate-800 dark:text-slate-200"
+                  >
+                    {/* Section 1: Compliance & Suppliers */}
+                    <div className="px-1.5 py-1">
+                      <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                        Compliance &amp; Suppliers
+                      </div>
 
-              {!isDemoMode && user && isSuperAdmin && (
-                <button
-                  id="view-superadmin-companies-btn"
-                  onClick={() => setActiveView('companies')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                    activeView === 'companies'
-                      ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
-                  title="Platform Super Admin — Create and manage isolated companies"
-                >
-                  <Building2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                  <span>Companies</span>
-                  {companies.length > 0 && (
-                    <span
-                      className={`px-1.5 py-0.2 rounded text-[10px] font-semibold font-mono tabular-nums ${
-                        activeView === 'companies'
-                          ? 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300'
-                          : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
-                      }`}
-                    >
-                      {companies.length}
-                    </span>
-                  )}
-                </button>
-              )}
+                      <button
+                        id="view-risk-intelligence-btn"
+                        type="button"
+                        role="menuitem"
+                        onClick={() => handleSelectSecondaryView('risk-intelligence')}
+                        className={`w-full text-left flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                          activeView === 'risk-intelligence'
+                            ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-950 dark:text-blue-200'
+                            : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <div className="p-1.5 rounded-md bg-cyan-50 dark:bg-cyan-950/70 text-cyan-700 dark:text-cyan-400 shrink-0 mt-0.5">
+                            <Activity className="w-3.5 h-3.5" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 dark:text-slate-100 leading-tight">
+                              Risk &amp; Compliance
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                              Estate Compliance &amp; Risk Intelligence, BSRIA matrix &amp; SFG20 analytics
+                            </div>
+                          </div>
+                        </div>
+                        {activeView === 'risk-intelligence' && (
+                          <Check className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
+                        )}
+                      </button>
+
+                      <button
+                        id="view-contractors-btn"
+                        type="button"
+                        role="menuitem"
+                        onClick={() => handleSelectSecondaryView('contractors')}
+                        className={`w-full text-left flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                          activeView === 'contractors'
+                            ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-950 dark:text-blue-200'
+                            : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <div className="p-1.5 rounded-md bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-400 shrink-0 mt-0.5">
+                            <Users className="w-3.5 h-3.5" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 dark:text-slate-100 leading-tight">
+                              Contractors
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                              Servicing vendor directory &amp; SLA contacts
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {contractorsCount > 0 && (
+                            <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                              {contractorsCount}
+                            </span>
+                          )}
+                          {activeView === 'contractors' && (
+                            <Check className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
+                          )}
+                        </div>
+                      </button>
+                    </div>
+
+                    {/* Section 2: Governance & Administration (signed-in only) */}
+                    {!isDemoMode && (
+                      <div className="px-1.5 py-1">
+                        <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                          Governance &amp; Admin
+                        </div>
+
+                        <button
+                          id="view-changelog-btn"
+                          type="button"
+                          role="menuitem"
+                          onClick={() => handleSelectSecondaryView('changelog')}
+                          className={`w-full text-left flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                            activeView === 'changelog'
+                              ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-950 dark:text-blue-200'
+                              : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <div className="p-1.5 rounded-md bg-slate-100 dark:bg-slate-800 text-blue-700 dark:text-blue-400 shrink-0 mt-0.5">
+                              <History className="w-3.5 h-3.5" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-semibold text-slate-900 dark:text-slate-100 leading-tight">
+                                Change Log
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                                CAFM audit history &amp; activity stream
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {changeCount !== undefined && changeCount > 0 && (
+                              <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                                {changeCount}
+                              </span>
+                            )}
+                            {activeView === 'changelog' && (
+                              <Check className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
+                            )}
+                          </div>
+                        </button>
+
+                        {isAdmin && (
+                          <button
+                            id="view-admin-users-btn"
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleSelectSecondaryView('users')}
+                            className={`w-full text-left flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                              activeView === 'users'
+                                ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-950 dark:text-blue-200'
+                                : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <div className="flex items-start gap-2.5 min-w-0">
+                              <div className="p-1.5 rounded-md bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5">
+                                <UserCog className="w-3.5 h-3.5" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="font-semibold text-slate-900 dark:text-slate-100 leading-tight">
+                                  Users
+                                </div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                                  Team members &amp; portal access roles
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {teamMembersCount > 0 && (
+                                <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                                  {teamMembersCount}
+                                </span>
+                              )}
+                              {activeView === 'users' && (
+                                <Check className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
+                              )}
+                            </div>
+                          </button>
+                        )}
+
+                        {user && isSuperAdmin && (
+                          <button
+                            id="view-superadmin-companies-btn"
+                            type="button"
+                            role="menuitem"
+                            onClick={() => handleSelectSecondaryView('companies')}
+                            className={`w-full text-left flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                              activeView === 'companies'
+                                ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-950 dark:text-blue-200'
+                                : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <div className="flex items-start gap-2.5 min-w-0">
+                              <div className="p-1.5 rounded-md bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-400 shrink-0 mt-0.5">
+                                <Building2 className="w-3.5 h-3.5" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="font-semibold text-slate-900 dark:text-slate-100 leading-tight">
+                                  Companies
+                                </div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                                  Multi-company workspaces &amp; access codes
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {companies.length > 0 && (
+                                <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                                  {companies.length}
+                                </span>
+                              )}
+                              {activeView === 'companies' && (
+                                <Check className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
+                              )}
+                            </div>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Batch Edit, Complete PPM & Clone when items selected */}
@@ -677,7 +879,11 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               <button
                 id="import-export-dropdown-btn"
                 type="button"
-                onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  setIsCompanySwitcherOpen(false);
+                  setIsDropdownOpen(!isDropdownOpen);
+                }}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors shadow-2xs cursor-pointer"
                 aria-expanded={isDropdownOpen}
                 aria-haspopup="true"

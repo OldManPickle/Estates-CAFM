@@ -756,11 +756,10 @@ export const SummaryCards: React.FC<SummaryCardsProps> = React.memo(({
                     </td>
                   </tr>
                 ) : (
-                  heatmapData.activeBuildings.map((buildingName, rowIndex) => {
+                  heatmapData.activeBuildings.map((buildingName) => {
                     const rowData = heatmapData.matrix[buildingName];
                     const rowTotal = heatmapData.rowTotals[buildingName] || { count: 0, quantity: 0, overdueCount: 0 };
                     const isBuildingSelected = currentBuildingFilter === buildingName || (buildingName === 'Unassigned' && currentBuildingFilter.toUpperCase() === 'UNASSIGNED');
-                    const staggerClass = `stagger-row-${Math.min(rowIndex, 12)}`;
 
                     // Health Indicator Rating
                     const criticalCount = rowData?.Critical?.count || 0;
@@ -796,7 +795,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = React.memo(({
                     return (
                       <tr 
                         key={buildingName} 
-                        className={`animate-row-enter ${staggerClass} cafm-row-lift ${isBuildingSelected ? 'bg-blue-50/70 dark:bg-blue-950/40' : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/50'}`}
+                        className={`transition-colors duration-100 ${isBuildingSelected ? 'bg-blue-50/70 dark:bg-blue-950/40' : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'}`}
                       >
                         {/* Building Row Header */}
                         <td 
