@@ -26,6 +26,10 @@ import { generateRandomExamplePersonalJobs } from './data/examplePersonalJobs';
 import {
   seedThreeDemoCompanies,
   hasAutoSeededThreeDemoCompanies,
+  ensureRandomPinUserForEveryCompany,
+  hasAutoProvisionedPinUsers,
+  type ProvisionedCompanyPinUser,
+  type ProvisionPinUsersResult,
   type SeedDemoCompaniesResult,
 } from './data/demoCompaniesSeeder';
 import { INITIAL_GOODENOUGH_CALLOUTS } from './data/defaultCallouts';
@@ -36,6 +40,19 @@ import {
 } from './utils/snapshotManager';
 import { DEFAULT_BUILDINGS, STANDARD_ASSET_SYSTEMS, toNaturalLanguageSystem, isUnassignedBuilding } from './utils/assetSystems';
 import { getSFG20Meaning, getSFG20Code, inferSFG20Frequency } from './utils/sfg20Codes';
+import { getCurrentMonthPpmCount, type MonthlyContractorGroup } from './utils/monthlyPpmSchedule';
+import {
+  BRAND_ICON_SRC,
+  BRAND_LOGO_FULL_SRC,
+  BRAND_NAME,
+  BRAND_TAGLINE,
+} from './utils/branding';
+import {
+  applyPpmCompletionToAsset,
+  formatShortUkDate,
+  type CompletePpmPayload,
+  type PpmCompletionTarget,
+} from './utils/ppmCompletion';
 import { 
   Trash2, 
   AlertTriangle, 
@@ -63,6 +80,18 @@ import { SessionChangeLogEntry } from './types';
 import { User } from 'firebase/auth';
 import { GoogleSignInPromptModal } from './components/auth/GoogleSignInPromptModal';
 import { QuotaExceededBanner } from './components/QuotaExceededBanner';
+import { DemoShowcaseBanner } from './components/demo/DemoShowcaseBanner';
+import { DemoGuidedTourCard } from './components/demo/DemoGuidedTourCard';
+import { DemoReadOnlyModal } from './components/demo/DemoReadOnlyModal';
+import { RequestAccessModal } from './components/demo/RequestAccessModal';
+import {
+  buildGoodenoughDemoBundle,
+  DEMO_COMPANY_RECORD,
+  DEMO_PREVIEW_COUNTS,
+  DEMO_TOUR_STEPS,
+  DEMO_USER_DISPLAY_NAME,
+  type DemoTourStep,
+} from './data/liveDemoData';
 import {
   DEFAULT_COMPANY_ID,
   DEFAULT_COMPANY_CODE,
@@ -100,6 +129,7 @@ import {
   logoutUser,
   ensureDefaultCompanyBootstrapped,
   fetchCompanyById,
+  fetchCompaniesOnce,
   subscribeToCompanies,
   createCompanyInCloud,
   updateCompanyInCloud,
@@ -157,11 +187,14 @@ import {
   setCloudPurgeActive,
   isCloudPurgeInProgress,
   isFirestoreQuotaError,
+  isQuotaCooldownActive,
+  clearQuotaCooldown,
   withTimeout,
 } from './firebase';
 
 // Lazy-loaded secondary views and modals to minimize initial JS payload
 const SummaryCards = lazy(() => import('./components/SummaryCards').then((m) => ({ default: m.SummaryCards })));
+const MonthlyPpmScheduleView = lazy(() => import('./components/ppm/MonthlyPpmScheduleView').then((m) => ({ default: m.MonthlyPpmScheduleView })));
 const ContractorsView = lazy(() => import('./components/contractors/ContractorsView').then((m) => ({ default: m.ContractorsView })));
 const CalloutLogView = lazy(() => import('./components/callouts/CalloutLogView').then((m) => ({ default: m.CalloutLogView })));
 const PersonalJobTrackerView = lazy(() => import('./components/personal-jobs/PersonalJobTrackerView').then((m) => ({ default: m.PersonalJobTrackerView })));
@@ -174,6 +207,7 @@ const BatchEditModal = lazy(() => import('./components/BatchEditModal').then((m)
 const FileUploadModal = lazy(() => import('./components/FileUploadModal').then((m) => ({ default: m.FileUploadModal })));
 const ImportPpmScheduleModal = lazy(() => import('./components/ImportPpmScheduleModal').then((m) => ({ default: m.ImportPpmScheduleModal })));
 const DeletePpmScheduleModal = lazy(() => import('./components/DeletePpmScheduleModal').then((m) => ({ default: m.DeletePpmScheduleModal })));
+const CompletePpmModal = lazy(() => import('./components/ppm/CompletePpmModal').then((m) => ({ default: m.CompletePpmModal })));
 const FrameworkGuideModal = lazy(() => import('./components/FrameworkGuideModal').then((m) => ({ default: m.FrameworkGuideModal })));
 const UserGuideModal = lazy(() => import('./components/UserGuideModal').then((m) => ({ default: m.UserGuideModal })));
 const AssetPassportModal = lazy(() => import('./components/AssetPassportModal').then((m) => ({ default: m.AssetPassportModal })));
@@ -222,7 +256,19 @@ export default function App() {
     setActiveCompanyId(initial);
     return initial;
   });
-  const [companies, setCompanies] = useState<CompanyRecord[]>([]);
+  const [companies, setCompanies] = useState<CompanyRecord[]>(() => {
+    try {
+      const cached = localStorage.getItem('estates_cafm_superadmin_companies_cache_v1');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return [];
+  });
+  const [provisionedPinUsers, setProvisionedPinUsers] = useState<ProvisionedCompanyPinUser[]>([]);
   const [activeCompanyRecord, setActiveCompanyRecord] = useState<CompanyRecord | null>(null);
   const [userMembership, setUserMembership] = useState<UserMembershipRecord | null>(null);
   const [hasLoadedMembership, setHasLoadedMembership] = useState<boolean>(false);
@@ -230,7 +276,7 @@ export default function App() {
   const [assets, setAssets] = useState<AssetItem[]>(() => loadStoredAssets(activeCompanyId));
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
-  const [activeView, setActiveView] = useState<'table' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users' | 'companies'>('table');
+  const [activeView, setActiveView] = useState<'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users' | 'companies'>('table');
   const [teamMembers, setTeamMembers] = useState<ManagedTeamMember[]>(() => loadStoredTeamMembers(activeCompanyId));
   const [hasLoadedTeamMembersFromCloud, setHasLoadedTeamMembersFromCloud] = useState<boolean>(false);
   const [accessRevokedMessage, setAccessRevokedMessage] = useState<string | null>(null);
@@ -286,6 +332,12 @@ export default function App() {
     updatedCount: number;
     createdCount: number;
   } | null>(null);
+  const [ppmCompletionTarget, setPpmCompletionTarget] = useState<PpmCompletionTarget | null>(null);
+  const [ppmCompletionNotice, setPpmCompletionNotice] = useState<{
+    count: number;
+    headline: string;
+    detail: string;
+  } | null>(null);
   const [isBatchOpen, setIsBatchOpen] = useState<boolean>(false);
   const [isBatchDeleteConfirmOpen, setIsBatchDeleteConfirmOpen] = useState<boolean>(false);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState<boolean>(false);
@@ -310,13 +362,35 @@ export default function App() {
   const [isSignInPromptOpen, setIsSignInPromptOpen] = useState<boolean>(false);
   const [signInPromptAction, setSignInPromptAction] = useState<string>('make changes to the estates database');
 
+  // Interactive Live Demo State (Goodenough College Read-Only Showcase — zero Firestore / localStorage writes)
+  const [isDemoMode, setIsDemoMode] = useState<boolean>(false);
+  const [isDemoTourOpen, setIsDemoTourOpen] = useState<boolean>(false);
+  const [demoTourStepIndex, setDemoTourStepIndex] = useState<number>(0);
+  const [demoReadOnlyAction, setDemoReadOnlyAction] = useState<string | null>(null);
+  const [isRequestAccessOpen, setIsRequestAccessOpen] = useState<boolean>(false);
+
   // One-time cleanup of legacy PIN storage
   useEffect(() => {
     clearLegacyPinStorage();
   }, []);
 
-  // Guard mutation actions: prompts Google Sign-In if unauthenticated
+  const blockIfDemo = useCallback(
+    (actionDescription: string = 'modify data in this live demo'): boolean => {
+      if (isDemoMode) {
+        setDemoReadOnlyAction(actionDescription);
+        return true;
+      }
+      return false;
+    },
+    [isDemoMode]
+  );
+
+  // Guard mutation actions: intercepts demo mode with read-only modal, or prompts Sign-In if unauthenticated
   const requireAuth = (actionDescription: string = 'make changes'): boolean => {
+    if (isDemoMode) {
+      setDemoReadOnlyAction(actionDescription);
+      return false;
+    }
     if (!user) {
       setSignInPromptAction(actionDescription);
       setIsSignInPromptOpen(true);
@@ -331,7 +405,9 @@ export default function App() {
   // Multi-User Cloud DB Synchronization State (Firebase)
   const [user, setUser] = useState<User | null>(() => auth.currentUser);
   const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
-  const [cloudSyncStatus, setCloudSyncStatus] = useState<'connected' | 'syncing' | 'disconnected' | 'error' | 'quota_exceeded'>('disconnected');
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<'connected' | 'syncing' | 'disconnected' | 'error' | 'quota_exceeded'>(() =>
+    isQuotaCooldownActive() ? 'quota_exceeded' : 'disconnected'
+  );
   const [cloudAssetsCount, setCloudAssetsCount] = useState<number>(0);
   const [cloudContractorsCount, setCloudContractorsCount] = useState<number>(0);
   const [cloudPpmCount, setCloudPpmCount] = useState<number>(0);
@@ -348,9 +424,9 @@ export default function App() {
     [assets]
   );
 
-  // Lock background window scrolling whenever ANY modal window is open while authenticated
+  // Lock background window scrolling whenever ANY modal window is open while authenticated or in demo mode
   const isAnyModalOpen = Boolean(
-    user && (
+    (user || isDemoMode) && (
       isContractorModalOpen ||
       viewingContractorPassport ||
       isContractorImportModalOpen ||
@@ -373,24 +449,35 @@ export default function App() {
       isUserGuideOpen ||
       isCloudSyncModalOpen ||
       isSignInPromptOpen ||
-      isPersonalJobModalOpen
+      isPersonalJobModalOpen ||
+      Boolean(demoReadOnlyAction) ||
+      isRequestAccessOpen
     )
   );
   useBodyScrollLock(isAnyModalOpen);
 
   // Identity & Multi-Tenant Role helpers
-  const isSuperAdmin = isSuperAdminUser(user);
-  const portalRole = getPortalAccessRole(user, userMembership);
-  const isAdmin = portalRole === 'super_admin' || portalRole === 'company_admin';
-  const userRoleLabel = getUserRoleLabel(user, userMembership);
-  const currentIdentity = user ? getFormattedUserIdentity(user, userMembership) : 'Estates Staff';
-  const currentUserDisplayName = user ? getUserDisplayName(user) : 'Estates Staff';
+  const isSuperAdmin = !isDemoMode && isSuperAdminUser(user);
+  const portalRole = isDemoMode ? 'guest' : getPortalAccessRole(user, userMembership);
+  const isAdmin = !isDemoMode && (portalRole === 'super_admin' || portalRole === 'company_admin');
+  const userRoleLabel = isDemoMode ? 'Read-Only Preview' : getUserRoleLabel(user, userMembership);
+  const currentIdentity = isDemoMode
+    ? DEMO_USER_DISPLAY_NAME
+    : user
+    ? getFormattedUserIdentity(user, userMembership)
+    : 'Estates Staff';
+  const currentUserDisplayName = isDemoMode
+    ? DEMO_USER_DISPLAY_NAME
+    : user
+    ? getUserDisplayName(user)
+    : 'Estates Staff';
   const assetsRef = useRef<AssetItem[]>(assets);
   assetsRef.current = assets;
   const currentUserDisplayNameRef = useRef<string>(currentUserDisplayName);
   currentUserDisplayNameRef.current = currentUserDisplayName;
 
   const activeCompany: CompanyRecord | null = useMemo(() => {
+    if (isDemoMode) return DEMO_COMPANY_RECORD;
     const fromList = companies.find((c) => c.id === activeCompanyId);
     if (fromList) return fromList;
     if (activeCompanyRecord && activeCompanyRecord.id === activeCompanyId) {
@@ -407,7 +494,7 @@ export default function App() {
       };
     }
     return null;
-  }, [companies, activeCompanyRecord, activeCompanyId]);
+  }, [isDemoMode, companies, activeCompanyRecord, activeCompanyId]);
 
   const hydrateCompanyLocalState = useCallback((targetCompanyId: string, uid?: string | null) => {
     setActiveCompanyId(targetCompanyId);
@@ -457,7 +544,14 @@ export default function App() {
 
   // Test connection on boot
   useEffect(() => {
-    testConnection();
+    testConnection().then((ok) => {
+      if (!ok && isQuotaCooldownActive()) {
+        setCloudSyncStatus('quota_exceeded');
+        setCloudErrorMessage(
+          'Free daily Firestore read quota exceeded. Cloud sync is paused and the app is running in local storage mode.'
+        );
+      }
+    });
   }, []);
 
   // Listen to Firebase Auth state
@@ -466,7 +560,11 @@ export default function App() {
       setUser(currentUser);
       setIsAuthChecking(false);
       if (currentUser) {
-        setCloudSyncStatus('syncing');
+        if (isQuotaCooldownActive()) {
+          setCloudSyncStatus('quota_exceeded');
+        } else {
+          setCloudSyncStatus('syncing');
+        }
         if (isPinUser(currentUser)) {
           const pinCompanyId = extractPinCompanyId(currentUser);
           if (pinCompanyId && pinCompanyId !== activeCompanyId) {
@@ -485,51 +583,126 @@ export default function App() {
   }, [activeCompanyId, hydrateCompanyLocalState]);
 
   const hasTriggeredAutoDemoSeedRef = useRef(false);
+  const hasTriggeredAutoPinSeedRef = useRef(false);
 
-  // Super Admin: bootstrap default primary company, seed 3 sample companies once, & subscribe to all companies
+  // Super Admin: bootstrap default primary company, seed 3 sample companies once, provision PIN 123456 users, & sync companies quota-efficiently
   useEffect(() => {
-    if (!user || !isSuperAdmin || cloudSyncStatus === 'quota_exceeded') return;
+    if (!user || !isSuperAdmin || cloudSyncStatus === 'quota_exceeded') {
+      if (!isSuperAdmin) {
+        setCompanies([]);
+        setProvisionedPinUsers([]);
+      }
+      return;
+    }
     let isUnsubscribed = false;
 
+    const cacheCompanies = (list: CompanyRecord[]) => {
+      setCompanies(list);
+      try {
+        localStorage.setItem('estates_cafm_superadmin_companies_cache_v1', JSON.stringify(list));
+      } catch {
+        // ignore storage errors
+      }
+    };
+
     ensureDefaultCompanyBootstrapped(currentIdentity)
-      .then(() => {
-        if (isUnsubscribed || hasTriggeredAutoDemoSeedRef.current || hasAutoSeededThreeDemoCompanies()) {
-          return;
+      .then(async () => {
+        if (isUnsubscribed) return;
+
+        if (!hasTriggeredAutoDemoSeedRef.current && !hasAutoSeededThreeDemoCompanies()) {
+          hasTriggeredAutoDemoSeedRef.current = true;
+          try {
+            await seedThreeDemoCompanies({
+              currentUser: user,
+              createdByIdentity: currentIdentity,
+              forceRegenerate: false,
+            });
+          } catch (err) {
+            hasTriggeredAutoDemoSeedRef.current = false;
+            if (isFirestoreQuotaError(err)) {
+              if (!isUnsubscribed) setCloudSyncStatus('quota_exceeded');
+              return;
+            }
+            console.warn('Could not auto-seed 3 sample companies:', err);
+          }
         }
-        hasTriggeredAutoDemoSeedRef.current = true;
-        return seedThreeDemoCompanies({
-          currentUser: user,
-          createdByIdentity: currentIdentity,
-          forceRegenerate: false,
-        }).catch((err) => {
-          hasTriggeredAutoDemoSeedRef.current = false;
-          console.warn('Could not auto-seed 3 sample companies:', err);
-        });
+
+        if (!isUnsubscribed && !hasTriggeredAutoPinSeedRef.current) {
+          hasTriggeredAutoPinSeedRef.current = true;
+          try {
+            const shouldProvision = !hasAutoProvisionedPinUsers();
+            if (shouldProvision) {
+              const pinRes = await ensureRandomPinUserForEveryCompany({
+                forceCreateNew: false,
+              });
+              if (!isUnsubscribed) {
+                setProvisionedPinUsers(pinRes.users);
+              }
+            }
+          } catch (err) {
+            hasTriggeredAutoPinSeedRef.current = false;
+            if (isFirestoreQuotaError(err)) {
+              if (!isUnsubscribed) setCloudSyncStatus('quota_exceeded');
+              return;
+            }
+            console.warn('Could not auto-provision PIN 123456 users per company:', err);
+          }
+        }
       })
       .catch((err) => {
+        if (isFirestoreQuotaError(err)) {
+          if (!isUnsubscribed) {
+            setCloudSyncStatus('quota_exceeded');
+            setCloudErrorMessage(
+              'Free daily Firestore read quota exceeded. Cloud sync is paused and the app is running in local storage mode.'
+            );
+          }
+          return;
+        }
         console.warn('Could not bootstrap default company record:', err);
       });
 
-    const unsubCompanies = subscribeToCompanies(
-      (list) => {
-        if (isUnsubscribed) return;
-        setCompanies(list);
-      },
-      (err) => {
-        if (isUnsubscribed) return;
-        if (isFirestoreQuotaError(err)) {
-          setCloudSyncStatus('quota_exceeded');
-          return;
+    // Quota optimization: live onSnapshot ONLY when viewing Companies tab; otherwise one-time fetch
+    if (activeView === 'companies') {
+      const unsubCompanies = subscribeToCompanies(
+        (list) => {
+          if (isUnsubscribed) return;
+          cacheCompanies(list);
+        },
+        (err) => {
+          if (isUnsubscribed) return;
+          if (isFirestoreQuotaError(err)) {
+            setCloudSyncStatus('quota_exceeded');
+            return;
+          }
+          console.warn('Firestore companies subscription error:', err);
         }
-        console.warn('Firestore companies subscription error:', err);
-      }
-    );
+      );
 
-    return () => {
-      isUnsubscribed = true;
-      unsubCompanies();
-    };
-  }, [user?.uid, isSuperAdmin, cloudSyncStatus === 'quota_exceeded']);
+      return () => {
+        isUnsubscribed = true;
+        unsubCompanies();
+      };
+    } else {
+      fetchCompaniesOnce()
+        .then((list) => {
+          if (isUnsubscribed) return;
+          cacheCompanies(list);
+        })
+        .catch((err) => {
+          if (isUnsubscribed) return;
+          if (isFirestoreQuotaError(err)) {
+            setCloudSyncStatus('quota_exceeded');
+            return;
+          }
+          console.warn('Firestore companies fetch error:', err);
+        });
+
+      return () => {
+        isUnsubscribed = true;
+      };
+    }
+  }, [user?.uid, isSuperAdmin, activeView === 'companies', cloudSyncStatus === 'quota_exceeded']);
 
   // Non-Super-Admin users: subscribe to /user_memberships/{uid} & lock strictly to their assigned company
   useEffect(() => {
@@ -622,9 +795,16 @@ export default function App() {
     };
   }, [user?.uid, isSuperAdmin, activeCompanyId, cloudSyncStatus === 'quota_exceeded']);
 
-  // Real-time Team Members roster subscription scoped strictly to activeCompanyId
+  // On-demand Team Members roster subscription (scoped strictly to activeCompanyId)
+  // Quota optimization: attach live listener only when viewing Users tab, Cloud Sync modal, or for PIN users
+  const shouldSyncTeamMembers = Boolean(
+    user?.uid &&
+      cloudSyncStatus !== 'quota_exceeded' &&
+      (activeView === 'users' || isCloudSyncModalOpen || isPinUser(user))
+  );
+
   useEffect(() => {
-    if (!user?.uid || cloudSyncStatus === 'quota_exceeded') return;
+    if (!shouldSyncTeamMembers) return;
 
     let isUnsubscribed = false;
     let hasAttemptedInitialSeed = false;
@@ -693,14 +873,14 @@ export default function App() {
       isUnsubscribed = true;
       unsubTeamMembers();
     };
-  }, [user?.uid, isAdmin, activeCompanyId, cloudSyncStatus === 'quota_exceeded']);
+  }, [shouldSyncTeamMembers, isAdmin, activeCompanyId]);
 
   // Enforce route guards, self-heal legacy PIN membership on default company, and live access revocation
   useEffect(() => {
-    if (user && !isSuperAdmin && activeView === 'companies') {
+    if ((!user || !isSuperAdmin) && activeView === 'companies') {
       setActiveView('table');
     }
-    if (user && !isAdmin && activeView === 'users') {
+    if ((!user || !isAdmin) && activeView === 'users') {
       setActiveView('table');
     }
 
@@ -808,6 +988,7 @@ export default function App() {
     user?.uid &&
       cloudSyncStatus !== 'quota_exceeded' &&
       (activeView === 'contractors' ||
+        activeView === 'ppm-schedule' ||
         isCloudSyncModalOpen ||
         isContractorModalOpen ||
         isContractorImportModalOpen ||
@@ -1540,9 +1721,33 @@ export default function App() {
       createdByIdentity: currentIdentity,
       forceRegenerate,
     });
+    const pinRes = await ensureRandomPinUserForEveryCompany({
+      companies: [...companies, ...result.companies],
+      forceCreateNew: false,
+    }).catch((err) => {
+      console.warn('Could not verify PIN users after seeding demo companies:', err);
+      return null;
+    });
+    if (pinRes) {
+      setProvisionedPinUsers(pinRes.users);
+    }
     if (result.companies.some((c) => c.id === activeCompanyId)) {
       hydrateCompanyLocalState(activeCompanyId);
     }
+    return result;
+  };
+
+  const handleProvisionPinUsers = async (
+    forceCreateNew: boolean = false
+  ): Promise<ProvisionPinUsersResult> => {
+    if (!user || !isSuperAdmin) {
+      throw new Error('Only the Platform Super Admin can provision company PIN users.');
+    }
+    const result = await ensureRandomPinUserForEveryCompany({
+      companies,
+      forceCreateNew,
+    });
+    setProvisionedPinUsers(result.users);
     return result;
   };
 
@@ -1572,6 +1777,13 @@ export default function App() {
       setHasLoadedMembership(false);
       setActiveCompanyRecord(null);
       setCompanies([]);
+      setProvisionedPinUsers([]);
+      try {
+        localStorage.removeItem('estates_cafm_superadmin_companies_cache_v1');
+      } catch {
+        // ignore storage errors
+      }
+      setActiveView('table');
       setCloudSyncStatus('disconnected');
       setIsCloudSyncModalOpen(false);
       setViewingPassportAsset(null);
@@ -1791,6 +2003,7 @@ export default function App() {
 
   // One-click manual retry for cloud synchronization
   const handleRetryCloudSync = async () => {
+    clearQuotaCooldown();
     setCloudSyncStatus('syncing');
     setCloudErrorMessage(null);
     try {
@@ -1798,8 +2011,15 @@ export default function App() {
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : 'Cloud connection timed out');
+      if (isFirestoreQuotaError(err)) {
+        setCloudSyncStatus('quota_exceeded');
+        setCloudErrorMessage(
+          'Free daily Firestore read quota is still exhausted. Free quota resets at midnight Pacific Time, or you can upgrade in Firebase Console.'
+        );
+      } else {
+        setCloudSyncStatus('error');
+        setCloudErrorMessage(err instanceof Error ? err.message : 'Cloud connection timed out');
+      }
     }
   };
 
@@ -2392,9 +2612,9 @@ export default function App() {
     return { onlinePurged, countSummary };
   };
 
-  // Automated daily database snapshot with current date as file name (only while authenticated)
+  // Automated daily database snapshot with current date as file name (only while authenticated, never in demo mode)
   useEffect(() => {
-    if (user && assets.length > 0) {
+    if (!isDemoMode && user && assets.length > 0) {
       checkAndTriggerDailyAutoSnapshot({
         assets,
         contractors,
@@ -2403,7 +2623,7 @@ export default function App() {
         userEmail: user.email,
       });
     }
-  }, [assets.length, contractors.length, callouts.length, user]);
+  }, [isDemoMode, assets.length, contractors.length, callouts.length, user]);
 
   // Handle URL deep-linking when QR code is scanned (e.g. ?asset=... or #asset=...)
   useEffect(() => {
@@ -2451,8 +2671,9 @@ export default function App() {
     }
   };
 
-  // Debounced Sync to localStorage
+  // Debounced Sync to localStorage (strictly disabled in Interactive Live Demo mode)
   useEffect(() => {
+    if (isDemoMode) return;
     setSaveStatus('saving');
     const timer = setTimeout(() => {
       saveAssetsToStorage(assets);
@@ -2460,7 +2681,7 @@ export default function App() {
       setSaveStatus('saved');
     }, 400);
     return () => clearTimeout(timer);
-  }, [assets]);
+  }, [assets, isDemoMode]);
 
   // Dynamic unique lists for filter dropdowns
   const EXCLUDED_BUILDINGS = useMemo(() => new Set(['Goodenough Club', 'Mecklenburgh Square Grounds', 'Estate Overheads', 'London House Kitchen']), []);
@@ -2480,6 +2701,11 @@ export default function App() {
   // Count of unassigned assets awaiting building/site allocation
   const unassignedCount = useMemo(() => {
     return assets.filter((a) => isUnassignedBuilding(a.building)).length;
+  }, [assets]);
+
+  // Count of PPM tasks scheduled in the current calendar month for the header tab badge
+  const currentMonthPpmCount = useMemo(() => {
+    return getCurrentMonthPpmCount(assets);
   }, [assets]);
 
   const systems = useMemo(() => {
@@ -2967,6 +3193,188 @@ export default function App() {
     setSessionChanges((prev) => [logged, ...prev]);
   };
 
+  // Auto-dismiss PPM completion banner after 7 seconds
+  useEffect(() => {
+    if (!ppmCompletionNotice) return;
+    const timer = window.setTimeout(() => {
+      setPpmCompletionNotice(null);
+    }, 7000);
+    return () => window.clearTimeout(timer);
+  }, [ppmCompletionNotice]);
+
+  // Open single-asset Mark PPM Done modal
+  const handleOpenSinglePpmComplete = useCallback(
+    (asset: AssetItem, defaultPerformedBy?: string) => {
+      if (blockIfDemo(`mark PPM done for ${asset.assetCode}`)) return;
+      setPpmCompletionTarget({
+        mode: 'single',
+        assets: [asset],
+        title: `Mark PPM Done · ${asset.assetCode}`,
+        subtitle: asset.assetDescription || asset.assetSystem,
+        defaultPerformedBy: defaultPerformedBy || asset.assignedTo || currentIdentity,
+      });
+    },
+    [blockIfDemo, currentIdentity]
+  );
+
+  // Open grouped / bulk Mark PPM Done modal
+  const handleOpenBulkPpmComplete = useCallback(
+    (target: PpmCompletionTarget, demoActionLabel: string) => {
+      if (blockIfDemo(demoActionLabel)) return;
+      if (target.assets.length === 0) return;
+      setPpmCompletionTarget(target);
+    },
+    [blockIfDemo]
+  );
+
+  // Open grouped Mark PPM Done from a Monthly PPM Schedule servicing company group
+  const handleCompletePpmGroup = useCallback(
+    (group: MonthlyContractorGroup, monthLabel: string) => {
+      const seen = new Set<string>();
+      const uniqueAssets: AssetItem[] = [];
+      for (const entry of group.entries) {
+        if (!seen.has(entry.asset.id)) {
+          seen.add(entry.asset.id);
+          uniqueAssets.push(entry.asset);
+        }
+      }
+      if (uniqueAssets.length === 0) return;
+      handleOpenBulkPpmComplete(
+        {
+          mode: 'bulk',
+          assets: uniqueAssets,
+          title: `Complete ${group.displayName} PPMs · ${monthLabel}`,
+          subtitle: `${uniqueAssets.length} scheduled asset${uniqueAssets.length === 1 ? '' : 's'} in ${monthLabel}`,
+          defaultPerformedBy:
+            group.kind === 'unassigned' ? currentIdentity : group.displayName,
+          initialSelectedAssetIds: uniqueAssets.map((a) => a.id),
+        },
+        `mark ${group.displayName} PPMs as done`
+      );
+    },
+    [currentIdentity, handleOpenBulkPpmComplete]
+  );
+
+  // Open grouped Mark PPM Done from a Monthly PPM Schedule full-month batch
+  const handleCompletePpmMonthBatch = useCallback(
+    (monthAssets: AssetItem[], monthLabel: string) => {
+      const seen = new Set<string>();
+      const uniqueAssets = monthAssets.filter((a) => {
+        if (seen.has(a.id)) return false;
+        seen.add(a.id);
+        return true;
+      });
+      if (uniqueAssets.length === 0) return;
+      handleOpenBulkPpmComplete(
+        {
+          mode: 'bulk',
+          assets: uniqueAssets,
+          title: `Complete ${monthLabel} PPM Batch`,
+          subtitle: `${uniqueAssets.length} asset${uniqueAssets.length === 1 ? '' : 's'} scheduled for ${monthLabel}`,
+          defaultPerformedBy: currentIdentity,
+          initialSelectedAssetIds: uniqueAssets.map((a) => a.id),
+        },
+        `mark ${monthLabel} PPM batch as done`
+      );
+    },
+    [currentIdentity, handleOpenBulkPpmComplete]
+  );
+
+  // Open grouped Mark PPM Done from Contractors directory or Contractor Passport
+  const handleCompleteContractorPpms = useCallback(
+    (contractor: ContractorSupplier, linkedAssets: AssetItem[]) => {
+      if (linkedAssets.length === 0) return;
+      handleOpenBulkPpmComplete(
+        {
+          mode: 'bulk',
+          assets: linkedAssets,
+          title: `Complete PPMs · ${contractor.companyName}`,
+          subtitle: `${linkedAssets.length} linked equipment asset${linkedAssets.length === 1 ? '' : 's'}`,
+          defaultPerformedBy: contractor.companyName,
+        },
+        `mark PPMs done for ${contractor.companyName}`
+      );
+    },
+    [handleOpenBulkPpmComplete]
+  );
+
+  // Persist single or grouped PPM completion, advance Next Due Dates, log maintenance history & sync to Firestore
+  const handleConfirmPpmCompletion = useCallback(
+    (payload: CompletePpmPayload) => {
+      if (payload.assetIds.length === 0) return;
+      if (blockIfDemo('mark PPMs as completed')) return;
+      if (!requireAuth('mark PPMs as completed')) return;
+
+      const targetIdSet = new Set(payload.assetIds);
+      const nowIso = new Date().toISOString();
+      const changedMap = new Map<string, AssetItem>();
+
+      const updatedAssetsList = assets.map((asset) => {
+        if (!targetIdSet.has(asset.id)) return asset;
+        const updated = applyPpmCompletionToAsset(asset, payload, nowIso);
+        changedMap.set(updated.id, updated);
+        return updated;
+      });
+
+      const changedItems = Array.from(changedMap.values());
+      if (changedItems.length === 0) return;
+
+      setAssets(updatedAssetsList);
+
+      // Keep open Asset Passport synchronized immediately
+      setViewingPassportAsset((prev) =>
+        prev && changedMap.has(prev.id) ? changedMap.get(prev.id)! : prev
+      );
+
+      // Clear completed items from Register multi-selection
+      setSelectedIds((prev) => prev.filter((id) => !targetIdSet.has(id)));
+
+      // Quota-safe Firestore sync (writes only modified asset documents)
+      if (user) {
+        seedAssetsToCloud(changedItems, currentIdentity).catch((err) => {
+          console.error('Cloud PPM completion sync error:', err);
+          setCloudSyncStatus('error');
+          setCloudErrorMessage(err instanceof Error ? err.message : String(err));
+        });
+      }
+
+      const modeLabel =
+        payload.scheduleMode === 'fixed_schedule' ? 'Fixed Schedule' : 'From Completion';
+      const completedLabel = formatShortUkDate(payload.completedDate);
+
+      if (changedItems.length === 1) {
+        const single = changedItems[0];
+        const nextDueLabel = formatShortUkDate(single.nextDueDate);
+        const logged = recordSessionChange(
+          'update',
+          `PPM Completed: ${single.assetCode}`,
+          `Marked done on ${completedLabel} by ${payload.performedBy} (${payload.conditionFound}) • Next Due moved to ${nextDueLabel} (${modeLabel})${payload.workOrderNumber ? ` • WO: ${payload.workOrderNumber}` : ''}`,
+          { assetCode: single.assetCode, count: 1, userName: currentIdentity }
+        );
+        setSessionChanges((prev) => [logged, ...prev]);
+        setPpmCompletionNotice({
+          count: 1,
+          headline: `PPM Completed · ${single.assetCode}`,
+          detail: `Logged ${completedLabel} by ${payload.performedBy} (${payload.conditionFound}) — Next Due moved to ${nextDueLabel}.`,
+        });
+      } else {
+        const logged = recordSessionChange(
+          'batch_edit',
+          `Grouped PPM Completed (${changedItems.length} Assets)`,
+          `Marked ${changedItems.length} assets done on ${completedLabel} by ${payload.performedBy} (${payload.conditionFound}) • Next Due Dates advanced (${modeLabel})${payload.workOrderNumber ? ` • WO: ${payload.workOrderNumber}` : ''}`,
+          { count: changedItems.length, userName: currentIdentity }
+        );
+        setSessionChanges((prev) => [logged, ...prev]);
+        setPpmCompletionNotice({
+          count: changedItems.length,
+          headline: `${changedItems.length} PPMs Marked Done`,
+          detail: `Logged ${completedLabel} by ${payload.performedBy} (${payload.conditionFound}) — Next Due Dates rolled forward (${modeLabel}).`,
+        });
+      }
+    },
+    [assets, blockIfDemo, currentIdentity, requireAuth, user]
+  );
+
   // Auto assign SFG20 standard PPM frequencies to specific or selected assets
   const handleAutoAssignSFG20 = (idsToUpdate: string[]) => {
     if (idsToUpdate.length === 0) return;
@@ -3230,9 +3638,10 @@ export default function App() {
   // Export to Excel (dynamically loads xlsx bundle on demand)
   const handleExport = async () => {
     const { exportToExcel } = await import('./utils/excelParser');
+    const prefix = isDemoMode ? 'Goodenough_College_Demo_PPM_Register' : 'Estates_CAFM_PPM_Register';
     exportToExcel(
       filteredAssets.length > 0 ? filteredAssets : assets,
-      `Estates_CAFM_PPM_Register_${new Date().toISOString().split('T')[0]}.xlsx`
+      `${prefix}_${new Date().toISOString().split('T')[0]}.xlsx`
     );
   };
 
@@ -3240,25 +3649,31 @@ export default function App() {
   const handleExportPpmSchedule = async () => {
     const targetAssets = filteredAssets.length > 0 ? filteredAssets : assets;
     const { exportPpmScheduleToExcel } = await import('./utils/ppmScheduleImporter');
+    const prefix = isDemoMode
+      ? 'Goodenough_College_Demo_PPM_Schedule'
+      : 'Estates_CAFM_PPM_Compliance_Schedule';
     exportPpmScheduleToExcel(
       targetAssets,
-      `Estates_CAFM_PPM_Compliance_Schedule_${new Date().toISOString().split('T')[0]}.xlsx`
+      `${prefix}_${new Date().toISOString().split('T')[0]}.xlsx`
     );
-    const logged = recordSessionChange(
-      'export',
-      'Exported PPM Compliance Schedule & 52-Week Matrix',
-      `Generated 52-week compliance schedule workbook for ${targetAssets.length} assets`,
-      { count: targetAssets.length, userName: currentIdentity }
-    );
-    setSessionChanges((prev) => [logged, ...prev]);
+    if (!isDemoMode) {
+      const logged = recordSessionChange(
+        'export',
+        'Exported PPM Compliance Schedule & 52-Week Matrix',
+        `Generated 52-week compliance schedule workbook for ${targetAssets.length} assets`,
+        { count: targetAssets.length, userName: currentIdentity }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    }
   };
 
   // Export to CSV (dynamically loads parser on demand)
   const handleExportCsv = async () => {
     const { exportToCsv } = await import('./utils/excelParser');
+    const prefix = isDemoMode ? 'Goodenough_College_Demo_PPM_Register' : 'Estates_CAFM_PPM_Register';
     exportToCsv(
       filteredAssets.length > 0 ? filteredAssets : assets,
-      `Estates_CAFM_PPM_Register_${new Date().toISOString().split('T')[0]}.csv`
+      `${prefix}_${new Date().toISOString().split('T')[0]}.csv`
     );
   };
 
@@ -3266,6 +3681,7 @@ export default function App() {
   const handleExportPdf = async () => {
     const targetAssets = filteredAssets.length > 0 ? filteredAssets : assets;
     const filterClauses: string[] = [];
+    if (isDemoMode) filterClauses.push('Goodenough College Live Demo Showcase');
     if (filters.building) filterClauses.push(`Building: ${filters.building}`);
     if (filters.assetSystem) filterClauses.push(`System: ${filters.assetSystem}`);
     if (filters.sfg20Code) filterClauses.push(`SFG20 Code: ${filters.sfg20Code}`);
@@ -3285,6 +3701,7 @@ export default function App() {
 
   // Reset to default sample
   const handleOpenReset = () => {
+    if (blockIfDemo('restore or reset the register database')) return;
     setIsResetConfirmOpen(true);
   };
 
@@ -3605,6 +4022,7 @@ export default function App() {
   };
 
   const handleResetCalloutsToSample = () => {
+    if (!requireAuth('reset reactive callouts')) return;
     clearPurgedSentinel();
     setCallouts(INITIAL_GOODENOUGH_CALLOUTS);
     saveCalloutsToStorage(INITIAL_GOODENOUGH_CALLOUTS);
@@ -3623,6 +4041,7 @@ export default function App() {
   };
 
   const handleOpenNewCalloutForAsset = (assetId: string) => {
+    if (blockIfDemo('log a new reactive maintenance callout')) return;
     setPreselectedAssetIdForCallout(assetId);
     setIsNewCalloutOpen(true);
   };
@@ -3701,6 +4120,7 @@ export default function App() {
   };
 
   const handleMovePersonalJobStage = (jobId: string, nextStage: PersonalJobStage) => {
+    if (blockIfDemo('move a personal job to another stage')) return;
     if (!user) return;
     const ownerUid = user.uid;
     const target = personalJobs.find((j) => j.id === jobId && j.ownerUid === ownerUid);
@@ -3732,6 +4152,7 @@ export default function App() {
   };
 
   const handleDeletePersonalJob = (jobId: string) => {
+    if (blockIfDemo('delete a personal job')) return;
     if (!user) return;
     const ownerUid = user.uid;
     setPersonalJobs((prev) => {
@@ -3789,25 +4210,111 @@ export default function App() {
     }
   };
 
+  // Enter Interactive Live Demo (Goodenough College Read-Only Showcase)
+  const handleEnterDemoMode = useCallback(() => {
+    const bundle = buildGoodenoughDemoBundle();
+    setIsDemoMode(true);
+    setAssets(bundle.assets);
+    setContractors(bundle.contractors);
+    setCallouts(bundle.callouts);
+    setPersonalJobs(bundle.personalJobs);
+    setSelectedIds([]);
+    setFilters(INITIAL_FILTERS);
+    setActiveView('table');
+    setDemoTourStepIndex(0);
+    setIsDemoTourOpen(true);
+    setDemoReadOnlyAction(null);
+    setIsRequestAccessOpen(false);
+    setEditingAsset(null);
+    setIsNewAssetOpen(false);
+    setViewingPassportAsset(null);
+    setViewingContractorPassport(null);
+    setViewingCalloutDetail(null);
+    setIsEmergencyDirectoryOpen(false);
+    setQrStickerAssets(null);
+  }, []);
+
+  // Exit Interactive Live Demo and restore clean local state
+  const handleExitDemoMode = useCallback(() => {
+    setIsDemoMode(false);
+    setIsDemoTourOpen(false);
+    setDemoTourStepIndex(0);
+    setDemoReadOnlyAction(null);
+    setIsRequestAccessOpen(false);
+    setViewingPassportAsset(null);
+    setViewingContractorPassport(null);
+    setViewingCalloutDetail(null);
+    setIsEmergencyDirectoryOpen(false);
+    setQrStickerAssets(null);
+    setIsFrameworkGuideOpen(false);
+    setIsUserGuideOpen(false);
+    setSelectedIds([]);
+    setFilters(INITIAL_FILTERS);
+    setActiveView('table');
+
+    setAssets(loadStoredAssets(activeCompanyId));
+    setContractors(loadStoredContractors(activeCompanyId));
+    setCallouts(loadCalloutsFromStorage(activeCompanyId));
+    setPersonalJobs(user ? loadPersonalJobsForUser(user.uid, activeCompanyId) : []);
+  }, [activeCompanyId, user]);
+
+  // Guided Tour step selection & interactive showcase shortcuts
+  const handleSelectDemoTourStep = useCallback((nextIndex: number) => {
+    const bounded = Math.max(0, Math.min(DEMO_TOUR_STEPS.length - 1, nextIndex));
+    setDemoTourStepIndex(bounded);
+    const targetStep = DEMO_TOUR_STEPS[bounded];
+    if (targetStep) {
+      setActiveView(targetStep.targetView);
+    }
+  }, []);
+
+  const handleDemoTourTryAction = useCallback(
+    (actionId: NonNullable<DemoTourStep['tryActionId']>) => {
+      if (actionId === 'open-sample-passport') {
+        const sampleAsset =
+          assets.find((a) => !a.isVirtualParent && a.assetCode.toLowerCase().includes('boil')) ||
+          assets.find((a) => !a.isVirtualParent);
+        if (sampleAsset) {
+          setViewingPassportAsset(sampleAsset);
+        }
+      } else if (actionId === 'open-emergency-directory') {
+        setIsEmergencyDirectoryOpen(true);
+      } else if (actionId === 'open-sample-callout') {
+        const sampleCallout =
+          callouts.find((c) => c.status === 'active' && c.priority === 'Emergency') ||
+          callouts.find((c) => c.status === 'active') ||
+          callouts[0];
+        if (sampleCallout) {
+          setViewingCalloutDetail(sampleCallout);
+        }
+      } else if (actionId === 'download-sample-pdf') {
+        void handleExportPdf();
+      }
+    },
+    [assets, callouts, handleExportPdf]
+  );
+
   if (isAuthChecking) {
     return (
       <div className="min-h-screen bg-slate-100 dark:bg-slate-950 flex flex-col items-center justify-center p-6 text-slate-800 dark:text-slate-100 antialiased">
-        <div className="flex flex-col items-center gap-4">
-          <img
-            src="/favicon.ico"
-            alt="Estates CAFM"
-            className="w-12 h-12 rounded-2xl object-cover shadow-lg border border-slate-200 dark:border-slate-700 bg-white"
-          />
+        <div className="flex flex-col items-center gap-5">
+          <div className="bg-white rounded-2xl px-6 py-4 shadow-md border border-slate-200 dark:border-slate-700">
+            <img
+              src={BRAND_LOGO_FULL_SRC}
+              alt={`${BRAND_NAME} — ${BRAND_TAGLINE}`}
+              className="h-20 sm:h-24 w-auto object-contain"
+            />
+          </div>
           <div className="flex items-center gap-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200">
             <span className="w-4 h-4 border-2 border-blue-200 dark:border-blue-900 border-t-blue-700 dark:border-t-blue-400 rounded-full animate-spin" />
-            <span>Verifying Estates CAFM session...</span>
+            <span>Verifying {BRAND_NAME} session...</span>
           </div>
         </div>
       </div>
     );
   }
 
-  if (!user) {
+  if (!user && !isDemoMode) {
     return (
       <GoogleSignInPromptModal
         isOpen={true}
@@ -3819,19 +4326,45 @@ export default function App() {
         actionDescription="access the Estates CAFM portal"
         teamMembers={teamMembers}
         accessRevokedMessage={accessRevokedMessage}
+        onEnterDemoMode={handleEnterDemoMode}
+        demoPreviewCounts={DEMO_PREVIEW_COUNTS}
       />
     );
   }
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col antialiased transition-colors duration-150">
+
+      {/* Interactive Live Demo Top Banner */}
+      {isDemoMode && (
+        <DemoShowcaseBanner
+          currentTourStepIndex={demoTourStepIndex}
+          totalTourSteps={DEMO_TOUR_STEPS.length}
+          isTourOpen={isDemoTourOpen}
+          onToggleTour={() => setIsDemoTourOpen((prev) => !prev)}
+          onOpenRequestAccess={() => setIsRequestAccessOpen(true)}
+          onExitDemo={handleExitDemoMode}
+        />
+      )}
       
       {/* Header */}
       <Header
-        onOpenNewAsset={() => setIsNewAssetOpen(true)}
-        onOpenUpload={() => setIsUploadOpen(true)}
-        onOpenPpmScheduleImport={() => setIsPpmScheduleImportOpen(true)}
-        onOpenContractorImport={() => setIsContractorImportModalOpen(true)}
+        onOpenNewAsset={() => {
+          if (blockIfDemo('register a new equipment asset')) return;
+          setIsNewAssetOpen(true);
+        }}
+        onOpenUpload={() => {
+          if (blockIfDemo('import an Excel asset register')) return;
+          setIsUploadOpen(true);
+        }}
+        onOpenPpmScheduleImport={() => {
+          if (blockIfDemo('import or modify a PPM schedule')) return;
+          setIsPpmScheduleImportOpen(true);
+        }}
+        onOpenContractorImport={() => {
+          if (blockIfDemo('import contractors into the directory')) return;
+          setIsContractorImportModalOpen(true);
+        }}
         onExport={handleExport}
         onExportCsv={handleExportCsv}
         onExportPdf={handleExportPdf}
@@ -3840,47 +4373,139 @@ export default function App() {
         onReset={handleOpenReset}
         onOpenFrameworkGuide={() => setIsFrameworkGuideOpen(true)}
         onOpenUserGuide={() => setIsUserGuideOpen(true)}
-        onOpenBatchEdit={() => setIsBatchOpen(true)}
+        onOpenBatchEdit={() => {
+          if (blockIfDemo('batch edit selected assets')) return;
+          setIsBatchOpen(true);
+        }}
+        onCompleteSelectedPpms={() => {
+          const selected = assets.filter((a) => selectedIds.includes(a.id));
+          if (selected.length === 0) return;
+          handleOpenBulkPpmComplete(
+            {
+              mode: 'bulk',
+              assets: selected,
+              title: `Mark ${selected.length} Selected PPM${selected.length === 1 ? '' : 's'} Done`,
+              subtitle: 'Asset Register multi-select batch',
+              defaultPerformedBy: currentIdentity,
+              initialSelectedAssetIds: selected.map((a) => a.id),
+            },
+            'mark selected PPMs as done'
+          );
+        }}
         onCloneSelected={() => {
+          if (blockIfDemo('clone selected equipment assets')) return;
           const selected = assets.filter((a) => selectedIds.includes(a.id));
           if (selected.length > 0) setAssetsToClone(selected);
         }}
         selectedCount={selectedIds.length}
         activeView={activeView}
-        setActiveView={setActiveView}
+        setActiveView={(nextView) => {
+          if (isDemoMode && (nextView === 'companies' || nextView === 'users' || nextView === 'changelog')) return;
+          if (nextView === 'companies' && (!user || !isSuperAdmin)) return;
+          if (nextView === 'users' && (!user || !isAdmin)) return;
+          setActiveView(nextView);
+          if (isDemoMode) {
+            const matchingStepIndex = DEMO_TOUR_STEPS.findIndex((s) => s.targetView === nextView);
+            if (matchingStepIndex >= 0) {
+              setDemoTourStepIndex(matchingStepIndex);
+            }
+          }
+        }}
         lastSaved={lastSaved}
         saveStatus={saveStatus}
+        currentMonthPpmCount={currentMonthPpmCount}
         contractorsCount={contractors.length}
         activeCalloutsCount={callouts.filter((c) => c.status === 'active').length}
         personalJobsOpenCount={personalJobs.filter((j) => j.stage !== 'completed').length}
         isAdmin={isAdmin}
-        isSuperAdmin={isSuperAdmin}
+        isSuperAdmin={Boolean(user && isSuperAdmin)}
         userRoleLabel={userRoleLabel}
         teamMembersCount={teamMembers.length}
         activeCompany={activeCompany}
-        companies={companies}
-        onSwitchCompany={(companyId) => handleSwitchCompany(companyId, true)}
-        user={user}
+        companies={!isDemoMode && user && isSuperAdmin ? companies : []}
+        onSwitchCompany={
+          !isDemoMode && user && isSuperAdmin
+            ? (companyId) => handleSwitchCompany(companyId, true)
+            : undefined
+        }
+        user={isDemoMode ? null : user}
         cloudSyncStatus={cloudSyncStatus}
-        onOpenCloudSync={() => setIsCloudSyncModalOpen(true)}
+        onOpenCloudSync={() => {
+          if (blockIfDemo('manage cloud sync and backups')) return;
+          setIsCloudSyncModalOpen(true);
+        }}
         onSignIn={() => handleOpenSignInModal('sign in to your estates account')}
         onSignOut={handleSignOutUser}
         changeCount={sessionChanges.length}
         theme={theme}
         onThemeChange={setTheme}
         onRetryCloudSync={handleRetryCloudSync}
+        isDemoMode={isDemoMode}
+        onExitDemo={handleExitDemoMode}
+        highlightedTourView={
+          isDemoMode && isDemoTourOpen
+            ? DEMO_TOUR_STEPS[demoTourStepIndex]?.targetView ?? null
+            : null
+        }
       />
 
       {/* Main Workspace - Modern Expansive CAFM Workspace */}
       <main className="flex-1 max-w-[1920px] w-full mx-auto px-3 sm:px-5 lg:px-8 py-5">
 
-        {/* Quota Exceeded Friendly Banner */}
-        {cloudSyncStatus === 'quota_exceeded' && (
-          <QuotaExceededBanner onDismiss={() => setCloudErrorMessage(null)} />
+        {/* Quota Exceeded Friendly Banner (never shown in pure client-side Demo Mode) */}
+        {!isDemoMode && cloudSyncStatus === 'quota_exceeded' && (
+          <QuotaExceededBanner
+            onDismiss={() => setCloudErrorMessage(null)}
+            onRetry={handleRetryCloudSync}
+          />
+        )}
+
+        {/* PPM Completion Success Toast / Banner */}
+        {ppmCompletionNotice && (
+          <div
+            id="ppm-completion-success-notice"
+            className="mb-4 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800 rounded-lg px-4 py-3 flex items-center justify-between gap-3 animate-fadeIn"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="p-1.5 rounded-md bg-emerald-600 text-white shrink-0">
+                <Check className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-emerald-950 dark:text-emerald-100 tracking-tight truncate">
+                  {ppmCompletionNotice.headline}
+                </p>
+                <p className="text-xs text-emerald-800 dark:text-emerald-300 font-medium truncate">
+                  {ppmCompletionNotice.detail}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPpmCompletionNotice(null)}
+              className="text-emerald-700 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white p-1 rounded hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer shrink-0"
+              title="Dismiss notice"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         )}
 
         <Suspense fallback={<ViewLoadingFallback />}>
-        {activeView === 'contractors' ? (
+        {activeView === 'ppm-schedule' ? (
+          <MonthlyPpmScheduleView
+            assets={assets}
+            contractors={contractors}
+            buildings={buildings}
+            activeCompanyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
+            onOpenAssetPassport={(asset) => setViewingPassportAsset(asset)}
+            onOpenContractorPassport={(contractor) => setViewingContractorPassport(contractor)}
+            onViewCompanyAssetsInRegister={handleViewContractorAssets}
+            onExportPpmSchedule={handleExportPpmSchedule}
+            onCompletePpmAsset={(asset) => handleOpenSinglePpmComplete(asset)}
+            onCompletePpmGroup={handleCompletePpmGroup}
+            onCompletePpmMonthBatch={handleCompletePpmMonthBatch}
+          />
+        ) : activeView === 'contractors' ? (
           <>
             {/* Contractor Import Success Banner */}
             {contractorImportNotice && (
@@ -3932,29 +4557,42 @@ export default function App() {
               contractors={contractors}
               assets={assets}
               onOpenNewContractor={() => {
+                if (blockIfDemo('add a new approved contractor')) return;
                 setContractorToEdit(null);
                 setIsContractorModalOpen(true);
               }}
-              onOpenImportContractors={() => setIsContractorImportModalOpen(true)}
+              onOpenImportContractors={() => {
+                if (blockIfDemo('import contractors into the directory')) return;
+                setIsContractorImportModalOpen(true);
+              }}
               onViewContractorDetails={(contractor) => setViewingContractorPassport(contractor)}
               onEditContractor={(contractor) => {
+                if (blockIfDemo(`edit contractor ${contractor.companyName}`)) return;
                 setContractorToEdit(contractor);
                 setIsContractorModalOpen(true);
               }}
-              onDeleteContractor={(contractor) => setDeletingContractor(contractor)}
+              onDeleteContractor={(contractor) => {
+                if (blockIfDemo(`remove contractor ${contractor.companyName}`)) return;
+                setDeletingContractor(contractor);
+              }}
               onStatusChange={handleContractorStatusChange}
               onOpenEmergencyDirectory={() => setIsEmergencyDirectoryOpen(true)}
               onViewContractorAssets={handleViewContractorAssets}
+              onCompleteContractorPpms={handleCompleteContractorPpms}
             />
           </>
         ) : activeView === 'callouts' ? (
           <CalloutLogView
             callouts={callouts}
             onOpenNewCallout={() => {
+              if (blockIfDemo('log a new reactive maintenance callout')) return;
               setPreselectedAssetIdForCallout(undefined);
               setIsNewCalloutOpen(true);
             }}
-            onOpenUpdateModal={(c) => setCalloutToUpdate(c)}
+            onOpenUpdateModal={(c) => {
+              if (blockIfDemo(`update callout ${c.referenceNumber}`)) return;
+              setCalloutToUpdate(c);
+            }}
             onOpenDetailModal={(c) => setViewingCalloutDetail(c)}
             onDeleteCallout={handleDeleteCallout}
             onResetSampleCallouts={handleResetCalloutsToSample}
@@ -4014,9 +4652,9 @@ export default function App() {
               activeCompanyId === DEFAULT_COMPANY_ID ? handleRestoreDefaultTeamMembers : undefined
             }
           />
-        ) : activeView === 'companies' && isSuperAdmin ? (
+        ) : activeView === 'companies' && Boolean(user) && isSuperAdmin ? (
           <CompaniesManagementView
-            isSuperAdmin={isSuperAdmin}
+            isSuperAdmin={Boolean(user && isSuperAdmin)}
             companies={companies}
             activeCompanyId={activeCompanyId}
             onSwitchCompany={(companyId) => handleSwitchCompany(companyId, true)}
@@ -4024,6 +4662,8 @@ export default function App() {
             onUpdateCompany={handleUpdateCompany}
             onDeleteCompany={handleDeleteCompany}
             onSeedDemoCompanies={handleSeedDemoCompanies}
+            onProvisionPinUsers={handleProvisionPinUsers}
+            provisionedPinUsers={provisionedPinUsers}
           />
         ) : (
           <>
@@ -4287,7 +4927,10 @@ export default function App() {
               totalFiltered={filteredAssets.length}
               totalAssets={assets.length}
               unassignedCount={unassignedCount}
-              onOpenNewAsset={() => setIsNewAssetOpen(true)}
+              onOpenNewAsset={() => {
+                if (blockIfDemo('register a new equipment asset')) return;
+                setIsNewAssetOpen(true);
+              }}
               contractors={contractors}
               assets={assets}
             />
@@ -4299,23 +4942,56 @@ export default function App() {
               totalAssetsCount={assets.length}
               onToggleSelect={handleToggleSelect}
               onToggleSelectAll={handleToggleSelectAll}
-              onEditAsset={(asset) => setEditingAsset(asset)}
+              onEditAsset={(asset) => {
+                if (blockIfDemo(`edit asset ${asset.assetCode}`)) return;
+                setEditingAsset(asset);
+              }}
               onQuickUpdatePPM={handleQuickUpdatePPM}
               onDeleteAsset={handleDeleteAsset}
-              onOpenBatchEdit={() => setIsBatchOpen(true)}
-              onBatchDelete={() => setIsBatchDeleteConfirmOpen(true)}
+              onOpenBatchEdit={() => {
+                if (blockIfDemo('batch edit selected assets')) return;
+                setIsBatchOpen(true);
+              }}
+              onBatchDelete={() => {
+                if (blockIfDemo('batch delete selected assets')) return;
+                setIsBatchDeleteConfirmOpen(true);
+              }}
               onClearSelection={() => setSelectedIds([])}
               onAutoAssignSFG20={handleAutoAssignSFG20}
               onOpenQRSticker={(asset) => setQrStickerAssets([asset])}
               onOpenBatchQRStickers={(batch) => setQrStickerAssets(batch)}
               onOpenPassport={(asset) => setViewingPassportAsset(asset)}
-              onOpenNewAsset={() => setIsNewAssetOpen(true)}
-              onOpenUpload={() => setIsUploadOpen(true)}
+              onOpenNewAsset={() => {
+                if (blockIfDemo('register a new equipment asset')) return;
+                setIsNewAssetOpen(true);
+              }}
+              onOpenUpload={() => {
+                if (blockIfDemo('import an Excel asset register')) return;
+                setIsUploadOpen(true);
+              }}
               onResetToDefault={handleConfirmReset}
-              onCloneAssets={(assets) => setAssetsToClone(assets)}
+              onCloneAssets={(assets) => {
+                if (blockIfDemo('clone equipment assets')) return;
+                setAssetsToClone(assets);
+              }}
               newlyCreatedAssetId={newlyCreatedAssetId}
               callouts={callouts}
               onOpenCalloutModal={(callout) => setViewingCalloutDetail(callout)}
+              onCompletePpm={(asset) => handleOpenSinglePpmComplete(asset)}
+              onCompleteSelectedPpms={(selected) => {
+                if (selected.length === 0) return;
+                handleOpenBulkPpmComplete(
+                  {
+                    mode: 'bulk',
+                    assets: selected,
+                    title: `Mark ${selected.length} Selected PPM${selected.length === 1 ? '' : 's'} Done`,
+                    subtitle: 'Asset Register multi-select batch',
+                    defaultPerformedBy: currentIdentity,
+                    initialSelectedAssetIds: selected.map((a) => a.id),
+                  },
+                  'mark selected PPMs as done'
+                );
+              }}
             />
           </>
         ) : (
@@ -4368,21 +5044,32 @@ export default function App() {
       <footer className="bg-slate-900 text-white py-3.5 mt-auto text-xs font-medium border-t border-slate-800">
         <div className="max-w-[1920px] w-full mx-auto px-3 sm:px-5 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] sm:text-xs">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-black text-white">Estates Department</span>
+            <img
+              src={BRAND_ICON_SRC}
+              alt={BRAND_NAME}
+              className="w-5 h-5 rounded-sm object-contain bg-white p-0.5 shrink-0"
+            />
+            <span className="font-semibold text-white">
+              {isDemoMode
+                ? `${BRAND_NAME} · Goodenough College Sample Estate`
+                : `${BRAND_NAME} · ${activeCompany?.name || 'Estates Department'}`}
+            </span>
           </div>
-          <div className="flex items-center gap-3 text-[10px] text-blue-200 font-black">
-            <span>SFG20 &amp; BSRIA ALIGNED</span>
-            <span>•</span>
+          <div className="flex items-center gap-3 text-[11px] text-slate-300 font-medium">
+            <span>SFG20 &amp; BSRIA Aligned</span>
+            <span className="text-slate-600">·</span>
             <span
               id="footer-realtime-clock"
-              className="inline-flex items-center gap-1.5 bg-blue-950/80 text-cyan-200 px-2 py-0.5 rounded border border-blue-700/60 font-mono font-bold tracking-normal shadow-xs"
+              className="inline-flex items-center gap-1.5 text-slate-200 font-mono tabular-nums"
               title="Current Local Real-Time Clock"
             >
-              <Clock className="w-3 h-3 text-cyan-400 animate-pulse" />
+              <Clock className="w-3 h-3 text-slate-400" />
               <span>{currentTime}</span>
             </span>
-            <span>•</span>
-            <span className="text-emerald-300">STORAGE SYNCED</span>
+            <span className="text-slate-600">·</span>
+            <span className={isDemoMode ? 'text-sky-300' : 'text-emerald-300'}>
+              {isDemoMode ? 'Read-Only Interactive Demo' : 'Storage Synced'}
+            </span>
           </div>
         </div>
       </footer>
@@ -4441,6 +5128,7 @@ export default function App() {
             onOpenCalloutModal={(callout) => setViewingCalloutDetail(callout)}
             onLogNewCallout={(asset) => handleOpenNewCalloutForAsset(asset.id)}
             onOpenFullEditor={(asset) => {
+              if (blockIfDemo(`edit asset ${asset.assetCode}`)) return;
               handleClosePassport();
               setEditingAsset(asset);
             }}
@@ -4450,6 +5138,7 @@ export default function App() {
             onOpenContractorPassport={(contractor) => {
               setViewingContractorPassport(contractor);
             }}
+            onCompletePpm={(asset) => handleOpenSinglePpmComplete(asset)}
           />
         )}
 
@@ -4569,11 +5258,26 @@ export default function App() {
             assets={assets}
             onClose={() => setViewingContractorPassport(null)}
             onEdit={(contractor) => {
+              if (blockIfDemo(`edit contractor ${contractor.companyName}`)) return;
               setViewingContractorPassport(null);
               setContractorToEdit(contractor);
               setIsContractorModalOpen(true);
             }}
             onViewContractorAssets={handleViewContractorAssets}
+            onCompleteAssetPpm={(asset, contractorName) =>
+              handleOpenSinglePpmComplete(asset, contractorName)
+            }
+            onCompleteContractorPpms={handleCompleteContractorPpms}
+          />
+        )}
+
+        {/* Unified Single & Grouped PPM Completion Modal (stacked above Passports) */}
+        {ppmCompletionTarget && (
+          <CompletePpmModal
+            target={ppmCompletionTarget}
+            currentUserName={currentIdentity}
+            onClose={() => setPpmCompletionTarget(null)}
+            onConfirm={handleConfirmPpmCompletion}
           />
         )}
 
@@ -4687,6 +5391,7 @@ export default function App() {
             onClose={() => setViewingCalloutDetail(null)}
             callout={viewingCalloutDetail}
             onOpenUpdateModal={(c) => {
+              if (blockIfDemo(`update callout ${c.referenceNumber}`)) return;
               setViewingCalloutDetail(null);
               setCalloutToUpdate(c);
             }}
@@ -4771,6 +5476,35 @@ export default function App() {
         teamMembers={teamMembers}
         accessRevokedMessage={accessRevokedMessage}
       />
+
+      {/* Interactive Live Demo Guided Walkthrough & Conversion Modals */}
+      {isDemoMode && (
+        <>
+          <DemoGuidedTourCard
+            isOpen={isDemoTourOpen}
+            steps={DEMO_TOUR_STEPS}
+            currentStepIndex={demoTourStepIndex}
+            onSelectStep={handleSelectDemoTourStep}
+            onNext={() => handleSelectDemoTourStep(demoTourStepIndex + 1)}
+            onPrev={() => handleSelectDemoTourStep(demoTourStepIndex - 1)}
+            onClose={() => setIsDemoTourOpen(false)}
+            onTryAction={handleDemoTourTryAction}
+            onOpenRequestAccess={() => setIsRequestAccessOpen(true)}
+          />
+
+          <DemoReadOnlyModal
+            isOpen={Boolean(demoReadOnlyAction)}
+            attemptedAction={demoReadOnlyAction || 'modify Goodenough College demo data'}
+            onClose={() => setDemoReadOnlyAction(null)}
+            onRequestAccess={() => setIsRequestAccessOpen(true)}
+          />
+
+          <RequestAccessModal
+            isOpen={isRequestAccessOpen}
+            onClose={() => setIsRequestAccessOpen(false)}
+          />
+        </>
+      )}
 
     </div>
   );

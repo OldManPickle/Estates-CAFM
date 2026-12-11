@@ -5,6 +5,7 @@ import { getSFG20Meaning, getSFG20Code, inferSFG20Frequency, getSFG20FrequencyEx
 import { generateSingleAssetPdf } from '../utils/pdfGenerator';
 import { generateQrDataUrl, getAssetScanUrl } from '../utils/qrCodeGenerator';
 import { findMatchingContractor } from '../utils/storage';
+import { BRAND_ICON_SRC, BRAND_NAME } from '../utils/branding';
 import {
   X,
   QrCode,
@@ -46,6 +47,7 @@ interface AssetPassportModalProps {
   callouts?: CalloutRecord[];
   onOpenCalloutModal?: (callout: CalloutRecord) => void;
   onLogNewCallout?: (asset: AssetItem) => void;
+  onCompletePpm?: (asset: AssetItem) => void;
 }
 
 export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
@@ -60,6 +62,7 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
   callouts = [],
   onOpenCalloutModal,
   onLogNewCallout,
+  onCompletePpm,
 }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
@@ -102,21 +105,21 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
     switch (tier) {
       case 'Statutory':
         return (
-          <span className="inline-flex items-center gap-1 px-3 py-1 bg-red-100 text-red-800 rounded-md text-xs font-black tracking-wider uppercase border border-red-200">
+          <span className="compliance-status-badge inline-flex items-center gap-1 px-3 py-1 bg-red-100 text-red-800 rounded-md text-xs font-black tracking-wider uppercase border border-red-200">
             <Flame className="w-3.5 h-3.5 fill-red-600 text-red-600" />
             <span>STATUTORY COMPLIANCE (RED)</span>
           </span>
         );
       case 'Mandatory':
         return (
-          <span className="inline-flex items-center gap-1 px-3 py-1 bg-orange-100 text-orange-800 rounded-md text-xs font-black tracking-wider uppercase border border-orange-200">
+          <span className="compliance-status-badge inline-flex items-center gap-1 px-3 py-1 bg-orange-100 text-orange-800 rounded-md text-xs font-black tracking-wider uppercase border border-orange-200">
             <ShieldAlert className="w-3.5 h-3.5 text-orange-600" />
             <span>MANDATORY / BUSINESS CRITICAL (PINK)</span>
           </span>
         );
       default:
         return (
-          <span className="inline-flex items-center gap-1 px-3 py-1 bg-slate-100 text-slate-700 rounded-md text-xs font-black tracking-wider uppercase border border-slate-300">
+          <span className="compliance-status-badge inline-flex items-center gap-1 px-3 py-1 bg-slate-100 text-slate-700 rounded-md text-xs font-black tracking-wider uppercase border border-slate-300">
             <ShieldCheck className="w-3.5 h-3.5 text-slate-500" />
             <span>DISCRETIONARY / LONGEVITY (GREEN)</span>
           </span>
@@ -129,25 +132,25 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
     switch (risk) {
       case 'Critical':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-black bg-red-700 text-white uppercase tracking-wider">
+          <span className="compliance-status-badge inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-black bg-red-700 text-white uppercase tracking-wider">
             CRITICAL RISK (SCORE: {score || 5}/5)
           </span>
         );
       case 'High':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-black bg-orange-600 text-white uppercase tracking-wider">
+          <span className="compliance-status-badge inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-black bg-orange-600 text-white uppercase tracking-wider">
             HIGH RISK (SCORE: {score || 4}/5)
           </span>
         );
       case 'Medium':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-black bg-amber-500 text-white uppercase tracking-wider">
+          <span className="compliance-status-badge inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-black bg-amber-500 text-white uppercase tracking-wider">
             MEDIUM RISK (SCORE: {score || 3}/5)
           </span>
         );
       default:
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-black bg-emerald-700 text-white uppercase tracking-wider">
+          <span className="compliance-status-badge inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-black bg-emerald-700 text-white uppercase tracking-wider">
             LOW RISK (SCORE: {score || 2}/5)
           </span>
         );
@@ -169,8 +172,12 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
           className="bg-blue-900 text-white px-5 py-4 flex items-center justify-between gap-3 border-b-4 border-blue-950"
         >
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-blue-800 flex items-center justify-center border border-blue-700 shadow-inner">
-              <QrCode className="w-6 h-6 text-cyan-300" />
+            <div className="w-10 h-10 rounded-lg bg-white flex items-center justify-center border border-blue-700 shadow-inner p-1 shrink-0">
+              <img
+                src={BRAND_ICON_SRC}
+                alt={BRAND_NAME}
+                className="w-full h-full object-contain"
+              />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -235,14 +242,14 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
           
           {/* Overdue Warning Banner if applicable */}
           {isOverdue && (
-            <div className="passport-print-section bg-red-50 border-2 border-red-300 rounded-xl p-4 flex items-start gap-3 text-red-900 shadow-xs animate-pulse">
-              <AlertTriangle className="w-5 h-5 text-red-700 shrink-0 mt-0.5" />
+            <div className="passport-print-section ppm-overdue-banner-pulse bg-red-50 border-2 border-red-300 rounded-xl p-4 flex items-start gap-3 text-red-900">
+              <AlertTriangle className="w-5 h-5 text-red-700 shrink-0 mt-0.5 ppm-overdue-icon-pulse" />
               <div>
                 <h4 className="text-xs font-black uppercase tracking-wider text-red-800">
                   STATUTORY / PPM MAINTENANCE OVERDUE
                 </h4>
                 <p className="text-xs text-red-700 mt-0.5">
-                  Scheduled Next Due Date was <strong className="font-bold">{asset.nextDueDate}</strong>. Immediate inspection or contractor sign-off is required to maintain college compliance.
+                  Scheduled Next Due Date was <strong className="font-mono font-bold tabular-nums">{asset.nextDueDate}</strong>. Immediate inspection or contractor sign-off is required to maintain college compliance.
                 </p>
               </div>
             </div>
@@ -344,7 +351,7 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 {renderTierBadge(asset.sfg20Tier)}
                 {renderRiskBadge(asset.bsriaRisk, asset.bsriaScore)}
-                <span className={`px-2.5 py-0.5 rounded text-xs font-black uppercase tracking-wider ${
+                <span className={`compliance-status-badge px-2.5 py-0.5 rounded text-xs font-black uppercase tracking-wider ${
                   asset.assetStatus === 'Active' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-200 text-slate-800'
                 }`}>
                   {asset.assetStatus}
@@ -430,19 +437,40 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
                 </span>
               </div>
 
-              <div className={`rounded-lg p-3 border ${
-                isOverdue ? 'bg-red-50 border-red-300' : isDueSoon ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'
+              <div className={`rounded-lg p-3 border transition-all duration-200 ${
+                isOverdue
+                  ? 'bg-red-50 border-red-300 ppm-overdue-pulse'
+                  : isDueSoon
+                  ? 'bg-amber-50 border-amber-300 ppm-due-soon-pulse'
+                  : 'bg-slate-50 border-slate-200'
               }`}>
                 <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider block">
                   Next Due Date
                 </span>
-                <span className={`text-base font-black block mt-0.5 ${
+                <span className={`text-base font-mono tabular-nums font-black block mt-0.5 transition-colors ${
                   isOverdue ? 'text-red-700' : isDueSoon ? 'text-amber-800' : 'text-slate-900'
                 }`}>
                   {asset.nextDueDate || 'Not Scheduled'}
                 </span>
-                <span className="text-[10px] font-bold">
-                  {isOverdue ? '⚠️ Overdue' : isDueSoon ? '⏳ Due within 30 days' : 'On Schedule'}
+                <span className={`text-[10px] font-bold inline-flex items-center gap-1 transition-colors ${
+                  isOverdue ? 'text-red-700' : isDueSoon ? 'text-amber-800' : 'text-emerald-700'
+                }`}>
+                  {isOverdue ? (
+                    <>
+                      <AlertTriangle className="w-3 h-3 text-red-600 ppm-overdue-icon-pulse" />
+                      <span>Overdue</span>
+                    </>
+                  ) : isDueSoon ? (
+                    <>
+                      <Clock className="w-3 h-3 text-amber-700" />
+                      <span>Due within 30 days</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                      <span>On Schedule</span>
+                    </>
+                  )}
                 </span>
               </div>
 
@@ -738,7 +766,20 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {onCompletePpm && (
+              <button
+                type="button"
+                id="passport-complete-ppm-btn"
+                onClick={() => onCompletePpm(asset)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-black text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition uppercase tracking-wider cursor-pointer shadow-xs"
+                title="Mark PPM done, log maintenance record, and move next due date"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Mark PPM Done</span>
+              </button>
+            )}
+
             {(onOpenEdit || onOpenFullEditor) && (
               <button
                 type="button"

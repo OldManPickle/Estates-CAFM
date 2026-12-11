@@ -91,19 +91,66 @@ export interface FirestoreErrorInfo {
   };
 }
 
+const QUOTA_COOLDOWN_STORAGE_KEY = 'estates_cafm_quota_cooldown_until_v1';
+const DEFAULT_COMPANY_BOOTSTRAPPED_KEY = 'estates_cafm_default_company_bootstrapped_v1';
+const QUOTA_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes cooldown before automatic retry (manual Retry clears immediately)
+
+export function isQuotaCooldownActive(): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    const raw = localStorage.getItem(QUOTA_COOLDOWN_STORAGE_KEY);
+    if (!raw) return false;
+    const until = Number(raw);
+    if (!Number.isFinite(until)) return false;
+    if (Date.now() < until) return true;
+    localStorage.removeItem(QUOTA_COOLDOWN_STORAGE_KEY);
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function markQuotaExceededNow(): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(QUOTA_COOLDOWN_STORAGE_KEY, String(Date.now() + QUOTA_COOLDOWN_MS));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearQuotaCooldown(): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(QUOTA_COOLDOWN_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function isFirestoreQuotaError(error: unknown): boolean {
   if (!error) return false;
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '')
+      : '';
   const str =
     typeof error === 'string'
       ? error
       : error instanceof Error
       ? error.message
       : JSON.stringify(error);
+  const combined = `${code} ${str}`.toLowerCase();
   return (
-    str.includes('Quota limit exceeded') ||
-    str.includes('Quota exceeded') ||
-    str.includes('quota metric') ||
-    str.includes('Free daily read units')
+    combined.includes('quota limit exceeded') ||
+    combined.includes('quota exceeded') ||
+    combined.includes('quota metric') ||
+    combined.includes('free daily read units') ||
+    combined.includes('free daily write units') ||
+    combined.includes('resource-exhausted') ||
+    combined.includes('resource_exhausted')
   );
 }
 
@@ -129,7 +176,12 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  if (isFirestoreQuotaError(error)) {
+    markQuotaExceededNow();
+    console.warn(`Firestore quota paused (${operationType} ${path || ''}): falling back to local storage mode.`);
+  } else {
+    console.error('Firestore Error: ', JSON.stringify(errInfo));
+  }
   throw new Error(JSON.stringify(errInfo));
 }
 
@@ -159,10 +211,17 @@ export function withTimeout<T>(
 
 // Connection test on boot (per skill requirement)
 export async function testConnection(): Promise<boolean> {
+  if (isQuotaCooldownActive()) {
+    return false;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
   } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      markQuotaExceededNow();
+      return false;
+    }
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.warn('Firebase client is offline or network is limited:', error.message);
       return false;
@@ -345,31 +404,65 @@ export async function lookupCompanyByCode(rawCode: string): Promise<CompanyCodeL
 /**
  * Ensures the primary default company ('goodenough') and its code lookup exist in Firestore.
  * Safe to invoke whenever the Platform Super Admin signs in.
+ * Never falls through to overwrite an existing record if the existence read fails (e.g., quota/offline).
  */
 export async function ensureDefaultCompanyBootstrapped(createdBy: string): Promise<CompanyRecord> {
   const existingRef = doc(db, COMPANIES_PATH, DEFAULT_COMPANY_ID);
   const nowIso = new Date().toISOString();
 
+  // Fast path: already verified in this browser — avoid redundant Firestore reads on every page load
   try {
-    const snap = await getDoc(existingRef);
-    if (snap.exists()) {
-      const data = snap.data() as CompanyRecord;
-      // Ensure code lookup document is synced
-      const codeRef = doc(db, COMPANY_CODES_PATH, normalizeCompanyCode(data.code || DEFAULT_COMPANY_CODE));
-      const codeSnap = await getDoc(codeRef);
-      if (!codeSnap.exists()) {
-        await setDoc(codeRef, {
-          code: normalizeCompanyCode(data.code || DEFAULT_COMPANY_CODE),
-          companyId: DEFAULT_COMPANY_ID,
-          companyName: data.name || DEFAULT_COMPANY_NAME,
-          status: data.status || 'active',
-          updatedAt: nowIso,
-        });
-      }
-      return data;
+    if (
+      typeof localStorage !== 'undefined' &&
+      localStorage.getItem(DEFAULT_COMPANY_BOOTSTRAPPED_KEY) === 'true'
+    ) {
+      return {
+        id: DEFAULT_COMPANY_ID,
+        name: DEFAULT_COMPANY_NAME,
+        code: DEFAULT_COMPANY_CODE,
+        status: 'active',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: nowIso,
+      };
     }
+  } catch {
+    // ignore storage errors
+  }
+
+  let snap;
+  try {
+    snap = await getDoc(existingRef);
   } catch (err) {
-    console.warn('Could not inspect default company document:', err);
+    // CRITICAL: Never fall through to batch.set() if the existence check itself failed
+    // (doing so would attempt to overwrite an existing document with a new createdAt and fail security rules).
+    if (isFirestoreQuotaError(err)) {
+      markQuotaExceededNow();
+    }
+    throw err;
+  }
+
+  if (snap.exists()) {
+    const data = snap.data() as CompanyRecord;
+    const normalizedCode = normalizeCompanyCode(data.code || DEFAULT_COMPANY_CODE);
+    const codeRef = doc(db, COMPANY_CODES_PATH, normalizedCode);
+    const codeSnap = await getDoc(codeRef);
+    if (!codeSnap.exists()) {
+      await setDoc(codeRef, {
+        code: normalizedCode,
+        companyId: DEFAULT_COMPANY_ID,
+        companyName: data.name || DEFAULT_COMPANY_NAME,
+        status: data.status || 'active',
+        updatedAt: nowIso,
+      });
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(DEFAULT_COMPANY_BOOTSTRAPPED_KEY, 'true');
+      }
+    } catch {
+      // ignore
+    }
+    return data;
   }
 
   const defaultRecord: CompanyRecord = {
@@ -396,6 +489,13 @@ export async function ensureDefaultCompanyBootstrapped(createdBy: string): Promi
 
   try {
     await batch.commit();
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(DEFAULT_COMPANY_BOOTSTRAPPED_KEY, 'true');
+      }
+    } catch {
+      // ignore
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `${COMPANIES_PATH}/${DEFAULT_COMPANY_ID}`);
   }
@@ -410,7 +510,11 @@ export async function fetchCompanyById(companyId: string): Promise<CompanyRecord
       return snap.data() as CompanyRecord;
     }
   } catch (err) {
-    console.warn(`Could not fetch company ${cid}:`, err);
+    if (isFirestoreQuotaError(err)) {
+      markQuotaExceededNow();
+    } else {
+      console.warn(`Could not fetch company ${cid}:`, err);
+    }
   }
   if (cid === DEFAULT_COMPANY_ID) {
     return {
@@ -425,11 +529,38 @@ export async function fetchCompanyById(companyId: string): Promise<CompanyRecord
   return null;
 }
 
+function sortCompaniesList(items: CompanyRecord[]): CompanyRecord[] {
+  return [...items].sort((a, b) => {
+    if (a.id === DEFAULT_COMPANY_ID) return -1;
+    if (b.id === DEFAULT_COMPANY_ID) return 1;
+    return a.name.localeCompare(b.name, 'en-GB', { sensitivity: 'base' });
+  });
+}
+
+/**
+ * Quota-efficient one-time fetch of all companies (Super Admin only).
+ */
+export async function fetchCompaniesOnce(): Promise<CompanyRecord[]> {
+  try {
+    const snapshot = await getDocs(query(collection(db, COMPANIES_PATH), limit(100)));
+    const items: CompanyRecord[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as CompanyRecord;
+      if (data && data.id && data.name) {
+        items.push(data);
+      }
+    });
+    return sortCompaniesList(items);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, COMPANIES_PATH);
+  }
+}
+
 export function subscribeToCompanies(
   onData: (companies: CompanyRecord[]) => void,
   onError?: (error: Error) => void
 ): Unsubscribe {
-  const q = query(collection(db, COMPANIES_PATH), limit(200));
+  const q = query(collection(db, COMPANIES_PATH), limit(100));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -440,12 +571,7 @@ export function subscribeToCompanies(
           items.push(data);
         }
       });
-      items.sort((a, b) => {
-        if (a.id === DEFAULT_COMPANY_ID) return -1;
-        if (b.id === DEFAULT_COMPANY_ID) return 1;
-        return a.name.localeCompare(b.name, 'en-GB', { sensitivity: 'base' });
-      });
-      onData(items);
+      onData(sortCompaniesList(items));
     },
     (error) => {
       try {

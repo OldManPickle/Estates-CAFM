@@ -104,14 +104,14 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
         className="mb-4 bg-red-900 border border-red-700 text-white px-4 py-2.5 rounded-xl shadow-md flex items-center justify-between gap-3 text-xs animate-fadeIn"
       >
         <div className="flex items-center gap-2.5">
-          <span className="relative flex h-3 w-3">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+          <span className="relative flex h-2.5 w-2.5 shrink-0">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-60"></span>
+            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500"></span>
           </span>
-          <span className="font-black uppercase tracking-wider">
+          <span className="font-black uppercase tracking-wider tabular-nums">
             {overdueCount} Overdue Assets Requiring Attention
           </span>
-          <span className="hidden sm:inline bg-red-800 text-red-100 text-[10px] px-2 py-0.5 rounded font-bold uppercase">
+          <span className="compliance-status-badge hidden sm:inline bg-red-800 text-red-100 text-[10px] px-2 py-0.5 rounded font-bold uppercase tabular-nums">
             {statutoryCount} Statutory
           </span>
         </div>
@@ -175,35 +175,35 @@ export const OverdueAlertBanner: React.FC<OverdueAlertBannerProps> = ({
           
           {/* Left info */}
           <div className="flex items-start gap-3.5">
-            <div className="p-3 bg-red-600/30 border-2 border-red-500 rounded-lg text-red-300 shrink-0 font-bold mt-0.5">
-              <ShieldAlert className="w-7 h-7 text-red-400 animate-bounce" />
+            <div className="p-3 bg-red-600/30 border-2 border-red-500 rounded-lg text-red-300 shrink-0 font-bold mt-0.5 ppm-overdue-banner-pulse">
+              <ShieldAlert className="w-7 h-7 text-red-300 ppm-overdue-icon-pulse" />
             </div>
             
             <div className="space-y-1.5">
               <div className="flex items-center gap-2.5 flex-wrap">
-                <h2 className="text-base sm:text-lg font-black tracking-tight text-white uppercase">
+                <h2 className="text-base sm:text-lg font-black tracking-tight text-white uppercase tabular-nums">
                   URGENT COMPLIANCE ALERT: {overdueCount} OVERDUE ASSETS
                 </h2>
-                <span className="bg-red-500 text-white text-[10px] px-2 py-0.5 rounded font-black uppercase tracking-wider">
+                <span className="ppm-overdue-pulse bg-red-500 text-white text-[10px] px-2 py-0.5 rounded font-black uppercase tracking-wider">
                   Action Required (&gt;5 Overdue)
                 </span>
               </div>
 
               <p className="text-xs text-slate-200 font-medium max-w-2xl leading-relaxed">
-                The asset register currently detects <strong className="text-white font-black">{overdueCount} physical assets</strong> past their planned maintenance due dates. This exceeds the acceptable threshold and requires immediate work order scheduling under <strong className="text-amber-300 font-bold">Estates CAFM CLOC &amp; SFG20</strong> compliance guidelines.
+                The asset register currently detects <strong className="text-white font-black tabular-nums">{overdueCount} physical assets</strong> past their planned maintenance due dates. This exceeds the acceptable threshold and requires immediate work order scheduling under <strong className="text-amber-300 font-bold">Estates CAFM CLOC &amp; SFG20</strong> compliance guidelines.
               </p>
 
               {/* Badges Breakdown */}
               <div className="flex items-center gap-2 pt-1 flex-wrap text-[11px] font-bold">
-                <span className="bg-red-950/80 border border-red-500/80 text-red-200 px-2.5 py-0.5 rounded uppercase flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-red-500"></span>
+                <span className="compliance-status-badge bg-red-950/80 border border-red-500/80 text-red-200 px-2.5 py-0.5 rounded uppercase flex items-center gap-1.5 tabular-nums">
+                  <span className="w-2 h-2 rounded-full bg-red-500 ppm-overdue-icon-pulse"></span>
                   Statutory: {statutoryCount}
                 </span>
-                <span className="bg-orange-950/80 border border-orange-500/80 text-orange-200 px-2.5 py-0.5 rounded uppercase flex items-center gap-1">
+                <span className="compliance-status-badge bg-orange-950/80 border border-orange-500/80 text-orange-200 px-2.5 py-0.5 rounded uppercase flex items-center gap-1.5 tabular-nums">
                   <span className="w-2 h-2 rounded-full bg-orange-500"></span>
                   Critical / High Risk: {highRiskCount}
                 </span>
-                <span className="bg-slate-800 border border-slate-600 text-slate-300 px-2.5 py-0.5 rounded uppercase">
+                <span className="compliance-status-badge bg-slate-800 border border-slate-600 text-slate-300 px-2.5 py-0.5 rounded uppercase">
                   Threshold: &gt;5 Overdue Assets
                 </span>
               </div>

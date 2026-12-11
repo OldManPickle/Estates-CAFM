@@ -1,0 +1,247 @@
+import { AssetItem, MaintenanceLogEntry, PPMFrequency } from '../types';
+
+export const PPM_CONDITION_OPTIONS = [
+  'Satisfactory',
+  'Minor Advisory',
+  'Remedial Action Required',
+  'Follow-up Visit Booked',
+] as const;
+
+export type PpmConditionOption = (typeof PPM_CONDITION_OPTIONS)[number];
+
+export type PpmScheduleAdvancementMode = 'from_completion' | 'fixed_schedule';
+
+export interface CompletePpmPayload {
+  assetIds: string[];
+  completedDate: string; // YYYY-MM-DD
+  scheduleMode: PpmScheduleAdvancementMode;
+  performedBy: string;
+  workOrderNumber?: string;
+  conditionFound: string;
+  notes: string;
+  overrideNextDueDate?: string; // Optional manual override (single-asset mode)
+}
+
+export interface PpmCompletionTarget {
+  mode: 'single' | 'bulk';
+  assets: AssetItem[];
+  title?: string;
+  subtitle?: string;
+  defaultPerformedBy?: string;
+  /** Optional preset asset IDs to pre-check in grouped mode (e.g. a month's tasks or multi-selected rows) */
+  initialSelectedAssetIds?: string[];
+  /** Optional default schedule advancement mode */
+  defaultScheduleMode?: PpmScheduleAdvancementMode;
+}
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_MAINTENANCE_LOGS_PER_ASSET = 50;
+
+export function getTodayIsoDate(referenceDate: Date = new Date()): string {
+  const y = referenceDate.getFullYear();
+  const m = String(referenceDate.getMonth() + 1).padStart(2, '0');
+  const d = String(referenceDate.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function isValidIsoDate(value?: string): value is string {
+  if (!value || !ISO_DATE_RE.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+function parseIsoParts(iso: string): [number, number, number] {
+  const [y, m, d] = iso.split('-').map(Number);
+  return [y, m, d];
+}
+
+function addDaysIso(baseIso: string, days: number): string {
+  const [y, m, d] = parseIsoParts(baseIso);
+  const dt = new Date(y, m - 1, d + days);
+  return getTodayIsoDate(dt);
+}
+
+function addMonthsClampedIso(baseIso: string, monthsToAdd: number): string {
+  const [y, m, d] = parseIsoParts(baseIso);
+  const zeroBasedTargetMonth = m - 1 + monthsToAdd;
+  const targetYear = y + Math.floor(zeroBasedTargetMonth / 12);
+  const targetMonthIndex = ((zeroBasedTargetMonth % 12) + 12) % 12;
+  const lastDayOfTargetMonth = new Date(targetYear, targetMonthIndex + 1, 0).getDate();
+  const clampedDay = Math.min(d, lastDayOfTargetMonth);
+  const dt = new Date(targetYear, targetMonthIndex, clampedDay);
+  return getTodayIsoDate(dt);
+}
+
+function getFrequencyInterval(
+  frequency: PPMFrequency
+): { unit: 'days' | 'months'; count: number } | null {
+  switch (frequency) {
+    case 'Daily':
+      return { unit: 'days', count: 1 };
+    case 'Weekly':
+      return { unit: 'days', count: 7 };
+    case 'Monthly':
+      return { unit: 'months', count: 1 };
+    case 'Bi-Monthly':
+      return { unit: 'months', count: 2 };
+    case 'Quarterly':
+      return { unit: 'months', count: 3 };
+    case 'Semi-Annual':
+      return { unit: 'months', count: 6 };
+    case 'Annual':
+      return { unit: 'months', count: 12 };
+    case '2-Year':
+      return { unit: 'months', count: 24 };
+    case '3-Year':
+      return { unit: 'months', count: 36 };
+    case '5-Year':
+      return { unit: 'months', count: 60 };
+    case 'None':
+    default:
+      return null;
+  }
+}
+
+/**
+ * Deterministically calculates the next PPM due date from either:
+ * - 'from_completion': advances from completedDate by the asset's PPM frequency (floating interval)
+ * - 'fixed_schedule': advances from the asset's original nextDueDate preserving anniversary alignment
+ *   until the calculated date is strictly after completedDate (falls back to from_completion if unscheduled)
+ */
+export function calculateNextDueDateFromFrequency(
+  completedDateIso: string,
+  frequency: PPMFrequency,
+  existingDueDate?: string,
+  scheduleMode: PpmScheduleAdvancementMode = 'from_completion'
+): string {
+  if (!isValidIsoDate(completedDateIso)) {
+    return existingDueDate || '';
+  }
+
+  const interval = getFrequencyInterval(frequency);
+  if (!interval) {
+    return existingDueDate || '';
+  }
+
+  if (scheduleMode === 'fixed_schedule' && isValidIsoDate(existingDueDate)) {
+    if (interval.unit === 'days') {
+      const [ay, am, ad] = parseIsoParts(existingDueDate);
+      const [cy, cm, cd] = parseIsoParts(completedDateIso);
+      const anchorUtc = Date.UTC(ay, am - 1, ad);
+      const compUtc = Date.UTC(cy, cm - 1, cd);
+      const diffDays = Math.floor((compUtc - anchorUtc) / 86_400_000);
+      const steps = diffDays < 0 ? 1 : Math.floor(diffDays / interval.count) + 1;
+      return addDaysIso(existingDueDate, steps * interval.count);
+    }
+
+    // Monthly / multi-month fixed anchor: preserve original day-of-month (clamped to month length)
+    let step = 1;
+    let candidate = addMonthsClampedIso(existingDueDate, interval.count);
+    while (candidate <= completedDateIso && step < 240) {
+      step += 1;
+      candidate = addMonthsClampedIso(existingDueDate, step * interval.count);
+    }
+    return candidate;
+  }
+
+  // Floating from completion date
+  if (interval.unit === 'days') {
+    return addDaysIso(completedDateIso, interval.count);
+  }
+  return addMonthsClampedIso(completedDateIso, interval.count);
+}
+
+export function isAssetInactiveForPpm(asset: AssetItem): boolean {
+  return (
+    asset.assetStatus === 'Decommissioned' ||
+    asset.assetStatus === 'Redundant' ||
+    asset.assetStatus === 'Inactive'
+  );
+}
+
+export function isAssetPpmOverdue(
+  asset: AssetItem,
+  referenceDate: Date = new Date()
+): boolean {
+  if (isAssetInactiveForPpm(asset) || !isValidIsoDate(asset.nextDueDate)) {
+    return false;
+  }
+  return asset.nextDueDate < getTodayIsoDate(referenceDate);
+}
+
+export function isAssetPpmDueOrOverdue(
+  asset: AssetItem,
+  windowDays: number = 30,
+  referenceDate: Date = new Date()
+): boolean {
+  if (isAssetInactiveForPpm(asset) || !isValidIsoDate(asset.nextDueDate)) {
+    return false;
+  }
+  const cutoff = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate() + windowDays
+  );
+  return asset.nextDueDate <= getTodayIsoDate(cutoff);
+}
+
+export function formatShortUkDate(isoDate?: string): string {
+  if (!isoDate || !ISO_DATE_RE.test(isoDate)) return isoDate || 'Unscheduled';
+  const [y, m, d] = isoDate.split('-');
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const idx = Number(m) - 1;
+  if (idx < 0 || idx > 11) return isoDate;
+  return `${d} ${months[idx]} ${y}`;
+}
+
+/**
+ * Produces an updated AssetItem with the new completion log, lastCompletedDate, and recalculated nextDueDate.
+ */
+export function applyPpmCompletionToAsset(
+  asset: AssetItem,
+  payload: Omit<CompletePpmPayload, 'assetIds'>,
+  nowIso: string = new Date().toISOString()
+): AssetItem {
+  const completedDate = isValidIsoDate(payload.completedDate)
+    ? payload.completedDate
+    : getTodayIsoDate();
+
+  const nextDueDate =
+    payload.overrideNextDueDate && isValidIsoDate(payload.overrideNextDueDate)
+      ? payload.overrideNextDueDate
+      : calculateNextDueDateFromFrequency(
+          completedDate,
+          asset.ppmFrequency,
+          asset.nextDueDate,
+          payload.scheduleMode
+        );
+
+  const cleanPerformedBy = payload.performedBy.trim().slice(0, 120);
+  const cleanWorkOrder = payload.workOrderNumber?.trim().slice(0, 64) || undefined;
+  const cleanCondition = payload.conditionFound.trim().slice(0, 64) || 'Satisfactory';
+  const cleanNotes =
+    payload.notes.trim().slice(0, 600) ||
+    `Planned preventative maintenance (${asset.ppmFrequency}) completed.`;
+
+  const logEntry: MaintenanceLogEntry = {
+    id: `LOG-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
+    completedDate,
+    notes: cleanNotes,
+    performedBy: cleanPerformedBy || asset.assignedTo || 'Estates Team',
+    ...(cleanWorkOrder ? { workOrderNumber: cleanWorkOrder } : {}),
+    conditionFound: cleanCondition,
+    createdAt: nowIso,
+  };
+
+  const existingLogs = Array.isArray(asset.maintenanceLogs) ? asset.maintenanceLogs : [];
+  const updatedLogs = [logEntry, ...existingLogs].slice(0, MAX_MAINTENANCE_LOGS_PER_ASSET);
+
+  return {
+    ...asset,
+    lastCompletedDate: completedDate,
+    ...(nextDueDate ? { nextDueDate } : {}),
+    maintenanceLogs: updatedLogs,
+    updatedAt: nowIso,
+  };
+}

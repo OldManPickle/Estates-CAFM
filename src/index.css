@@ -158,17 +158,224 @@
 .stagger-row-11 { animation-delay: 242ms; }
 .stagger-row-12 { animation-delay: 264ms; }
 
+@keyframes demoTourCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes demoTourSlideFromRight {
+  from {
+    opacity: 0;
+    transform: translateX(22px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes demoTourSlideFromLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-22px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes demoTourPulseRing {
+  0% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  70% {
+    opacity: 0;
+    transform: scale(1.16, 1.48);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.18, 1.52);
+  }
+}
+
+@keyframes demoTourPointerBob {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(4px);
+  }
+}
+
+.animate-demo-tour-enter {
+  animation: demoTourCardEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  will-change: transform, opacity;
+}
+
+.animate-demo-slide-right {
+  animation: demoTourSlideFromRight 0.24s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  will-change: transform, opacity;
+}
+
+.animate-demo-slide-left {
+  animation: demoTourSlideFromLeft 0.24s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  will-change: transform, opacity;
+}
+
+.animate-demo-pulse-ring {
+  animation: demoTourPulseRing 1.85s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.animate-demo-pointer-bob {
+  animation: demoTourPointerBob 1.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Subtle Overdue PPM Pulse & Compliance Status Transitions */
+@keyframes ppmOverdueBreath {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.24), 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(225, 29, 72, 0), 0 0 10px rgba(225, 29, 72, 0.16);
+  }
+}
+
+@keyframes ppmOverdueBreathDark {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.34), 0 1px 2px rgba(0, 0, 0, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(244, 63, 94, 0), 0 0 12px rgba(244, 63, 94, 0.24);
+  }
+}
+
+@keyframes ppmOverdueIconBreath {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes ppmDueSoonBreath {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.18);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(217, 119, 6, 0), 0 0 8px rgba(217, 119, 6, 0.12);
+  }
+}
+
+@keyframes ppmOverdueBannerBreath {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.18);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(225, 29, 72, 0), 0 0 14px rgba(225, 29, 72, 0.14);
+  }
+}
+
+@keyframes complianceStatusEnter {
+  from {
+    opacity: 0.7;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ppm-overdue-pulse {
+  animation: ppmOverdueBreath 2.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  transition:
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.dark .ppm-overdue-pulse {
+  animation: ppmOverdueBreathDark 2.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.ppm-overdue-pulse:hover {
+  transform: translateY(-0.5px);
+}
+
+.ppm-overdue-icon-pulse {
+  animation: ppmOverdueIconBreath 2.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.ppm-due-soon-pulse {
+  animation: ppmDueSoonBreath 3.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  transition:
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.ppm-overdue-banner-pulse {
+  animation: ppmOverdueBannerBreath 3.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.compliance-status-badge {
+  animation: complianceStatusEnter 0.2s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  transition:
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.compliance-status-badge:hover {
+  transform: translateY(-0.5px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-card-enter,
   .animate-row-enter,
   .animate-fadeIn,
-  .animate-scaleUp {
+  .animate-scaleUp,
+  .animate-demo-tour-enter,
+  .animate-demo-slide-right,
+  .animate-demo-slide-left,
+  .animate-demo-pulse-ring,
+  .animate-demo-pointer-bob,
+  .ppm-overdue-pulse,
+  .dark .ppm-overdue-pulse,
+  .ppm-overdue-icon-pulse,
+  .ppm-due-soon-pulse,
+  .ppm-overdue-banner-pulse,
+  .compliance-status-badge {
     animation: none !important;
   }
 
   .cafm-card-lift:hover,
   .cafm-card-lift:active,
-  .cafm-row-lift:hover {
+  .cafm-row-lift:hover,
+  .ppm-overdue-pulse:hover,
+  .compliance-status-badge:hover {
     transform: none !important;
   }
 }
@@ -288,8 +495,14 @@ html:has(body.modal-open) {
     border-color: #cbd5e1 !important;
   }
 
-  #asset-passport-modal-card .animate-pulse {
+  #asset-passport-modal-card .animate-pulse,
+  .ppm-overdue-pulse,
+  .ppm-overdue-icon-pulse,
+  .ppm-due-soon-pulse,
+  .ppm-overdue-banner-pulse,
+  .compliance-status-badge {
     animation: none !important;
+    box-shadow: none !important;
     opacity: 1 !important;
   }
 

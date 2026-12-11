@@ -241,7 +241,7 @@ export const extractPinCompanyId = (user: User | null): string | null => {
 export const isSuperAdminUser = (user: User | null): boolean => {
   if (!user || isPinUser(user)) return false;
   const email = (user.email || '').toLowerCase().trim();
-  return email === SUPER_ADMIN_EMAIL && user.emailVerified !== false;
+  return email === SUPER_ADMIN_EMAIL && user.emailVerified === true;
 };
 
 /**

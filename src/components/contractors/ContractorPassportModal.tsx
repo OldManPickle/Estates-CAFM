@@ -13,6 +13,7 @@ import {
   Clock, 
   Copy, 
   Check, 
+  CheckCircle2,
   Edit3, 
   Layers, 
   ArrowRight,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react';
 import { ContractorSupplier, AssetItem } from '../../types';
 import { doesAssetMatchContractor } from '../../utils/storage';
+import { isAssetPpmDueOrOverdue, isAssetPpmOverdue } from '../../utils/ppmCompletion';
 
 interface ContractorPassportModalProps {
   isOpen: boolean;
@@ -28,6 +30,8 @@ interface ContractorPassportModalProps {
   onClose: () => void;
   onEdit?: (contractor: ContractorSupplier) => void;
   onViewContractorAssets?: (companyName: string) => void;
+  onCompleteAssetPpm?: (asset: AssetItem, contractorName: string) => void;
+  onCompleteContractorPpms?: (contractor: ContractorSupplier, linkedAssets: AssetItem[]) => void;
 }
 
 export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = ({
@@ -37,6 +41,8 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
   onClose,
   onEdit,
   onViewContractorAssets,
+  onCompleteAssetPpm,
+  onCompleteContractorPpms,
 }) => {
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
@@ -351,25 +357,39 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
 
           {/* Assigned CAFM Assets List */}
           <div className="bg-white border-2 border-slate-200 rounded-xl p-4 space-y-3 shadow-xs">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-2">
                 <Layers className="w-4 h-4 text-blue-700" />
                 Equipment Assets Assigned ({assignedAssets.length})
               </h3>
-              {onViewContractorAssets && assignedAssets.length > 0 && (
-                <button
-                  id="view-all-assigned-assets-btn"
-                  type="button"
-                  onClick={() => {
-                    onViewContractorAssets(contractor.companyName);
-                    onClose();
-                  }}
-                  className="text-xs font-black text-blue-800 hover:text-blue-950 uppercase flex items-center gap-1 cursor-pointer"
-                >
-                  <span>Filter in Register</span>
-                  <ExternalLink className="w-3 h-3" />
-                </button>
-              )}
+              <div className="flex items-center gap-2 flex-wrap">
+                {onCompleteContractorPpms && assignedAssets.length > 0 && (
+                  <button
+                    id="contractor-passport-complete-all-btn"
+                    type="button"
+                    onClick={() => onCompleteContractorPpms(contractor, assignedAssets)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-[11px] font-bold transition cursor-pointer shadow-2xs"
+                    title={`Mark multiple PPMs done for ${contractor.companyName}`}
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Complete PPMs</span>
+                  </button>
+                )}
+                {onViewContractorAssets && assignedAssets.length > 0 && (
+                  <button
+                    id="view-all-assigned-assets-btn"
+                    type="button"
+                    onClick={() => {
+                      onViewContractorAssets(contractor.companyName);
+                      onClose();
+                    }}
+                    className="text-xs font-black text-blue-800 hover:text-blue-950 uppercase flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>Filter in Register</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
             </div>
 
             {assignedAssets.length === 0 ? (
@@ -377,23 +397,54 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
                 No CAFM assets are currently linked to {contractor.companyName}. You can assign equipment to this contractor in the Asset Register or when registering new plant.
               </p>
             ) : (
-              <div className="divide-y divide-slate-100 max-h-48 overflow-y-auto">
-                {assignedAssets.map((asset) => (
-                  <div key={asset.id} className="py-2 flex items-center justify-between gap-3 text-xs">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-blue-900">{asset.assetCode}</span>
-                        <span className="font-bold text-slate-800 truncate">{asset.assetDescription}</span>
+              <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto">
+                {assignedAssets.map((asset) => {
+                  const overdue = isAssetPpmOverdue(asset);
+                  const dueSoon = !overdue && isAssetPpmDueOrOverdue(asset, 30);
+
+                  return (
+                    <div key={asset.id} className="py-2 flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-blue-900">{asset.assetCode}</span>
+                          <span className="font-bold text-slate-800 truncate">{asset.assetDescription}</span>
+                        </div>
+                        <span className="text-[10px] text-slate-400 font-medium">
+                          {asset.building} • {asset.location || 'Location Not Specified'} • PPM: {asset.ppmFrequency}
+                        </span>
                       </div>
-                      <span className="text-[10px] text-slate-400 font-medium">
-                        {asset.building} • {asset.location || 'Location Not Specified'} • PPM: {asset.ppmFrequency}
-                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`font-mono tabular-nums text-[10px] font-bold px-2 py-0.5 rounded inline-flex items-center gap-1 ${
+                            overdue
+                              ? 'ppm-overdue-pulse bg-rose-50 text-rose-800 border border-rose-300'
+                              : dueSoon
+                              ? 'ppm-due-soon-pulse bg-amber-50 text-amber-900 border border-amber-300'
+                              : 'compliance-status-badge text-slate-600 bg-slate-100 border border-slate-200'
+                          }`}
+                        >
+                          {overdue && <AlertTriangle className="w-2.5 h-2.5 text-rose-600 ppm-overdue-icon-pulse" />}
+                          <span>
+                            {overdue
+                              ? `Overdue · ${asset.nextDueDate}`
+                              : `Due: ${asset.nextDueDate || 'Unscheduled'}`}
+                          </span>
+                        </span>
+                        {onCompleteAssetPpm && (
+                          <button
+                            type="button"
+                            onClick={() => onCompleteAssetPpm(asset, contractor.companyName)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded text-[11px] font-bold transition cursor-pointer"
+                            title={`Mark PPM done for ${asset.assetCode} and move next due date`}
+                          >
+                            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                            <span>Done</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <span className="font-mono text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded shrink-0">
-                      Due: {asset.nextDueDate}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

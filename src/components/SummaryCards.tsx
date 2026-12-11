@@ -282,24 +282,24 @@ export const SummaryCards: React.FC<SummaryCardsProps> = React.memo(({
                   <span>{stats.totalPhysicalAssets} Physical</span>
                 </span>
 
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-900/60">
+                <span className="compliance-status-badge inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-900/60 tabular-nums">
                   <span className="text-rose-600 dark:text-rose-400 font-semibold">Statutory:</span>
                   <span>{stats.statutoryAssets}</span>
                 </span>
 
                 {stats.overduePPM > 0 ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-100 dark:bg-red-950/70 text-red-900 dark:text-red-200 border border-red-300 dark:border-red-800 font-black">
-                    <AlertTriangle className="w-3 h-3 text-red-700 dark:text-red-400" />
+                  <span className="ppm-overdue-pulse inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-100 dark:bg-red-950/70 text-red-900 dark:text-red-200 border border-red-300 dark:border-red-800 font-black tabular-nums">
+                    <AlertTriangle className="w-3 h-3 text-red-700 dark:text-red-400 ppm-overdue-icon-pulse" />
                     <span>{stats.overduePPM} Overdue</span>
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-900/60">
+                  <span className="compliance-status-badge inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-900/60 tabular-nums">
                     <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                     <span>0 Overdue</span>
                   </span>
                 )}
 
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-200 border border-blue-200 dark:border-blue-900/60">
+                <span className="compliance-status-badge inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-200 border border-blue-200 dark:border-blue-900/60 tabular-nums">
                   <span className="text-blue-600 dark:text-blue-400 font-semibold">Compliance:</span>
                   <span>{stats.complianceRate}%</span>
                 </span>
@@ -573,11 +573,11 @@ export const SummaryCards: React.FC<SummaryCardsProps> = React.memo(({
             <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-semibold">
               <div>
                 {stats.overduePPMs > 0 ? (
-                  <span className="font-bold text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/60 border border-red-200/80 dark:border-red-800 px-2 py-0.5 rounded-md text-[11px] flex items-center gap-1 tabular-nums">
-                    <Clock className="w-3 h-3 text-red-600 dark:text-red-400" /> {stats.overduePPMs} Overdue
+                  <span className="ppm-overdue-pulse font-bold text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/60 border border-red-300 dark:border-red-800 px-2 py-0.5 rounded-md text-[11px] flex items-center gap-1 tabular-nums">
+                    <Clock className="w-3 h-3 text-red-600 dark:text-red-400 ppm-overdue-icon-pulse" /> {stats.overduePPMs} Overdue
                   </span>
                 ) : (
-                  <span className="text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-1 text-[11px]">
+                  <span className="compliance-status-badge text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-1 text-[11px]">
                     <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" /> 100% On Track
                   </span>
                 )}
@@ -588,7 +588,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = React.memo(({
                   e.stopPropagation();
                   onFilterDue(currentDueFilter === 'due_30_days' ? 'all' : 'due_30_days');
                 }}
-                className="text-amber-950 dark:text-amber-200 font-bold bg-amber-100 dark:bg-amber-950/80 hover:bg-amber-200 dark:hover:bg-amber-900/80 border border-amber-300 dark:border-amber-800 px-2 py-0.5 rounded-md text-[11px] flex items-center gap-1 shadow-2xs transition-colors cursor-pointer tabular-nums"
+                className={`${stats.dueSoonPPMs > 0 ? 'ppm-due-soon-pulse' : 'compliance-status-badge'} text-amber-950 dark:text-amber-200 font-bold bg-amber-100 dark:bg-amber-950/80 hover:bg-amber-200 dark:hover:bg-amber-900/80 border border-amber-300 dark:border-amber-800 px-2 py-0.5 rounded-md text-[11px] flex items-center gap-1 cursor-pointer tabular-nums`}
                 title="Filter by PPMs due in ≤30 days"
               >
                 <Clock className="w-3 h-3 text-amber-800 dark:text-amber-400" />
@@ -744,26 +744,26 @@ export const SummaryCards: React.FC<SummaryCardsProps> = React.memo(({
                     const overdueCount = rowTotal.overdueCount || 0;
 
                     let healthBadge = (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-transparent dark:border-emerald-800 uppercase">
+                      <span className="compliance-status-badge inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-transparent dark:border-emerald-800 uppercase">
                         <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" /> Optimal
                       </span>
                     );
 
                     if (overdueCount > 0) {
                       healthBadge = (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-red-100 dark:bg-red-950/70 text-red-800 dark:text-red-200 border border-transparent dark:border-red-800 uppercase">
-                          <Clock className="w-3 h-3 text-red-600 dark:text-red-400" /> {overdueCount} Overdue
+                        <span className="ppm-overdue-pulse inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-red-100 dark:bg-red-950/70 text-red-800 dark:text-red-200 border border-red-300/80 dark:border-red-800 uppercase tabular-nums">
+                          <Clock className="w-3 h-3 text-red-600 dark:text-red-400 ppm-overdue-icon-pulse" /> {overdueCount} Overdue
                         </span>
                       );
                     } else if (criticalCount > 0) {
                       healthBadge = (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-200 border border-transparent dark:border-rose-800 uppercase">
+                        <span className="compliance-status-badge inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-200 border border-transparent dark:border-rose-800 uppercase tabular-nums">
                           <Flame className="w-3 h-3 text-rose-600 dark:text-rose-400" /> {criticalCount} Critical
                         </span>
                       );
                     } else if (highCount > 0) {
                       healthBadge = (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-transparent dark:border-amber-800 uppercase">
+                        <span className="compliance-status-badge inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-transparent dark:border-amber-800 uppercase">
                           <AlertTriangle className="w-3 h-3 text-amber-700 dark:text-amber-400" /> High Care
                         </span>
                       );
@@ -810,7 +810,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = React.memo(({
                                   {cell.count}
                                 </span>
                                 {cell.overdueCount > 0 && (
-                                  <span className="w-2 h-2 rounded-full bg-red-600 shrink-0" title={`${cell.overdueCount} Overdue`} />
+                                  <span className="w-2 h-2 rounded-full bg-red-600 shrink-0 ppm-overdue-icon-pulse" title={`${cell.overdueCount} Overdue`} />
                                 )}
                               </div>
                               {cell.count > 0 && (
@@ -880,11 +880,12 @@ export const SummaryCards: React.FC<SummaryCardsProps> = React.memo(({
 
                   <td className="py-3 px-3 text-center">
                     {heatmapData.grandTotalOverdue > 0 ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-red-100 dark:bg-red-950/70 text-red-800 dark:text-red-200 border border-transparent dark:border-red-800 uppercase">
+                      <span className="ppm-overdue-pulse inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-red-100 dark:bg-red-950/70 text-red-800 dark:text-red-200 border border-red-300/80 dark:border-red-800 uppercase tabular-nums">
+                        <Clock className="w-3 h-3 text-red-600 dark:text-red-400 ppm-overdue-icon-pulse" />
                         {heatmapData.grandTotalOverdue} Total Overdue
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-transparent dark:border-emerald-800 uppercase">
+                      <span className="compliance-status-badge inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-transparent dark:border-emerald-800 uppercase">
                         <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" /> 100% Up to Date
                       </span>
                     )}

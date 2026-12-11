@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { BRAND_ICON_SRC, BRAND_NAME } from '../utils/branding';
 import { 
   X, 
   FileText, 
@@ -96,8 +97,12 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
         {/* Modal Top Header */}
         <div className="bg-slate-900 text-white px-5 sm:px-7 py-4 flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-950 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-lg bg-blue-700 text-white shrink-0 shadow-xs">
-              <FileText className="w-6 h-6" />
+            <div className="w-11 h-11 p-1 rounded-lg bg-white border border-slate-700 shrink-0 shadow-xs flex items-center justify-center">
+              <img
+                src={BRAND_ICON_SRC}
+                alt={BRAND_NAME}
+                className="w-full h-full object-contain"
+              />
             </div>
             <div>
               <div className="flex items-center gap-2">

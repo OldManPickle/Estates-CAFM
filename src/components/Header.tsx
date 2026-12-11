@@ -16,6 +16,7 @@ import {
   ArrowUpDown, 
   FileSpreadsheet, 
   Check, 
+  CheckCircle2,
   HardDrive, 
   QrCode, 
   Plus, 
@@ -37,6 +38,8 @@ import {
   Search
 } from 'lucide-react';
 import { User } from 'firebase/auth';
+import { BRAND_ICON_SRC, BRAND_NAME } from '../utils/branding';
+import { DEFAULT_COMPANY_ID } from '../utils/companyContext';
 import { 
   getUserInitials, 
   getUserDisplayName, 
@@ -61,11 +64,13 @@ interface HeaderProps {
   onOpenUserGuide?: () => void;
   onOpenBatchEdit: () => void;
   onCloneSelected?: () => void;
+  onCompleteSelectedPpms?: () => void;
   selectedCount: number;
-  activeView: 'table' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users' | 'companies';
-  setActiveView: (view: 'table' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users' | 'companies') => void;
+  activeView: 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users' | 'companies';
+  setActiveView: (view: 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users' | 'companies') => void;
   lastSaved?: Date;
   saveStatus?: 'saved' | 'saving';
+  currentMonthPpmCount?: number;
   contractorsCount?: number;
   activeCalloutsCount?: number;
   personalJobsOpenCount?: number;
@@ -85,6 +90,9 @@ interface HeaderProps {
   theme?: ThemeMode;
   onThemeChange?: (theme: ThemeMode) => void;
   onRetryCloudSync?: () => void;
+  isDemoMode?: boolean;
+  onExitDemo?: () => void;
+  highlightedTourView?: 'table' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | null;
 }
 
 export const Header: React.FC<HeaderProps> = React.memo(({
@@ -102,11 +110,13 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   onOpenUserGuide,
   onOpenBatchEdit,
   onCloneSelected,
+  onCompleteSelectedPpms,
   selectedCount,
   activeView,
   setActiveView,
   lastSaved,
   saveStatus = 'saved',
+  currentMonthPpmCount = 0,
   contractorsCount = 0,
   activeCalloutsCount = 0,
   personalJobsOpenCount = 0,
@@ -126,6 +136,9 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   theme = 'system',
   onThemeChange,
   onRetryCloudSync,
+  isDemoMode = false,
+  onExitDemo,
+  highlightedTourView = null,
 }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCompanySwitcherOpen, setIsCompanySwitcherOpen] = useState(false);
@@ -166,13 +179,13 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           <div className="flex items-center justify-between lg:justify-start gap-3 flex-wrap">
             <div className="flex items-center gap-2.5">
               <img
-                src="/favicon.ico"
-                alt="Estates CAFM"
-                className="h-9 w-9 rounded-lg object-cover shadow-2xs shrink-0 border border-slate-200 dark:border-slate-700 bg-white"
+                src={BRAND_ICON_SRC}
+                alt={BRAND_NAME}
+                className="h-9 w-9 rounded-lg object-contain p-0.5 shadow-2xs shrink-0 border border-slate-200 dark:border-slate-700 bg-white"
               />
               <div className="flex items-center gap-2">
-                <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white">
-                  Estates CAFM
+                <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
+                  {BRAND_NAME}
                 </h1>
                 {user && isSuperAdmin && onSwitchCompany ? (
                   <div className="relative" ref={companySwitcherRef}>
@@ -186,7 +199,16 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-blue-900 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded-lg transition cursor-pointer max-w-[220px]"
                       title="Switch isolated company workspace (Super Admin)"
                     >
-                      <Building2 className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
+                      {activeCompany?.id === DEFAULT_COMPANY_ID ? (
+                        <img
+                          src={BRAND_ICON_SRC}
+                          alt=""
+                          aria-hidden="true"
+                          className="w-4 h-4 rounded-xs object-contain bg-white p-0.5 shrink-0"
+                        />
+                      ) : (
+                        <Building2 className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
+                      )}
                       <span className="truncate">{activeCompany?.name || 'Primary Workspace'}</span>
                       <ChevronDown className={`w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0 transition-transform ${isCompanySwitcherOpen ? 'rotate-180' : ''}`} />
                     </button>
@@ -271,6 +293,14 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                       </div>
                     )}
                   </div>
+                ) : isDemoMode && activeCompany ? (
+                  <div
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-blue-900 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 rounded-lg max-w-[230px]"
+                    title="Goodenough College Interactive Live Demo (Read-Only)"
+                  >
+                    <Building2 className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
+                    <span className="truncate">{activeCompany.name}</span>
+                  </div>
                 ) : user && activeCompany ? (
                   <div
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg max-w-[200px]"
@@ -283,7 +313,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               </div>
             </div>
 
-            {/* Status & Control Pills */}
+            {/* Status & Control Pills (hidden in Demo Mode) */}
+            {!isDemoMode && (
             <div className="flex items-center gap-2 flex-wrap">
               {/* Storage Saved Status */}
               <div 
@@ -378,6 +409,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 )}
               </button>
             </div>
+            )}
           </div>
 
           {/* Controls & Action Buttons */}
@@ -388,23 +420,47 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               <button
                 id="view-table-btn"
                 onClick={() => setActiveView('table')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
+                className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
                   activeView === 'table'
                     ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
+                } ${highlightedTourView === 'table' ? 'z-10 text-blue-800 dark:text-sky-300' : ''}`}
               >
                 <TableProperties className="w-3.5 h-3.5" />
                 <span>Register</span>
               </button>
               <button
-                id="view-risk-intelligence-btn"
-                onClick={() => setActiveView('risk-intelligence')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
-                  activeView === 'risk-intelligence'
+                id="view-ppm-schedule-btn"
+                onClick={() => setActiveView('ppm-schedule')}
+                className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                  activeView === 'ppm-schedule'
                     ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
+                title="Rolling 12-Month PPM Schedule grouped by linked servicing company"
+              >
+                <CalendarRange className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                <span>PPM Schedule</span>
+                {currentMonthPpmCount > 0 && (
+                  <span
+                    className={`px-1.5 py-0.2 rounded text-[10px] font-semibold font-mono tabular-nums ${
+                      activeView === 'ppm-schedule'
+                        ? 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300'
+                        : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {currentMonthPpmCount}
+                  </span>
+                )}
+              </button>
+              <button
+                id="view-risk-intelligence-btn"
+                onClick={() => setActiveView('risk-intelligence')}
+                className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
+                  activeView === 'risk-intelligence'
+                    ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                } ${highlightedTourView === 'risk-intelligence' ? 'z-10 text-blue-800 dark:text-sky-300' : ''}`}
                 title="Estate Compliance & Risk Intelligence, BSRIA Risk Matrix & SFG20 Health Analytics"
               >
                 <Activity className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
@@ -413,11 +469,11 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               <button
                 id="view-contractors-btn"
                 onClick={() => setActiveView('contractors')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
+                className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
                   activeView === 'contractors'
                     ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
+                } ${highlightedTourView === 'contractors' ? 'z-10 text-blue-800 dark:text-sky-300' : ''}`}
               >
                 <Users className="w-3.5 h-3.5" />
                 <span>Contractors</span>
@@ -435,11 +491,11 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               <button
                 id="view-callouts-btn"
                 onClick={() => setActiveView('callouts')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
+                className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
                   activeView === 'callouts'
                     ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
+                } ${highlightedTourView === 'callouts' ? 'z-10 text-blue-800 dark:text-sky-300' : ''}`}
                 title="Reactive Maintenance Callout Log & Ongoing Defect Tracking"
               >
                 <PhoneCall className="w-3.5 h-3.5 text-rose-500" />
@@ -458,11 +514,11 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               <button
                 id="view-my-jobs-btn"
                 onClick={() => setActiveView('my-jobs')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   activeView === 'my-jobs'
                     ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
+                } ${highlightedTourView === 'my-jobs' ? 'z-10 text-blue-800 dark:text-sky-300' : ''}`}
                 title="Private Personal Job Tracker (Aware, Started, Ongoing, Completed)"
               >
                 <ClipboardList className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
@@ -480,30 +536,32 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 )}
               </button>
 
-              <button
-                id="view-changelog-btn"
-                onClick={() => setActiveView('changelog')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
-                  activeView === 'changelog'
-                    ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
-                title="CAFM Audit Change Log & Activity Stream"
-              >
-                <History className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                <span>Change Log</span>
-                {changeCount !== undefined && changeCount > 0 && (
-                  <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
+              {!isDemoMode && (
+                <button
+                  id="view-changelog-btn"
+                  onClick={() => setActiveView('changelog')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-all cursor-pointer ${
                     activeView === 'changelog'
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300'
-                  }`}>
-                    {changeCount}
-                  </span>
-                )}
-              </button>
+                      ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                  title="CAFM Audit Change Log & Activity Stream"
+                >
+                  <History className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                  <span>Change Log</span>
+                  {changeCount !== undefined && changeCount > 0 && (
+                    <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
+                      activeView === 'changelog'
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300'
+                    }`}>
+                      {changeCount}
+                    </span>
+                  )}
+                </button>
+              )}
 
-              {isAdmin && (
+              {!isDemoMode && isAdmin && (
                 <button
                   id="view-admin-users-btn"
                   onClick={() => setActiveView('users')}
@@ -530,7 +588,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 </button>
               )}
 
-              {isSuperAdmin && (
+              {!isDemoMode && user && isSuperAdmin && (
                 <button
                   id="view-superadmin-companies-btn"
                   onClick={() => setActiveView('companies')}
@@ -558,9 +616,22 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               )}
             </div>
 
-            {/* Batch Edit & Clone when items selected */}
+            {/* Batch Edit, Complete PPM & Clone when items selected */}
             {selectedCount > 0 && (
-              <div className="flex items-center gap-1.5 bg-blue-50/70 border border-blue-200/80 rounded-lg p-0.5">
+              <div className="flex items-center gap-1.5 bg-blue-50/70 dark:bg-slate-800 border border-blue-200/80 dark:border-slate-700 rounded-lg p-0.5">
+                {onCompleteSelectedPpms && (
+                  <button
+                    id="header-complete-ppm-btn"
+                    type="button"
+                    onClick={onCompleteSelectedPpms}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
+                    title={`Mark PPM done for ${selectedCount} selected asset${selectedCount > 1 ? 's' : ''}`}
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Mark PPM Done ({selectedCount})</span>
+                  </button>
+                )}
+
                 {onCloneSelected && (
                   <button
                     id="header-clone-btn"
@@ -791,7 +862,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                       </button>
                     )}
 
-                    {onOpenCloudSync && (
+                    {!isDemoMode && onOpenCloudSync && (
                       <button
                         id="header-database-snapshots-btn"
                         onClick={() => {
@@ -860,20 +931,33 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               </button>
             )}
 
-            {/* Restore Cloud Backup / Reset Defaults */}
-            <button
-              id="reset-defaults-btn"
-              onClick={onReset}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-sky-800 dark:text-sky-300 hover:text-sky-950 dark:hover:text-sky-100 bg-sky-50 dark:bg-sky-950/70 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-300 dark:border-sky-800 rounded-lg transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-95"
-              title="Restore from Latest Online Cloud Backup (or Baseline Register)"
-            >
-              <CloudDownload className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
-              <span className="hidden xl:inline">Restore Cloud Backup</span>
-            </button>
+            {/* Restore Cloud Backup / Reset Defaults (hidden in Demo Mode) */}
+            {!isDemoMode && (
+              <button
+                id="reset-defaults-btn"
+                onClick={onReset}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-sky-800 dark:text-sky-300 hover:text-sky-950 dark:hover:text-sky-100 bg-sky-50 dark:bg-sky-950/70 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-300 dark:border-sky-800 rounded-lg transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-95"
+                title="Restore from Latest Online Cloud Backup (or Baseline Register)"
+              >
+                <CloudDownload className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
+                <span className="hidden xl:inline">Restore Cloud Backup</span>
+              </button>
+            )}
 
             {/* User Account Profile & Dual Sign-in */}
             <div className="flex items-center gap-1.5 pl-1.5 border-l border-slate-200 dark:border-slate-700">
-              {user ? (
+              {isDemoMode ? (
+                <button
+                  id="header-exit-demo-btn"
+                  type="button"
+                  onClick={onExitDemo}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="Exit Live Demo and return to Sign In"
+                >
+                  <LogOut className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                  <span>Sign In</span>
+                </button>
+              ) : user ? (
                 <div className="flex items-center gap-1.5">
                   <button
                     id="user-profile-btn"

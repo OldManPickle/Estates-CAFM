@@ -1,5 +1,6 @@
 import React, { ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, ShieldAlert } from 'lucide-react';
+import { BRAND_ICON_SRC, BRAND_NAME } from '../utils/branding';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -93,9 +94,16 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               )}
             </div>
             <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                Estates CAFM Recovery
-              </p>
+              <div className="flex items-center gap-1.5">
+                <img
+                  src={BRAND_ICON_SRC}
+                  alt={BRAND_NAME}
+                  className="w-4 h-4 rounded-xs object-contain bg-white border border-slate-200 dark:border-slate-700 p-0.5 shrink-0"
+                />
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  {BRAND_NAME} Recovery
+                </p>
+              </div>
               <h1 className="text-lg font-bold text-slate-900 dark:text-white mt-0.5">
                 {isQuotaError
                   ? 'Cloud Daily Quota Reached'

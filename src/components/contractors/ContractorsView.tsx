@@ -34,6 +34,7 @@ import * as XLSX from 'xlsx';
 import { STANDARD_TRADES } from './ContractorModal';
 import { SFG20_CODES, getSFG20Code } from '../../utils/sfg20Codes';
 import { doesAssetMatchContractor } from '../../utils/storage';
+import { isAssetPpmDueOrOverdue } from '../../utils/ppmCompletion';
 
 // Direct mapping of approved contractor trades to standard SFG20 discipline codes
 const TRADE_TO_SFG20_CODES: Record<string, string[]> = {
@@ -98,6 +99,7 @@ interface ContractorsViewProps {
   onOpenEmergencyDirectory: () => void;
   onViewContractorAssets: (companyName: string) => void;
   onViewContractorDetails?: (contractor: ContractorSupplier) => void;
+  onCompleteContractorPpms?: (contractor: ContractorSupplier, linkedAssets: AssetItem[]) => void;
 }
 
 export const ContractorsView: React.FC<ContractorsViewProps> = ({
@@ -111,6 +113,7 @@ export const ContractorsView: React.FC<ContractorsViewProps> = ({
   onOpenEmergencyDirectory,
   onViewContractorAssets,
   onViewContractorDetails,
+  onCompleteContractorPpms,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTrade, setSelectedTrade] = useState<string>('all');
@@ -120,30 +123,45 @@ export const ContractorsView: React.FC<ContractorsViewProps> = ({
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Map asset counts and SFG20 codes per contractor using unified contractor matching
-  const { assetCountByContractorKey, contractorSfg20CodesByKey } = useMemo(() => {
+  // Map asset counts, linked assets, due counts, and SFG20 codes per contractor
+  const {
+    assetCountByContractorKey,
+    linkedAssetsByContractorKey,
+    dueCountByContractorKey,
+    contractorSfg20CodesByKey,
+  } = useMemo(() => {
     const counts: Record<string, number> = {};
+    const linkedMap: Record<string, AssetItem[]> = {};
+    const dueCounts: Record<string, number> = {};
     const sfgMap = new Map<string, Set<string>>();
 
     for (const c of contractors) {
       const key = c.companyName.trim().toLowerCase();
-      let count = 0;
+      const matchedAssets: AssetItem[] = [];
+      let dueCount = 0;
       const codes = new Set<string>();
 
       for (const a of assets) {
         if (doesAssetMatchContractor(a.assignedTo, c.companyName)) {
-          count += 1;
+          matchedAssets.push(a);
+          if (isAssetPpmDueOrOverdue(a, 30)) {
+            dueCount += 1;
+          }
           const code = (a.sfg20Code || getSFG20Code(a.assetSystem)).toUpperCase();
           codes.add(code);
         }
       }
 
-      counts[key] = count;
+      counts[key] = matchedAssets.length;
+      linkedMap[key] = matchedAssets;
+      dueCounts[key] = dueCount;
       sfgMap.set(key, codes);
     }
 
     return {
       assetCountByContractorKey: counts,
+      linkedAssetsByContractorKey: linkedMap,
+      dueCountByContractorKey: dueCounts,
       contractorSfg20CodesByKey: sfgMap,
     };
   }, [contractors, assets]);
@@ -898,7 +916,7 @@ export const ContractorsView: React.FC<ContractorsViewProps> = ({
                 </div>
 
                 {/* Footer Actions */}
-                <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                <div className="pt-4 mt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                   {/* Linked Assets Pill / Button */}
                   <button
                     type="button"
@@ -915,7 +933,24 @@ export const ContractorsView: React.FC<ContractorsViewProps> = ({
                     <ArrowRight className="w-3 h-3 ml-0.5 opacity-70" />
                   </button>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {onCompleteContractorPpms && assetCount > 0 && (() => {
+                      const cKey = c.companyName.trim().toLowerCase();
+                      const linked = linkedAssetsByContractorKey[cKey] || [];
+                      const dueCount = dueCountByContractorKey[cKey] || 0;
+                      return (
+                        <button
+                          id={`complete-contractor-ppm-btn-${c.id}`}
+                          type="button"
+                          onClick={() => onCompleteContractorPpms(c, linked)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition cursor-pointer shadow-2xs whitespace-nowrap"
+                          title={`Mark PPMs done for ${c.companyName} (${dueCount > 0 ? `${dueCount} due/overdue` : `${assetCount} linked`})`}
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>{dueCount > 0 ? `PPM Done (${dueCount})` : 'PPM Done'}</span>
+                        </button>
+                      );
+                    })()}
                     <button
                       id={`view-info-btn-${c.id}`}
                       type="button"
@@ -1078,6 +1113,22 @@ export const ContractorsView: React.FC<ContractorsViewProps> = ({
                       {/* Actions */}
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
+                          {onCompleteContractorPpms && assetCount > 0 && (() => {
+                            const cKey = c.companyName.trim().toLowerCase();
+                            const linked = linkedAssetsByContractorKey[cKey] || [];
+                            const dueCount = dueCountByContractorKey[cKey] || 0;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => onCompleteContractorPpms(c, linked)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition cursor-pointer whitespace-nowrap"
+                                title={`Mark PPMs done for ${c.companyName}`}
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>{dueCount > 0 ? `Done (${dueCount})` : 'PPM Done'}</span>
+                              </button>
+                            );
+                          })()}
                           <button
                             type="button"
                             onClick={() => onViewContractorDetails ? onViewContractorDetails(c) : onEditContractor(c)}

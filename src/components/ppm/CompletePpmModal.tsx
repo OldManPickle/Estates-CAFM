@@ -1,0 +1,665 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  ArrowRight,
+  CalendarCheck2,
+  Check,
+  CheckCircle2,
+  Search,
+  X,
+} from 'lucide-react';
+import {
+  calculateNextDueDateFromFrequency,
+  CompletePpmPayload,
+  formatShortUkDate,
+  getTodayIsoDate,
+  isAssetPpmDueOrOverdue,
+  isAssetPpmOverdue,
+  isValidIsoDate,
+  PPM_CONDITION_OPTIONS,
+  PpmCompletionTarget,
+  PpmScheduleAdvancementMode,
+} from '../../utils/ppmCompletion';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+
+interface CompletePpmModalProps {
+  target: PpmCompletionTarget | null;
+  currentUserName: string;
+  onClose: () => void;
+  onConfirm: (payload: CompletePpmPayload) => Promise<void> | void;
+}
+
+export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
+  target,
+  currentUserName,
+  onClose,
+  onConfirm,
+}) => {
+  const isOpen = Boolean(target && target.assets.length > 0);
+  useBodyScrollLock(isOpen);
+
+  const [completedDate, setCompletedDate] = useState<string>(() => getTodayIsoDate());
+  const [scheduleMode, setScheduleMode] = useState<PpmScheduleAdvancementMode>('from_completion');
+  const [performedBy, setPerformedBy] = useState<string>('');
+  const [workOrderNumber, setWorkOrderNumber] = useState<string>('');
+  const [conditionFound, setConditionFound] = useState<string>(PPM_CONDITION_OPTIONS[0]);
+  const [notes, setNotes] = useState<string>('');
+  const [useCustomNextDue, setUseCustomNextDue] = useState<boolean>(false);
+  const [customNextDueDate, setCustomNextDueDate] = useState<string>('');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [assetSearch, setAssetSearch] = useState<string>('');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  // Initialize form whenever a new completion target opens
+  useEffect(() => {
+    if (!target || target.assets.length === 0) return;
+
+    const today = getTodayIsoDate();
+    setCompletedDate(today);
+    setScheduleMode(target.defaultScheduleMode || 'from_completion');
+
+    const defaultActor =
+      target.defaultPerformedBy ||
+      (target.assets.length === 1 ? target.assets[0].assignedTo : '') ||
+      currentUserName ||
+      'Estates Team';
+    setPerformedBy(defaultActor);
+    setWorkOrderNumber('');
+    setConditionFound(PPM_CONDITION_OPTIONS[0]);
+    setNotes('');
+    setUseCustomNextDue(false);
+    setCustomNextDueDate('');
+    setAssetSearch('');
+    setErrorMessage(null);
+    setIsSubmitting(false);
+
+    if (target.mode === 'single' || target.assets.length === 1) {
+      setSelectedIds(new Set([target.assets[0].id]));
+    } else if (target.initialSelectedAssetIds && target.initialSelectedAssetIds.length > 0) {
+      setSelectedIds(new Set(target.initialSelectedAssetIds));
+    } else {
+      const dueOrOverdueIds = target.assets
+        .filter((a) => isAssetPpmDueOrOverdue(a, 30))
+        .map((a) => a.id);
+      if (dueOrOverdueIds.length > 0) {
+        setSelectedIds(new Set(dueOrOverdueIds));
+      } else {
+        setSelectedIds(new Set(target.assets.map((a) => a.id)));
+      }
+    }
+  }, [target, currentUserName]);
+
+  // Close on Escape
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSubmitting) {
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isSubmitting, onClose]);
+
+  const isBulkMode = Boolean(target && (target.mode === 'bulk' || target.assets.length > 1));
+  const singleAsset = target && target.assets.length === 1 ? target.assets[0] : null;
+
+  const singleCalculatedNextDue = useMemo(() => {
+    if (!singleAsset) return '';
+    return calculateNextDueDateFromFrequency(
+      completedDate,
+      singleAsset.ppmFrequency,
+      singleAsset.nextDueDate,
+      scheduleMode
+    );
+  }, [singleAsset, completedDate, scheduleMode]);
+
+  // Keep custom override date synced when toggled on
+  useEffect(() => {
+    if (useCustomNextDue && !customNextDueDate && singleCalculatedNextDue) {
+      setCustomNextDueDate(singleCalculatedNextDue);
+    }
+  }, [useCustomNextDue, customNextDueDate, singleCalculatedNextDue]);
+
+  const dueCount = useMemo(() => {
+    if (!target) return 0;
+    return target.assets.filter((a) => isAssetPpmDueOrOverdue(a, 30)).length;
+  }, [target]);
+
+  const filteredBulkAssets = useMemo(() => {
+    if (!target) return [];
+    const q = assetSearch.trim().toLowerCase();
+    const list = q
+      ? target.assets.filter((a) =>
+          [a.assetCode, a.assetDescription, a.building, a.location, a.assignedTo, a.ppmFrequency]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase()
+            .includes(q)
+        )
+      : target.assets;
+
+    // Sort overdue -> due soon -> assetCode
+    return [...list].sort((a, b) => {
+      const aRank = isAssetPpmOverdue(a) ? 0 : isAssetPpmDueOrOverdue(a, 30) ? 1 : 2;
+      const bRank = isAssetPpmOverdue(b) ? 0 : isAssetPpmDueOrOverdue(b, 30) ? 1 : 2;
+      if (aRank !== bRank) return aRank - bRank;
+      return (a.assetCode || '').localeCompare(b.assetCode || '');
+    });
+  }, [target, assetSearch]);
+
+  if (!isOpen || !target) return null;
+
+  const toggleAssetId = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+    setErrorMessage(null);
+  };
+
+  const handleSelectAll = () => {
+    setSelectedIds(new Set(target.assets.map((a) => a.id)));
+    setErrorMessage(null);
+  };
+
+  const handleSelectDueOnly = () => {
+    const dueIds = target.assets
+      .filter((a) => isAssetPpmDueOrOverdue(a, 30))
+      .map((a) => a.id);
+    setSelectedIds(new Set(dueIds));
+    setErrorMessage(null);
+  };
+
+  const handleClearSelection = () => {
+    setSelectedIds(new Set());
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+
+    if (!isValidIsoDate(completedDate)) {
+      setErrorMessage('Please enter a valid completion date.');
+      return;
+    }
+
+    const assetIds = Array.from(selectedIds);
+    if (assetIds.length === 0) {
+      setErrorMessage('Select at least one asset to mark as PPM done.');
+      return;
+    }
+
+    if (!isBulkMode && useCustomNextDue && !isValidIsoDate(customNextDueDate)) {
+      setErrorMessage('Please enter a valid custom next due date or disable the override.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await onConfirm({
+        assetIds,
+        completedDate,
+        scheduleMode,
+        performedBy: performedBy.trim() || currentUserName || 'Estates Team',
+        workOrderNumber: workOrderNumber.trim() || undefined,
+        conditionFound,
+        notes: notes.trim(),
+        overrideNextDueDate: !isBulkMode && useCustomNextDue ? customNextDueDate : undefined,
+      });
+      onClose();
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Unable to save PPM completion.');
+      setIsSubmitting(false);
+    }
+  };
+
+  const selectedCount = selectedIds.size;
+
+  return (
+    <div
+      id="complete-ppm-modal-overlay"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-5 bg-slate-950/65 backdrop-blur-xs overflow-y-auto"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !isSubmitting) {
+          onClose();
+        }
+      }}
+    >
+      <div
+        id="complete-ppm-modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="complete-ppm-modal-title"
+        className="w-full max-w-2xl max-h-[92vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl flex flex-col overflow-hidden my-auto text-slate-900 dark:text-slate-100"
+      >
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 bg-slate-50/70 dark:bg-slate-950/50">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="p-2 rounded-lg bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-400 shrink-0">
+              <CalendarCheck2 className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h3
+                id="complete-ppm-modal-title"
+                className="text-base font-bold text-slate-900 dark:text-white leading-snug truncate"
+              >
+                {target.title ||
+                  (isBulkMode
+                    ? 'Mark Grouped PPMs Done'
+                    : `Mark PPM Done · ${singleAsset?.assetCode || ''}`)}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                {target.subtitle ||
+                  (singleAsset
+                    ? `${singleAsset.assetDescription} · ${singleAsset.building || 'Site-wide'}`
+                    : `${target.assets.length} linked assets · Automatically advances each asset's next due date`)}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSubmitting}
+            aria-label="Close PPM completion dialog"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Form Body */}
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="p-5 overflow-y-auto space-y-4">
+            {/* Next Due Date Calculation Mode Toggle */}
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div>
+                <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  Next Due Date Calculation
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  {scheduleMode === 'from_completion'
+                    ? 'Advances forward from the completion date by each asset’s PPM frequency.'
+                    : 'Advances from the original scheduled due date to preserve fixed statutory anniversaries.'}
+                </div>
+              </div>
+
+              <div
+                role="radiogroup"
+                aria-label="Next due date calculation mode"
+                className="inline-flex items-center p-0.5 bg-slate-200/80 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0 self-start sm:self-center"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={scheduleMode === 'from_completion'}
+                  onClick={() => setScheduleMode('from_completion')}
+                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                    scheduleMode === 'from_completion'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  From Completion
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={scheduleMode === 'fixed_schedule'}
+                  onClick={() => setScheduleMode('fixed_schedule')}
+                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                    scheduleMode === 'fixed_schedule'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  Fixed Schedule
+                </button>
+              </div>
+            </div>
+
+            {/* Single-Asset Next-Due Preview Strip */}
+            {!isBulkMode && singleAsset && (
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono font-bold text-slate-900 dark:text-white">
+                      {singleAsset.assetCode}
+                    </span>
+                    <span className="text-slate-300 dark:text-slate-700">·</span>
+                    <span className="text-slate-600 dark:text-slate-300 font-medium">
+                      {singleAsset.ppmFrequency} cycle
+                    </span>
+                    {singleAsset.sfg20Code && (
+                      <>
+                        <span className="text-slate-300 dark:text-slate-700">·</span>
+                        <span className="font-mono text-slate-500 dark:text-slate-400">
+                          {singleAsset.sfg20Code}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 font-mono tabular-nums text-xs">
+                    <span className="text-slate-500 dark:text-slate-400">
+                      {formatShortUkDate(singleAsset.nextDueDate)}
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                      {useCustomNextDue && isValidIsoDate(customNextDueDate)
+                        ? formatShortUkDate(customNextDueDate)
+                        : singleCalculatedNextDue
+                        ? formatShortUkDate(singleCalculatedNextDue)
+                        : 'Unchanged'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={useCustomNextDue}
+                      onChange={(e) => setUseCustomNextDue(e.target.checked)}
+                      className="rounded border-slate-300 dark:border-slate-600 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                    />
+                    <span>Override auto-calculated next due date</span>
+                  </label>
+
+                  {useCustomNextDue && (
+                    <input
+                      type="date"
+                      value={customNextDueDate}
+                      onChange={(e) => setCustomNextDueDate(e.target.value)}
+                      className="px-2.5 py-1 text-xs font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-white focus:outline-none focus:border-emerald-600"
+                    />
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Grouped Asset Checklist */}
+            {isBulkMode && (
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+                <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950/50 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="relative flex-1 min-w-[180px]">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={assetSearch}
+                      onChange={(e) => setAssetSearch(e.target.value)}
+                      placeholder="Filter assets in this batch..."
+                      className="w-full pl-8 pr-2.5 py-1 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-1.5 text-[11px] font-medium shrink-0">
+                    {dueCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleSelectDueOnly}
+                        className="px-2 py-1 rounded-md text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800/80 transition-colors cursor-pointer"
+                      >
+                        Due / Overdue ({dueCount})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleSelectAll}
+                      className="px-2 py-1 rounded-md text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+                    >
+                      All ({target.assets.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearSelection}
+                      className="px-2 py-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
+                <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
+                  {filteredBulkAssets.length === 0 ? (
+                    <div className="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                      No assets match &ldquo;{assetSearch}&rdquo;
+                    </div>
+                  ) : (
+                    filteredBulkAssets.map((asset) => {
+                      const isChecked = selectedIds.has(asset.id);
+                      const overdue = isAssetPpmOverdue(asset);
+                      const dueSoon = !overdue && isAssetPpmDueOrOverdue(asset, 30);
+                      const nextDate = calculateNextDueDateFromFrequency(
+                        completedDate,
+                        asset.ppmFrequency,
+                        asset.nextDueDate,
+                        scheduleMode
+                      );
+
+                      return (
+                        <label
+                          key={asset.id}
+                          className={`px-3.5 py-2.5 flex items-start justify-between gap-3 text-xs cursor-pointer transition-colors ${
+                            isChecked
+                              ? 'bg-emerald-50/40 dark:bg-emerald-950/20'
+                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => toggleAssetId(asset.id)}
+                              className="mt-0.5 rounded border-slate-300 dark:border-slate-600 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <span className="font-mono font-semibold text-slate-900 dark:text-white">
+                                  {asset.assetCode}
+                                </span>
+                                <span className="text-slate-700 dark:text-slate-200 truncate">
+                                  {asset.assetDescription}
+                                </span>
+                              </div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                <span>
+                                  {asset.building || 'Site-wide'} · {asset.ppmFrequency}
+                                </span>
+                                {overdue && (
+                                  <span className="ppm-overdue-pulse inline-flex items-center px-1.5 py-0.2 rounded bg-rose-50 dark:bg-rose-950/70 border border-rose-200 dark:border-rose-800/80 font-semibold text-[10px] text-rose-700 dark:text-rose-300">
+                                    Overdue
+                                  </span>
+                                )}
+                                {dueSoon && (
+                                  <span className="ppm-due-soon-pulse inline-flex items-center px-1.5 py-0.2 rounded bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/80 font-semibold text-[10px] text-amber-800 dark:text-amber-300">
+                                    Due Soon
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="text-right font-mono tabular-nums text-[11px] shrink-0">
+                            <div className="text-slate-400 dark:text-slate-500">
+                              {formatShortUkDate(asset.nextDueDate)}
+                            </div>
+                            <div
+                              className={
+                                isChecked
+                                  ? 'font-semibold text-emerald-700 dark:text-emerald-400'
+                                  : 'text-slate-400 dark:text-slate-600'
+                              }
+                            >
+                              → {nextDate ? formatShortUkDate(nextDate) : 'Unchanged'}
+                            </div>
+                          </div>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Sign-Off Details Form */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label
+                  htmlFor="ppm-completion-date"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                >
+                  Completion Date
+                </label>
+                <input
+                  id="ppm-completion-date"
+                  type="date"
+                  required
+                  value={completedDate}
+                  onChange={(e) => setCompletedDate(e.target.value)}
+                  className="w-full px-3 py-2 text-xs sm:text-sm font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:border-emerald-600"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="ppm-performed-by"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                >
+                  Performed By / Contractor
+                </label>
+                <input
+                  id="ppm-performed-by"
+                  type="text"
+                  maxLength={120}
+                  value={performedBy}
+                  onChange={(e) => setPerformedBy(e.target.value)}
+                  placeholder="Engineer or servicing company name"
+                  className="w-full px-3 py-2 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="ppm-condition-found"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                >
+                  Condition Found
+                </label>
+                <select
+                  id="ppm-condition-found"
+                  value={conditionFound}
+                  onChange={(e) => setConditionFound(e.target.value)}
+                  className="w-full px-3 py-2 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:border-emerald-600"
+                >
+                  {PPM_CONDITION_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="ppm-work-order-ref"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                >
+                  Work Order / Certificate Ref{' '}
+                  <span className="font-normal text-slate-400">(optional)</span>
+                </label>
+                <input
+                  id="ppm-work-order-ref"
+                  type="text"
+                  maxLength={64}
+                  value={workOrderNumber}
+                  onChange={(e) => setWorkOrderNumber(e.target.value)}
+                  placeholder="e.g. WO-2026-0412 or Cert #884"
+                  className="w-full px-3 py-2 text-xs sm:text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="ppm-completion-notes"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+              >
+                Completion Notes &amp; Sign-Off Summary
+              </label>
+              <textarea
+                id="ppm-completion-notes"
+                rows={3}
+                maxLength={600}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Record inspection results, test readings, parts replaced, or follow-up actions..."
+                className="w-full px-3 py-2 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 resize-y"
+              />
+            </div>
+
+            {errorMessage && (
+              <div
+                role="alert"
+                className="rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/50 px-3 py-2 text-xs font-medium text-rose-700 dark:text-rose-300"
+              >
+                {errorMessage}
+              </div>
+            )}
+          </div>
+
+          {/* Modal Footer */}
+          <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+              {isBulkMode
+                ? `${selectedCount} of ${target.assets.length} assets selected`
+                : 'Logs history & moves next due date'}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={isSubmitting}
+                className="px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                id="confirm-ppm-complete-btn"
+                type="submit"
+                disabled={isSubmitting || selectedCount === 0}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer"
+              >
+                {isSubmitting ? (
+                  <>
+                    <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  <>
+                    {isBulkMode ? (
+                      <Check className="w-3.5 h-3.5" />
+                    ) : (
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {isBulkMode
+                        ? `Mark ${selectedCount} ${selectedCount === 1 ? 'PPM' : 'PPMs'} Done`
+                        : 'Confirm PPM Done'}
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { AssetItem } from '../types';
 import { generateQrDataUrl, renderAssetStickerPng, getAssetScanUrl } from '../utils/qrCodeGenerator';
 import { toNaturalLanguageSystem } from '../utils/assetSystems';
+import { BRAND_ICON_SRC, BRAND_NAME } from '../utils/branding';
 import {
   X,
   Printer,
@@ -109,8 +110,12 @@ export const QRStickerModal: React.FC<QRStickerModalProps> = ({
         {/* Modal Header (Hidden on Print) */}
         <div className="bg-blue-900 text-white px-5 py-4 flex items-center justify-between gap-3 border-b-4 border-blue-950 print:hidden">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-blue-800 flex items-center justify-center border border-blue-700 shadow-inner">
-              <QrCode className="w-6 h-6 text-cyan-300" />
+            <div className="w-10 h-10 rounded-lg bg-white flex items-center justify-center border border-blue-700 shadow-inner p-1 shrink-0">
+              <img
+                src={BRAND_ICON_SRC}
+                alt={BRAND_NAME}
+                className="w-full h-full object-contain"
+              />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -221,13 +226,18 @@ export const QRStickerModal: React.FC<QRStickerModalProps> = ({
                 >
                   {/* Sticker Top Header Bar */}
                   <div className="bg-blue-900 text-white px-3.5 py-2 flex items-center justify-between border-b-2 border-slate-900 print:bg-blue-950">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2">
+                      <img
+                        src={BRAND_ICON_SRC}
+                        alt={BRAND_NAME}
+                        className="w-5 h-5 rounded-xs bg-white p-0.5 object-contain shrink-0"
+                      />
                       <span className="font-black text-xs tracking-wider uppercase text-white">
-                        GOODENOUGH COLLEGE
+                        ESTATES CAFM
                       </span>
                     </div>
                     <span className="text-[9px] font-black tracking-widest text-cyan-200 uppercase bg-blue-950/80 px-2 py-0.5 rounded border border-blue-700">
-                      ESTATES CAFM TAG
+                      ASSET PASSPORT TAG
                     </span>
                   </div>
 

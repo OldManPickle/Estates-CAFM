@@ -1,4 +1,4 @@
-import { doc, getDoc, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, writeBatch } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import type {
   AssetItem,
@@ -25,14 +25,17 @@ import {
   db,
   extractPpmScheduleItems,
   fetchTeamMembersFromCloud,
+  provisionPinAccountForUser,
   purgeCollectionFromCloud,
   replacePersonalJobsInCloud,
+  saveTeamMemberToCloud,
   seedAssetsToCloud,
   seedCalloutsToCloud,
   seedChangeLogsToCloud,
   seedContractorsToCloud,
   seedPpmSchedulesToCloud,
   seedTeamMembersToCloud,
+  upsertUserMembership,
 } from '../firebase';
 import {
   saveAssetsToStorage,
@@ -45,12 +48,22 @@ import {
   savePersonalJobsForUser,
 } from '../utils/personalJobsStorage';
 import {
+  DEFAULT_MANAGED_TEAM_MEMBERS,
+  formatTeamUsernameFromName,
   setTeamMembersRosterCleared,
   teamMemberDocIdFromUsername,
 } from '../utils/userAuth';
+import {
+  DEFAULT_COMPANY_CODE,
+  DEFAULT_COMPANY_ID,
+  DEFAULT_COMPANY_NAME,
+} from '../utils/companyContext';
 import { saveSessionChanges } from './appChanges';
 
 const DEMO_COMPANIES_SEEDED_KEY = 'estates_cafm_demo_3_companies_seeded_v1';
+const PIN_USERS_SEEDED_KEY = 'estates_cafm_pin123456_users_seeded_v1';
+export const DEFAULT_PROVISIONED_PIN = '123456';
+const PIN_PROVISIONER_TAG = 'Auto-Provisioned (PIN 123456)';
 
 export interface DemoCompanyBlueprint {
   id: string;
@@ -1598,3 +1611,243 @@ export async function seedThreeDemoCompanies(params: {
     companies: seededCompanies,
   };
 }
+
+const RANDOM_FIRST_NAMES = [
+  'Oliver', 'Amelia', 'George', 'Isla', 'Noah', 'Freya', 'Arthur', 'Maya',
+  'Leo', 'Grace', 'Theo', 'Sienna', 'Jack', 'Evie', 'Callum', 'Zara',
+  'Ethan', 'Chloe', 'Lucas', 'Ruby', 'Daniel', 'Imogen', 'Sam', 'Nadia',
+  'Nathan', 'Ellie', 'Toby', 'Tessa', 'Kieran', 'Rory',
+];
+
+const RANDOM_LAST_NAMES = [
+  'Bennett', 'Dawson', 'Fletcher', 'Grant', 'Hayes', 'Kerr', 'Lawson', 'Marsh',
+  'Norton', 'Palmer', 'Quinn', 'Reid', 'Sutton', 'Thorne', 'Vaughan', 'Walsh',
+  'Barker', 'Clarke', 'Ellis', 'Frost', 'Griffin', 'Houghton', 'Lowe', 'Pearson',
+  'shaw', 'Spencer', 'Ward', 'Yates',
+].map((n) => n.charAt(0).toUpperCase() + n.slice(1));
+
+const RANDOM_JOB_TITLES = [
+  'Facilities Coordinator',
+  'Estates Maintenance Technician',
+  'Site Compliance Officer',
+  'Building Services Engineer',
+  'Operations Support Officer',
+  'PPM Scheduling Assistant',
+];
+
+function generateUniqueRandomPerson(takenUsernames: Set<string>): {
+  name: string;
+  username: string;
+  jobTitle: string;
+} {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const first = pickRandom(RANDOM_FIRST_NAMES);
+    const last = pickRandom(RANDOM_LAST_NAMES);
+    const fullName = `${first} ${last}`;
+    const username = formatTeamUsernameFromName(fullName);
+    if (username && !takenUsernames.has(username)) {
+      takenUsernames.add(username);
+      return {
+        name: fullName,
+        username,
+        jobTitle: pickRandom(RANDOM_JOB_TITLES),
+      };
+    }
+  }
+  const suffix = randInt(10, 99);
+  const fallbackName = `Alex Mercer ${suffix}`;
+  const fallbackHandle = formatTeamUsernameFromName(fallbackName);
+  takenUsernames.add(fallbackHandle);
+  return {
+    name: fallbackName,
+    username: fallbackHandle,
+    jobTitle: 'Facilities Coordinator',
+  };
+}
+
+export function hasAutoProvisionedPinUsers(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(PIN_USERS_SEEDED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function markAutoProvisionedPinUsers(): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(PIN_USERS_SEEDED_KEY, 'true');
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export interface ProvisionedCompanyPinUser {
+  companyId: string;
+  companyName: string;
+  companyCode: string;
+  member: ManagedTeamMember;
+  pin: string;
+  newlyCreated: boolean;
+}
+
+export interface ProvisionPinUsersResult {
+  createdCount: number;
+  existingCount: number;
+  users: ProvisionedCompanyPinUser[];
+}
+
+/**
+ * Ensures EVERY active company in Firestore (Primary default company + the 3 sample
+ * companies + any custom companies created by the Super Admin) has a random-named
+ * Standard User with Firebase Auth PIN `123456` and an active `/user_memberships/{uid}`
+ * binding so they can sign in immediately via Company Code + User + PIN 123456.
+ */
+export async function ensureRandomPinUserForEveryCompany(params?: {
+  companies?: CompanyRecord[];
+  forceCreateNew?: boolean;
+}): Promise<ProvisionPinUsersResult> {
+  const forceCreateNew = params?.forceCreateNew ?? false;
+
+  // Fetch authoritative company list from Firestore so no company is missed
+  const companyMap = new Map<string, CompanyRecord>();
+  if (params?.companies) {
+    for (const c of params.companies) {
+      if (c && c.id) companyMap.set(c.id, c);
+    }
+  }
+
+  try {
+    const snap = await getDocs(collection(db, COMPANIES_PATH));
+    snap.forEach((docSnap) => {
+      const data = docSnap.data() as CompanyRecord;
+      if (data && data.id) {
+        companyMap.set(data.id, data);
+      }
+    });
+  } catch (err) {
+    console.warn('Could not read companies collection while provisioning PIN users:', err);
+  }
+
+  // Always guarantee the default primary company is included
+  if (!companyMap.has(DEFAULT_COMPANY_ID)) {
+    const now = new Date().toISOString();
+    companyMap.set(DEFAULT_COMPANY_ID, {
+      id: DEFAULT_COMPANY_ID,
+      name: DEFAULT_COMPANY_NAME,
+      code: DEFAULT_COMPANY_CODE,
+      status: 'active',
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  const targetCompanies = Array.from(companyMap.values()).filter((c) => c.status !== 'suspended');
+  const results: ProvisionedCompanyPinUser[] = [];
+  let createdCount = 0;
+  let existingCount = 0;
+
+  for (const company of targetCompanies) {
+    const existingMembers = await fetchTeamMembersFromCloud(company.id).catch(() => []);
+
+    // Preserve baseline default team members if default company roster hasn't been written yet
+    if (company.id === DEFAULT_COMPANY_ID && existingMembers.length === 0) {
+      const defaults = DEFAULT_MANAGED_TEAM_MEMBERS.map((m) => ({
+        ...m,
+        companyId: DEFAULT_COMPANY_ID,
+      }));
+      await seedTeamMembersToCloud(defaults, DEFAULT_COMPANY_ID).catch(() => {});
+      existingMembers.push(...defaults);
+    }
+
+    const alreadyProvisioned = existingMembers.find(
+      (m) => m.createdBy === PIN_PROVISIONER_TAG && m.status !== 'suspended'
+    );
+
+    if (alreadyProvisioned && !forceCreateNew) {
+      existingCount += 1;
+      results.push({
+        companyId: company.id,
+        companyName: company.name,
+        companyCode: company.code,
+        member: alreadyProvisioned,
+        pin: DEFAULT_PROVISIONED_PIN,
+        newlyCreated: false,
+      });
+      continue;
+    }
+
+    const takenUsernames = new Set(
+      existingMembers.map((m) => (m.username || '').toLowerCase().trim()).filter(Boolean)
+    );
+
+    // Pick a fresh random person and provision Firebase Auth with PIN 123456
+    let person = generateUniqueRandomPerson(takenUsernames);
+    let provisioned = await provisionPinAccountForUser(
+      person.username,
+      DEFAULT_PROVISIONED_PIN,
+      company.id
+    );
+
+    if (provisioned.status === 'already_exists') {
+      person = generateUniqueRandomPerson(takenUsernames);
+      provisioned = await provisionPinAccountForUser(
+        person.username,
+        DEFAULT_PROVISIONED_PIN,
+        company.id
+      );
+    }
+
+    const nowIso = new Date().toISOString();
+    const newMember: ManagedTeamMember = {
+      id: teamMemberDocIdFromUsername(person.username),
+      username: person.username,
+      name: person.name,
+      role: 'standard',
+      companyId: company.id,
+      authUid: provisioned.uid,
+      status: 'active',
+      jobTitle: person.jobTitle,
+      hasPinConfigured: true,
+      createdAt: nowIso,
+      createdBy: PIN_PROVISIONER_TAG,
+      updatedAt: nowIso,
+    };
+
+    await saveTeamMemberToCloud(newMember, company.id);
+
+    if (provisioned.uid) {
+      await upsertUserMembership({
+        uid: provisioned.uid,
+        companyId: company.id,
+        memberId: newMember.id,
+        username: newMember.username,
+        displayName: newMember.name,
+        role: 'standard',
+        status: 'active',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+    }
+
+    createdCount += 1;
+    results.push({
+      companyId: company.id,
+      companyName: company.name,
+      companyCode: company.code,
+      member: newMember,
+      pin: DEFAULT_PROVISIONED_PIN,
+      newlyCreated: true,
+    });
+  }
+
+  markAutoProvisionedPinUsers();
+
+  return {
+    createdCount,
+    existingCount,
+    users: results,
+  };
+}
+
