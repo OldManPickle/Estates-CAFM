@@ -266,9 +266,9 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
   if (!isOpen || !asset) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/70 backdrop-blur-xs overflow-y-auto animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/70 dark:bg-slate-950/85 backdrop-blur-xs overflow-y-auto animate-fadeIn">
       <div 
-        className={`bg-white rounded-lg shadow-2xl border-2 border-slate-300 w-full overflow-hidden flex flex-col transition-all duration-200 ${
+        className={`bg-white dark:bg-slate-900 rounded-lg shadow-2xl border-2 border-slate-300 dark:border-slate-700 w-full overflow-hidden flex flex-col transition-all duration-200 ${
           isMaximized 
             ? 'fixed inset-2 sm:inset-4 max-w-none h-[calc(100vh-1rem)] sm:h-[calc(100vh-2rem)]' 
             : 'max-w-4xl max-h-[90vh] my-auto'
@@ -276,7 +276,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
       >
         
         {/* Window Title Bar - Bold CAFM Header */}
-        <div className="bg-blue-900 text-white px-4 sm:px-6 py-3.5 flex items-start justify-between gap-3 border-b-2 border-blue-950 shrink-0">
+        <div className="bg-blue-900 dark:bg-blue-950 text-white px-4 sm:px-6 py-3.5 flex items-start justify-between gap-3 border-b-2 border-blue-950 dark:border-slate-800 shrink-0">
           <div className="flex items-start gap-3 min-w-0 flex-1">
             <div className="p-2 rounded bg-blue-800 text-white shrink-0 font-bold mt-0.5">
               <Wrench className="w-5 h-5" />
@@ -321,10 +321,10 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                 const { generateSingleAssetPdf } = await import('../utils/pdfGenerator');
                 generateSingleAssetPdf(formData);
               }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-blue-900 bg-blue-100 hover:bg-white rounded transition-colors uppercase tracking-wider"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-blue-900 dark:text-blue-100 bg-blue-100 dark:bg-blue-800/80 hover:bg-white dark:hover:bg-blue-700 rounded transition-colors uppercase tracking-wider"
               title="Export Asset Compliance Passport & Audit PDF"
             >
-              <FileCheck2 className="w-3.5 h-3.5 text-blue-800" />
+              <FileCheck2 className="w-3.5 h-3.5 text-blue-800 dark:text-blue-200" />
               <span className="hidden sm:inline">Export PDF</span>
             </button>
             <button
@@ -347,15 +347,15 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
         </div>
 
         {/* Tab Navigation Toolbar */}
-        <div className="bg-slate-100 border-b-2 border-slate-200 px-4 sm:px-6 py-2 flex items-center justify-between gap-3 overflow-x-auto shrink-0 select-none no-scrollbar">
+        <div className="bg-slate-100 dark:bg-slate-800/80 border-b-2 border-slate-200 dark:border-slate-700 px-4 sm:px-6 py-2 flex items-center justify-between gap-3 overflow-x-auto shrink-0 select-none no-scrollbar">
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setActiveTab('details')}
               className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'details'
-                  ? 'bg-blue-900 text-white shadow-xs'
-                  : 'text-slate-700 hover:bg-slate-200'
+                  ? 'bg-blue-900 dark:bg-blue-700 text-white shadow-xs'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
               <Tag className="w-3.5 h-3.5 shrink-0" />
@@ -367,8 +367,8 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
               onClick={() => setActiveTab('ppm')}
               className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'ppm'
-                  ? 'bg-blue-900 text-white shadow-xs'
-                  : 'text-slate-700 hover:bg-slate-200'
+                  ? 'bg-blue-900 dark:bg-blue-700 text-white shadow-xs'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
               <Clock className="w-3.5 h-3.5 shrink-0" />
@@ -380,8 +380,8 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
               onClick={() => setActiveTab('compliance')}
               className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'compliance'
-                  ? 'bg-blue-900 text-white shadow-xs'
-                  : 'text-slate-700 hover:bg-slate-200'
+                  ? 'bg-blue-900 dark:bg-blue-700 text-white shadow-xs'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
               <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
@@ -393,8 +393,8 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
               onClick={() => setActiveTab('cloc')}
               className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'cloc'
-                  ? 'bg-blue-900 text-white shadow-xs'
-                  : 'text-slate-700 hover:bg-slate-200'
+                  ? 'bg-blue-900 dark:bg-blue-700 text-white shadow-xs'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
               <User className="w-3.5 h-3.5 shrink-0" />
@@ -406,15 +406,15 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
               onClick={() => setActiveTab('logs')}
               className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'logs'
-                  ? 'bg-blue-900 text-white shadow-xs'
-                  : 'text-slate-700 hover:bg-slate-200'
+                  ? 'bg-blue-900 dark:bg-blue-700 text-white shadow-xs'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
               <History className="w-3.5 h-3.5 shrink-0" />
               <span>5. Maintenance Log</span>
               {logCount > 0 && (
                 <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black shrink-0 ${
-                  activeTab === 'logs' ? 'bg-blue-700 text-white' : 'bg-blue-200 text-blue-900'
+                  activeTab === 'logs' ? 'bg-blue-700 dark:bg-blue-500 text-white' : 'bg-blue-200 dark:bg-blue-900/70 text-blue-900 dark:text-blue-200'
                 }`}>
                   {logCount}
                 </span>
@@ -422,26 +422,26 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
             </button>
           </div>
 
-          <div className="hidden lg:flex items-center gap-2 text-[11px] font-bold text-slate-500 uppercase shrink-0 whitespace-nowrap">
-            <span>Building: <strong className="text-slate-800">{formData.building}</strong></span>
+          <div className="hidden lg:flex items-center gap-2 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase shrink-0 whitespace-nowrap">
+            <span>Building: <strong className="text-slate-800 dark:text-slate-200">{formData.building}</strong></span>
             <span>•</span>
-            <span>Tier: <strong className="text-slate-800">{formData.sfg20Tier}</strong></span>
+            <span>Tier: <strong className="text-slate-800 dark:text-slate-200">{formData.sfg20Tier}</strong></span>
           </div>
         </div>
 
         {/* Modal Form Body */}
-        <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 text-xs text-slate-700">
+        <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 text-xs text-slate-700 dark:text-slate-300">
           
           {/* TAB 1: ASSET DETAILS & CAFM */}
           {activeTab === 'details' && (
             <div className="space-y-5 animate-fadeIn">
               
-              <div className="border-b-2 border-slate-100 pb-2">
-                <h3 className="text-xs font-black uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
-                  <Tag className="w-4 h-4 text-blue-700" />
+              <div className="border-b-2 border-slate-100 dark:border-slate-800 pb-2">
+                <h3 className="text-xs font-black uppercase tracking-wider text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
+                  <Tag className="w-4 h-4 text-blue-700 dark:text-blue-400" />
                   Asset Identification &amp; CAFM Metadata
                 </h3>
-                <p className="text-[11px] text-slate-400 font-bold uppercase mt-0.5">
+                <p className="text-[11px] text-slate-400 dark:text-slate-500 font-bold uppercase mt-0.5">
                   Core equipment specifications from Concept / MRI Evolution
                 </p>
               </div>
@@ -450,7 +450,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                 
                 {/* Asset Code */}
                 <div>
-                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                     Asset Code / Tag *
                   </label>
                   <input
@@ -458,20 +458,20 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     value={formData.assetCode}
                     onChange={(e) => handleChange('assetCode', e.target.value)}
                     required
-                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 font-mono text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-mono text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                     placeholder="E.G. AHU-01"
                   />
                 </div>
 
                 {/* Status */}
                 <div>
-                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                     Asset Status *
                   </label>
                   <select
                     value={formData.assetStatus}
                     onChange={(e) => handleChange('assetStatus', e.target.value as AssetStatus)}
-                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                   >
                     <option value="Active">ACTIVE</option>
                     <option value="Under Repair">UNDER REPAIR</option>
@@ -483,7 +483,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
 
                 {/* Quantity */}
                 <div>
-                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                     Asset Quantity
                   </label>
                   <input
@@ -491,13 +491,13 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     min="1"
                     value={formData.assetQuantity || 1}
                     onChange={(e) => handleChange('assetQuantity', parseInt(e.target.value) || 1)}
-                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                   />
                 </div>
 
                 {/* Description */}
                 <div className="sm:col-span-2 lg:col-span-3">
-                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                     Asset Description *
                   </label>
                   <input
@@ -505,7 +505,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     value={formData.assetDescription}
                     onChange={(e) => handleChange('assetDescription', e.target.value)}
                     required
-                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                     placeholder="E.G. MAIN BUILDING AIR HANDLING UNIT 1 SUPPLY & EXTRACT"
                   />
                 </div>
@@ -513,13 +513,13 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                 {/* Building */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase">
+                    <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase">
                       Building / Premise *
                     </label>
                     <button
                       type="button"
                       onClick={() => setIsCustomBuilding(!isCustomBuilding)}
-                      className="text-[10px] font-bold text-blue-700 hover:text-blue-900 underline uppercase cursor-pointer"
+                      className="text-[10px] font-bold text-blue-700 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300 underline uppercase cursor-pointer"
                     >
                       {isCustomBuilding ? '← Choose from List' : '+ Custom Premise'}
                     </button>
@@ -531,7 +531,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                       value={formData.building}
                       onChange={(e) => handleChange('building', e.target.value)}
                       required
-                      className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                       placeholder="E.G. NEW RESIDENTIAL BLOCK"
                       autoFocus
                     />
@@ -547,7 +547,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                         }
                       }}
                       required
-                      className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 text-xs font-bold uppercase focus:border-blue-700 outline-none cursor-pointer"
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none cursor-pointer"
                     >
                       <option value="Unassigned">UNASSIGNED (AWAITING ALLOCATION)</option>
                       {buildingOptions.map((b) => (
@@ -563,11 +563,11 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                 {/* Location */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase">
+                    <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase">
                       Location / Room / Area *
                     </label>
                     {availableLocationsForBuilding.length > 0 && (
-                      <span className="text-[10px] text-blue-700 font-bold">
+                      <span className="text-[10px] text-blue-700 dark:text-blue-400 font-bold">
                         {availableLocationsForBuilding.length} in premise
                       </span>
                     )}
@@ -578,7 +578,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     value={formData.location}
                     onChange={(e) => handleChange('location', e.target.value)}
                     required
-                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                     placeholder="E.G. ROOF PLANT ROOM"
                   />
                   <datalist id="locations-datalist-edit-asset">
@@ -591,13 +591,13 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                 {/* Asset System */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase">
+                    <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase">
                       Asset System / Discipline *
                     </label>
                     <button
                       type="button"
                       onClick={() => setIsCustomSystem(!isCustomSystem)}
-                      className="text-[10px] font-bold text-blue-700 hover:text-blue-900 underline uppercase cursor-pointer"
+                      className="text-[10px] font-bold text-blue-700 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300 underline uppercase cursor-pointer"
                     >
                       {isCustomSystem ? '← Choose from List' : '+ Custom Discipline'}
                     </button>
@@ -610,7 +610,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                       onChange={(e) => handleChange('assetSystem', e.target.value)}
                       onBlur={(e) => handleChange('assetSystem', toNaturalLanguageSystem(e.target.value))}
                       required
-                      className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 text-xs font-semibold focus:border-blue-700 outline-none"
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 text-xs font-semibold focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                       placeholder="e.g. Renewables & Solar PV"
                       autoFocus
                     />
@@ -626,7 +626,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                         }
                       }}
                       required
-                      className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 text-xs font-semibold focus:border-blue-700 outline-none cursor-pointer"
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 text-xs font-semibold focus:border-blue-700 dark:focus:border-blue-500 outline-none cursor-pointer"
                     >
                       <option value="" disabled>Select an Asset System / Discipline</option>
                       {systemOptions.map((s) => (
@@ -638,8 +638,8 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     </select>
                   )}
                   {formData.assetSystem && (
-                    <div className="mt-1 px-2.5 py-1 bg-slate-50 border border-slate-200 rounded text-[11px] text-slate-600">
-                      <span className="font-bold text-slate-700">Covers: </span>
+                    <div className="mt-1 px-2.5 py-1 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded text-[11px] text-slate-600 dark:text-slate-400">
+                      <span className="font-bold text-slate-700 dark:text-slate-300">Covers: </span>
                       <span>{getSystemCoverage(formData.assetSystem)}</span>
                     </div>
                   )}
@@ -647,7 +647,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
 
                 {/* Asset Group */}
                 <div>
-                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                     Asset Group / Hierarchy Tag
                   </label>
                   <input
@@ -660,21 +660,21 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                         handleChange('isVirtualParent', true);
                       }
                     }}
-                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                     placeholder="E.G. PHYSICAL ASSET, PARENT EYEBOLTS"
                   />
                 </div>
 
                 {/* Cost Centre */}
                 <div>
-                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                     Cost Centre
                   </label>
                   <input
                     type="text"
                     value={formData.costCentre || ''}
                     onChange={(e) => handleChange('costCentre', e.target.value)}
-                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 font-mono text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-mono text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                     placeholder="E.G. CC-101 ESTATES"
                   />
                 </div>
@@ -686,9 +686,9 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     id="isVirtualParent"
                     checked={formData.isVirtualParent}
                     onChange={(e) => handleChange('isVirtualParent', e.target.checked)}
-                    className="rounded border-2 border-slate-300 text-purple-700 focus:ring-purple-600 cursor-pointer w-4 h-4"
+                    className="rounded border-2 border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-purple-700 focus:ring-purple-600 cursor-pointer w-4 h-4"
                   />
-                  <label htmlFor="isVirtualParent" className="text-xs font-black uppercase tracking-wider text-purple-900 cursor-pointer">
+                  <label htmlFor="isVirtualParent" className="text-xs font-black uppercase tracking-wider text-purple-900 dark:text-purple-300 cursor-pointer">
                     Virtual Parent Category (Exclude from physical load)
                   </label>
                 </div>
@@ -701,12 +701,12 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
           {activeTab === 'ppm' && (
             <div className="space-y-5 animate-fadeIn">
               
-              <div className="border-b-2 border-slate-100 pb-2">
-                <h3 className="text-xs font-black uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
-                  <Clock className="w-4 h-4 text-blue-700" />
+              <div className="border-b-2 border-slate-100 dark:border-slate-800 pb-2">
+                <h3 className="text-xs font-black uppercase tracking-wider text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
+                  <Clock className="w-4 h-4 text-blue-700 dark:text-blue-400" />
                   Planned Preventative Maintenance (PPM) Scheduling
                 </h3>
-                <p className="text-[11px] text-slate-400 font-bold uppercase mt-0.5">
+                <p className="text-[11px] text-slate-400 dark:text-slate-500 font-bold uppercase mt-0.5">
                   Frequency intervals, forecast due dates, and PLR operational presets
                 </p>
               </div>
@@ -716,15 +716,15 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                 {/* PPM Frequency */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase">
+                    <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase">
                       PPM Frequency Interval *
                     </label>
-                    <span className="text-[10px] font-bold text-blue-700 uppercase">SFG20 Standard</span>
+                    <span className="text-[10px] font-bold text-blue-700 dark:text-blue-400 uppercase">SFG20 Standard</span>
                   </div>
                   <select
                     value={formData.ppmFrequency}
                     onChange={(e) => handleChange('ppmFrequency', e.target.value as PPMFrequency)}
-                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                   >
                     <option value="Daily">DAILY</option>
                     <option value="Weekly">WEEKLY</option>
@@ -744,9 +744,9 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     const sfgRec = inferSFG20Frequency(formData.assetDescription, formData.assetSystem, formData.assetGroup, formData.sfg20Code, formData.sfg20Tier);
                     const isMatches = formData.ppmFrequency === sfgRec;
                     return (
-                      <div className="mt-1.5 p-2 bg-slate-50 border border-slate-200 rounded text-[10px] flex items-center justify-between gap-2">
-                        <span className="text-slate-600 font-bold">
-                          SFG20 Guideline: <strong className="text-blue-900">{sfgRec.toUpperCase()}</strong>
+                      <div className="mt-1.5 p-2 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded text-[10px] flex items-center justify-between gap-2">
+                        <span className="text-slate-600 dark:text-slate-400 font-bold">
+                          SFG20 Guideline: <strong className="text-blue-900 dark:text-blue-300">{sfgRec.toUpperCase()}</strong>
                         </span>
                         {!isMatches ? (
                           <button
@@ -757,7 +757,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                             Apply SFG20
                           </button>
                         ) : (
-                          <span className="text-emerald-700 font-black text-[9px] uppercase flex items-center gap-0.5">
+                          <span className="text-emerald-700 dark:text-emerald-400 font-black text-[9px] uppercase flex items-center gap-0.5">
                             <Check className="w-3 h-3" /> Aligned
                           </span>
                         )}
@@ -769,11 +769,11 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                 {/* Next Due Date */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase">
+                    <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase">
                       Next Due Date *
                     </label>
                     {isAssetOverdue && (
-                      <span className="text-[10px] font-black text-red-700 bg-red-100 border border-red-300 px-1.5 py-0.2 rounded uppercase animate-pulse">
+                      <span className="text-[10px] font-black text-red-700 dark:text-red-200 bg-red-100 dark:bg-red-900/60 border border-red-300 dark:border-red-700 px-1.5 py-0.2 rounded uppercase animate-pulse">
                         OVERDUE
                       </span>
                     )}
@@ -787,32 +787,32 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     type="date"
                     value={formData.nextDueDate || ''}
                     onChange={(e) => handleChange('nextDueDate', e.target.value)}
-                    className={`w-full px-3 py-2 bg-white border-2 rounded-lg text-slate-800 text-xs font-bold focus:border-blue-700 outline-none ${
+                    className={`w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold focus:border-blue-700 dark:focus:border-blue-500 outline-none ${
                       isAssetOverdue 
-                        ? 'border-red-400 bg-red-50/30' 
+                        ? 'border-red-400 dark:border-red-500/80 bg-red-50/30 dark:bg-red-950/30' 
                         : isAssetDueSoon 
-                        ? 'border-yellow-400 bg-yellow-50/30' 
-                        : 'border-slate-200'
+                        ? 'border-yellow-400 dark:border-yellow-500/80 bg-yellow-50/30 dark:bg-yellow-950/30' 
+                        : 'border-slate-200 dark:border-slate-700'
                     }`}
                   />
                 </div>
 
                 {/* Last Completed Date */}
                 <div>
-                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                     Last Completed Date
                   </label>
                   <input
                     type="date"
                     value={formData.lastCompletedDate || ''}
                     onChange={(e) => handleChange('lastCompletedDate', e.target.value)}
-                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold focus:border-blue-700 outline-none"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                   />
                 </div>
 
                 {/* Estimated Labour Hours */}
                 <div>
-                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                     Estimated Labour Time (Hours)
                   </label>
                   <input
@@ -822,16 +822,16 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     value={formData.estimatedHours || ''}
                     onChange={(e) => handleChange('estimatedHours', parseFloat(e.target.value) || undefined)}
                     placeholder="E.G. 2.5"
-                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                   />
                 </div>
 
               </div>
 
               {/* PLR Quick Presets Box */}
-              <div className="p-4 bg-emerald-50 border-2 border-emerald-200 rounded-lg space-y-2">
+              <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-200 dark:border-emerald-800/70 rounded-lg space-y-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-black uppercase text-emerald-950 tracking-wider">
+                  <span className="text-[11px] font-black uppercase text-emerald-950 dark:text-emerald-200 tracking-wider">
                     PLR Path of Least Resistance: Quick Due Date Presets
                   </span>
                 </div>
@@ -839,35 +839,35 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                   <button
                     type="button"
                     onClick={handleSetToday}
-                    className="px-3 py-1.5 bg-white hover:bg-emerald-100 text-emerald-900 border-2 border-emerald-300 rounded text-xs font-black uppercase transition-colors"
+                    className="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 border-2 border-emerald-300 dark:border-emerald-700 rounded text-xs font-black uppercase transition-colors"
                   >
                     Set to Today
                   </button>
                   <button
                     type="button"
                     onClick={() => setQuickDate(1)}
-                    className="px-3 py-1.5 bg-white hover:bg-emerald-100 text-emerald-900 border-2 border-emerald-300 rounded text-xs font-black uppercase transition-colors"
+                    className="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 border-2 border-emerald-300 dark:border-emerald-700 rounded text-xs font-black uppercase transition-colors"
                   >
                     +1 Month
                   </button>
                   <button
                     type="button"
                     onClick={() => setQuickDate(3)}
-                    className="px-3 py-1.5 bg-white hover:bg-emerald-100 text-emerald-900 border-2 border-emerald-300 rounded text-xs font-black uppercase transition-colors"
+                    className="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 border-2 border-emerald-300 dark:border-emerald-700 rounded text-xs font-black uppercase transition-colors"
                   >
                     +3 Months (Quarterly)
                   </button>
                   <button
                     type="button"
                     onClick={() => setQuickDate(6)}
-                    className="px-3 py-1.5 bg-white hover:bg-emerald-100 text-emerald-900 border-2 border-emerald-300 rounded text-xs font-black uppercase transition-colors"
+                    className="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 border-2 border-emerald-300 dark:border-emerald-700 rounded text-xs font-black uppercase transition-colors"
                   >
                     +6 Months (Semi-Annual)
                   </button>
                   <button
                     type="button"
                     onClick={() => setQuickDate(12)}
-                    className="px-3 py-1.5 bg-white hover:bg-emerald-100 text-emerald-900 border-2 border-emerald-300 rounded text-xs font-black uppercase transition-colors"
+                    className="px-3 py-1.5 bg-white dark:bg-slate-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 border-2 border-emerald-300 dark:border-emerald-700 rounded text-xs font-black uppercase transition-colors"
                   >
                     +1 Year (Annual)
                   </button>
@@ -876,7 +876,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     onClick={() => {
                       handleChange('nextDueDate', '');
                     }}
-                    className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-800 border-2 border-rose-300 rounded text-xs font-black uppercase transition-colors"
+                    className="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-800 dark:text-rose-200 border-2 border-rose-300 dark:border-rose-700 rounded text-xs font-black uppercase transition-colors"
                     title="Clear the next service date to remove this asset from the active PPM schedule"
                   >
                     Clear / Delete Schedule
@@ -891,12 +891,12 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
           {activeTab === 'compliance' && (
             <div className="space-y-5 animate-fadeIn">
               
-              <div className="border-b-2 border-slate-100 pb-2">
-                <h3 className="text-xs font-black uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
-                  <ShieldAlert className="w-4 h-4 text-red-600" />
+              <div className="border-b-2 border-slate-100 dark:border-slate-800 pb-2">
+                <h3 className="text-xs font-black uppercase tracking-wider text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
+                  <ShieldAlert className="w-4 h-4 text-red-600 dark:text-red-400" />
                   SFG20 Compliance Tier &amp; BSRIA Risk Framework
                 </h3>
-                <p className="text-[11px] text-slate-400 font-bold uppercase mt-0.5">
+                <p className="text-[11px] text-slate-400 dark:text-slate-500 font-bold uppercase mt-0.5">
                   Statutory obligations, health &amp; safety mandates, and risk criticality
                 </p>
               </div>
@@ -904,15 +904,15 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 
                 {/* SFG20 Tier */}
-                <div className="p-4 bg-slate-50 border-2 border-slate-200 rounded-lg space-y-3">
+                <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border-2 border-slate-200 dark:border-slate-700 rounded-lg space-y-3">
                   <div>
-                    <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                    <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                       SFG20 Compliance Tier *
                     </label>
                     <select
                       value={formData.sfg20Tier}
                       onChange={(e) => handleChange('sfg20Tier', e.target.value as SFG20Tier)}
-                      className="w-full px-3 py-2 bg-white border-2 border-slate-300 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                     >
                       <option value="Statutory">STATUTORY (RED - LEGAL REQUIREMENT)</option>
                       <option value="Mandatory">MANDATORY (ORANGE - BUSINESS CRITICAL)</option>
@@ -920,19 +920,19 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     </select>
                   </div>
 
-                  <div className="text-[11px] font-medium text-slate-600 leading-relaxed bg-white p-3 rounded border border-slate-200">
+                  <div className="text-[11px] font-medium text-slate-600 dark:text-slate-300 leading-relaxed bg-white dark:bg-slate-900/80 p-3 rounded border border-slate-200 dark:border-slate-700">
                     {formData.sfg20Tier === 'Statutory' && (
-                      <span className="text-red-900 font-bold">
+                      <span className="text-red-900 dark:text-red-300 font-bold">
                         🚨 Statutory: Legally mandated inspection under UK Law (LOLER, Gas Safety, BS 5839 Fire, ACOP L8 Legionella, BS 5266 Emergency Lighting).
                       </span>
                     )}
                     {formData.sfg20Tier === 'Mandatory' && (
-                      <span className="text-orange-900 font-bold">
+                      <span className="text-orange-900 dark:text-orange-300 font-bold">
                         ⚠️ Mandatory: Critical to warranty, business continuity, and operational efficiency (AHU Filters, Chillers, Booster Pumps).
                       </span>
                     )}
                     {formData.sfg20Tier === 'Discretionary' && (
-                      <span className="text-blue-900 font-bold">
+                      <span className="text-blue-900 dark:text-blue-300 font-bold">
                         ℹ️ Discretionary: Good practice maintenance for longevity, aesthetics, and non-critical assets.
                       </span>
                     )}
@@ -940,15 +940,15 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                 </div>
 
                 {/* SFG20 Schedule Code & Discipline */}
-                <div className="p-4 bg-slate-50 border-2 border-slate-200 rounded-lg space-y-3">
+                <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border-2 border-slate-200 dark:border-slate-700 rounded-lg space-y-3">
                   <div>
-                    <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                    <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                       SFG20 Schedule Code &amp; Discipline *
                     </label>
                     <select
                       value={formData.sfg20Code || getSFG20Code(formData.assetSystem)}
                       onChange={(e) => handleChange('sfg20Code', e.target.value)}
-                      className="w-full px-3 py-2 bg-white border-2 border-slate-300 rounded-lg text-slate-800 text-xs font-bold focus:border-blue-700 outline-none"
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                     >
                       {SFG20_CODES.map((item) => (
                         <option key={item.code} value={item.code}>
@@ -958,23 +958,23 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     </select>
                   </div>
 
-                  <div className="text-[11px] font-medium text-slate-700 leading-relaxed bg-white p-3 rounded border border-slate-200">
+                  <div className="text-[11px] font-medium text-slate-700 dark:text-slate-300 leading-relaxed bg-white dark:bg-slate-900/80 p-3 rounded border border-slate-200 dark:border-slate-700">
                     <div className="flex items-center justify-between mb-1">
-                      <span className="font-bold text-slate-500 uppercase text-[10px]">Active Schedule:</span>
-                      <span className="px-2 py-0.5 bg-blue-100 text-blue-900 rounded font-mono font-black text-xs">
+                      <span className="font-bold text-slate-500 dark:text-slate-400 uppercase text-[10px]">Active Schedule:</span>
+                      <span className="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/60 text-blue-900 dark:text-blue-200 rounded font-mono font-black text-xs">
                         {formData.sfg20Code || getSFG20Code(formData.assetSystem)}
                       </span>
                     </div>
-                    <p className="text-slate-900 font-bold">
+                    <p className="text-slate-900 dark:text-slate-100 font-bold">
                       {getSFG20Meaning(formData.sfg20Code || formData.assetSystem)}
                     </p>
                   </div>
                 </div>
 
                 {/* BSRIA Risk */}
-                <div className="p-4 bg-slate-50 border-2 border-slate-200 rounded-lg space-y-3">
+                <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border-2 border-slate-200 dark:border-slate-700 rounded-lg space-y-3">
                   <div>
-                    <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                    <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                       BSRIA Criticality Risk Rating *
                     </label>
                     <select
@@ -985,7 +985,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                         handleChange('bsriaRisk', r);
                         handleChange('bsriaScore', scores[r]);
                       }}
-                      className="w-full px-3 py-2 bg-white border-2 border-slate-300 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                     >
                       <option value="Critical">CRITICAL (SCORE 5 - SINGLE POINT OF FAILURE)</option>
                       <option value="High">HIGH (SCORE 4 - SIGNIFICANT OPERATIONAL IMPACT)</option>
@@ -994,9 +994,9 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     </select>
                   </div>
 
-                  <div className="text-[11px] font-bold text-slate-700 bg-white p-3 rounded border border-slate-200 flex items-center justify-between">
+                  <div className="text-[11px] font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900/80 p-3 rounded border border-slate-200 dark:border-slate-700 flex items-center justify-between">
                     <span>BSRIA Criticality Score:</span>
-                    <span className="font-mono text-sm font-black text-blue-900">
+                    <span className="font-mono text-sm font-black text-blue-900 dark:text-blue-300">
                       {formData.bsriaScore || (formData.bsriaRisk === 'Critical' ? 5 : formData.bsriaRisk === 'High' ? 4 : formData.bsriaRisk === 'Medium' ? 3 : 1)} / 5
                     </span>
                   </div>
@@ -1011,12 +1011,12 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
           {activeTab === 'cloc' && (
             <div className="space-y-5 animate-fadeIn">
               
-              <div className="border-b-2 border-slate-100 pb-2">
-                <h3 className="text-xs font-black uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
-                  <User className="w-4 h-4 text-blue-700" />
+              <div className="border-b-2 border-slate-100 dark:border-slate-800 pb-2">
+                <h3 className="text-xs font-black uppercase tracking-wider text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
+                  <User className="w-4 h-4 text-blue-700 dark:text-blue-400" />
                   Operational Ownership &amp; Permitting (CLOC Framework)
                 </h3>
-                <p className="text-[11px] text-slate-400 font-bold uppercase mt-0.5">
+                <p className="text-[11px] text-slate-400 dark:text-slate-500 font-bold uppercase mt-0.5">
                   Clear Lines of Communication, contractor assignments, and Health &amp; Safety permits
                 </p>
               </div>
@@ -1026,10 +1026,10 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                 {/* Assigned Contractor / Technician */}
                 <div className="sm:col-span-2 lg:col-span-2 space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase">
+                    <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase">
                       Assigned Contractor / Supplier *
                     </label>
-                    <span className="text-[10px] font-bold text-blue-700 uppercase">
+                    <span className="text-[10px] font-bold text-blue-700 dark:text-blue-400 uppercase">
                       Approved Network
                     </span>
                   </div>
@@ -1060,7 +1060,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                           handleChange('assignedTo', val);
                         }
                       }}
-                      className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-900 text-xs font-bold uppercase focus:border-blue-700 outline-none cursor-pointer"
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none cursor-pointer"
                     >
                       <option value="">-- UNASSIGNED --</option>
                       <option value="In-House Estates">IN-HOUSE ESTATES TEAM</option>
@@ -1081,7 +1081,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                       value={formData.assignedTo || ''}
                       onChange={(e) => handleChange('assignedTo', e.target.value)}
                       placeholder="Or specify custom vendor name..."
-                      className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                     />
                   </div>
 
@@ -1095,53 +1095,53 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     return (
                       <div className={`p-3 rounded-lg border-2 space-y-2 text-xs transition-all ${
                         isSuspended 
-                          ? 'bg-amber-50 border-amber-300 text-amber-950' 
-                          : 'bg-slate-50 border-slate-200 text-slate-800'
+                          ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-200' 
+                          : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200'
                       }`}>
                         <div className="flex items-center justify-between gap-2 flex-wrap">
                           <div className="flex items-center gap-2">
-                            <Building2 className="w-4 h-4 text-blue-800" />
-                            <span className="font-black text-slate-900 uppercase">
+                            <Building2 className="w-4 h-4 text-blue-800 dark:text-blue-400" />
+                            <span className="font-black text-slate-900 dark:text-white uppercase">
                               {matchedContractor.companyName}
                             </span>
-                            <span className="px-1.5 py-0.2 rounded font-mono text-[10px] font-bold bg-white border border-slate-300">
+                            <span className="px-1.5 py-0.2 rounded font-mono text-[10px] font-bold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-200">
                               {matchedContractor.accountNumber}
                             </span>
                           </div>
                           <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
                             matchedContractor.status === 'Active'
-                              ? 'bg-emerald-100 text-emerald-950 border border-emerald-300'
+                              ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-950 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700'
                               : matchedContractor.status === 'Suspended'
-                              ? 'bg-amber-200 text-amber-950 border border-amber-400 animate-pulse'
-                              : 'bg-slate-200 text-slate-800 border border-slate-300'
+                              ? 'bg-amber-200 dark:bg-amber-900/70 text-amber-950 dark:text-amber-200 border border-amber-400 dark:border-amber-600 animate-pulse'
+                              : 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-600'
                           }`}>
                             {matchedContractor.status}
                           </span>
                         </div>
 
                         {isSuspended && (
-                          <div className="text-[11px] font-black text-amber-900 flex items-center gap-1.5">
-                            <AlertTriangle className="w-3.5 h-3.5 text-amber-700" />
+                          <div className="text-[11px] font-black text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
+                            <AlertTriangle className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
                             <span>Warning: This contractor is currently suspended from estate operations!</span>
                           </div>
                         )}
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] pt-1 border-t border-slate-200/60">
-                          <div className="flex items-center gap-1.5 text-slate-700">
-                            <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                            <span>Contact: <strong className="text-slate-900">{matchedContractor.primaryContactName}</strong></span>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] pt-1 border-t border-slate-200/60 dark:border-slate-700/80">
+                          <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
+                            <User className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+                            <span>Contact: <strong className="text-slate-900 dark:text-white">{matchedContractor.primaryContactName}</strong></span>
                           </div>
-                          <div className="flex items-center gap-1.5 text-slate-700">
-                            <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                            <span>Office: <strong className="font-mono text-slate-900">{matchedContractor.officePhone}</strong></span>
+                          <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
+                            <Phone className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+                            <span>Office: <strong className="font-mono text-slate-900 dark:text-white">{matchedContractor.officePhone}</strong></span>
                           </div>
                         </div>
 
                         {/* 24/7 Out-of-Hours Line */}
-                        <div className="p-2 rounded bg-red-50 border border-red-200 flex items-center justify-between gap-2">
+                        <div className="p-2 rounded bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/70 flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <PhoneCall className="w-3.5 h-3.5 text-red-600 animate-pulse" />
-                            <span className="text-[10px] font-black uppercase tracking-wider text-red-900">
+                            <PhoneCall className="w-3.5 h-3.5 text-red-600 dark:text-red-400 animate-pulse" />
+                            <span className="text-[10px] font-black uppercase tracking-wider text-red-900 dark:text-red-200">
                               24/7 Emergency Hotline: <strong className="font-mono text-xs">{matchedContractor.emergencyPhone}</strong>
                             </span>
                           </div>
@@ -1159,13 +1159,13 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
 
                 {/* Permit Required */}
                 <div>
-                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                     Health &amp; Safety Permit Requirement
                   </label>
                   <select
                     value={formData.permitRequired || 'None'}
                     onChange={(e) => handleChange('permitRequired', e.target.value)}
-                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                   >
                     <option value="None">NONE REQUIRED</option>
                     <option value="Roof Permit (WAH)">ROOF PERMIT (WORKING AT HEIGHT)</option>
@@ -1179,7 +1179,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
 
                 {/* CLOC Owner */}
                 <div>
-                  <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                  <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                     CLOC Lead Officer
                   </label>
                   <input
@@ -1187,7 +1187,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     value={formData.clocOwner || ''}
                     onChange={(e) => handleChange('clocOwner', e.target.value)}
                     placeholder="E.G. ESTATES COMPLIANCE LEAD"
-                    className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                   />
                 </div>
 
@@ -1195,7 +1195,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
 
               {/* Maintenance Notes & Statutory References */}
               <div>
-                <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                   Compliance Specifications, Task Protocol &amp; Statutory Notes
                 </label>
                 <textarea
@@ -1203,7 +1203,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                   value={formData.maintenanceNotes || ''}
                   onChange={(e) => handleChange('maintenanceNotes', e.target.value)}
                   placeholder="Reference statutory legislation (e.g. LOLER 1998 Regulation 9, BS 5839-1, ACOP L8), RAMS references, access keys, or task steps..."
-                  className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-medium focus:border-blue-700 outline-none leading-relaxed"
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-medium focus:border-blue-700 dark:focus:border-blue-500 outline-none leading-relaxed"
                 />
               </div>
 
@@ -1215,23 +1215,23 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
             <div className="space-y-6 animate-fadeIn">
               
               {/* Header */}
-              <div className="border-b-2 border-slate-100 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="border-b-2 border-slate-100 dark:border-slate-800 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-xs font-black uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
-                    <History className="w-4 h-4 text-blue-700" />
+                  <h3 className="text-xs font-black uppercase tracking-wider text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
+                    <History className="w-4 h-4 text-blue-700 dark:text-blue-400" />
                     Asset Maintenance History &amp; Completion Log
                   </h3>
-                  <p className="text-[11px] text-slate-400 font-bold uppercase mt-0.5">
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500 font-bold uppercase mt-0.5">
                     Audit trail of completed PPMs, inspections, statutory sign-offs, and corrective repairs
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded border border-slate-200">
-                    Total Records: <strong className="text-slate-800">{logCount}</strong>
+                  <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700">
+                    Total Records: <strong className="text-slate-800 dark:text-slate-200">{logCount}</strong>
                   </span>
                   {formData.lastCompletedDate && (
-                    <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200">
+                    <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-1 rounded border border-emerald-200 dark:border-emerald-800">
                       Last Serviced: <strong>{formData.lastCompletedDate}</strong>
                     </span>
                   )}
@@ -1239,20 +1239,20 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
               </div>
 
               {/* Add New Maintenance Log Entry Card */}
-              <div className="p-4 bg-slate-50 border-2 border-slate-200 rounded-lg space-y-4">
+              <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border-2 border-slate-200 dark:border-slate-700 rounded-lg space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
-                    <Plus className="w-3.5 h-3.5 text-blue-700" />
+                  <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                    <Plus className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
                     Record Completed Service / Maintenance Event
                   </span>
-                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-500">
                     Appended to Asset History
                   </span>
                 </div>
 
                 {logValidationErr && (
-                  <div className="p-2.5 bg-red-50 border-2 border-red-200 text-red-700 rounded text-xs font-bold flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                  <div className="p-2.5 bg-red-50 dark:bg-red-950/50 border-2 border-red-200 dark:border-red-800 text-red-700 dark:text-red-200 rounded text-xs font-bold flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-red-600 dark:text-red-400" />
                     <span>{logValidationErr}</span>
                   </div>
                 )}
@@ -1261,7 +1261,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                   
                   {/* Completion Date */}
                   <div>
-                    <label className="block text-[10px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                    <label className="block text-[10px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                       Completion Date *
                     </label>
                     <div className="flex items-center gap-1">
@@ -1270,12 +1270,12 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                         value={newLogDate}
                         onChange={(e) => setNewLogDate(e.target.value)}
                         required
-                        className="w-full px-2.5 py-1.5 bg-white border-2 border-slate-300 rounded text-slate-900 text-xs font-bold outline-none focus:border-blue-700"
+                        className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 rounded text-slate-900 dark:text-slate-100 text-xs font-bold outline-none focus:border-blue-700 dark:focus:border-blue-500"
                       />
                       <button
                         type="button"
                         onClick={() => setNewLogDate(new Date().toISOString().split('T')[0])}
-                        className="px-2 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded text-[10px] font-bold uppercase shrink-0 transition-colors"
+                        className="px-2 py-1.5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded text-[10px] font-bold uppercase shrink-0 transition-colors"
                         title="Set to today"
                       >
                         Today
@@ -1285,7 +1285,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
 
                   {/* Performed By */}
                   <div>
-                    <label className="block text-[10px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                    <label className="block text-[10px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                       Technician / Contractor
                     </label>
                     <input
@@ -1293,19 +1293,19 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                       value={newLogPerformedBy}
                       onChange={(e) => setNewLogPerformedBy(e.target.value)}
                       placeholder={formData.assignedTo || "e.g. In-House Mechanical Team"}
-                      className="w-full px-2.5 py-1.5 bg-white border-2 border-slate-300 rounded text-slate-900 text-xs font-bold uppercase outline-none focus:border-blue-700"
+                      className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 rounded text-slate-900 dark:text-slate-100 text-xs font-bold uppercase outline-none focus:border-blue-700 dark:focus:border-blue-500"
                     />
                   </div>
 
                   {/* Condition / Outcome */}
                   <div>
-                    <label className="block text-[10px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                    <label className="block text-[10px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                       Condition / Status
                     </label>
                     <select
                       value={newLogCondition}
                       onChange={(e) => setNewLogCondition(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white border-2 border-slate-300 rounded text-slate-900 text-xs font-bold uppercase outline-none focus:border-blue-700"
+                      className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 rounded text-slate-900 dark:text-slate-100 text-xs font-bold uppercase outline-none focus:border-blue-700 dark:focus:border-blue-500"
                     >
                       <option value="Satisfactory / Pass">SATISFACTORY / PASS</option>
                       <option value="Statutory Certified">STATUTORY CERTIFIED</option>
@@ -1317,7 +1317,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
 
                   {/* Work Order / Reference */}
                   <div>
-                    <label className="block text-[10px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                    <label className="block text-[10px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                       Work Order / Cert Ref
                     </label>
                     <input
@@ -1325,7 +1325,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                       value={newLogWO}
                       onChange={(e) => setNewLogWO(e.target.value)}
                       placeholder="e.g. WO-2026-904"
-                      className="w-full px-2.5 py-1.5 bg-white border-2 border-slate-300 rounded text-slate-900 text-xs font-mono font-bold uppercase outline-none focus:border-blue-700"
+                      className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 rounded text-slate-900 dark:text-slate-100 text-xs font-mono font-bold uppercase outline-none focus:border-blue-700 dark:focus:border-blue-500"
                     />
                   </div>
 
@@ -1333,7 +1333,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
 
                 {/* Notes Input */}
                 <div>
-                  <label className="block text-[10px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                  <label className="block text-[10px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                     Maintenance Notes &amp; Observations *
                   </label>
                   <textarea
@@ -1341,18 +1341,18 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     value={newLogNotes}
                     onChange={(e) => setNewLogNotes(e.target.value)}
                     placeholder="Enter details of work carried out, parts replaced, statutory test figures (e.g. pressure, temperature, insulation resistance), or technician notes..."
-                    className="w-full px-3 py-2 bg-white border-2 border-slate-300 rounded text-slate-900 text-xs font-medium outline-none focus:border-blue-700 leading-relaxed"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-600 rounded text-slate-900 dark:text-slate-100 text-xs font-medium outline-none focus:border-blue-700 dark:focus:border-blue-500 leading-relaxed"
                   />
                 </div>
 
                 {/* Bottom Action Row */}
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pt-1 border-t border-slate-200">
-                  <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pt-1 border-t border-slate-200 dark:border-slate-700">
+                  <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={syncLastCompletedDate}
                       onChange={(e) => setSyncLastCompletedDate(e.target.checked)}
-                      className="rounded border-2 border-slate-300 text-blue-700 focus:ring-blue-600 w-4 h-4 cursor-pointer"
+                      className="rounded border-2 border-slate-300 dark:border-slate-600 dark:bg-slate-800 text-blue-700 focus:ring-blue-600 w-4 h-4 cursor-pointer"
                     />
                     <span>Update Asset&apos;s &apos;Last Completed Date&apos; to match this entry ({newLogDate})</span>
                   </label>
@@ -1360,7 +1360,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                   <button
                     type="button"
                     onClick={handleAddLogEntry}
-                    className="px-4 py-2 bg-blue-900 hover:bg-blue-950 text-white rounded text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-xs"
+                    className="px-4 py-2 bg-blue-900 dark:bg-blue-700 hover:bg-blue-950 dark:hover:bg-blue-600 text-white rounded text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-xs"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Add Log Entry</span>
@@ -1372,19 +1372,19 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
               {/* Historical Logs List */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                    <ClipboardList className="w-4 h-4 text-blue-700" />
+                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <ClipboardList className="w-4 h-4 text-blue-700 dark:text-blue-400" />
                     Historical Service Entries ({logCount})
                   </h4>
                 </div>
 
                 {logCount === 0 ? (
-                  <div className="p-8 text-center bg-slate-50 border-2 border-dashed border-slate-200 rounded-lg text-slate-500 space-y-2">
-                    <History className="w-8 h-8 text-slate-300 mx-auto" />
-                    <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  <div className="p-8 text-center bg-slate-50 dark:bg-slate-800/40 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-lg text-slate-500 dark:text-slate-400 space-y-2">
+                    <History className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                       No Maintenance Logs Recorded Yet
                     </p>
-                    <p className="text-[11px] text-slate-400 max-w-md mx-auto">
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500 max-w-md mx-auto">
                       Use the form above to add completed PPM tasks, statutory inspection certs, or repair records to this asset&apos;s history.
                     </p>
                   </div>
@@ -1393,27 +1393,27 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     {(formData.maintenanceLogs || []).map((log, index) => {
                       const isCurrentLastCompleted = formData.lastCompletedDate === log.completedDate;
                       
-                      let badgeColor = 'bg-slate-100 text-slate-800 border-slate-300';
+                      let badgeColor = 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-600';
                       if (log.conditionFound?.toLowerCase().includes('pass') || log.conditionFound?.toLowerCase().includes('satisfactory')) {
-                        badgeColor = 'bg-emerald-50 text-emerald-900 border-emerald-300';
+                        badgeColor = 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700';
                       } else if (log.conditionFound?.toLowerCase().includes('cert')) {
-                        badgeColor = 'bg-blue-50 text-blue-900 border-blue-300';
+                        badgeColor = 'bg-blue-50 dark:bg-blue-950/50 text-blue-900 dark:text-blue-200 border-blue-300 dark:border-blue-700';
                       } else if (log.conditionFound?.toLowerCase().includes('remediat') || log.conditionFound?.toLowerCase().includes('repair')) {
-                        badgeColor = 'bg-cyan-50 text-cyan-900 border-cyan-300';
+                        badgeColor = 'bg-cyan-50 dark:bg-cyan-950/50 text-cyan-900 dark:text-cyan-200 border-cyan-300 dark:border-cyan-700';
                       } else if (log.conditionFound?.toLowerCase().includes('follow') || log.conditionFound?.toLowerCase().includes('advis')) {
-                        badgeColor = 'bg-amber-50 text-amber-900 border-amber-300';
+                        badgeColor = 'bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700';
                       }
 
                       return (
                         <div 
                           key={log.id || index}
-                          className="bg-white border-2 border-slate-200 hover:border-slate-300 rounded-lg p-3.5 transition-all shadow-2xs space-y-2.5"
+                          className="bg-white dark:bg-slate-800/60 border-2 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg p-3.5 transition-all shadow-2xs space-y-2.5"
                         >
                           {/* Log Header */}
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-700/80 pb-2">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-mono text-xs font-black text-blue-950 flex items-center gap-1.5 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-                                <Calendar className="w-3.5 h-3.5 text-blue-700" />
+                              <span className="font-mono text-xs font-black text-blue-950 dark:text-blue-200 flex items-center gap-1.5 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800">
+                                <Calendar className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
                                 {log.completedDate}
                               </span>
 
@@ -1424,13 +1424,13 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                               )}
 
                               {log.workOrderNumber && (
-                                <span className="font-mono text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                                <span className="font-mono text-[10px] font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
                                   Ref: {log.workOrderNumber}
                                 </span>
                               )}
 
                               {isCurrentLastCompleted && (
-                                <span className="text-[10px] font-black uppercase text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300 flex items-center gap-1">
+                                <span className="text-[10px] font-black uppercase text-emerald-800 dark:text-emerald-200 bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-300 dark:border-emerald-700 flex items-center gap-1">
                                   <Check className="w-3 h-3" />
                                   Current Last Completed
                                 </span>
@@ -1442,7 +1442,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleSyncExistingLogDate(log.completedDate)}
-                                  className="text-[10px] font-bold text-blue-700 hover:text-blue-900 hover:underline uppercase"
+                                  className="text-[10px] font-bold text-blue-700 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300 hover:underline uppercase"
                                   title="Set this date as the asset's Last Completed Date"
                                 >
                                   Set as Last Completed
@@ -1450,8 +1450,8 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                               )}
 
                               {deletingLogId === log.id ? (
-                                <div className="flex items-center gap-1 bg-red-50 border border-red-200 px-2 py-0.5 rounded animate-fadeIn">
-                                  <span className="text-[10px] font-bold text-red-800 uppercase">Remove?</span>
+                                <div className="flex items-center gap-1 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 px-2 py-0.5 rounded animate-fadeIn">
+                                  <span className="text-[10px] font-bold text-red-800 dark:text-red-200 uppercase">Remove?</span>
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteLogEntry(log.id)}
@@ -1462,7 +1462,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => setDeletingLogId(null)}
-                                    className="text-[10px] font-bold text-slate-600 hover:text-slate-900 px-1 py-0.5 uppercase"
+                                    className="text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white px-1 py-0.5 uppercase"
                                   >
                                     No
                                   </button>
@@ -1471,7 +1471,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setDeletingLogId(log.id)}
-                                  className="text-slate-400 hover:text-red-600 p-1 rounded transition-colors"
+                                  className="text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-red-400 p-1 rounded transition-colors"
                                   title="Delete log entry"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -1483,12 +1483,12 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                           {/* Performed By & Notes */}
                           <div className="space-y-1">
                             {log.performedBy && (
-                              <div className="text-[11px] font-bold text-slate-500 uppercase flex items-center gap-1">
-                                <User className="w-3 h-3 text-slate-400" />
-                                <span>Technician: <strong className="text-slate-700">{log.performedBy}</strong></span>
+                              <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase flex items-center gap-1">
+                                <User className="w-3 h-3 text-slate-400 dark:text-slate-500" />
+                                <span>Technician: <strong className="text-slate-700 dark:text-slate-200">{log.performedBy}</strong></span>
                               </div>
                             )}
-                            <div className="text-xs text-slate-800 font-medium leading-relaxed bg-slate-50/70 p-2.5 rounded border border-slate-100 whitespace-pre-wrap">
+                            <div className="text-xs text-slate-800 dark:text-slate-200 font-medium leading-relaxed bg-slate-50/70 dark:bg-slate-900/70 p-2.5 rounded border border-slate-100 dark:border-slate-700/80 whitespace-pre-wrap">
                               {log.notes}
                             </div>
                           </div>
@@ -1504,22 +1504,22 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
           )}
 
           {/* Footer Actions Toolbar */}
-          <div className="pt-4 border-t-2 border-slate-200 flex flex-col gap-3 shrink-0">
+          <div className="pt-4 border-t-2 border-slate-200 dark:border-slate-800 flex flex-col gap-3 shrink-0">
             
             {showDeleteConfirm ? (
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 w-full bg-red-50 border-2 border-red-300 p-3.5 rounded-lg animate-fadeIn">
-                <div className="flex items-center gap-2.5 text-red-900 text-xs font-bold">
-                  <AlertTriangle className="w-5 h-5 text-red-600 shrink-0" />
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 w-full bg-red-50 dark:bg-red-950/50 border-2 border-red-300 dark:border-red-800 p-3.5 rounded-lg animate-fadeIn">
+                <div className="flex items-center gap-2.5 text-red-900 dark:text-red-200 text-xs font-bold">
+                  <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0" />
                   <div>
-                    <span>Permanently delete asset <strong className="font-mono text-red-950 font-black">{formData.assetCode}</strong> ({formData.assetDescription})?</span>
-                    <p className="text-[11px] text-red-700 font-medium mt-0.5">This will remove this asset and its maintenance logs from the register.</p>
+                    <span>Permanently delete asset <strong className="font-mono text-red-950 dark:text-red-100 font-black">{formData.assetCode}</strong> ({formData.assetDescription})?</span>
+                    <p className="text-[11px] text-red-700 dark:text-red-300 font-medium mt-0.5">This will remove this asset and its maintenance logs from the register.</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0 justify-end">
                   <button
                     type="button"
                     onClick={() => setShowDeleteConfirm(false)}
-                    className="px-3.5 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border-2 border-slate-300 rounded-lg transition-colors uppercase cursor-pointer"
+                    className="px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border-2 border-slate-300 dark:border-slate-600 rounded-lg transition-colors uppercase cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -1536,13 +1536,13 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
               </div>
             ) : (
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3 w-full">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   {onDelete && (
                     <button
                       type="button"
                       id="btn-delete-asset-open"
                       onClick={() => setShowDeleteConfirm(true)}
-                      className="px-3.5 py-2 text-xs font-bold text-red-600 hover:text-red-800 hover:bg-red-50 border-2 border-red-200 hover:border-red-300 rounded-lg transition-colors uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
+                      className="px-3.5 py-2 text-xs font-bold text-red-600 dark:text-red-300 hover:text-red-800 dark:hover:text-red-200 hover:bg-red-50 dark:hover:bg-red-950/50 border-2 border-red-200 dark:border-red-800/70 hover:border-red-300 dark:hover:border-red-700 rounded-lg transition-colors uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>Delete Asset</span>
@@ -1555,10 +1555,10 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                       const { generateSingleAssetPdf } = await import('../utils/pdfGenerator');
                       generateSingleAssetPdf(formData);
                     }}
-                    className="px-3.5 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border-2 border-slate-300 hover:border-slate-400 rounded-lg transition-colors uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
+                    className="px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border-2 border-slate-300 dark:border-slate-600 hover:border-slate-400 dark:hover:border-slate-500 rounded-lg transition-colors uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
                     title="Export Asset Compliance Passport & Audit PDF"
                   >
-                    <FileCheck2 className="w-3.5 h-3.5 text-red-700" />
+                    <FileCheck2 className="w-3.5 h-3.5 text-red-700 dark:text-red-400" />
                     <span>PDF Audit</span>
                   </button>
 
@@ -1567,10 +1567,10 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                       type="button"
                       id="btn-footer-qr-sticker"
                       onClick={() => onOpenQRSticker(formData)}
-                      className="px-3.5 py-2 text-xs font-bold text-blue-900 bg-cyan-50 hover:bg-cyan-100 border-2 border-cyan-300 hover:border-cyan-400 rounded-lg transition-colors uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
+                      className="px-3.5 py-2 text-xs font-bold text-blue-900 dark:text-cyan-200 bg-cyan-50 dark:bg-cyan-950/60 hover:bg-cyan-100 dark:hover:bg-cyan-900/70 border-2 border-cyan-300 dark:border-cyan-700 hover:border-cyan-400 dark:hover:border-cyan-600 rounded-lg transition-colors uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
                       title="Generate & Print QR Code Sticker for Physical Tagging"
                     >
-                      <QrCode className="w-3.5 h-3.5 text-blue-900" />
+                      <QrCode className="w-3.5 h-3.5 text-blue-900 dark:text-cyan-300" />
                       <span>QR Sticker Tag</span>
                     </button>
                   )}
@@ -1580,10 +1580,10 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                       type="button"
                       id="btn-footer-clone-asset"
                       onClick={() => onCloneAsset(formData)}
-                      className="px-3.5 py-2 text-xs font-bold text-slate-900 bg-emerald-100 hover:bg-emerald-200 border-2 border-emerald-400 hover:border-emerald-500 rounded-lg transition-colors uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                      className="px-3.5 py-2 text-xs font-bold text-slate-900 dark:text-emerald-200 bg-emerald-100 dark:bg-emerald-950/60 hover:bg-emerald-200 dark:hover:bg-emerald-900/70 border-2 border-emerald-400 dark:border-emerald-700 hover:border-emerald-500 dark:hover:border-emerald-600 rounded-lg transition-colors uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-2xs"
                       title="Duplicate & clone this asset into a new record"
                     >
-                      <Copy className="w-3.5 h-3.5 text-emerald-800" />
+                      <Copy className="w-3.5 h-3.5 text-emerald-800 dark:text-emerald-300" />
                       <span>Clone Asset</span>
                     </button>
                   )}
@@ -1593,7 +1593,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                   <button
                     type="button"
                     onClick={onClose}
-                    className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border-2 border-slate-200 hover:border-slate-300 rounded-lg transition-colors uppercase tracking-wider cursor-pointer"
+                    className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg transition-colors uppercase tracking-wider cursor-pointer"
                   >
                     Cancel
                   </button>

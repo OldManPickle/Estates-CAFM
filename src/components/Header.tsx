@@ -364,7 +364,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 ) : isDemoMode && activeCompany ? (
                   <div
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-blue-900 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 rounded-lg max-w-[230px]"
-                    title="Goodenough College Interactive Live Demo (Read-Only)"
+                    title="JAM College Interactive Live Demo (Read-Only)"
                   >
                     <Building2 className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
                     <span className="truncate">{activeCompany.name}</span>
@@ -419,14 +419,14 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 onClick={onOpenCloudSync}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer ${
                   user && cloudSyncStatus === 'connected'
-                    ? 'bg-emerald-50/70 dark:bg-emerald-950/70 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-300 hover:bg-emerald-100/80'
+                    ? 'bg-emerald-50/70 dark:bg-emerald-950/70 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/60'
                     : cloudSyncStatus === 'syncing'
-                    ? 'bg-blue-50/70 dark:bg-blue-950/70 border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-300 hover:bg-blue-100/80'
+                    ? 'bg-blue-50/70 dark:bg-blue-950/70 border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-300 hover:bg-blue-100/80 dark:hover:bg-blue-900/60'
                     : cloudSyncStatus === 'quota_exceeded'
-                    ? 'bg-amber-50/80 dark:bg-amber-950/70 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-300 hover:bg-amber-100'
+                    ? 'bg-amber-50/80 dark:bg-amber-950/70 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60'
                     : cloudSyncStatus === 'error'
-                    ? 'bg-red-50/70 dark:bg-rose-950/70 border-red-200 dark:border-rose-800 text-red-900 dark:text-rose-300 hover:bg-red-100/80'
-                    : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-750'
+                    ? 'bg-red-50/70 dark:bg-rose-950/70 border-red-200 dark:border-rose-800 text-red-900 dark:text-rose-300 hover:bg-red-100/80 dark:hover:bg-rose-900/60'
+                    : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
                 }`}
                 title="Click to view Firebase Cloud DB real-time sync status and controls"
               >

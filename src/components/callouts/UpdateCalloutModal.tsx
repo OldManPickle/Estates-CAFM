@@ -152,7 +152,7 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
     >
       <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-2xl overflow-hidden my-auto animate-scaleUp">
         {/* Header */}
-        <div className="bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 text-white p-5 flex items-center justify-between border-b border-slate-800">
+        <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white p-5 flex items-center justify-between border-b border-slate-800">
           <div>
             <div className="flex items-center gap-2">
               <span className="font-mono font-bold text-xs text-amber-300 bg-amber-950/60 border border-amber-800/80 px-2 py-0.5 rounded">
@@ -206,7 +206,7 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
           )}
 
           {/* Section 1: Contractor Attendance */}
-          <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-750 space-y-3">
+          <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                 <UserCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
@@ -219,7 +219,7 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
                   onChange={(e) => setContractorAttended(e.target.checked)}
                   className="sr-only peer"
                 />
-                <div className="w-9 h-5 bg-slate-300 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+                <div className="w-9 h-5 bg-slate-300 dark:bg-slate-600 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 dark:after:border-slate-500 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
                 <span className="ml-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
                   {contractorAttended ? 'Engineer Attended Site' : 'Awaiting Attendance'}
                 </span>
@@ -293,7 +293,7 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
                   className={`p-3.5 rounded-xl border-2 text-left transition cursor-pointer flex items-start gap-3 ${
                     !isResolved
                       ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40 ring-1 ring-amber-500'
-                      : 'border-slate-200 dark:border-slate-750 bg-white dark:bg-slate-800/60 hover:bg-slate-50'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800'
                   }`}
                 >
                   <div className={`p-2 rounded-lg shrink-0 ${
@@ -318,7 +318,7 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
                   className={`p-3.5 rounded-xl border-2 text-left transition cursor-pointer flex items-start gap-3 ${
                     isResolved
                       ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-1 ring-emerald-500'
-                      : 'border-slate-200 dark:border-slate-750 bg-white dark:bg-slate-800/60 hover:bg-slate-50'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800'
                   }`}
                 >
                   <div className={`p-2 rounded-lg shrink-0 ${

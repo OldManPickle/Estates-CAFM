@@ -279,7 +279,7 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
           <div key={step.id} className={`p-4 space-y-3 ${slideAnimationClass}`}>
             <div>
               <div className="text-xs font-medium text-blue-700 dark:text-sky-400">
-                {step.viewLabel} · {isDemoMode ? 'Goodenough College' : companyName || 'Estates Workspace'}
+                {step.viewLabel} · {isDemoMode ? 'JAM College' : companyName || 'Estates Workspace'}
               </div>
               <h3 className="text-base font-semibold text-slate-900 dark:text-white mt-0.5 leading-snug">
                 {step.title}

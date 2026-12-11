@@ -58,14 +58,14 @@ export const EmergencyDirectoryModal: React.FC<EmergencyDirectoryModalProps> = (
 
   return (
     <div 
-      className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="emergency-directory-title"
     >
       <div 
         id="emergency-directory-container"
-        className="bg-white border-2 border-red-400 rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-150 overflow-hidden"
+        className="bg-white dark:bg-slate-900 border-2 border-red-400 dark:border-red-800 rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-150 overflow-hidden"
       >
         {/* Header - Distinct High Visibility Alert Styling */}
         <div className="bg-red-900 text-white px-5 py-4 flex items-center justify-between border-b-2 border-red-800 shrink-0">
@@ -99,30 +99,30 @@ export const EmergencyDirectoryModal: React.FC<EmergencyDirectoryModalProps> = (
         </div>
 
         {/* Quick Search Bar */}
-        <div className="p-4 bg-slate-50 border-b-2 border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border-b-2 border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="relative w-full sm:w-96">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3 top-2.5" />
             <input
               id="emergency-directory-search"
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search trade (HVAC, Lift, Plumbing) or company..."
-              className="w-full pl-9 pr-3 py-1.5 bg-white border-2 border-slate-200 rounded-lg text-xs font-bold text-slate-900 focus:border-red-600 outline-none"
+              className="w-full pl-9 pr-3 py-1.5 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-red-600 outline-none"
             />
           </div>
-          <div className="text-[11px] font-bold text-slate-500 uppercase flex items-center gap-2">
+          <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase flex items-center gap-2">
             <span>Showing {filtered.length} emergency lines</span>
             <span>•</span>
-            <span className="text-emerald-700 font-black">All active contracts</span>
+            <span className="text-emerald-700 dark:text-emerald-400 font-black">All active contracts</span>
           </div>
         </div>
 
         {/* Directory Grid */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 divide-y divide-slate-100 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
           {filtered.length === 0 ? (
             <div className="text-center py-12">
-              <p className="text-sm font-bold text-slate-500">No emergency contacts found matching "{search}".</p>
+              <p className="text-sm font-bold text-slate-500 dark:text-slate-400">No emergency contacts found matching "{search}".</p>
             </div>
           ) : (
             filtered.map((c) => {
@@ -133,12 +133,12 @@ export const EmergencyDirectoryModal: React.FC<EmergencyDirectoryModalProps> = (
                 <div
                   key={c.id}
                   id={`emergency-card-${c.id}`}
-                  className={`pt-4 first:pt-0 rounded-xl p-4 transition-all ${
+                  className={`rounded-xl p-4 transition-all ${
                     isSuspended 
-                      ? 'bg-amber-50/50 border-2 border-amber-300 opacity-80' 
+                      ? 'bg-amber-50/50 dark:bg-amber-950/30 border-2 border-amber-300 dark:border-amber-800 opacity-80' 
                       : isInactive 
-                      ? 'bg-slate-50 border-2 border-slate-200 opacity-70'
-                      : 'bg-white border-2 border-slate-200 hover:border-red-300 hover:shadow-md'
+                      ? 'bg-slate-50 dark:bg-slate-800/50 border-2 border-slate-200 dark:border-slate-700 opacity-70'
+                      : 'bg-white dark:bg-slate-800/70 border-2 border-slate-200 dark:border-slate-700 hover:border-red-300 dark:hover:border-red-700 hover:shadow-md'
                   }`}
                 >
                   <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
@@ -146,37 +146,37 @@ export const EmergencyDirectoryModal: React.FC<EmergencyDirectoryModalProps> = (
                     {/* Left details */}
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-black uppercase tracking-wider text-slate-900">
+                        <span className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
                           {c.companyName}
                         </span>
-                        <span className="px-2 py-0.5 rounded font-black text-[10px] uppercase bg-blue-100 text-blue-900 border border-blue-200">
+                        <span className="px-2 py-0.5 rounded font-black text-[10px] uppercase bg-blue-100 dark:bg-blue-950/70 text-blue-900 dark:text-blue-200 border border-blue-200 dark:border-blue-800">
                           {c.tradeCategory}
                         </span>
-                        <span className="px-1.5 py-0.2 rounded font-mono text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                        <span className="px-1.5 py-0.2 rounded font-mono text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                           {c.accountNumber}
                         </span>
                         <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
                           c.status === 'Active'
-                            ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                            ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
                             : c.status === 'Suspended'
-                            ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                            : 'bg-slate-200 text-slate-800 border border-slate-300'
+                            ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+                            : 'bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700'
                         }`}>
                           {c.status}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-3 text-xs text-slate-600 font-medium flex-wrap">
-                        <span className="flex items-center gap-1 font-bold text-slate-800">
-                          <User className="w-3.5 h-3.5 text-slate-400" />
+                      <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400 font-medium flex-wrap">
+                        <span className="flex items-center gap-1 font-bold text-slate-800 dark:text-slate-200">
+                          <User className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
                           {c.primaryContactName}
                         </span>
                         <span>•</span>
-                        <span>Office: <strong className="font-mono text-slate-800">{c.officePhone}</strong></span>
+                        <span>Office: <strong className="font-mono text-slate-800 dark:text-slate-200">{c.officePhone}</strong></span>
                         {c.slaLevel && (
                           <>
                             <span>•</span>
-                            <span className="text-blue-900 font-bold">{c.slaLevel}</span>
+                            <span className="text-blue-900 dark:text-blue-300 font-bold">{c.slaLevel}</span>
                           </>
                         )}
                       </div>
@@ -184,11 +184,11 @@ export const EmergencyDirectoryModal: React.FC<EmergencyDirectoryModalProps> = (
 
                     {/* Right: Emergency Hotline Action */}
                     <div className="flex items-center gap-2 shrink-0">
-                      <div className="bg-red-50 border-2 border-red-300 rounded-lg px-3 py-2 text-right">
-                        <span className="text-[9px] font-black uppercase text-red-800 tracking-wider block">
+                      <div className="bg-red-50 dark:bg-red-950/50 border-2 border-red-300 dark:border-red-800 rounded-lg px-3 py-2 text-right">
+                        <span className="text-[9px] font-black uppercase text-red-800 dark:text-red-300 tracking-wider block">
                           24/7 Out-of-Hours Line
                         </span>
-                        <span className="font-mono text-sm sm:text-base font-black text-red-900 block">
+                        <span className="font-mono text-sm sm:text-base font-black text-red-900 dark:text-red-200 block">
                           {c.emergencyPhone}
                         </span>
                       </div>
@@ -197,7 +197,7 @@ export const EmergencyDirectoryModal: React.FC<EmergencyDirectoryModalProps> = (
                       <a
                         id={`call-emergency-btn-${c.id}`}
                         href={`tel:${c.emergencyPhone.replace(/\s+/g, '')}`}
-                        className="px-3.5 py-2.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-transform active:scale-95 cursor-pointer"
+                        className="px-3.5 py-2.5 rounded-lg bg-red-700 hover:bg-red-800 dark:bg-red-600 dark:hover:bg-red-500 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-transform active:scale-95 cursor-pointer"
                         title={`Call 24/7 Emergency Line: ${c.emergencyPhone}`}
                       >
                         <PhoneCall className="w-4 h-4 animate-bounce" />
@@ -208,11 +208,11 @@ export const EmergencyDirectoryModal: React.FC<EmergencyDirectoryModalProps> = (
                       <button
                         type="button"
                         onClick={() => handleCopyNumber(c.id, c.emergencyPhone)}
-                        className="p-2.5 rounded-lg border-2 border-slate-200 hover:border-slate-300 bg-white text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+                        className="p-2.5 rounded-lg border-2 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
                         title="Copy phone number to clipboard"
                       >
                         {copiedId === c.id ? (
-                          <Check className="w-4 h-4 text-emerald-600 stroke-[3]" />
+                          <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 stroke-[3]" />
                         ) : (
                           <Copy className="w-4 h-4" />
                         )}
@@ -227,14 +227,14 @@ export const EmergencyDirectoryModal: React.FC<EmergencyDirectoryModalProps> = (
         </div>
 
         {/* Footer */}
-        <div className="p-4 bg-slate-50 border-t-2 border-slate-200 flex items-center justify-between">
-          <div className="text-[11px] text-slate-500 font-medium">
+        <div className="p-4 bg-slate-50 dark:bg-slate-900/90 border-t-2 border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
             College Security Duty Desk &bull; Out-of-Hours Emergency Protocol
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-bold uppercase transition hover:bg-slate-900 cursor-pointer"
+            className="px-4 py-1.5 rounded-lg bg-slate-800 dark:bg-slate-700 text-white text-xs font-bold uppercase transition hover:bg-slate-900 dark:hover:bg-slate-600 cursor-pointer"
           >
             Close Directory
           </button>

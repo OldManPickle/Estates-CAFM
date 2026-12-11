@@ -159,8 +159,8 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto animate-fadeIn">
-      <div className="bg-white rounded-xl shadow-2xl border-2 border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden my-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs overflow-y-auto animate-fadeIn">
+      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border-2 border-slate-200 dark:border-slate-700 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden my-auto">
         
         {/* Header */}
         <div className="bg-rose-950 text-white px-6 py-4 flex items-center justify-between border-b-2 border-rose-900 shrink-0">
@@ -192,8 +192,8 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {error && (
-            <div className="p-4 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3 text-red-800 text-xs">
-              <AlertCircle className="w-4 h-4 text-red-600 mt-0.5 shrink-0" />
+            <div className="p-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg flex items-start gap-3 text-red-800 dark:text-red-200 text-xs">
+              <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 mt-0.5 shrink-0" />
               <div>
                 <p className="font-bold">Schedule Ingestion Error</p>
                 <p className="mt-0.5">{error}</p>
@@ -214,8 +214,8 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
                 onClick={() => fileInputRef.current?.click()}
                 className={`border-2 border-dashed rounded-xl p-8 sm:p-10 text-center cursor-pointer transition-all flex flex-col items-center justify-center ${
                   dragOver
-                    ? 'border-rose-600 bg-rose-50/70 scale-[0.99]'
-                    : 'border-slate-300 hover:border-rose-500 bg-slate-50/60 hover:bg-white'
+                    ? 'border-rose-600 dark:border-rose-500 bg-rose-50/70 dark:bg-rose-950/40 scale-[0.99]'
+                    : 'border-slate-300 dark:border-slate-700 hover:border-rose-500 bg-slate-50/60 dark:bg-slate-800/60 hover:bg-white dark:hover:bg-slate-800'
                 }`}
               >
                 <input
@@ -226,33 +226,33 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
                   onChange={handleFileChange}
                 />
 
-                <div className="p-3 bg-rose-100 text-rose-700 rounded-2xl mb-3 shadow-xs">
+                <div className="p-3 bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300 rounded-2xl mb-3 shadow-xs">
                   <UploadCloud className="w-8 h-8" />
                 </div>
 
-                <h3 className="text-sm font-bold text-slate-900">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   {loading ? 'Analyzing PPM Schedule...' : 'Drop your PPM Schedule file here, or browse'}
                 </h3>
-                <p className="text-xs text-slate-500 mt-1 max-w-md">
-                  Supports Microsoft Excel (<span className="font-semibold text-slate-700">.xlsx, .xls</span>) and Comma-Separated Values (<span className="font-semibold text-slate-700">.csv</span>)
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md">
+                  Supports Microsoft Excel (<span className="font-semibold text-slate-700 dark:text-slate-200">.xlsx, .xls</span>) and Comma-Separated Values (<span className="font-semibold text-slate-700 dark:text-slate-200">.csv</span>)
                 </p>
 
-                <div className="mt-4 flex items-center gap-2 text-[11px] font-semibold text-slate-600 bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-2xs">
-                  <ShieldCheck className="w-4 h-4 text-rose-600" />
+                <div className="mt-4 flex items-center gap-2 text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 shadow-2xs">
+                  <ShieldCheck className="w-4 h-4 text-rose-600 dark:text-rose-400" />
                   <span>Automatic fuzzy header matching for Asset Code, Frequency &amp; Next Due Date</span>
                 </div>
               </div>
 
               {/* Delete Existing Schedule Action if needed */}
               {onDeleteExistingSchedule && (
-                <div className="bg-rose-50/60 border border-rose-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="bg-rose-50/60 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/70 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="p-1.5 bg-rose-100 text-rose-700 rounded-lg shrink-0">
+                    <div className="p-1.5 bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300 rounded-lg shrink-0">
                       <Trash2 className="w-4 h-4" />
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-slate-900">Need to wipe existing schedule first?</div>
-                      <div className="text-[11px] text-slate-500">Clear all current Next Service Dates before uploading a clean master schedule.</div>
+                      <div className="text-xs font-bold text-slate-900 dark:text-white">Need to wipe existing schedule first?</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">Clear all current Next Service Dates before uploading a clean master schedule.</div>
                     </div>
                   </div>
                   <button
@@ -261,9 +261,9 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
                       onClose();
                       onDeleteExistingSchedule();
                     }}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-rose-700 hover:text-rose-900 bg-white hover:bg-rose-100 border border-rose-300 rounded-lg shadow-2xs transition-colors shrink-0 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-rose-700 dark:text-rose-300 hover:text-rose-900 dark:hover:text-rose-100 bg-white dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-300 dark:border-rose-700 rounded-lg shadow-2xs transition-colors shrink-0 cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                    <Trash2 className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
                     <span>Delete Existing Schedule</span>
                   </button>
                 </div>
@@ -271,13 +271,13 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
 
               {/* Sample Template & Help Box */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
+                <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-4 flex flex-col justify-between">
                   <div>
-                    <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5 uppercase tracking-wider">
-                      <Download className="w-3.5 h-3.5 text-rose-600" />
+                    <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5 uppercase tracking-wider">
+                      <Download className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
                       <span>Download Sample Schedule Template</span>
                     </h4>
-                    <p className="text-[11px] text-slate-600 mt-1">
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
                       Pre-formatted spreadsheet template with sample HVAC, Electrical, Lifts (LOLER), and Fire Safety rows.
                     </p>
                   </div>
@@ -287,24 +287,24 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
                       e.stopPropagation();
                       downloadSamplePpmScheduleTemplate();
                     }}
-                    className="mt-3 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-rose-900 bg-rose-100 hover:bg-rose-200 border border-rose-300 rounded-lg transition-colors cursor-pointer"
+                    className="mt-3 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-rose-900 dark:text-rose-200 bg-rose-100 dark:bg-rose-950/60 hover:bg-rose-200 dark:hover:bg-rose-900/70 border border-rose-300 dark:border-rose-800 rounded-lg transition-colors cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download CSV Template</span>
                   </button>
                 </div>
 
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                  <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5 uppercase tracking-wider">
-                    <HelpCircle className="w-3.5 h-3.5 text-blue-600" />
+                <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
+                  <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5 uppercase tracking-wider">
+                    <HelpCircle className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                     <span>Supported Column Headers</span>
                   </h4>
-                  <ul className="text-[11px] text-slate-600 mt-2 space-y-1">
-                    <li><strong className="text-slate-800">Asset Code:</strong> Code / Asset ID / Tag (used to match existing assets)</li>
-                    <li><strong className="text-slate-800">PPM Frequency:</strong> Annual, Quarterly, Monthly, Semi-Annual, Weekly</li>
-                    <li><strong className="text-slate-800">Next Service Date:</strong> YYYY-MM-DD or DD/MM/YYYY</li>
-                    <li><strong className="text-slate-800">PPM Status:</strong> Active, Under Repair, Decommissioned</li>
-                    <li><strong className="text-slate-800">Assigned To:</strong> Contractor or trade specialist name</li>
+                  <ul className="text-[11px] text-slate-600 dark:text-slate-400 mt-2 space-y-1">
+                    <li><strong className="text-slate-800 dark:text-slate-200">Asset Code:</strong> Code / Asset ID / Tag (used to match existing assets)</li>
+                    <li><strong className="text-slate-800 dark:text-slate-200">PPM Frequency:</strong> Annual, Quarterly, Monthly, Semi-Annual, Weekly</li>
+                    <li><strong className="text-slate-800 dark:text-slate-200">Next Service Date:</strong> YYYY-MM-DD or DD/MM/YYYY</li>
+                    <li><strong className="text-slate-800 dark:text-slate-200">PPM Status:</strong> Active, Under Repair, Decommissioned</li>
+                    <li><strong className="text-slate-800 dark:text-slate-200">Assigned To:</strong> Contractor or trade specialist name</li>
                   </ul>
                 </div>
               </div>
@@ -315,39 +315,39 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
               
               {/* Summary KPIs */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                  <div className="text-[10px] font-bold uppercase text-slate-500">Total Rows</div>
-                  <div className="text-lg font-black text-slate-900 mt-0.5">{parseResult.totalRows}</div>
-                  <div className="text-[10px] text-slate-400 mt-0.5 truncate">{parseResult.fileName}</div>
+                <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg p-3">
+                  <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">Total Rows</div>
+                  <div className="text-lg font-black text-slate-900 dark:text-white mt-0.5">{parseResult.totalRows}</div>
+                  <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 truncate">{parseResult.fileName}</div>
                 </div>
 
-                <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3">
-                  <div className="text-[10px] font-bold uppercase text-emerald-700">Matched Assets</div>
-                  <div className="text-lg font-black text-emerald-900 mt-0.5">{parseResult.matchedCount}</div>
-                  <div className="text-[10px] text-emerald-700/80 mt-0.5">Found in CAFM register</div>
+                <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 rounded-lg p-3">
+                  <div className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">Matched Assets</div>
+                  <div className="text-lg font-black text-emerald-900 dark:text-emerald-200 mt-0.5">{parseResult.matchedCount}</div>
+                  <div className="text-[10px] text-emerald-700/80 dark:text-emerald-300/80 mt-0.5">Found in CAFM register</div>
                 </div>
 
-                <div className="bg-rose-50 border border-rose-200 rounded-lg p-3">
-                  <div className="text-[10px] font-bold uppercase text-rose-700">Schedule Changes</div>
-                  <div className="text-lg font-black text-rose-900 mt-0.5">{parseResult.changedCount}</div>
-                  <div className="text-[10px] text-rose-700/80 mt-0.5">Frequencies / dates updated</div>
+                <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 rounded-lg p-3">
+                  <div className="text-[10px] font-bold uppercase text-rose-700 dark:text-rose-300">Schedule Changes</div>
+                  <div className="text-lg font-black text-rose-900 dark:text-rose-200 mt-0.5">{parseResult.changedCount}</div>
+                  <div className="text-[10px] text-rose-700/80 dark:text-rose-300/80 mt-0.5">Frequencies / dates updated</div>
                 </div>
 
-                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
-                  <div className="text-[10px] font-bold uppercase text-amber-700">Unmatched / New</div>
-                  <div className="text-lg font-black text-amber-900 mt-0.5">{parseResult.unmatchedCount}</div>
-                  <div className="text-[10px] text-amber-700/80 mt-0.5">Not currently in register</div>
+                <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 rounded-lg p-3">
+                  <div className="text-[10px] font-bold uppercase text-amber-700 dark:text-amber-300">Unmatched / New</div>
+                  <div className="text-lg font-black text-amber-900 dark:text-amber-200 mt-0.5">{parseResult.unmatchedCount}</div>
+                  <div className="text-[10px] text-amber-700/80 dark:text-amber-300/80 mt-0.5">Not currently in register</div>
                 </div>
               </div>
 
               {/* Import Options */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
-                <div className="text-xs font-bold uppercase tracking-wider text-slate-800">
+              <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-3">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                   Import Ingestion Mode &amp; Conflict Resolution
                 </div>
                 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label className="flex items-start gap-2.5 p-3 rounded-lg border border-slate-200 bg-white hover:border-slate-300 transition-colors cursor-pointer">
+                  <label className="flex items-start gap-2.5 p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-600 transition-colors cursor-pointer">
                     <input
                       type="radio"
                       name="overrideOption"
@@ -356,14 +356,14 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
                       className="mt-0.5 text-rose-600 focus:ring-rose-500"
                     />
                     <div className="text-xs">
-                      <div className="font-bold text-slate-900">Override Existing Schedules</div>
-                      <div className="text-slate-500 text-[11px] mt-0.5">
+                      <div className="font-bold text-slate-900 dark:text-white">Override Existing Schedules</div>
+                      <div className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5">
                         Replace frequencies, next due dates, statuses, and assigned contractors with imported values.
                       </div>
                     </div>
                   </label>
 
-                  <label className="flex items-start gap-2.5 p-3 rounded-lg border border-slate-200 bg-white hover:border-slate-300 transition-colors cursor-pointer">
+                  <label className="flex items-start gap-2.5 p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-600 transition-colors cursor-pointer">
                     <input
                       type="radio"
                       name="overrideOption"
@@ -372,8 +372,8 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
                       className="mt-0.5 text-rose-600 focus:ring-rose-500"
                     />
                     <div className="text-xs">
-                      <div className="font-bold text-slate-900">Preserve Existing Schedules</div>
-                      <div className="text-slate-500 text-[11px] mt-0.5">
+                      <div className="font-bold text-slate-900 dark:text-white">Preserve Existing Schedules</div>
+                      <div className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5">
                         Only fill missing or blank schedule fields; keep currently configured frequencies and dates intact.
                       </div>
                     </div>
@@ -388,7 +388,7 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
                       onChange={(e) => setCreateNewAssets(e.target.checked)}
                       className="rounded text-rose-600 focus:ring-rose-500"
                     />
-                    <span className="text-xs font-semibold text-slate-700">
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                       Also create {parseResult.unmatchedCount} new asset{parseResult.unmatchedCount > 1 ? 's' : ''} for unmatched codes
                     </span>
                   </label>
@@ -403,8 +403,8 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
                     onClick={() => setFilterMode('all')}
                     className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
                       filterMode === 'all'
-                        ? 'bg-rose-900 text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        ? 'bg-rose-900 dark:bg-rose-700 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                     }`}
                   >
                     All ({parseResult.diffs.length})
@@ -414,8 +414,8 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
                     onClick={() => setFilterMode('changed')}
                     className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
                       filterMode === 'changed'
-                        ? 'bg-rose-900 text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        ? 'bg-rose-900 dark:bg-rose-700 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                     }`}
                   >
                     Changes Only ({parseResult.changedCount})
@@ -426,8 +426,8 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
                       onClick={() => setFilterMode('new')}
                       className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
                         filterMode === 'new'
-                          ? 'bg-rose-900 text-white'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          ? 'bg-rose-900 dark:bg-rose-700 text-white'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                       }`}
                     >
                       New ({parseResult.unmatchedCount})
@@ -438,8 +438,8 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
                     onClick={() => setFilterMode('unchanged')}
                     className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
                       filterMode === 'unchanged'
-                        ? 'bg-rose-900 text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        ? 'bg-rose-900 dark:bg-rose-700 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                     }`}
                   >
                     Unchanged ({parseResult.unchangedCount})
@@ -453,15 +453,15 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search diffs..."
-                    className="w-full sm:w-48 pl-8 pr-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-1 focus:ring-rose-500"
+                    className="w-full sm:w-48 pl-8 pr-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-rose-500"
                   />
                 </div>
               </div>
 
               {/* Diff Preview Table */}
-              <div className="border border-slate-200 rounded-xl overflow-hidden bg-white max-h-72 overflow-y-auto">
-                <table className="w-full text-left text-xs divide-y divide-slate-200">
-                  <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500 sticky top-0 z-10 shadow-2xs">
+              <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden bg-white dark:bg-slate-900 max-h-72 overflow-y-auto">
+                <table className="w-full text-left text-xs divide-y divide-slate-200 dark:divide-slate-800">
+                  <thead className="bg-slate-50 dark:bg-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 sticky top-0 z-10 shadow-2xs">
                     <tr>
                       <th className="px-3 py-2">Asset Code</th>
                       <th className="px-3 py-2">Description</th>
@@ -472,79 +472,79 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
                       <th className="px-3 py-2">Match Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {filteredDiffs.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="text-center py-6 text-slate-400 italic">
+                        <td colSpan={7} className="text-center py-6 text-slate-400 dark:text-slate-500 italic">
                           No schedule rows match the selected filter.
                         </td>
                       </tr>
                     ) : (
                       filteredDiffs.map((diff, idx) => (
-                        <tr key={idx} className="hover:bg-slate-50/80 transition-colors">
-                          <td className="px-3 py-2 font-mono font-bold text-slate-900 whitespace-nowrap">
+                        <tr key={idx} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/60 transition-colors">
+                          <td className="px-3 py-2 font-mono font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                             {diff.assetCode}
                           </td>
-                          <td className="px-3 py-2 text-slate-700 max-w-[200px] truncate" title={diff.assetDescription}>
+                          <td className="px-3 py-2 text-slate-700 dark:text-slate-300 max-w-[200px] truncate" title={diff.assetDescription}>
                             {diff.assetDescription || diff.matchedAsset?.assetDescription || '—'}
                           </td>
                           <td className="px-3 py-2 whitespace-nowrap">
                             {diff.changes.frequencyChanged ? (
                               <div className="flex items-center gap-1 text-[11px]">
-                                <span className="line-through text-slate-400">{diff.changes.frequencyChanged.from}</span>
-                                <ArrowRight className="w-3 h-3 text-rose-600" />
-                                <span className="font-bold text-rose-800 bg-rose-50 px-1.5 py-0.5 rounded">
+                                <span className="line-through text-slate-400 dark:text-slate-500">{diff.changes.frequencyChanged.from}</span>
+                                <ArrowRight className="w-3 h-3 text-rose-600 dark:text-rose-400" />
+                                <span className="font-bold text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/60 px-1.5 py-0.5 rounded">
                                   {diff.changes.frequencyChanged.to}
                                 </span>
                               </div>
                             ) : (
-                              <span className="text-slate-600">{diff.ppmFrequency}</span>
+                              <span className="text-slate-600 dark:text-slate-400">{diff.ppmFrequency}</span>
                             )}
                           </td>
                           <td className="px-3 py-2 whitespace-nowrap font-mono">
                             {diff.changes.dateChanged ? (
                               <div className="flex items-center gap-1 text-[11px]">
-                                <span className="line-through text-slate-400">
+                                <span className="line-through text-slate-400 dark:text-slate-500">
                                   {diff.changes.dateChanged.from || 'None'}
                                 </span>
-                                <ArrowRight className="w-3 h-3 text-rose-600" />
-                                <span className="font-bold text-rose-800 bg-rose-50 px-1.5 py-0.5 rounded">
+                                <ArrowRight className="w-3 h-3 text-rose-600 dark:text-rose-400" />
+                                <span className="font-bold text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/60 px-1.5 py-0.5 rounded">
                                   {diff.changes.dateChanged.to || 'None'}
                                 </span>
                               </div>
                             ) : (
-                              <span className="text-slate-600">{diff.nextServiceDate || 'Unscheduled'}</span>
+                              <span className="text-slate-600 dark:text-slate-400">{diff.nextServiceDate || 'Unscheduled'}</span>
                             )}
                           </td>
                           <td className="px-3 py-2 whitespace-nowrap">
                             {diff.changes.statusChanged ? (
                               <div className="flex items-center gap-1 text-[11px]">
-                                <span className="line-through text-slate-400">{diff.changes.statusChanged.from}</span>
-                                <ArrowRight className="w-3 h-3 text-rose-600" />
-                                <span className="font-bold text-rose-800 bg-rose-50 px-1.5 py-0.5 rounded">
+                                <span className="line-through text-slate-400 dark:text-slate-500">{diff.changes.statusChanged.from}</span>
+                                <ArrowRight className="w-3 h-3 text-rose-600 dark:text-rose-400" />
+                                <span className="font-bold text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/60 px-1.5 py-0.5 rounded">
                                   {diff.changes.statusChanged.to}
                                 </span>
                               </div>
                             ) : (
-                              <span className="text-slate-600">{diff.ppmStatus}</span>
+                              <span className="text-slate-600 dark:text-slate-400">{diff.ppmStatus}</span>
                             )}
                           </td>
-                          <td className="px-3 py-2 text-slate-600 max-w-[150px] truncate" title={diff.assignedTo || ''}>
+                          <td className="px-3 py-2 text-slate-600 dark:text-slate-400 max-w-[150px] truncate" title={diff.assignedTo || ''}>
                             {diff.assignedTo || 'Estates Department'}
                           </td>
                           <td className="px-3 py-2 whitespace-nowrap">
                             {diff.isNewAsset ? (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200">
                                 <PlusCircle className="w-3 h-3" />
                                 <span>New Code</span>
                               </span>
                             ) : diff.hasScheduleChanges ? (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-800">
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200">
                                 <RefreshCw className="w-3 h-3" />
                                 <span>Schedule Update</span>
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
                                 <Check className="w-3 h-3" />
                                 <span>No Change</span>
                               </span>
@@ -562,20 +562,20 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="bg-slate-50 border-t border-slate-200 px-6 py-3.5 flex items-center justify-between shrink-0">
+        <div className="bg-slate-50 dark:bg-slate-900/90 border-t border-slate-200 dark:border-slate-800 px-6 py-3.5 flex items-center justify-between shrink-0">
           <div>
             {parseResult ? (
               <button
                 type="button"
                 onClick={resetState}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Upload Another File</span>
               </button>
             ) : (
-              <span className="text-xs text-slate-500">
-                Current Register: <strong className="text-slate-800">{existingAssets.length} assets</strong>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Current Register: <strong className="text-slate-800 dark:text-slate-200">{existingAssets.length} assets</strong>
               </span>
             )}
           </div>
@@ -584,7 +584,7 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 border border-slate-300 rounded-lg transition-colors cursor-pointer"
+              className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
             >
               Cancel
             </button>
@@ -593,7 +593,7 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
               <button
                 type="button"
                 onClick={handleConfirmImport}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-rose-900 hover:bg-rose-950 rounded-lg transition-colors shadow-2xs cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-rose-900 hover:bg-rose-950 dark:bg-rose-700 dark:hover:bg-rose-600 rounded-lg transition-colors shadow-2xs cursor-pointer"
               >
                 <CheckCircle2 className="w-4 h-4" />
                 <span>

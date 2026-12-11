@@ -16,8 +16,8 @@ export const DEMO_USER_DISPLAY_NAME = 'Estates Director (Preview)';
 
 export const DEMO_COMPANY_RECORD: CompanyRecord = {
   id: 'demo-goodenough-college',
-  name: 'Goodenough College',
-  code: 'DEMO-GC',
+  name: 'JAM College',
+  code: 'DEMO-JAM',
   status: 'active',
   createdAt: '2025-01-01T09:00:00.000Z',
   updatedAt: '2026-01-15T09:00:00.000Z',
@@ -342,7 +342,7 @@ function buildCuratedGoodenoughDemoJobs(assets: AssetItem[]): PersonalJob[] {
       id: 'demo-job-6',
       ownerUid: DEMO_USER_ID,
       ownerName: DEMO_USER_DISPLAY_NAME,
-      title: 'Publish Q1 Goodenough College SFG20 statutory compliance pack for Estates Committee',
+      title: 'Publish Q1 JAM College SFG20 statutory compliance pack for Estates Committee',
       stage: 'completed',
       priority: 'High',
       dueDate: formatOffsetDate(-2),

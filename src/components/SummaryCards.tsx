@@ -96,10 +96,10 @@ export const SummaryCards: React.FC<SummaryCardsProps> = React.memo(({
 
   // BSRIA Risk Tiers order
   const RISK_TIERS: { tier: BSRIARisk; label: string; scoreText: string; color: string; bgLight: string }[] = [
-    { tier: 'Critical', label: 'Critical', scoreText: 'Score 5', color: 'text-red-700', bgLight: 'bg-red-50' },
-    { tier: 'High', label: 'High', scoreText: 'Score 4', color: 'text-orange-700', bgLight: 'bg-orange-50' },
-    { tier: 'Medium', label: 'Medium', scoreText: 'Score 3', color: 'text-amber-700', bgLight: 'bg-amber-50' },
-    { tier: 'Low', label: 'Low', scoreText: 'Score 1–2', color: 'text-emerald-700', bgLight: 'bg-emerald-50' },
+    { tier: 'Critical', label: 'Critical', scoreText: 'Score 5', color: 'text-red-700 dark:text-red-400', bgLight: 'bg-red-50 dark:bg-red-950/40' },
+    { tier: 'High', label: 'High', scoreText: 'Score 4', color: 'text-orange-700 dark:text-orange-400', bgLight: 'bg-orange-50 dark:bg-orange-950/40' },
+    { tier: 'Medium', label: 'Medium', scoreText: 'Score 3', color: 'text-amber-700 dark:text-amber-400', bgLight: 'bg-amber-50 dark:bg-amber-950/40' },
+    { tier: 'Low', label: 'Low', scoreText: 'Score 1–2', color: 'text-emerald-700 dark:text-emerald-400', bgLight: 'bg-emerald-50 dark:bg-emerald-950/40' },
   ];
 
   // Process data for the Heatmap Matrix
@@ -683,12 +683,12 @@ export const SummaryCards: React.FC<SummaryCardsProps> = React.memo(({
                 <span>
                   Filtering by: 
                   {currentBuildingFilter && (
-                    <span className="ml-1 px-1.5 py-0.5 bg-white dark:bg-slate-850 border border-blue-300 dark:border-blue-700 rounded font-black text-slate-900 dark:text-slate-100">
+                    <span className="ml-1 px-1.5 py-0.5 bg-white dark:bg-slate-800 border border-blue-300 dark:border-blue-700 rounded font-black text-slate-900 dark:text-slate-100">
                       {currentBuildingFilter.toUpperCase() === 'UNASSIGNED' ? 'UNASSIGNED ASSETS' : currentBuildingFilter}
                     </span>
                   )}
                   {currentBuildingFilter && currentBSRIAFilter && <span className="mx-1 text-slate-400">·</span>}
-                  {currentBSRIAFilter && <span className="ml-1 px-1.5 py-0.5 bg-white dark:bg-slate-850 border border-blue-300 dark:border-blue-700 rounded font-black text-slate-900 dark:text-slate-100">{currentBSRIAFilter} Risk</span>}
+                  {currentBSRIAFilter && <span className="ml-1 px-1.5 py-0.5 bg-white dark:bg-slate-800 border border-blue-300 dark:border-blue-700 rounded font-black text-slate-900 dark:text-slate-100">{currentBSRIAFilter} Risk</span>}
                 </span>
               </div>
               <button

@@ -85,6 +85,10 @@ import { DemoGuidedTourCard } from './components/demo/DemoGuidedTourCard';
 import { DemoReadOnlyModal } from './components/demo/DemoReadOnlyModal';
 import { RequestAccessModal } from './components/demo/RequestAccessModal';
 import {
+  EstatesLandingPage,
+  type LandingDemoTargetView,
+} from './components/marketing/EstatesLandingPage';
+import {
   buildGoodenoughDemoBundle,
   DEMO_COMPANY_RECORD,
   DEMO_PREVIEW_COUNTS,
@@ -252,7 +256,8 @@ const INITIAL_FILTERS: FilterState = {
 const EMPTY_COMPANIES: CompanyRecord[] = [];
 
 export default function App() {
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, isDark } = useTheme();
+  const [preAuthView, setPreAuthView] = useState<'landing' | 'login'>('landing');
   const [activeCompanyId, setActiveCompanyIdState] = useState<string>(() => {
     const initial = loadPersistedCompanyId();
     setActiveCompanyId(initial);
@@ -3639,7 +3644,7 @@ export default function App() {
   // Export to Excel (dynamically loads xlsx bundle on demand)
   const handleExport = async () => {
     const { exportToExcel } = await import('./utils/excelParser');
-    const prefix = isDemoMode ? 'Goodenough_College_Demo_PPM_Register' : 'Estates_CAFM_PPM_Register';
+    const prefix = isDemoMode ? 'JAM_College_Demo_PPM_Register' : 'Estates_CAFM_PPM_Register';
     exportToExcel(
       filteredAssets.length > 0 ? filteredAssets : assets,
       `${prefix}_${new Date().toISOString().split('T')[0]}.xlsx`
@@ -3651,7 +3656,7 @@ export default function App() {
     const targetAssets = filteredAssets.length > 0 ? filteredAssets : assets;
     const { exportPpmScheduleToExcel } = await import('./utils/ppmScheduleImporter');
     const prefix = isDemoMode
-      ? 'Goodenough_College_Demo_PPM_Schedule'
+      ? 'JAM_College_Demo_PPM_Schedule'
       : 'Estates_CAFM_PPM_Compliance_Schedule';
     exportPpmScheduleToExcel(
       targetAssets,
@@ -3671,7 +3676,7 @@ export default function App() {
   // Export to CSV (dynamically loads parser on demand)
   const handleExportCsv = async () => {
     const { exportToCsv } = await import('./utils/excelParser');
-    const prefix = isDemoMode ? 'Goodenough_College_Demo_PPM_Register' : 'Estates_CAFM_PPM_Register';
+    const prefix = isDemoMode ? 'JAM_College_Demo_PPM_Register' : 'Estates_CAFM_PPM_Register';
     exportToCsv(
       filteredAssets.length > 0 ? filteredAssets : assets,
       `${prefix}_${new Date().toISOString().split('T')[0]}.csv`
@@ -3682,7 +3687,7 @@ export default function App() {
   const handleExportPdf = async () => {
     const targetAssets = filteredAssets.length > 0 ? filteredAssets : assets;
     const filterClauses: string[] = [];
-    if (isDemoMode) filterClauses.push('Goodenough College Live Demo Showcase');
+    if (isDemoMode) filterClauses.push('JAM College Live Demo Showcase');
     if (filters.building) filterClauses.push(`Building: ${filters.building}`);
     if (filters.assetSystem) filterClauses.push(`System: ${filters.assetSystem}`);
     if (filters.sfg20Code) filterClauses.push(`SFG20 Code: ${filters.sfg20Code}`);
@@ -4212,8 +4217,10 @@ export default function App() {
   };
 
   // Enter Interactive Live Demo (Goodenough College Read-Only Showcase)
-  const handleEnterDemoMode = useCallback(() => {
+  const handleEnterDemoMode = useCallback((initialView?: LandingDemoTargetView) => {
     const bundle = buildGoodenoughDemoBundle();
+    const targetView: LandingDemoTargetView = initialView || 'table';
+    const matchingStepIndex = DEMO_TOUR_STEPS.findIndex((s) => s.targetView === targetView);
     setIsDemoMode(true);
     setAssets(bundle.assets);
     setContractors(bundle.contractors);
@@ -4221,8 +4228,8 @@ export default function App() {
     setPersonalJobs(bundle.personalJobs);
     setSelectedIds([]);
     setFilters(INITIAL_FILTERS);
-    setActiveView('table');
-    setDemoTourStepIndex(0);
+    setActiveView(targetView);
+    setDemoTourStepIndex(matchingStepIndex >= 0 ? matchingStepIndex : 0);
     setIsDemoTourOpen(true);
     setDemoReadOnlyAction(null);
     setIsRequestAccessOpen(false);
@@ -4233,6 +4240,9 @@ export default function App() {
     setViewingCalloutDetail(null);
     setIsEmergencyDirectoryOpen(false);
     setQrStickerAssets(null);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   }, []);
 
   // Exit Interactive Live Demo and restore clean local state
@@ -4555,6 +4565,29 @@ export default function App() {
   }
 
   if (!user && !isDemoMode) {
+    if (preAuthView === 'landing' && !accessRevokedMessage) {
+      return (
+        <>
+          <EstatesLandingPage
+            onLaunchGuidedTour={(initialView) => handleEnterDemoMode(initialView)}
+            onOpenSignIn={() => {
+              setPreAuthView('login');
+              if (typeof window !== 'undefined') {
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }
+            }}
+            onOpenRequestAccess={() => setIsRequestAccessOpen(true)}
+            isDarkMode={isDark}
+            onToggleTheme={() => setTheme(isDark ? 'light' : 'dark')}
+          />
+          <RequestAccessModal
+            isOpen={isRequestAccessOpen}
+            onClose={() => setIsRequestAccessOpen(false)}
+          />
+        </>
+      );
+    }
+
     return (
       <GoogleSignInPromptModal
         isOpen={true}
@@ -4566,7 +4599,14 @@ export default function App() {
         actionDescription="access the Estates CAFM portal"
         teamMembers={teamMembers}
         accessRevokedMessage={accessRevokedMessage}
-        onEnterDemoMode={handleEnterDemoMode}
+        onEnterDemoMode={() => handleEnterDemoMode('table')}
+        onBackToOverview={() => {
+          setAccessRevokedMessage(null);
+          setPreAuthView('landing');
+          if (typeof window !== 'undefined') {
+            window.scrollTo({ top: 0, behavior: 'auto' });
+          }
+        }}
         demoPreviewCounts={DEMO_PREVIEW_COUNTS}
       />
     );
@@ -4698,17 +4738,17 @@ export default function App() {
             {contractorImportNotice && (
               <div
                 id="contractor-import-success-notice"
-                className="mb-4 bg-emerald-50 border-2 border-emerald-400 rounded-lg p-3.5 flex items-center justify-between gap-3 shadow-xs animate-fadeIn"
+                className="mb-4 bg-emerald-50 dark:bg-emerald-950/50 border-2 border-emerald-400 dark:border-emerald-700 rounded-lg p-3.5 flex items-center justify-between gap-3 shadow-xs animate-fadeIn"
               >
                 <div className="flex items-center gap-2.5">
                   <div className="p-1.5 rounded-full bg-emerald-600 text-white font-bold">
                     <Check className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="text-xs font-black text-emerald-950 uppercase tracking-wider">
+                    <p className="text-xs font-black text-emerald-950 dark:text-emerald-200 uppercase tracking-wider">
                       Contractor Directory Ingested Successfully
                     </p>
-                    <p className="text-[11px] text-emerald-800 font-medium">
+                    <p className="text-[11px] text-emerald-800 dark:text-emerald-300/90 font-medium">
                       Processed {contractorImportNotice.count} contractor records ({contractorImportNotice.mode} mode). Live directory and local storage updated.
                     </p>
                   </div>
@@ -4719,10 +4759,10 @@ export default function App() {
                       type="button"
                       id="btn-undo-contractor-import"
                       onClick={handleUndoImport}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-black tracking-wider text-emerald-950 bg-white hover:bg-emerald-100 border-2 border-emerald-400 rounded-lg shadow-2xs transition-all uppercase cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-black tracking-wider text-emerald-950 dark:text-emerald-200 bg-white dark:bg-slate-900 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border-2 border-emerald-400 dark:border-emerald-700 rounded-lg shadow-2xs transition-all uppercase cursor-pointer"
                       title="Undo contractor directory import"
                     >
-                      <RotateCcw className="w-3.5 h-3.5 text-emerald-800" />
+                      <RotateCcw className="w-3.5 h-3.5 text-emerald-800 dark:text-emerald-400" />
                       <span>Undo</span>
                     </button>
                   )}
@@ -4731,7 +4771,7 @@ export default function App() {
                       setContractorImportNotice(null);
                       setUndoImportState(null);
                     }}
-                    className="text-emerald-700 hover:text-emerald-900 p-1 rounded hover:bg-emerald-100 transition-colors cursor-pointer"
+                    className="text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-200 p-1 rounded hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
                     title="Dismiss notice"
                   >
                     <X className="w-4 h-4" />
@@ -4844,7 +4884,7 @@ export default function App() {
         {createdSuccessNotice && (
           <div 
             id="asset-created-success-banner"
-            className="mb-5 bg-emerald-50/95 border-2 border-emerald-500 rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-lg animate-fadeIn ring-1 ring-emerald-400/30"
+            className="mb-5 bg-emerald-50/95 dark:bg-emerald-950/50 border-2 border-emerald-500 dark:border-emerald-700 rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-lg animate-fadeIn ring-1 ring-emerald-400/30 dark:ring-emerald-600/30"
           >
             <div className="flex items-start gap-4">
               <div className="p-3 sm:p-3.5 rounded-xl bg-emerald-600 text-white font-bold shrink-0 mt-0.5 shadow-sm">
@@ -4852,17 +4892,17 @@ export default function App() {
               </div>
               <div>
                 <div className="flex items-center gap-2.5 flex-wrap">
-                  <span className="text-sm sm:text-base font-black text-emerald-950 uppercase tracking-wide">
+                  <span className="text-sm sm:text-base font-black text-emerald-950 dark:text-emerald-200 uppercase tracking-wide">
                     Asset Registered &amp; Merged into CAFM Database
                   </span>
-                  <span className="font-mono font-black text-sm sm:text-base text-emerald-950 bg-emerald-100 px-3 py-1 rounded-md border-2 border-emerald-300 shadow-2xs">
+                  <span className="font-mono font-black text-sm sm:text-base text-emerald-950 dark:text-emerald-200 bg-emerald-100 dark:bg-emerald-900/70 px-3 py-1 rounded-md border-2 border-emerald-300 dark:border-emerald-700 shadow-2xs">
                     {createdSuccessNotice.asset.assetCode}
                   </span>
                 </div>
-                <p className="text-sm sm:text-base text-emerald-900 font-bold mt-1 leading-snug">
+                <p className="text-sm sm:text-base text-emerald-900 dark:text-emerald-200 font-bold mt-1 leading-snug">
                   {createdSuccessNotice.asset.assetDescription} • {createdSuccessNotice.asset.building} ({createdSuccessNotice.asset.location})
                 </p>
-                <p className="text-xs sm:text-sm text-emerald-800 font-semibold mt-1 leading-relaxed">
+                <p className="text-xs sm:text-sm text-emerald-800 dark:text-emerald-300/90 font-semibold mt-1 leading-relaxed">
                   Register refreshed: Active filters cleared and new record displayed &amp; highlighted at the top of the table below.
                 </p>
               </div>
@@ -4873,7 +4913,7 @@ export default function App() {
                 type="button"
                 id="banner-btn-view-passport"
                 onClick={() => setViewingPassportAsset(createdSuccessNotice.asset)}
-                className="px-4 py-2.5 text-xs sm:text-sm font-black text-emerald-950 bg-emerald-100 hover:bg-emerald-200 rounded-lg border-2 border-emerald-300 uppercase tracking-wider transition-colors cursor-pointer shadow-xs"
+                className="px-4 py-2.5 text-xs sm:text-sm font-black text-emerald-950 dark:text-emerald-200 bg-emerald-100 dark:bg-emerald-900/70 hover:bg-emerald-200 dark:hover:bg-emerald-800/70 rounded-lg border-2 border-emerald-300 dark:border-emerald-700 uppercase tracking-wider transition-colors cursor-pointer shadow-xs"
               >
                 Passport
               </button>
@@ -4881,7 +4921,7 @@ export default function App() {
                 type="button"
                 id="banner-btn-print-qr"
                 onClick={() => setQrStickerAssets([createdSuccessNotice.asset])}
-                className="px-4 py-2.5 text-xs sm:text-sm font-black text-white bg-blue-900 hover:bg-blue-800 rounded-lg uppercase tracking-wider transition-colors flex items-center gap-2 shadow-xs cursor-pointer"
+                className="px-4 py-2.5 text-xs sm:text-sm font-black text-white bg-blue-900 hover:bg-blue-800 dark:bg-blue-700 dark:hover:bg-blue-600 rounded-lg uppercase tracking-wider transition-colors flex items-center gap-2 shadow-xs cursor-pointer"
               >
                 <QrCode className="w-4 h-4" />
                 <span>Print QR</span>
@@ -4889,7 +4929,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setCreatedSuccessNotice(null)}
-                className="text-emerald-700 hover:text-emerald-950 p-2 rounded-lg hover:bg-emerald-100 transition-colors cursor-pointer ml-1"
+                className="text-emerald-700 dark:text-emerald-400 hover:text-emerald-950 dark:hover:text-emerald-200 p-2 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer ml-1"
                 title="Dismiss notice"
               >
                 <X className="w-5 h-5" />
@@ -4902,17 +4942,17 @@ export default function App() {
         {cloneSuccessNotice && (
           <div 
             id="clone-success-alert"
-            className="mb-5 bg-emerald-50/95 border-2 border-emerald-400 rounded-xl p-4 sm:p-5 flex items-center justify-between gap-4 shadow-md animate-fadeIn"
+            className="mb-5 bg-emerald-50/95 dark:bg-emerald-950/50 border-2 border-emerald-400 dark:border-emerald-700 rounded-xl p-4 sm:p-5 flex items-center justify-between gap-4 shadow-md animate-fadeIn"
           >
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-xl bg-emerald-600 text-white font-bold shadow-2xs">
                 <Check className="w-5 h-5 stroke-[2.5]" />
               </div>
               <div>
-                <p className="text-sm sm:text-base font-black text-emerald-950 uppercase tracking-wide">
+                <p className="text-sm sm:text-base font-black text-emerald-950 dark:text-emerald-200 uppercase tracking-wide">
                   Cloned {cloneSuccessNotice.count} {cloneSuccessNotice.count === 1 ? 'Asset' : 'Assets'} Successfully
                 </p>
-                <p className="text-xs sm:text-sm text-emerald-800 font-semibold mt-0.5">
+                <p className="text-xs sm:text-sm text-emerald-800 dark:text-emerald-300/90 font-semibold mt-0.5">
                   {cloneSuccessNotice.count === 1
                     ? `New record ${cloneSuccessNotice.firstCode} merged into the register and highlighted below.`
                     : `${cloneSuccessNotice.count} new records merged into the register and highlighted below.`}
@@ -4922,7 +4962,7 @@ export default function App() {
 
             <button
               onClick={() => setCloneSuccessNotice(null)}
-              className="text-emerald-700 hover:text-emerald-900 p-2 rounded-lg hover:bg-emerald-100 transition-colors cursor-pointer"
+              className="text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-200 p-2 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
               title="Dismiss notice"
             >
               <X className="w-5 h-5" />
@@ -4934,18 +4974,18 @@ export default function App() {
         {restoreSuccessNotice && (
           <div 
             id="restore-success-alert"
-            className="mb-5 bg-sky-50/95 border-2 border-sky-400 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-md animate-fadeIn"
+            className="mb-5 bg-sky-50/95 dark:bg-sky-950/50 border-2 border-sky-400 dark:border-sky-700 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-md animate-fadeIn"
           >
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-xl bg-sky-700 text-white font-bold shadow-2xs shrink-0">
                 <CloudDownload className="w-5 h-5 stroke-[2.5]" />
               </div>
               <div>
-                <p className="text-sm sm:text-base font-black text-sky-950 uppercase tracking-wide">
+                <p className="text-sm sm:text-base font-black text-sky-950 dark:text-sky-200 uppercase tracking-wide">
                   {restoreSuccessNotice.title}
                 </p>
-                <p className="text-xs sm:text-sm text-sky-900 font-semibold mt-0.5">
-                  Source: <span className="font-mono font-bold text-sky-950">{restoreSuccessNotice.source}</span> &bull; {restoreSuccessNotice.assetsCount} Assets &bull; {restoreSuccessNotice.contractorsCount} Contractors
+                <p className="text-xs sm:text-sm text-sky-900 dark:text-sky-300 font-semibold mt-0.5">
+                  Source: <span className="font-mono font-bold text-sky-950 dark:text-sky-100">{restoreSuccessNotice.source}</span> &bull; {restoreSuccessNotice.assetsCount} Assets &bull; {restoreSuccessNotice.contractorsCount} Contractors
                 </p>
               </div>
             </div>
@@ -4956,10 +4996,10 @@ export default function App() {
                   type="button"
                   id="btn-undo-import"
                   onClick={handleUndoImport}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-black tracking-wider text-sky-950 bg-white hover:bg-sky-100 border-2 border-sky-400 hover:border-sky-500 rounded-lg shadow-xs transition-all uppercase cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-black tracking-wider text-sky-950 dark:text-sky-200 bg-white dark:bg-slate-900 hover:bg-sky-100 dark:hover:bg-sky-900/60 border-2 border-sky-400 dark:border-sky-700 hover:border-sky-500 rounded-lg shadow-xs transition-all uppercase cursor-pointer"
                   title="Undo this import and revert to previous register state"
                 >
-                  <RotateCcw className="w-4 h-4 text-sky-800" />
+                  <RotateCcw className="w-4 h-4 text-sky-800 dark:text-sky-400" />
                   <span>Undo</span>
                 </button>
               )}
@@ -4971,7 +5011,7 @@ export default function App() {
                   setRestoreSuccessNotice(null);
                   setUndoImportState(null);
                 }}
-                className="text-sky-700 hover:text-sky-900 p-2 rounded-lg hover:bg-sky-100 transition-colors cursor-pointer"
+                className="text-sky-700 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-200 p-2 rounded-lg hover:bg-sky-100 dark:hover:bg-sky-900/60 transition-colors cursor-pointer"
                 title="Dismiss notice"
               >
                 <X className="w-5 h-5" />
@@ -4984,18 +5024,18 @@ export default function App() {
         {ppmDeleteSuccessNotice && (
           <div 
             id="ppm-delete-success-alert"
-            className="mb-5 bg-rose-50/95 border-2 border-rose-400 rounded-xl p-4 sm:p-5 flex items-center justify-between gap-4 shadow-md animate-fadeIn"
+            className="mb-5 bg-rose-50/95 dark:bg-rose-950/50 border-2 border-rose-400 dark:border-rose-700 rounded-xl p-4 sm:p-5 flex items-center justify-between gap-4 shadow-md animate-fadeIn"
           >
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-xl bg-rose-700 text-white font-bold shadow-2xs">
                 <Trash2 className="w-5 h-5 stroke-[2.5]" />
               </div>
               <div>
-                <p className="text-sm sm:text-base font-black text-rose-950 uppercase tracking-wide">
+                <p className="text-sm sm:text-base font-black text-rose-950 dark:text-rose-200 uppercase tracking-wide">
                   Existing PPM Schedule Cleared Successfully
                 </p>
-                <p className="text-xs sm:text-sm text-rose-900 font-semibold mt-0.5">
-                  Cleared Next Service Dates for <span className="font-mono font-bold text-rose-950">{ppmDeleteSuccessNotice.count}</span> Assets ({ppmDeleteSuccessNotice.scope} scope{ppmDeleteSuccessNotice.resetFrequency ? ' • Frequencies reset to None' : ''}). Scheduled maintenance dates have been reset.
+                <p className="text-xs sm:text-sm text-rose-900 dark:text-rose-300 font-semibold mt-0.5">
+                  Cleared Next Service Dates for <span className="font-mono font-bold text-rose-950 dark:text-rose-100">{ppmDeleteSuccessNotice.count}</span> Assets ({ppmDeleteSuccessNotice.scope} scope{ppmDeleteSuccessNotice.resetFrequency ? ' • Frequencies reset to None' : ''}). Scheduled maintenance dates have been reset.
                 </p>
               </div>
             </div>
@@ -5006,14 +5046,14 @@ export default function App() {
                   setActiveView('table');
                   setPpmDeleteSuccessNotice(null);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-rose-800 hover:bg-rose-900 rounded-lg shadow-2xs transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-rose-800 hover:bg-rose-900 dark:bg-rose-700 dark:hover:bg-rose-600 rounded-lg shadow-2xs transition cursor-pointer"
               >
                 <span>View Asset Register</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
               <button
                 onClick={() => setPpmDeleteSuccessNotice(null)}
-                className="text-rose-700 hover:text-rose-900 p-2 rounded-lg hover:bg-rose-100 transition-colors cursor-pointer"
+                className="text-rose-700 dark:text-rose-400 hover:text-rose-900 dark:hover:text-rose-200 p-2 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-900/60 transition-colors cursor-pointer"
                 title="Dismiss notice"
               >
                 <X className="w-5 h-5" />
@@ -5026,18 +5066,18 @@ export default function App() {
         {ppmImportSuccessNotice && (
           <div 
             id="ppm-import-success-alert"
-            className="mb-5 bg-rose-50/95 border-2 border-rose-400 rounded-xl p-4 sm:p-5 flex items-center justify-between gap-4 shadow-md animate-fadeIn"
+            className="mb-5 bg-rose-50/95 dark:bg-rose-950/50 border-2 border-rose-400 dark:border-rose-700 rounded-xl p-4 sm:p-5 flex items-center justify-between gap-4 shadow-md animate-fadeIn"
           >
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-xl bg-rose-800 text-white font-bold shadow-2xs">
                 <CalendarRange className="w-5 h-5 stroke-[2.5]" />
               </div>
               <div>
-                <p className="text-sm sm:text-base font-black text-rose-950 uppercase tracking-wide">
+                <p className="text-sm sm:text-base font-black text-rose-950 dark:text-rose-200 uppercase tracking-wide">
                   PPM Schedule Ingested Successfully
                 </p>
-                <p className="text-xs sm:text-sm text-rose-900 font-semibold mt-0.5">
-                  File: <span className="font-mono font-bold text-rose-950">{ppmImportSuccessNotice.fileName}</span> &bull; {ppmImportSuccessNotice.updatedCount} Schedules Updated &bull; {ppmImportSuccessNotice.matchedCount} Matched Assets{ppmImportSuccessNotice.createdCount > 0 ? ` &bull; ${ppmImportSuccessNotice.createdCount} New Assets Created` : ''}
+                <p className="text-xs sm:text-sm text-rose-900 dark:text-rose-300 font-semibold mt-0.5">
+                  File: <span className="font-mono font-bold text-rose-950 dark:text-rose-100">{ppmImportSuccessNotice.fileName}</span> &bull; {ppmImportSuccessNotice.updatedCount} Schedules Updated &bull; {ppmImportSuccessNotice.matchedCount} Matched Assets{ppmImportSuccessNotice.createdCount > 0 ? ` &bull; ${ppmImportSuccessNotice.createdCount} New Assets Created` : ''}
                 </p>
               </div>
             </div>
@@ -5048,10 +5088,10 @@ export default function App() {
                   type="button"
                   id="btn-undo-ppm-import"
                   onClick={handleUndoImport}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-black tracking-wider text-rose-950 bg-white hover:bg-rose-100 border-2 border-rose-400 rounded-lg shadow-2xs transition-all uppercase cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-black tracking-wider text-rose-950 dark:text-rose-200 bg-white dark:bg-slate-900 hover:bg-rose-100 dark:hover:bg-rose-900/60 border-2 border-rose-400 dark:border-rose-700 rounded-lg shadow-2xs transition-all uppercase cursor-pointer"
                   title="Undo PPM schedule import"
                 >
-                  <RotateCcw className="w-3.5 h-3.5 text-rose-800" />
+                  <RotateCcw className="w-3.5 h-3.5 text-rose-800 dark:text-rose-400" />
                   <span>Undo</span>
                 </button>
               )}
@@ -5060,7 +5100,7 @@ export default function App() {
                   setActiveView('table');
                   setPpmImportSuccessNotice(null);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-rose-800 hover:bg-rose-900 rounded-lg shadow-2xs transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-rose-800 hover:bg-rose-900 dark:bg-rose-700 dark:hover:bg-rose-600 rounded-lg shadow-2xs transition cursor-pointer"
               >
                 <span>View Asset Register</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -5070,7 +5110,7 @@ export default function App() {
                   setPpmImportSuccessNotice(null);
                   setUndoImportState(null);
                 }}
-                className="text-rose-700 hover:text-rose-900 p-2 rounded-lg hover:bg-rose-100 transition-colors cursor-pointer"
+                className="text-rose-700 dark:text-rose-400 hover:text-rose-900 dark:hover:text-rose-200 p-2 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-900/60 transition-colors cursor-pointer"
                 title="Dismiss notice"
               >
                 <X className="w-5 h-5" />
@@ -5172,7 +5212,7 @@ export default function App() {
             />
             <span className="font-semibold text-white">
               {isDemoMode
-                ? `${BRAND_NAME} · Goodenough College Sample Estate`
+                ? `${BRAND_NAME} · JAM College Sample Estate`
                 : `${BRAND_NAME} · ${activeCompany?.name || 'Estates Department'}`}
             </span>
           </div>
@@ -5611,7 +5651,7 @@ export default function App() {
         <>
           <DemoReadOnlyModal
             isOpen={Boolean(demoReadOnlyAction)}
-            attemptedAction={demoReadOnlyAction || 'modify Goodenough College demo data'}
+            attemptedAction={demoReadOnlyAction || 'modify JAM College demo data'}
             onClose={() => setDemoReadOnlyAction(null)}
             onRequestAccess={() => setIsRequestAccessOpen(true)}
           />

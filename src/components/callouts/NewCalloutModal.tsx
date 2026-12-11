@@ -228,7 +228,7 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
           </div>
 
           {/* Section 2: Asset Selection */}
-          <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-xl border border-slate-200 dark:border-slate-750">
+          <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
             <div className="flex items-center justify-between mb-2">
               <label className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                 <Wrench className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
@@ -289,7 +289,7 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
                 </div>
 
                 {isAssetDropdownOpen && (
-                  <div className="absolute top-full left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl z-20 divide-y divide-slate-100 dark:divide-slate-750">
+                  <div className="absolute top-full left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl z-20 divide-y divide-slate-100 dark:divide-slate-700">
                     {filteredAssets.length === 0 ? (
                       <div className="p-3 text-xs text-slate-500 text-center">
                         No equipment matching "{assetSearch}"
@@ -328,7 +328,7 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
           </div>
 
           {/* Section 3: Contractor Selection */}
-          <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-xl border border-slate-200 dark:border-slate-750">
+          <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
             <label className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5 mb-2">
               <PhoneCall className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
               Contractor Called Out <span className="text-red-500">*</span>

@@ -37,7 +37,7 @@ export const DemoShowcaseBanner: React.FC<DemoShowcaseBannerProps> = ({
             </span>
             <span className="text-slate-500 hidden sm:inline">/</span>
             <span className="text-slate-300 truncate">
-              Goodenough College Sample Estate · Read-Only Preview
+              JAM College Sample Estate · Read-Only Preview
             </span>
           </div>
         </div>

@@ -41,7 +41,7 @@ export function generateAssetListPdf(assets: AssetItem[], filterSummary?: string
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(16);
-  doc.text('GOODENOUGH COLLEGE — ESTATES ASSET & PPM REGISTER', 14, 11);
+  doc.text('JAM COLLEGE — ESTATES ASSET & PPM REGISTER', 14, 11);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
@@ -269,7 +269,7 @@ export function generateSingleAssetPdf(asset: AssetItem): void {
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);
-  doc.text('GOODENOUGH COLLEGE — ESTATES ASSET PROFILE', 14, 11);
+  doc.text('JAM COLLEGE — ESTATES ASSET PROFILE', 14, 11);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);

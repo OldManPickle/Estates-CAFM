@@ -417,7 +417,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
           className={`rounded-lg border px-3 py-2 transition-all ${
             locationActiveCount > 0 
               ? 'bg-blue-50/40 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800' 
-              : 'bg-slate-50/60 dark:bg-slate-850/50 border-slate-200/80 dark:border-slate-800'
+              : 'bg-slate-50/60 dark:bg-slate-800/40 border-slate-200/80 dark:border-slate-800'
           }`}
         >
           {/* Group Header Bar with Title & Specific Clear All */}

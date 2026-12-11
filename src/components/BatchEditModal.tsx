@@ -170,13 +170,13 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto animate-fadeIn">
-      <div className="bg-white rounded-lg shadow-2xl border-2 border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden my-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs overflow-y-auto animate-fadeIn">
+      <div className="bg-white dark:bg-slate-900 rounded-lg shadow-2xl border-2 border-slate-200 dark:border-slate-700 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden my-auto">
         
         {/* Header - Bold Typography */}
-        <div className="bg-blue-900 text-white px-6 py-4 flex items-center justify-between border-b-2 border-blue-950 shrink-0">
+        <div className="bg-blue-900 dark:bg-blue-950 text-white px-6 py-4 flex items-center justify-between border-b-2 border-blue-950 dark:border-slate-800 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded bg-blue-800 text-white font-bold shrink-0">
+            <div className="p-2 rounded bg-blue-800 dark:bg-blue-900 text-white font-bold shrink-0">
               <CheckSquare className="w-5 h-5" />
             </div>
             <div>
@@ -193,20 +193,20 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
 
         {/* Body Form */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
-          <div className="p-3 bg-blue-50 border-2 border-blue-200 rounded-lg text-blue-950 font-bold uppercase text-[11px]">
+          <div className="p-3 bg-blue-50 dark:bg-blue-950/40 border-2 border-blue-200 dark:border-blue-800/70 rounded-lg text-blue-950 dark:text-blue-200 font-bold uppercase text-[11px]">
             Leave any field blank if you do not wish to modify that attribute.
           </div>
 
           {/* Building / Premise */}
           <div>
-            <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+            <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
               Building / Premise
             </label>
             <select
               id="batch-edit-building"
               value={building}
               onChange={(e) => setBuilding(e.target.value)}
-              className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+              className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
             >
               <option value="">NO CHANGE (KEEP CURRENT)</option>
               <option value="Unassigned">UNASSIGNED (AWAITING BUILDING ALLOCATION)</option>
@@ -218,14 +218,14 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
 
           {/* Asset System */}
           <div>
-            <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+            <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
               Asset System / Discipline
             </label>
             <select
               id="batch-edit-asset-system"
               value={assetSystem}
               onChange={(e) => setAssetSystem(e.target.value)}
-              className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-semibold focus:border-blue-700 outline-none"
+              className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-semibold focus:border-blue-700 dark:focus:border-blue-500 outline-none"
             >
               <option value="">No Change (Keep Current)</option>
               {systemOptions.map((s) => (
@@ -235,8 +235,8 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
               ))}
             </select>
             {assetSystem && (
-              <div className="mt-1 px-2.5 py-1 bg-slate-50 border border-slate-200 rounded text-[11px] text-slate-600">
-                <span className="font-bold text-slate-700">Covers: </span>
+              <div className="mt-1 px-2.5 py-1 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded text-[11px] text-slate-600 dark:text-slate-400">
+                <span className="font-bold text-slate-700 dark:text-slate-200">Covers: </span>
                 <span>{getSystemCoverage(assetSystem)}</span>
               </div>
             )}
@@ -245,20 +245,20 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
           {/* Set Asset Status */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label htmlFor="batch-edit-asset-status" className="block text-[11px] font-black tracking-wider text-slate-700 uppercase flex items-center gap-1.5">
-                <Activity className="w-3.5 h-3.5 text-blue-700" />
+              <label htmlFor="batch-edit-asset-status" className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
                 <span>Set Asset Status</span>
               </label>
-              <span className="text-[10px] font-bold text-slate-500 uppercase">Operational State</span>
+              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Operational State</span>
             </div>
             <select
               id="batch-edit-asset-status"
               value={assetStatus}
               onChange={(e) => setAssetStatus(e.target.value)}
-              className={`w-full px-3 py-2 bg-white border-2 rounded-lg text-xs font-bold uppercase focus:border-blue-700 outline-none transition-colors ${
+              className={`w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 rounded-lg text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none transition-colors ${
                 assetStatus
-                  ? 'border-blue-700 bg-blue-50/70 text-blue-950 ring-1 ring-blue-700/20'
-                  : 'border-slate-200 text-slate-800'
+                  ? 'border-blue-700 dark:border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 text-blue-950 dark:text-blue-100 ring-1 ring-blue-700/20'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'
               }`}
             >
               <option value="">NO CHANGE (KEEP CURRENT)</option>
@@ -269,7 +269,7 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
               <option value="Inactive">INACTIVE (MOTHBALLED / OUT OF SERVICE)</option>
             </select>
             {assetStatus && (
-              <div className="mt-1 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded text-[11px] text-slate-600 flex items-center justify-between">
+              <div className="mt-1 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between">
                 <span className="font-semibold">
                   {assetStatus === 'Active' && 'Sets selected equipment to operational in-service status.'}
                   {assetStatus === 'Under Repair' && 'Marks equipment as degraded or undergoing active repair work.'}
@@ -278,11 +278,11 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
                   {assetStatus === 'Inactive' && 'Mothballed or temporarily offline.'}
                 </span>
                 <span className={`ml-2 px-2 py-0.5 rounded text-[10px] font-extrabold uppercase shrink-0 ${
-                  assetStatus === 'Active' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' :
-                  assetStatus === 'Under Repair' ? 'bg-amber-100 text-amber-800 border border-amber-300' :
-                  assetStatus === 'Decommissioned' ? 'bg-rose-100 text-rose-800 border border-rose-300' :
-                  assetStatus === 'Redundant' ? 'bg-slate-200 text-slate-700 border border-slate-300' :
-                  'bg-slate-100 text-slate-600 border border-slate-300'
+                  assetStatus === 'Active' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-800' :
+                  assetStatus === 'Under Repair' ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-800' :
+                  assetStatus === 'Decommissioned' ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-800' :
+                  assetStatus === 'Redundant' ? 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600' :
+                  'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700'
                 }`}>
                   {assetStatus}
                 </span>
@@ -292,13 +292,13 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
 
           {/* SFG20 Tier */}
           <div>
-            <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+            <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
               SFG20 Compliance Tier
             </label>
             <select
               value={sfg20Tier}
               onChange={(e) => setSfg20Tier(e.target.value)}
-              className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+              className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
             >
               <option value="">NO CHANGE (KEEP CURRENT)</option>
               <option value="Statutory">STATUTORY (RED)</option>
@@ -309,13 +309,13 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
 
           {/* SFG20 Schedule Code & Discipline */}
           <div>
-            <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+            <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
               SFG20 Discipline / Schedule Code
             </label>
             <select
               value={sfg20Code}
               onChange={(e) => setSfg20Code(e.target.value)}
-              className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold focus:border-blue-700 outline-none"
+              className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold focus:border-blue-700 dark:focus:border-blue-500 outline-none"
             >
               <option value="">NO CHANGE (KEEP CURRENT)</option>
               {SFG20_CODES.map((item) => (
@@ -328,13 +328,13 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
 
           {/* BSRIA Risk */}
           <div>
-            <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+            <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
               BSRIA Risk Criticality
             </label>
             <select
               value={bsriaRisk}
               onChange={(e) => setBsriaRisk(e.target.value)}
-              className="w-full px-3 py-2 bg-white border-2 border-slate-200 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none"
+              className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
             >
               <option value="">NO CHANGE (KEEP CURRENT)</option>
               <option value="Critical">CRITICAL (SCORE 5)</option>
@@ -347,16 +347,16 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
           {/* PPM Frequency */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase">
+              <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase">
                 PPM Frequency Interval
               </label>
-              <span className="text-[10px] font-bold text-blue-700 uppercase">SFG20 Standards</span>
+              <span className="text-[10px] font-bold text-blue-700 dark:text-blue-400 uppercase">SFG20 Standards</span>
             </div>
             <select
               value={ppmFrequency}
               onChange={(e) => setPpmFrequency(e.target.value)}
-              className={`w-full px-3 py-2 bg-white border-2 rounded-lg text-xs font-bold uppercase focus:border-blue-700 outline-none ${
-                ppmFrequency === '__auto_sfg20__' ? 'border-blue-700 bg-blue-50 text-blue-900 ring-1 ring-blue-700/20' : 'border-slate-200 text-slate-800'
+              className={`w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 rounded-lg text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none ${
+                ppmFrequency === '__auto_sfg20__' ? 'border-blue-700 dark:border-blue-500 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200 ring-1 ring-blue-700/20' : 'border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'
               }`}
             >
               <option value="">NO CHANGE (KEEP CURRENT)</option>
@@ -374,7 +374,7 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
               <option value="None">NONE (REACTIVE ONLY)</option>
             </select>
             {ppmFrequency === '__auto_sfg20__' && (
-              <p className="mt-1 text-[10px] text-blue-700 font-bold">
+              <p className="mt-1 text-[10px] text-blue-700 dark:text-blue-400 font-bold">
                 Automatically determines standard PPM interval per asset based on SFG20 schedule code &amp; discipline.
               </p>
             )}
@@ -382,7 +382,7 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
 
           {/* Next Due Date */}
           <div>
-            <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+            <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
               Set Next Due Date
             </label>
             <input
@@ -390,8 +390,8 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
               value={nextDueDate}
               disabled={clearScheduleDate}
               onChange={(e) => setNextDueDate(e.target.value)}
-              className={`w-full px-3 py-2 bg-white border-2 rounded-lg text-slate-800 text-xs font-bold focus:border-blue-700 outline-none ${
-                clearScheduleDate ? 'opacity-50 bg-slate-100 border-slate-200 cursor-not-allowed' : 'border-slate-200'
+              className={`w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold focus:border-blue-700 dark:focus:border-blue-500 outline-none ${
+                clearScheduleDate ? 'opacity-50 bg-slate-100 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 cursor-not-allowed' : 'border-slate-200 dark:border-slate-700'
               }`}
             />
             <label className="flex items-center gap-2 mt-2 cursor-pointer">
@@ -404,20 +404,20 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
                 }}
                 className="rounded text-rose-600 focus:ring-rose-500"
               />
-              <span className="text-[11px] font-bold text-rose-700">
+              <span className="text-[11px] font-bold text-rose-700 dark:text-rose-400">
                 Clear / Remove Next Service Date (Unschedule PPM for selected assets)
               </span>
             </label>
           </div>
 
           {/* Assigned Contractor / Supplier */}
-          <div className="pt-2 border-t-2 border-slate-100">
+          <div className="pt-2 border-t-2 border-slate-100 dark:border-slate-800">
             <div className="flex items-center justify-between mb-1">
-              <label htmlFor="batch-edit-contractor-select" className="block text-[11px] font-black tracking-wider text-slate-700 uppercase flex items-center gap-1.5">
-                <Briefcase className="w-3.5 h-3.5 text-blue-700" />
+              <label htmlFor="batch-edit-contractor-select" className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase flex items-center gap-1.5">
+                <Briefcase className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
                 <span>Assigned Contractor / Supplier</span>
               </label>
-              <span className="text-[10px] font-bold text-blue-700 uppercase">Approved Network / CLOC</span>
+              <span className="text-[10px] font-bold text-blue-700 dark:text-blue-400 uppercase">Approved Network / CLOC</span>
             </div>
 
             <div className="space-y-2">
@@ -435,12 +435,12 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
                     setContractorSelection(val);
                   }
                 }}
-                className={`w-full px-3 py-2 bg-white border-2 rounded-lg text-slate-800 text-xs font-bold uppercase focus:border-blue-700 outline-none cursor-pointer transition-colors ${
+                className={`w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none cursor-pointer transition-colors ${
                   clearContractor
-                    ? 'opacity-50 bg-slate-100 border-slate-200 cursor-not-allowed'
+                    ? 'opacity-50 bg-slate-100 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 cursor-not-allowed'
                     : contractorSelection && contractorSelection !== ''
-                    ? 'border-blue-700 bg-blue-50/60 text-blue-950 ring-1 ring-blue-700/20'
-                    : 'border-slate-200'
+                    ? 'border-blue-700 dark:border-blue-500 bg-blue-50/60 dark:bg-blue-950/40 text-blue-950 dark:text-blue-100 ring-1 ring-blue-700/20'
+                    : 'border-slate-200 dark:border-slate-700'
                 }`}
               >
                 <option value="">NO CHANGE (KEEP CURRENT ASSIGNMENT)</option>
@@ -460,13 +460,13 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
               {contractorSelection === '__CUSTOM__' && !clearContractor && (
                 <div className="animate-fadeIn space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-black text-slate-600 uppercase">
+                    <span className="text-[10px] font-black text-slate-600 dark:text-slate-400 uppercase">
                       Specify Custom Vendor / Supplier Name
                     </span>
                     <button
                       type="button"
                       onClick={() => setContractorSelection('')}
-                      className="text-[10px] font-bold text-blue-700 hover:text-blue-900 underline uppercase cursor-pointer"
+                      className="text-[10px] font-bold text-blue-700 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300 underline uppercase cursor-pointer"
                     >
                       ← Back to list
                     </button>
@@ -477,7 +477,7 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
                     value={customContractor}
                     onChange={(e) => setCustomContractor(e.target.value)}
                     placeholder="E.G. APEX ENVIRONMENTAL & HVAC SERVICES LTD"
-                    className="w-full px-3 py-2 bg-white border-2 border-blue-600 rounded-lg text-slate-900 text-xs font-bold uppercase focus:ring-1 focus:ring-blue-600 outline-none"
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-blue-600 dark:border-blue-500 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs font-bold uppercase focus:ring-1 focus:ring-blue-600 outline-none"
                     autoFocus
                   />
                 </div>
@@ -499,45 +499,45 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
                   }}
                   className="rounded text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer"
                 />
-                <span className="text-[11px] font-bold text-rose-700">
+                <span className="text-[11px] font-bold text-rose-700 dark:text-rose-400">
                   Clear / Unassign Contractor (Set to Unassigned across selected assets)
                 </span>
               </label>
 
               {/* Active Selection Details Preview */}
               {matchedContractor && !clearContractor && (
-                <div className="mt-2 p-3 bg-slate-50 border-2 border-slate-200 rounded-lg space-y-2 animate-fadeIn">
+                <div className="mt-2 p-3 bg-slate-50 dark:bg-slate-800/60 border-2 border-slate-200 dark:border-slate-700 rounded-lg space-y-2 animate-fadeIn">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-black text-slate-900 text-xs uppercase">{matchedContractor.companyName}</span>
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-blue-100 text-blue-800 border border-blue-200">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-black text-slate-900 dark:text-white text-xs uppercase">{matchedContractor.companyName}</span>
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-200 border border-blue-200 dark:border-blue-800">
                           {matchedContractor.tradeCategory}
                         </span>
                       </div>
                       {matchedContractor.primaryContactName && (
-                        <p className="text-[11px] text-slate-600 font-medium mt-0.5">
-                          Lead Contact: <strong className="text-slate-800">{matchedContractor.primaryContactName}</strong>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400 font-medium mt-0.5">
+                          Lead Contact: <strong className="text-slate-800 dark:text-slate-200">{matchedContractor.primaryContactName}</strong>
                         </p>
                       )}
                     </div>
                     <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase shrink-0 ${
-                      matchedContractor.status === 'Active' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' :
-                      matchedContractor.status === 'Suspended' ? 'bg-rose-100 text-rose-800 border border-rose-300' :
-                      'bg-slate-200 text-slate-700 border border-slate-300'
+                      matchedContractor.status === 'Active' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-800' :
+                      matchedContractor.status === 'Suspended' ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-800' :
+                      'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600'
                     }`}>
                       {matchedContractor.status}
                     </span>
                   </div>
 
                   {matchedContractor.status === 'Suspended' && (
-                    <div className="p-2 bg-rose-50 border border-rose-300 rounded text-[10px] text-rose-900 font-bold flex items-center gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                    <div className="p-2 bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 rounded text-[10px] text-rose-900 dark:text-rose-200 font-bold flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
                       <span>Warning: This contractor is currently marked as Suspended in the CAFM vendor directory.</span>
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] font-bold text-slate-600 pt-1 border-t border-slate-200">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] font-bold text-slate-600 dark:text-slate-400 pt-1 border-t border-slate-200 dark:border-slate-700">
                     {matchedContractor.officePhone && (
                       <span className="flex items-center gap-1">
                         <Phone className="w-3 h-3 text-slate-400" />
@@ -545,13 +545,13 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
                       </span>
                     )}
                     {matchedContractor.emergencyPhone && (
-                      <span className="flex items-center gap-1 text-red-700">
-                        <Phone className="w-3 h-3 text-red-600" />
+                      <span className="flex items-center gap-1 text-red-700 dark:text-red-400">
+                        <Phone className="w-3 h-3 text-red-600 dark:text-red-400" />
                         <span>24/7 Emergency: {matchedContractor.emergencyPhone}</span>
                       </span>
                     )}
                     {matchedContractor.slaLevel && (
-                      <span className="text-blue-700">
+                      <span className="text-blue-700 dark:text-blue-400">
                         SLA: {matchedContractor.slaLevel}
                       </span>
                     )}
@@ -560,15 +560,15 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
               )}
 
               {contractorSelection === 'In-House Estates' && !clearContractor && (
-                <div className="mt-2 p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-[11px] text-blue-900 font-bold flex items-center gap-2 animate-fadeIn">
-                  <UserCheck className="w-4 h-4 text-blue-700 shrink-0" />
+                <div className="mt-2 p-2.5 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-lg text-[11px] text-blue-900 dark:text-blue-200 font-bold flex items-center gap-2 animate-fadeIn">
+                  <UserCheck className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
                   <span>Assigned to Estates CAFM Internal Estates Maintenance Team &amp; Duty Engineers.</span>
                 </div>
               )}
 
               {(clearContractor || contractorSelection === '__UNASSIGN__') && (
-                <div className="mt-2 p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-[11px] text-rose-900 font-bold flex items-center gap-2 animate-fadeIn">
-                  <Trash2 className="w-4 h-4 text-rose-600 shrink-0" />
+                <div className="mt-2 p-2.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-lg text-[11px] text-rose-900 dark:text-rose-200 font-bold flex items-center gap-2 animate-fadeIn">
+                  <Trash2 className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                   <span>Will unassign and clear contractor on all {selectedCount} selected assets.</span>
                 </div>
               )}
@@ -576,12 +576,12 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
           </div>
 
           {/* Footer Actions */}
-          <div className="pt-4 border-t-2 border-slate-200 flex items-center justify-end gap-3 sticky bottom-0 bg-white z-10">
+          <div className="pt-4 border-t-2 border-slate-200 dark:border-slate-800 flex items-center justify-end gap-3 sticky bottom-0 bg-white dark:bg-slate-900 z-10">
             <button
               id="batch-edit-cancel-btn"
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border-2 border-slate-200 hover:border-slate-300 rounded-lg transition-colors uppercase tracking-wider cursor-pointer"
+              className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border-2 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg transition-colors uppercase tracking-wider cursor-pointer"
             >
               Cancel
             </button>

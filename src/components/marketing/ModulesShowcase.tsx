@@ -1,0 +1,639 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  ClipboardList,
+  CalendarClock,
+  ShieldCheck,
+  Users,
+  PhoneCall,
+  KanbanSquare,
+} from 'lucide-react';
+import { GoodenoughDemoBundle } from '../../data/liveDemoData';
+
+type DemoTargetView =
+  | 'table'
+  | 'ppm-schedule'
+  | 'risk-intelligence'
+  | 'contractors'
+  | 'callouts'
+  | 'my-jobs';
+
+interface ModulesShowcaseProps {
+  demoBundle: GoodenoughDemoBundle;
+  onLaunchDemoAtView: (view: DemoTargetView) => void;
+}
+
+interface ModuleSpec {
+  id: DemoTargetView;
+  number: string;
+  shortLabel: string;
+  title: string;
+  summary: string;
+  whyEasier: string;
+  capabilities: string[];
+  ctaLabel: string;
+  icon: React.FC<{ className?: string }>;
+}
+
+const MODULE_SPECS: ModuleSpec[] = [
+  {
+    id: 'table',
+    number: '01',
+    shortLabel: 'Asset Register',
+    title: '01. Asset Register, QR Passports & Bulk Tools',
+    summary:
+      'Replace fragile spreadsheets with one searchable, multi-building plant register carrying SFG20 compliance tiers, BSRIA risk scores, manufacturer data, and full maintenance history.',
+    whyEasier:
+      'Filter across 6 dimensions in one bar, clone identical equipment in seconds, batch-edit rows together, and generate printable plant-room QR stickers without add-on modules.',
+    capabilities: [
+      'Instant multi-facet filtering by building, system, SFG20 tier, BSRIA risk, contractor, or overdue status',
+      'One-click Asset Passports with single-asset PDF export and printable A4 QR sticker sheets',
+      'Create, clone, and batch-edit multiple plant assets or import existing spreadsheets',
+      'Direct PPM sign-off from the table plus filtered Excel, CSV, and PDF audit exports',
+    ],
+    ctaLabel: 'Open Asset Register in Live Demo',
+    icon: ClipboardList,
+  },
+  {
+    id: 'ppm-schedule',
+    number: '02',
+    shortLabel: 'PPM Schedule',
+    title: '02. Rolling 12-Month PPM Schedule & Batch Sign-Off',
+    summary:
+      'See every upcoming statutory and operational inspection grouped month by month across Approved Contractors, In-House Estates, and Unassigned plant.',
+    whyEasier:
+      'Stop signing off assets one popup at a time. Copy formatted contractor checklists, launch pre-filled email briefs, and sign off an entire contractor visit or month batch in one action.',
+    capabilities: [
+      'Automatic 12-month calendar projection with contractor grouping and engineer hour totals',
+      'Pre-filled contractor email briefs and copyable visit checklists with permit notes',
+      'Individual, contractor-group, or full-month sign-off that rolls Next Due Dates forward automatically',
+      'Import external PPM schedules or export the full planned maintenance matrix to Excel',
+    ],
+    ctaLabel: 'Open PPM Schedule in Live Demo',
+    icon: CalendarClock,
+  },
+  {
+    id: 'risk-intelligence',
+    number: '03',
+    shortLabel: 'Risk & Compliance',
+    title: '03. Compliance & BSRIA Risk Intelligence',
+    summary:
+      'Spot statutory exposure, overdue clusters, and quarterly completion trends before insurance audits, fire inspections, or estates committee reviews arrive.',
+    whyEasier:
+      'Every KPI card and risk heatmap cell is interactive—click a building or risk tier to jump directly to the exact matching assets in the register instead of hunting manually.',
+    capabilities: [
+      'Interactive SFG20 KPI breakdowns (Statutory, Mandatory, Overdue, Due ≤30 Days) linked to table filters',
+      'Historical quarterly completion trend comparing current performance against the previous four quarters',
+      'Clickable BSRIA Risk × Building heatmap exposing Critical and High risk plant zones immediately',
+      'Automatic overdue priority banners and one-click board-ready compliance PDF reports',
+    ],
+    ctaLabel: 'Open Risk & Compliance in Live Demo',
+    icon: ShieldCheck,
+  },
+  {
+    id: 'contractors',
+    number: '04',
+    shortLabel: 'Contractors',
+    title: '04. Contractors Directory, Asset Linking & 24/7 Dispatch',
+    summary:
+      'Keep every approved specialist supplier, SLA response level, insurance expiry, contract renewal date, and assigned plant portfolio connected in one directory.',
+    whyEasier:
+      'No more hunting through Outlook or PDFs during a plant failure. Filter the built-in 24/7 Emergency Directory by trade and see every asset a contractor maintains from their passport.',
+    capabilities: [
+      'Full supplier profiles with trades, SFG20 disciplines, SLA levels, insurance, and contract dates',
+      'Live linked-asset counts and Contractor Passports showing every assigned plant item',
+      'Bulk-complete due PPMs for a contractor’s assigned portfolio straight from their profile',
+      'Dedicated 24/7 Emergency Escalation Directory filtered by trade for immediate out-of-hours dispatch',
+    ],
+    ctaLabel: 'Open Contractors Directory in Live Demo',
+    icon: Users,
+  },
+  {
+    id: 'callouts',
+    number: '05',
+    shortLabel: 'Callouts',
+    title: '05. Reactive Callouts & Shift Handover Tracking',
+    summary:
+      'Log Emergency, Urgent, and Routine breakdowns tied directly to buildings, physical assets, and responding contractors—from first call through verified sign-off.',
+    whyEasier:
+      'Shift engineers see attendance timestamps, parts-on-order status, temporary mitigations, and monthly breakdown patterns in one place so defects never fall through handover gaps.',
+    capabilities: [
+      'Fast reactive logging linked directly to buildings, physical plant assets, contractors, and job refs',
+      'Live open vs resolved monitoring, priority filters, and monthly callout trend charts',
+      'Engineer attendance logs, parts tracking, and ongoing shift handover updates',
+      'Complete ticket audit trail with resolution notes and completion verification',
+    ],
+    ctaLabel: 'Open Reactive Callouts in Live Demo',
+    icon: PhoneCall,
+  },
+  {
+    id: 'my-jobs',
+    number: '06',
+    shortLabel: 'My Jobs & Governance',
+    title: '06. My Jobs Kanban Board, Audit Trail & Cloud Backups',
+    summary:
+      'Give every estates team member a private 4-stage Kanban board to track their own tasks alongside company-wide change logs, role permissions, and restore snapshots.',
+    whyEasier:
+      'Drag tasks smoothly across Aware → Started → Ongoing → Completed with live visual progress tracking—while full Change Logs, PIN/Google team access, and cloud snapshots protect governance.',
+    capabilities: [
+      'Private drag-and-drop 4-column Kanban board with visual progress dashboard and linked assets',
+      'Strictly private per signed-in user while syncing across desktop and mobile devices',
+      'Shared immutable Change Log recording asset edits, PPM completions, and callout updates',
+      'Multi-company workspace isolation, Company Code + PIN or Google Sign-In, and point-in-time cloud backups',
+    ],
+    ctaLabel: 'Open My Jobs Board in Live Demo',
+    icon: KanbanSquare,
+  },
+];
+
+export const ModulesShowcase: React.FC<ModulesShowcaseProps> = ({
+  demoBundle,
+  onLaunchDemoAtView,
+}) => {
+  const [activeId, setActiveId] = useState<DemoTargetView>('table');
+  const activeSpec = MODULE_SPECS.find((m) => m.id === activeId) || MODULE_SPECS[0];
+
+  const stats = useMemo(() => {
+    const physicalAssets = demoBundle.assets.filter((a) => !a.isVirtualParent);
+    const statutoryCount = physicalAssets.filter((a) => a.sfg20Tier === 'Statutory').length;
+    const mandatoryCount = physicalAssets.filter((a) => a.sfg20Tier === 'Mandatory').length;
+    const criticalHighCount = physicalAssets.filter(
+      (a) => a.bsriaRisk === 'Critical' || a.bsriaRisk === 'High'
+    ).length;
+
+    const buildings = Array.from(new Set(physicalAssets.map((a) => a.building).filter(Boolean)));
+    const buildingSummary = buildings.slice(0, 3).map((b) => {
+      const items = physicalAssets.filter((a) => a.building === b);
+      return {
+        name: b,
+        total: items.length,
+        critical: items.filter((a) => a.bsriaRisk === 'Critical').length,
+        high: items.filter((a) => a.bsriaRisk === 'High').length,
+        statutory: items.filter((a) => a.sfg20Tier === 'Statutory').length,
+      };
+    });
+
+    const openCallouts = demoBundle.callouts.filter((c) => c.status !== 'closed');
+    const resolvedCallouts = demoBundle.callouts.filter((c) => c.status === 'closed');
+
+    const contractorsPreview = demoBundle.contractors.slice(0, 4).map((c) => ({
+      id: c.id,
+      name: c.companyName,
+      trade: c.tradeCategory,
+      sla: c.slaLevel || 'Standard SLA',
+      phone: c.emergencyPhone || c.officePhone || '24/7 Listed',
+      linkedCount: physicalAssets.filter(
+        (a) => (a.assignedTo || '').toLowerCase() === c.companyName.toLowerCase()
+      ).length,
+    }));
+
+    const jobsByStage = {
+      aware: demoBundle.personalJobs.filter((j) => j.stage === 'aware'),
+      started: demoBundle.personalJobs.filter((j) => j.stage === 'started'),
+      ongoing: demoBundle.personalJobs.filter((j) => j.stage === 'ongoing'),
+      completed: demoBundle.personalJobs.filter((j) => j.stage === 'completed'),
+    };
+
+    // Group assets by contractor for PPM schedule preview
+    const contractorBucketsMap = new Map<string, number>();
+    physicalAssets.forEach((a) => {
+      const key = a.assignedTo || 'In-House Estates';
+      contractorBucketsMap.set(key, (contractorBucketsMap.get(key) || 0) + 1);
+    });
+    const topPpmGroups = Array.from(contractorBucketsMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
+
+    return {
+      physicalAssets,
+      statutoryCount,
+      mandatoryCount,
+      criticalHighCount,
+      buildingSummary,
+      openCallouts,
+      resolvedCallouts,
+      contractorsPreview,
+      jobsByStage,
+      topPpmGroups,
+    };
+  }, [demoBundle]);
+
+  const renderLiveModulePreview = () => {
+    switch (activeId) {
+      case 'table':
+        return (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <span className="font-semibold text-slate-900 dark:text-white">
+                JAM College · Live Register Sample
+              </span>
+              <span className="font-mono tabular-nums">
+                {stats.physicalAssets.length} active assets
+              </span>
+            </div>
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              {stats.physicalAssets.slice(0, 5).map((asset) => (
+                <div
+                  key={asset.id}
+                  className="py-2.5 flex items-center justify-between gap-3 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-medium text-slate-900 dark:text-slate-100 truncate">
+                      {asset.assetDescription}
+                    </div>
+                    <div className="text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      <span className="font-mono text-blue-700 dark:text-blue-400">
+                        {asset.assetCode}
+                      </span>{' '}
+                      · {asset.building} · {asset.assignedTo || 'In-House'}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="font-medium text-slate-800 dark:text-slate-200">
+                      {asset.sfg20Tier}
+                    </div>
+                    <div className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      Due {asset.nextDueDate || 'Scheduled'}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+
+      case 'ppm-schedule':
+        return (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <span className="font-semibold text-slate-900 dark:text-white">
+                Contractor Visit Buckets · Rolling 12-Month Plan
+              </span>
+              <span className="font-mono tabular-nums">Batch Sign-Off Ready</span>
+            </div>
+            <div className="space-y-3">
+              {stats.topPpmGroups.map(([contractorName, count]) => (
+                <div
+                  key={contractorName}
+                  className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                      {contractorName}
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Email brief ready · Checklist & permit notes included
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="font-mono text-sm font-bold tabular-nums text-blue-700 dark:text-blue-400">
+                      {count} assets
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      1-click group sign-off
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+
+      case 'risk-intelligence':
+        return (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <span className="font-semibold text-slate-900 dark:text-white">
+                SFG20 & BSRIA Exposure Snapshot
+              </span>
+              <span className="font-mono tabular-nums">Live Estate Data</span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800">
+                <div className="text-xl font-bold font-mono tabular-nums text-rose-700 dark:text-rose-400">
+                  {stats.statutoryCount}
+                </div>
+                <div className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                  Statutory Assets
+                </div>
+              </div>
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800">
+                <div className="text-xl font-bold font-mono tabular-nums text-amber-700 dark:text-amber-400">
+                  {stats.mandatoryCount}
+                </div>
+                <div className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                  Mandatory Assets
+                </div>
+              </div>
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800">
+                <div className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
+                  {stats.criticalHighCount}
+                </div>
+                <div className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                  Critical / High Risk
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                Building × BSRIA Risk Breakdown
+              </div>
+              {stats.buildingSummary.map((b) => (
+                <div
+                  key={b.name}
+                  className="py-2 px-3 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs"
+                >
+                  <span className="font-medium text-slate-900 dark:text-slate-100">{b.name}</span>
+                  <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                    {b.critical} Critical · {b.high} High · {b.total} Total
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+
+      case 'contractors':
+        return (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <span className="font-semibold text-slate-900 dark:text-white">
+                Approved Specialist Directory
+              </span>
+              <span className="font-mono tabular-nums">
+                {demoBundle.contractors.length} contractors
+              </span>
+            </div>
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              {stats.contractorsPreview.map((c) => (
+                <div key={c.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-900 dark:text-white truncate">
+                      {c.name}
+                    </div>
+                    <div className="text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      {c.trade} · {c.sla}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="font-mono tabular-nums font-semibold text-blue-700 dark:text-blue-400">
+                      {c.linkedCount} linked assets
+                    </div>
+                    <div className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      {c.phone}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+
+      case 'callouts':
+        return (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <span className="font-semibold text-slate-900 dark:text-white">
+                Reactive Breakdown Log · Live Sample
+              </span>
+              <span className="font-mono tabular-nums">
+                {stats.openCallouts.length} open · {stats.resolvedCallouts.length} resolved
+              </span>
+            </div>
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              {demoBundle.callouts.slice(0, 4).map((c) => {
+                const statusLabel =
+                  c.status === 'closed'
+                    ? 'Resolved'
+                    : c.status === 'ongoing'
+                    ? 'Ongoing'
+                    : 'Active';
+                return (
+                  <div key={c.id} className="py-2.5 flex items-start justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900 dark:text-white truncate">
+                        {c.assetDescription || c.defectDescription}
+                      </div>
+                      <div className="text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                        {c.building} · {c.contractorName} · {c.priority}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div
+                        className={`font-semibold ${
+                          c.status === 'closed'
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-amber-700 dark:text-amber-400'
+                        }`}
+                      >
+                        {statusLabel}
+                      </div>
+                      <div className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                        {c.referenceNumber || c.calloutDateTime?.slice(0, 10)}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+
+      case 'my-jobs':
+        return (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <span className="font-semibold text-slate-900 dark:text-white">
+                4-Stage Private Kanban Board
+              </span>
+              <span className="font-mono tabular-nums">
+                {demoBundle.personalJobs.length} tracked jobs
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {(
+                [
+                  { label: 'Aware', items: stats.jobsByStage.aware },
+                  { label: 'Started', items: stats.jobsByStage.started },
+                  { label: 'Ongoing', items: stats.jobsByStage.ongoing },
+                  { label: 'Completed', items: stats.jobsByStage.completed },
+                ] as const
+              ).map((col) => (
+                <div
+                  key={col.label}
+                  className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 space-y-2"
+                >
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    <span>{col.label}</span>
+                    <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      {col.items.length}
+                    </span>
+                  </div>
+                  {col.items.slice(0, 2).map((job) => (
+                    <div
+                      key={job.id}
+                      className="p-2 rounded-md bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 text-[11px] leading-snug text-slate-700 dark:text-slate-200"
+                    >
+                      <div className="font-medium line-clamp-2">{job.title}</div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                        {job.priority} · {job.linkedBuilding || 'Estate'}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+    }
+  };
+
+  return (
+    <section
+      id="modules"
+      className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+        {/* Heading */}
+        <div className="max-w-3xl space-y-3">
+          <p className="text-sm font-semibold text-blue-700 dark:text-blue-400">
+            Complete Platform · All 6 Operational Modules
+          </p>
+          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-white [text-wrap:balance]">
+            Everything your estates team runs daily—without switching software.
+          </h2>
+          <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+            Inspect every module below using live JAM College data, or jump straight into any section inside the interactive workspace with a single click.
+          </p>
+        </div>
+
+        {/* Module Selector Tabs */}
+        <div
+          className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+          role="tablist"
+          aria-label="Estates CAFM Modules"
+        >
+          {MODULE_SPECS.map((mod) => {
+            const Icon = mod.icon;
+            const isActive = mod.id === activeId;
+            return (
+              <button
+                key={mod.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveId(mod.id)}
+                className={`flex items-center gap-2 px-3.5 py-2.5 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isActive
+                    ? 'bg-blue-700 text-white shadow-xs'
+                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span>{mod.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Active Module Deep Dive (Asymmetric 12-Col Split) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+          {/* Left Explanation Column */}
+          <div className="lg:col-span-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 flex flex-col justify-between gap-6">
+            <div className="space-y-5">
+              <div className="space-y-2">
+                <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white [text-wrap:balance]">
+                  {activeSpec.title}
+                </h3>
+                <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {activeSpec.summary}
+                </p>
+              </div>
+
+              <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  Why it’s easier:{' '}
+                </span>
+                {activeSpec.whyEasier}
+              </div>
+
+              <ul className="space-y-2.5 text-sm text-slate-700 dark:text-slate-300">
+                {activeSpec.capabilities.map((cap, i) => (
+                  <li key={i} className="flex items-start gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                    <span>{cap}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => onLaunchDemoAtView(activeSpec.id)}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span>{activeSpec.ctaLabel}</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Opens live with guided walkthrough
+              </span>
+            </div>
+          </div>
+
+          {/* Right Live-Data Preview Card */}
+          <div className="lg:col-span-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 flex flex-col justify-between gap-6">
+            {renderLiveModulePreview()}
+
+            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+              <span>Live read-only preview from JAM College dataset</span>
+              <button
+                type="button"
+                onClick={() => onLaunchDemoAtView(activeSpec.id)}
+                className="font-semibold text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Test interactively →
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* All 6 Modules Quick Index Grid (Click any to jump into the live workspace) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 pt-2">
+          {MODULE_SPECS.map((mod) => {
+            const isSelected = mod.id === activeId;
+            return (
+              <button
+                key={mod.id}
+                type="button"
+                onClick={() => setActiveId(mod.id)}
+                className={`text-left p-5 rounded-xl border transition-colors cursor-pointer space-y-2 ${
+                  isSelected
+                    ? 'border-blue-600 dark:border-blue-500 bg-white dark:bg-slate-900'
+                    : 'border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/50 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-white dark:hover:bg-slate-900'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                  <span className="font-mono tabular-nums font-semibold text-blue-700 dark:text-blue-400">
+                    {mod.number}
+                  </span>
+                  <span>{isSelected ? 'Viewing above' : 'Preview module'}</span>
+                </div>
+                <div className="text-base font-semibold text-slate-900 dark:text-white">
+                  {mod.shortLabel}
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
+                  {mod.summary}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+};

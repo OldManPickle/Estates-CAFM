@@ -22,9 +22,9 @@ export const PPM_CATEGORY_CONFIGS: Record<PPMGroupCategory, CategoryAnchorConfig
     default_anchor_month: 8, // August (summer heating shutdown window)
     default_anchor_week: 32,
     color: '#ea580c', // Orange-600
-    badgeBg: 'bg-orange-100',
-    badgeText: 'text-orange-800',
-    borderColor: 'border-orange-300',
+    badgeBg: 'bg-orange-100 dark:bg-orange-950/50',
+    badgeText: 'text-orange-800 dark:text-orange-300',
+    borderColor: 'border-orange-300 dark:border-orange-800/70',
     description: 'Commercial Gas Boilers, Burners, LTHW Circuits, Radiators & Pressurisation',
     tradeSpecialist: 'Commercial Gas & Combustion Engineer',
   },
@@ -33,9 +33,9 @@ export const PPM_CATEGORY_CONFIGS: Record<PPMGroupCategory, CategoryAnchorConfig
     default_anchor_month: 4, // April (early spring ahead of primary cooling demand)
     default_anchor_week: 15,
     color: '#0284c7', // Sky-600
-    badgeBg: 'bg-sky-100',
-    badgeText: 'text-sky-800',
-    borderColor: 'border-sky-300',
+    badgeBg: 'bg-sky-100 dark:bg-sky-950/50',
+    badgeText: 'text-sky-800 dark:text-sky-300',
+    borderColor: 'border-sky-300 dark:border-sky-800/70',
     description: 'Liquid Chillers, VRF/VRV Condensers, Split AC Systems & DX Cooling Coils',
     tradeSpecialist: 'F-Gas Refrigeration Specialist',
   },
@@ -44,9 +44,9 @@ export const PPM_CATEGORY_CONFIGS: Record<PPMGroupCategory, CategoryAnchorConfig
     default_anchor_month: 10, // October (Fire Extinguishers & Annual Fire Audits)
     default_anchor_week: 41,
     color: '#dc2626', // Red-600
-    badgeBg: 'bg-red-100',
-    badgeText: 'text-red-800',
-    borderColor: 'border-red-300',
+    badgeBg: 'bg-red-100 dark:bg-red-950/50',
+    badgeText: 'text-red-800 dark:text-red-300',
+    borderColor: 'border-red-300 dark:border-red-800/70',
     description: 'Fire Alarms, Fire Extinguishers, DALI/Emergency Lighting, Smoke Dampers & Risers',
     tradeSpecialist: 'BAFE / FIA Certified Fire Safety Contractor',
   },
@@ -55,9 +55,9 @@ export const PPM_CATEGORY_CONFIGS: Record<PPMGroupCategory, CategoryAnchorConfig
     default_anchor_month: 5, // May (Spring filter swap and duct servicing)
     default_anchor_week: 20,
     color: '#059669', // Emerald-600
-    badgeBg: 'bg-emerald-100',
-    badgeText: 'text-emerald-800',
-    borderColor: 'border-emerald-300',
+    badgeBg: 'bg-emerald-100 dark:bg-emerald-950/50',
+    badgeText: 'text-emerald-800 dark:text-emerald-300',
+    borderColor: 'border-emerald-300 dark:border-emerald-800/70',
     description: 'Air Handling Units (AHUs), Kitchen Extract Fans, Supply Blowers & FCUs',
     tradeSpecialist: 'HVAC Air Movement & Hygiene Specialist',
   },
@@ -66,9 +66,9 @@ export const PPM_CATEGORY_CONFIGS: Record<PPMGroupCategory, CategoryAnchorConfig
     default_anchor_month: 7, // July (Calorifiers, CWST chlorination in summer downtime)
     default_anchor_week: 28,
     color: '#0891b2', // Cyan-600
-    badgeBg: 'bg-cyan-100',
-    badgeText: 'text-cyan-800',
-    borderColor: 'border-cyan-300',
+    badgeBg: 'bg-cyan-100 dark:bg-cyan-950/50',
+    badgeText: 'text-cyan-800 dark:text-cyan-300',
+    borderColor: 'border-cyan-300 dark:border-cyan-800/70',
     description: 'Domestic Hot Water Calorifiers, CWST Tanks, Booster Pumps & Legionella L8',
     tradeSpecialist: 'LCA Water Hygiene & Legionella Specialist',
   },
@@ -77,9 +77,9 @@ export const PPM_CATEGORY_CONFIGS: Record<PPMGroupCategory, CategoryAnchorConfig
     default_anchor_month: 9, // September (Pre-academic year SAFed thorough examination)
     default_anchor_week: 36,
     color: '#7c3aed', // Violet-600
-    badgeBg: 'bg-violet-100',
-    badgeText: 'text-violet-800',
-    borderColor: 'border-violet-300',
+    badgeBg: 'bg-violet-100 dark:bg-violet-950/50',
+    badgeText: 'text-violet-800 dark:text-violet-300',
+    borderColor: 'border-violet-300 dark:border-violet-800/70',
     description: 'Passenger Lifts, Goods Hoists, Service Elevators & LOLER Thorough Examinations',
     tradeSpecialist: 'SAFed Certified Lift Engineer / Competent Person',
   },
@@ -88,9 +88,9 @@ export const PPM_CATEGORY_CONFIGS: Record<PPMGroupCategory, CategoryAnchorConfig
     default_anchor_month: 6, // June (Summer low-load thermal imaging & switchgear maintenance)
     default_anchor_week: 25,
     color: '#ca8a04', // Yellow-600
-    badgeBg: 'bg-amber-100',
-    badgeText: 'text-amber-800',
-    borderColor: 'border-amber-300',
+    badgeBg: 'bg-amber-100 dark:bg-amber-950/50',
+    badgeText: 'text-amber-800 dark:text-amber-300',
+    borderColor: 'border-amber-300 dark:border-amber-800/70',
     description: 'Main LV Switchgear, Distribution Boards, Standby Generators & Fixed Wire EICR',
     tradeSpecialist: 'NICEIC Approved Electrical Contractor',
   },
@@ -99,9 +99,9 @@ export const PPM_CATEGORY_CONFIGS: Record<PPMGroupCategory, CategoryAnchorConfig
     default_anchor_month: 9, // September (Post-summer kitchen gas interlock & safety certification)
     default_anchor_week: 35,
     color: '#d97706', // Amber-600
-    badgeBg: 'bg-orange-100',
-    badgeText: 'text-orange-900',
-    borderColor: 'border-orange-400',
+    badgeBg: 'bg-orange-100 dark:bg-orange-950/50',
+    badgeText: 'text-orange-900 dark:text-orange-300',
+    borderColor: 'border-orange-400 dark:border-orange-800/70',
     description: 'Gas Safety Interlocks, Kitchen Canopies, Cooking Ranges & Deep Clean Extract',
     tradeSpecialist: 'Gas Safe Commercial Catering Engineer',
   },
@@ -110,9 +110,9 @@ export const PPM_CATEGORY_CONFIGS: Record<PPMGroupCategory, CategoryAnchorConfig
     default_anchor_month: 5, // May (Dry spring weather window for working-at-height pull testing)
     default_anchor_week: 19,
     color: '#475569', // Slate-600
-    badgeBg: 'bg-slate-100',
-    badgeText: 'text-slate-800',
-    borderColor: 'border-slate-300',
+    badgeBg: 'bg-slate-100 dark:bg-slate-800',
+    badgeText: 'text-slate-800 dark:text-slate-200',
+    borderColor: 'border-slate-300 dark:border-slate-600',
     description: 'Safety Eyebolt Anchors, Man-Safe Cable Systems, Parapets & Roof Access',
     tradeSpecialist: 'BS 7883 / BS EN 795 Fall Protection Engineer',
   },
@@ -121,9 +121,9 @@ export const PPM_CATEGORY_CONFIGS: Record<PPMGroupCategory, CategoryAnchorConfig
     default_anchor_month: 1, // January (Start of calendar year security audit)
     default_anchor_week: 3,
     color: '#4f46e5', // Indigo-600
-    badgeBg: 'bg-indigo-100',
-    badgeText: 'text-indigo-800',
-    borderColor: 'border-indigo-300',
+    badgeBg: 'bg-indigo-100 dark:bg-indigo-950/50',
+    badgeText: 'text-indigo-800 dark:text-indigo-300',
+    borderColor: 'border-indigo-300 dark:border-indigo-800/70',
     description: 'Access Control Maglocks, Smartcard Readers, CCTV Systems & Automated Barriers',
     tradeSpecialist: 'NSI / SSAIB Security Systems Engineer',
   },
@@ -132,9 +132,9 @@ export const PPM_CATEGORY_CONFIGS: Record<PPMGroupCategory, CategoryAnchorConfig
     default_anchor_month: 4, // April (Seasonal changeover to summer controls settings)
     default_anchor_week: 16,
     color: '#0d9488', // Teal-600
-    badgeBg: 'bg-teal-100',
-    badgeText: 'text-teal-800',
-    borderColor: 'border-teal-300',
+    badgeBg: 'bg-teal-100 dark:bg-teal-950/50',
+    badgeText: 'text-teal-800 dark:text-teal-300',
+    borderColor: 'border-teal-300 dark:border-teal-800/70',
     description: 'Building Management Systems (BMS), Outstations, Field Sensors & Energy Meters',
     tradeSpecialist: 'BMS Systems Engineer / Trend Specialist',
   },
@@ -143,9 +143,9 @@ export const PPM_CATEGORY_CONFIGS: Record<PPMGroupCategory, CategoryAnchorConfig
     default_anchor_month: 12, // December (Winter estate fabric audits, gullies & close-out)
     default_anchor_week: 49,
     color: '#64748b', // Slate-500
-    badgeBg: 'bg-slate-100',
-    badgeText: 'text-slate-700',
-    borderColor: 'border-slate-300',
+    badgeBg: 'bg-slate-100 dark:bg-slate-800',
+    badgeText: 'text-slate-700 dark:text-slate-300',
+    borderColor: 'border-slate-300 dark:border-slate-600',
     description: 'Roof Envelope, Rainwater Goods, Fire Doors, Windows & Communal Grounds Plant',
     tradeSpecialist: 'Building Surveyor / Fabric Maintenance Team',
   },

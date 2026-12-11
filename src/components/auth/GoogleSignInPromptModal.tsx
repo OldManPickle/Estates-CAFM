@@ -59,6 +59,7 @@ interface GoogleSignInPromptModalProps {
   teamMembers?: ManagedTeamMember[];
   accessRevokedMessage?: string | null;
   onEnterDemoMode?: () => void;
+  onBackToOverview?: () => void;
   demoPreviewCounts?: {
     assets: number;
     contractors: number;
@@ -76,6 +77,7 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
   isFullPage = false,
   accessRevokedMessage,
   onEnterDemoMode,
+  onBackToOverview,
   demoPreviewCounts,
 }) => {
   // Step 1: Company Code state
@@ -386,6 +388,23 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
           : 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs animate-fadeIn'
       }
     >
+      {isFullPage && onBackToOverview && (
+        <div
+          className={`w-full mb-4 flex items-center justify-between ${
+            showDemoShowcase ? 'max-w-5xl' : 'max-w-lg'
+          }`}
+        >
+          <button
+            id="login-back-to-overview-btn"
+            type="button"
+            onClick={onBackToOverview}
+            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4 shrink-0" />
+            <span>Back to Product Overview</span>
+          </button>
+        </div>
+      )}
       <div
         className={
           showDemoShowcase
@@ -415,7 +434,7 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
 
               <div className="space-y-3">
                 <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white leading-tight [text-wrap:balance]">
-                  Explore a Live Estate Register Using Goodenough College
+                  Explore a Live Estate Register Using JAM College
                 </h1>
                 <p className="text-sm text-slate-300 leading-relaxed">
                   Test how Estates CAFM unifies statutory SFG20 maintenance, BSRIA risk analytics, approved specialist contractors, and reactive breakdown callouts across London House and William Goodenough House—without creating an account.
@@ -467,7 +486,7 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
                 <div className="flex items-start gap-2.5">
                   <FileCheck2 className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
                   <span>
-                    <strong className="text-white font-semibold">Instant Sample Reports:</strong> Download real Goodenough College PDF compliance audits and Excel workbooks.
+                    <strong className="text-white font-semibold">Instant Sample Reports:</strong> Download real JAM College PDF compliance audits and Excel workbooks.
                   </span>
                 </div>
               </div>
@@ -961,7 +980,7 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
           </div>
 
           {/* SECTION 2: Google Super Admin Sign-In */}
-          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-850 space-y-3">
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/80 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />

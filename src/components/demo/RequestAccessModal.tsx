@@ -47,7 +47,7 @@ export const RequestAccessModal: React.FC<RequestAccessModalProps> = ({
     `Estate Scale: ${estateSize}`,
     `Primary Focus: ${primaryFocus}`,
     notes.trim() ? `Notes: ${notes.trim()}` : '',
-    `Reference: Evaluated Goodenough College Interactive Live Demo`,
+    `Reference: Evaluated JAM College Interactive Live Demo`,
   ]
     .filter(Boolean)
     .join('\n');

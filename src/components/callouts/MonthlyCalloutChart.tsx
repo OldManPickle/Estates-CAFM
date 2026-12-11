@@ -369,7 +369,7 @@ export const MonthlyCalloutChart: React.FC<MonthlyCalloutChartProps> = ({
       </div>
 
       {/* KPI Stats Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 mb-4 p-3 rounded-xl bg-slate-50/80 dark:bg-slate-850/60 border border-slate-100 dark:border-slate-800">
+      <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 mb-4 p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
         <div>
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Total Callouts</span>
           <span className="text-lg font-black font-mono text-slate-900 dark:text-white">{yearStats.total}</span>

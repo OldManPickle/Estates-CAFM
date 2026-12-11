@@ -13,7 +13,7 @@ export const generateChangeLogTxt = (entries: SessionChangeLogEntry[]): string =
   const headerLine = '================================================================================';
 
   lines.push(headerLine);
-  lines.push('GOODENOUGH COLLEGE ESTATES CAFM - AUDIT CHANGE LOG');
+  lines.push('JAM COLLEGE ESTATES CAFM - AUDIT CHANGE LOG');
   lines.push(`Generated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}, ${new Date().toLocaleTimeString('en-GB')}`);
   lines.push(`Total Recorded Changes: ${entries.length}`);
   lines.push(headerLine);
@@ -103,7 +103,7 @@ export const openAndSaveChangeLogTxt = (entries: SessionChangeLogEntry[]): void 
   const now = new Date();
   const dateSuffix = now.toISOString().split('T')[0];
   const timeSuffix = now.toTimeString().split(' ')[0].replace(/:/g, '-');
-  const filename = `goodenough_cafm_change_log_${dateSuffix}_${timeSuffix}.txt`;
+  const filename = `jam_college_cafm_change_log_${dateSuffix}_${timeSuffix}.txt`;
 
   // 1. Open in a different tab
   const tabLink = document.createElement('a');

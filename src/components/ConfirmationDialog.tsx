@@ -355,7 +355,7 @@ export function ConfirmationDialog<T extends Record<string, any>>({
                   {computedDiffs.map((diff, idx) => (
                     <div
                       key={`create-field-${diff.fieldName}-${idx}`}
-                      className="grid grid-cols-12 py-2.5 px-4 items-center hover:bg-slate-50/70 dark:hover:bg-slate-750 transition-colors"
+                      className="grid grid-cols-12 py-2.5 px-4 items-center hover:bg-slate-50/70 dark:hover:bg-slate-800/70 transition-colors"
                     >
                       <div className="col-span-5 sm:col-span-4 pr-2">
                         <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs">
@@ -447,7 +447,7 @@ export function ConfirmationDialog<T extends Record<string, any>>({
                 </div>
               ) : (
                 /* No Modifications Detected */
-                <div className="p-6 text-center text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-850 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5">
+                <div className="p-6 text-center text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1.5">
                   <Check className="w-8 h-8 text-emerald-600 dark:text-emerald-400 mx-auto mb-1" />
                   <p className="font-bold text-slate-800 dark:text-slate-200 text-sm">No Modifications Detected</p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">

@@ -222,7 +222,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `goodenough_cafm_change_log_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `jam_college_cafm_change_log_${new Date().toISOString().split('T')[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -236,7 +236,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `goodenough_cafm_change_log_${new Date().toISOString().split('T')[0]}.txt`);
+    link.setAttribute('download', `jam_college_cafm_change_log_${new Date().toISOString().split('T')[0]}.txt`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

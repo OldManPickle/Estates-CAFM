@@ -42,7 +42,7 @@ export const DemoReadOnlyModal: React.FC<DemoReadOnlyModalProps> = ({
                 Read-Only Interactive Demo
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Goodenough College sample environment
+                JAM College sample environment
               </p>
             </div>
           </div>
@@ -59,7 +59,7 @@ export const DemoReadOnlyModal: React.FC<DemoReadOnlyModalProps> = ({
 
         <div className="p-5 space-y-4">
           <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-            You clicked to <span className="font-semibold text-slate-900 dark:text-white">{attemptedAction}</span>. To keep this live Goodenough College showcase pristine for every visitor, editing and saving changes are disabled in demo mode.
+            You clicked to <span className="font-semibold text-slate-900 dark:text-white">{attemptedAction}</span>. To keep this live JAM College showcase pristine for every visitor, editing and saving changes are disabled in demo mode.
           </p>
 
           <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">

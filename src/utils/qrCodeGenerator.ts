@@ -82,7 +82,7 @@ export async function renderAssetStickerPng(asset: AssetItem): Promise<string> {
 
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 22px sans-serif';
-  ctx.fillText('GOODENOUGH COLLEGE', 24, 42);
+  ctx.fillText('JAM COLLEGE', 24, 42);
 
   ctx.font = 'bold 13px sans-serif';
   ctx.fillStyle = '#bfdbfe';

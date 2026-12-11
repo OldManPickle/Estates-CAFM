@@ -134,17 +134,17 @@ export const CloneAssetConfirmationModal: React.FC<CloneAssetConfirmationModalPr
   return (
     <div 
       id="clone-asset-modal-overlay"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/75 backdrop-blur-xs overflow-y-auto animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/75 dark:bg-slate-950/80 backdrop-blur-xs overflow-y-auto animate-fadeIn"
       role="dialog"
       aria-modal="true"
       aria-labelledby="clone-asset-modal-title"
     >
       <div 
         id="clone-asset-modal"
-        className="bg-white rounded-lg shadow-2xl border-2 border-slate-300 w-full max-w-2xl overflow-hidden flex flex-col my-auto animate-scaleUp"
+        className="bg-white dark:bg-slate-900 rounded-lg shadow-2xl border-2 border-slate-300 dark:border-slate-700 w-full max-w-2xl overflow-hidden flex flex-col my-auto animate-scaleUp"
       >
         {/* Header */}
-        <div className="bg-blue-900 text-white px-5 py-4 flex items-center justify-between border-b-2 border-blue-950 shrink-0">
+        <div className="bg-blue-900 dark:bg-blue-950 text-white px-5 py-4 flex items-center justify-between border-b-2 border-blue-950 dark:border-slate-800 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded bg-emerald-600 text-white font-bold shadow-xs">
               <Copy className="w-5 h-5" />
@@ -168,7 +168,7 @@ export const CloneAssetConfirmationModal: React.FC<CloneAssetConfirmationModalPr
             type="button"
             id="btn-close-clone-modal"
             onClick={onClose}
-            className="text-blue-200 hover:text-white p-1 rounded hover:bg-blue-800 transition-colors"
+            className="text-blue-200 hover:text-white p-1 rounded hover:bg-blue-800 transition-colors cursor-pointer"
             title="Cancel"
           >
             <X className="w-5 h-5" />
@@ -176,18 +176,18 @@ export const CloneAssetConfirmationModal: React.FC<CloneAssetConfirmationModalPr
         </div>
 
         {/* Modal Form Content */}
-        <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-5 text-xs text-slate-700">
+        <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-5 text-xs text-slate-700 dark:text-slate-300">
           
           {/* Options Card */}
-          <div className="bg-slate-50 border-2 border-slate-200 rounded-lg p-4 space-y-3.5">
-            <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-emerald-600" />
+          <div className="bg-slate-50 dark:bg-slate-800/60 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-4 space-y-3.5">
+            <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               Cloning Configuration Options
             </h4>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
               <div>
-                <label className="block text-[11px] font-black tracking-wider text-slate-700 uppercase mb-1">
+                <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
                   Asset Code Suffix Tag
                 </label>
                 <input
@@ -195,10 +195,10 @@ export const CloneAssetConfirmationModal: React.FC<CloneAssetConfirmationModalPr
                   type="text"
                   value={codeSuffix}
                   onChange={(e) => setCodeSuffix(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border-2 border-slate-300 rounded-lg font-mono font-bold text-xs uppercase text-slate-900 focus:border-blue-700 outline-none"
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 rounded-lg font-mono font-bold text-xs uppercase text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-700 dark:focus:border-blue-500 outline-none"
                   placeholder="E.G. -COPY or -CLONE"
                 />
-                <p className="text-[10px] text-slate-500 font-bold mt-1">
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 font-bold mt-1">
                   Appended to create non-conflicting unique equipment tags.
                 </p>
               </div>
@@ -210,9 +210,9 @@ export const CloneAssetConfirmationModal: React.FC<CloneAssetConfirmationModalPr
                     type="checkbox"
                     checked={appendCopyTagToDesc}
                     onChange={(e) => setAppendCopyTagToDesc(e.target.checked)}
-                    className="rounded border-2 border-slate-300 text-blue-800 focus:ring-blue-700 cursor-pointer w-4 h-4"
+                    className="rounded border-2 border-slate-300 dark:border-slate-600 text-blue-800 dark:text-blue-500 focus:ring-blue-700 cursor-pointer w-4 h-4"
                   />
-                  <span className="text-xs font-bold text-slate-800 uppercase">
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase">
                     Append "(Copy)" to description
                   </span>
                 </label>
@@ -223,9 +223,9 @@ export const CloneAssetConfirmationModal: React.FC<CloneAssetConfirmationModalPr
                     type="checkbox"
                     checked={resetDueDate}
                     onChange={(e) => setResetDueDate(e.target.checked)}
-                    className="rounded border-2 border-slate-300 text-blue-800 focus:ring-blue-700 cursor-pointer w-4 h-4"
+                    className="rounded border-2 border-slate-300 dark:border-slate-600 text-blue-800 dark:text-blue-500 focus:ring-blue-700 cursor-pointer w-4 h-4"
                   />
-                  <span className="text-xs font-bold text-slate-800 uppercase">
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase">
                     Reset next PPM due date from today
                   </span>
                 </label>
@@ -236,9 +236,9 @@ export const CloneAssetConfirmationModal: React.FC<CloneAssetConfirmationModalPr
                     type="checkbox"
                     checked={copyLogs}
                     onChange={(e) => setCopyLogs(e.target.checked)}
-                    className="rounded border-2 border-slate-300 text-blue-800 focus:ring-blue-700 cursor-pointer w-4 h-4"
+                    className="rounded border-2 border-slate-300 dark:border-slate-600 text-blue-800 dark:text-blue-500 focus:ring-blue-700 cursor-pointer w-4 h-4"
                   />
-                  <span className="text-xs font-bold text-slate-800 uppercase">
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase">
                     Copy existing maintenance log history
                   </span>
                 </label>
@@ -249,39 +249,39 @@ export const CloneAssetConfirmationModal: React.FC<CloneAssetConfirmationModalPr
           {/* Preview of Assets to be Created */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-black uppercase tracking-wider text-slate-800">
+              <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
                 Preview Cloned Records ({previewClonedAssets.length}):
               </span>
-              <span className="text-[10px] font-bold text-emerald-700 uppercase">
+              <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase">
                 Ready to merge into database
               </span>
             </div>
 
-            <div className="max-h-52 overflow-y-auto border-2 border-slate-200 rounded-lg divide-y divide-slate-100 bg-white shadow-2xs">
+            <div className="max-h-52 overflow-y-auto border-2 border-slate-200 dark:border-slate-700 rounded-lg divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-800/50 shadow-2xs">
               {previewClonedAssets.map((cloned, idx) => {
                 const original = assetsToClone[idx];
                 return (
-                  <div key={cloned.id} className="p-3 hover:bg-slate-50 transition-colors flex items-center justify-between gap-3 text-xs">
+                  <div key={cloned.id} className="p-3 hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors flex items-center justify-between gap-3 text-xs">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                        <span className="line-through text-slate-400 font-mono text-[11px] font-bold">
+                        <span className="line-through text-slate-400 dark:text-slate-500 font-mono text-[11px] font-bold">
                           {original?.assetCode}
                         </span>
-                        <span className="text-slate-400 font-bold">→</span>
-                        <span className="font-mono font-black text-emerald-700 text-[11px] bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                        <span className="text-slate-400 dark:text-slate-500 font-bold">→</span>
+                        <span className="font-mono font-black text-emerald-700 dark:text-emerald-300 text-[11px] bg-emerald-50 dark:bg-emerald-950/50 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
                           {cloned.assetCode}
                         </span>
-                        <span className="text-[10px] font-bold text-slate-500 uppercase">
+                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">
                           • {cloned.building}
                         </span>
                       </div>
-                      <p className="font-bold text-slate-800 truncate" title={cloned.assetDescription}>
+                      <p className="font-bold text-slate-800 dark:text-slate-200 truncate" title={cloned.assetDescription}>
                         {cloned.assetDescription}
                       </p>
                     </div>
 
                     <div className="text-right shrink-0 text-[11px] font-bold">
-                      <span className="px-2 py-0.5 bg-blue-50 text-blue-900 rounded font-semibold border border-blue-200 uppercase">
+                      <span className="px-2 py-0.5 bg-blue-50 dark:bg-blue-950/50 text-blue-900 dark:text-blue-200 rounded font-semibold border border-blue-200 dark:border-blue-800 uppercase">
                         {cloned.ppmFrequency}
                       </span>
                     </div>
@@ -292,12 +292,12 @@ export const CloneAssetConfirmationModal: React.FC<CloneAssetConfirmationModalPr
           </div>
 
           {/* Action Buttons */}
-          <div className="pt-3 border-t-2 border-slate-200 flex items-center justify-between gap-3 shrink-0">
+          <div className="pt-3 border-t-2 border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
             <button
               type="button"
               id="btn-cancel-clone"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-slate-700 hover:text-slate-900 bg-white border-2 border-slate-200 hover:border-slate-300 rounded-lg transition-colors uppercase tracking-wider cursor-pointer"
+              className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border-2 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg transition-colors uppercase tracking-wider cursor-pointer"
             >
               Cancel
             </button>

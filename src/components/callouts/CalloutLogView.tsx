@@ -279,7 +279,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
             <button
               type="button"
               onClick={onResetSampleCallouts}
-              className="px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-750 border border-slate-300 dark:border-slate-700 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              className="px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
               title="Reset and reload all 75 realistic sample callouts across 2026"
             >
               <RotateCcw className="w-4 h-4 text-slate-500" />
@@ -289,7 +289,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
           <button
             type="button"
             onClick={handleExportCsv}
-            className="px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-750 border border-slate-300 dark:border-slate-700 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
+            className="px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
             title="Export Callout Register to CSV"
           >
             <Download className="w-4 h-4 text-slate-500" />
@@ -314,7 +314,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
           className={`p-4 rounded-xl border transition cursor-pointer shadow-2xs ${
             activeTab === 'all'
               ? 'bg-slate-100/80 dark:bg-slate-800 border-slate-400 dark:border-slate-600 ring-2 ring-slate-400/20'
-              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/80'
           }`}
         >
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
@@ -335,7 +335,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
           className={`p-4 rounded-xl border transition cursor-pointer shadow-2xs ${
             activeTab === 'active'
               ? 'bg-blue-50/80 dark:bg-blue-950/40 border-blue-400 dark:border-blue-700 ring-2 ring-blue-500/20'
-              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/80'
           }`}
         >
           <div className="flex items-center justify-between text-blue-700 dark:text-blue-300 mb-2">
@@ -359,7 +359,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
           className={`p-4 rounded-xl border transition cursor-pointer shadow-2xs ${
             activeTab === 'ongoing'
               ? 'bg-amber-50/80 dark:bg-amber-950/40 border-amber-400 dark:border-amber-700 ring-2 ring-amber-500/20'
-              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/80'
           }`}
         >
           <div className="flex items-center justify-between text-amber-800 dark:text-amber-300 mb-2">
@@ -380,7 +380,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
           className={`p-4 rounded-xl border transition cursor-pointer shadow-2xs ${
             activeTab === 'closed'
               ? 'bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-700 ring-2 ring-emerald-500/20'
-              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850'
+              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/80'
           }`}
         >
           <div className="flex items-center justify-between text-emerald-800 dark:text-emerald-300 mb-2">
@@ -418,7 +418,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
             className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
               activeTab === 'all'
                 ? 'bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900 shadow-xs'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-750'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
@@ -439,7 +439,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
             className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
               activeTab === 'active'
                 ? 'bg-blue-600 text-white shadow-xs'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-750'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
             }`}
           >
             <span className="relative flex h-2 w-2">
@@ -461,7 +461,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
             className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
               activeTab === 'ongoing'
                 ? 'bg-amber-600 text-white shadow-xs'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-750'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
             }`}
           >
             <AlertTriangle className="w-3.5 h-3.5" />
@@ -480,7 +480,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
             className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
               activeTab === 'closed'
                 ? 'bg-emerald-600 text-white shadow-xs'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-750'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
             }`}
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
@@ -688,7 +688,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSelectedMonth(null)}
-                className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 rounded-xl transition cursor-pointer"
+                className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
               >
                 Clear Month Filter
               </button>
@@ -719,7 +719,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-slate-50 dark:bg-slate-850 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider text-[10px]">
                   <th className="py-3 px-3.5">Ref / Dispatched</th>
                   <th className="py-3 px-3">Status</th>
                   <th className="py-3 px-3">Priority</th>
@@ -737,11 +737,11 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                   return (
                     <tr
                       key={callout.id}
-                      className={`hover:bg-slate-50/80 dark:hover:bg-slate-850/60 transition-colors group ${
+                      className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/60 transition-colors group ${
                         callout.status === 'ongoing'
-                          ? 'bg-amber-50/20'
+                          ? 'bg-amber-50/20 dark:bg-amber-950/20'
                           : callout.status === 'active'
-                          ? 'bg-blue-50/15'
+                          ? 'bg-blue-50/15 dark:bg-blue-950/20'
                           : ''
                       }`}
                     >
@@ -892,9 +892,9 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
               key={callout.id}
               className={`bg-white dark:bg-slate-900 rounded-2xl border p-4 sm:p-5 transition hover:shadow-md ${
                 callout.status === 'ongoing'
-                  ? 'border-amber-300 dark:border-amber-800/80 bg-amber-50/15'
+                  ? 'border-amber-300 dark:border-amber-800/80 bg-amber-50/15 dark:bg-amber-950/20'
                   : callout.status === 'active'
-                  ? 'border-blue-200 dark:border-blue-900/60 bg-blue-50/10'
+                  ? 'border-blue-200 dark:border-blue-900/60 bg-blue-50/10 dark:bg-blue-950/20'
                   : 'border-slate-200 dark:border-slate-800'
               }`}
             >
@@ -964,7 +964,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                   </div>
 
                   {/* Defect Description Box */}
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/80 dark:border-slate-750 text-xs text-slate-800 dark:text-slate-200 leading-relaxed font-medium">
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 leading-relaxed font-medium">
                     <span className="font-bold text-red-600 dark:text-red-400 mr-1.5 uppercase text-[10px] tracking-wider">
                       Defect:
                     </span>
@@ -1005,7 +1005,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
 
                   {/* Closed Resolution Details Box */}
                   {callout.status === 'closed' && (
-                    <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-850 text-xs space-y-1">
+                    <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs space-y-1">
                       <div className="flex items-center justify-between font-bold text-emerald-900 dark:text-emerald-300">
                         <span className="flex items-center gap-1.5">
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
@@ -1028,7 +1028,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                 </div>
 
                 {/* Right Section: Contractor Details & Action Buttons */}
-                <div className="lg:w-72 shrink-0 bg-slate-50 dark:bg-slate-850 p-3.5 rounded-xl border border-slate-200 dark:border-slate-750 flex flex-col justify-between space-y-3">
+                <div className="lg:w-72 shrink-0 bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 flex flex-col justify-between space-y-3">
                   <div>
                     <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
                       Assigned Contractor
@@ -1079,7 +1079,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                           ? 'bg-blue-600 hover:bg-blue-700 text-white'
                           : callout.status === 'ongoing'
                           ? 'bg-amber-600 hover:bg-amber-700 text-white'
-                          : 'bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-650 text-slate-800 dark:text-slate-200'
+                          : 'bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200'
                       }`}
                     >
                       <Edit3 className="w-3.5 h-3.5" />
