@@ -200,6 +200,7 @@ import {
 } from './firebase';
 
 // Lazy-loaded secondary views and modals with automatic retry & stale-chunk recovery
+const HomeOverviewView = lazyWithRetry(() => import('./components/home/HomeOverviewView').then((m) => ({ default: m.HomeOverviewView })));
 const SummaryCards = lazyWithRetry(() => import('./components/SummaryCards').then((m) => ({ default: m.SummaryCards })));
 const MonthlyPpmScheduleView = lazyWithRetry(() => import('./components/ppm/MonthlyPpmScheduleView').then((m) => ({ default: m.MonthlyPpmScheduleView })));
 const ContractorsView = lazyWithRetry(() => import('./components/contractors/ContractorsView').then((m) => ({ default: m.ContractorsView })));
@@ -291,7 +292,7 @@ export default function App() {
   const [assets, setAssets] = useState<AssetItem[]>(() => loadStoredAssets(activeCompanyId));
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
-  const [activeView, setActiveView] = useState<'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users' | 'companies'>('table');
+  const [activeView, setActiveView] = useState<'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users' | 'companies'>('home');
   const [teamMembers, setTeamMembers] = useState<ManagedTeamMember[]>(() => loadStoredTeamMembers(activeCompanyId));
   const [hasLoadedTeamMembersFromCloud, setHasLoadedTeamMembersFromCloud] = useState<boolean>(false);
   const [accessRevokedMessage, setAccessRevokedMessage] = useState<string | null>(null);
@@ -1007,7 +1008,8 @@ export default function App() {
   const shouldSyncContractors = Boolean(
     user?.uid &&
       cloudSyncStatus !== 'quota_exceeded' &&
-      (activeView === 'contractors' ||
+      (activeView === 'home' ||
+        activeView === 'contractors' ||
         activeView === 'ppm-schedule' ||
         isContractorModalOpen ||
         isContractorImportModalOpen ||
@@ -1061,7 +1063,8 @@ export default function App() {
   const shouldSyncCallouts = Boolean(
     user?.uid &&
       cloudSyncStatus !== 'quota_exceeded' &&
-      (activeView === 'callouts' ||
+      (activeView === 'home' ||
+        activeView === 'callouts' ||
         isNewCalloutOpen ||
         Boolean(calloutToUpdate) ||
         Boolean(viewingCalloutDetail))
@@ -1235,7 +1238,7 @@ export default function App() {
   const shouldSyncPersonalJobs = Boolean(
     user?.uid &&
       cloudSyncStatus !== 'quota_exceeded' &&
-      (activeView === 'my-jobs' || isPersonalJobModalOpen)
+      (activeView === 'home' || activeView === 'my-jobs' || isPersonalJobModalOpen)
   );
 
   useEffect(() => {
@@ -4241,7 +4244,7 @@ export default function App() {
     setFilters(INITIAL_FILTERS);
     setActiveView(targetView);
     setDemoTourStepIndex(matchingStepIndex >= 0 ? matchingStepIndex : 0);
-    setIsDemoTourOpen(true);
+    setIsDemoTourOpen(targetView !== 'home');
     setDemoReadOnlyAction(null);
     setIsRequestAccessOpen(false);
     setEditingAsset(null);
@@ -4272,7 +4275,7 @@ export default function App() {
     setIsUserGuideOpen(false);
     setSelectedIds([]);
     setFilters(INITIAL_FILTERS);
-    setActiveView('table');
+    setActiveView('home');
 
     setAssets(loadStoredAssets(activeCompanyId));
     setContractors(loadStoredContractors(activeCompanyId));
@@ -4729,7 +4732,34 @@ export default function App() {
         )}
 
         <Suspense fallback={<ViewLoadingFallback />}>
-        {activeView === 'ppm-schedule' ? (
+        {activeView === 'home' ? (
+          <HomeOverviewView
+            assets={assets}
+            contractors={contractors}
+            callouts={callouts}
+            personalJobs={personalJobs}
+            stats={summaryStats}
+            activeCompanyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
+            userDisplayName={currentUserDisplayName}
+            onNavigateView={handleHeaderSetActiveView}
+            onFilterOverdueInRegister={handleFilterOverdueFromBanner}
+            onFilterBuildingInRegister={handleFilterBuildingFromSummary}
+            onOpenNewAsset={handleOpenNewAssetModal}
+            onOpenNewCallout={() => {
+              if (blockIfDemo('log a new reactive maintenance callout')) return;
+              setPreselectedAssetIdForCallout(undefined);
+              setIsNewCalloutOpen(true);
+            }}
+            onOpenNewPersonalJob={() => handleOpenNewPersonalJob('aware')}
+            onOpenAssetPassport={handleOpenAssetPassport}
+            onCompletePpmAsset={handleOpenSinglePpmComplete}
+            onOpenCalloutDetail={handleOpenCalloutDetail}
+            onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
+            onExportPdf={handleExportPdf}
+            onOpenFrameworkGuide={handleOpenFrameworkGuideModal}
+            onOpenUserGuide={handleOpenUserGuideModal}
+          />
+        ) : activeView === 'ppm-schedule' ? (
           <MonthlyPpmScheduleView
             assets={assets}
             contractors={contractors}

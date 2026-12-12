@@ -36,7 +36,8 @@ import {
   Sun,
   Moon,
   Search,
-  Compass
+  Compass,
+  LayoutDashboard
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { BRAND_ICON_SRC, BRAND_NAME } from '../utils/branding';
@@ -69,8 +70,8 @@ interface HeaderProps {
   onCloneSelected?: () => void;
   onCompleteSelectedPpms?: () => void;
   selectedCount: number;
-  activeView: 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users' | 'companies';
-  setActiveView: (view: 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users' | 'companies') => void;
+  activeView: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users' | 'companies';
+  setActiveView: (view: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users' | 'companies') => void;
   lastSaved?: Date;
   saveStatus?: 'saved' | 'saving';
   currentMonthPpmCount?: number;
@@ -95,7 +96,7 @@ interface HeaderProps {
   onRetryCloudSync?: () => void;
   isDemoMode?: boolean;
   onExitDemo?: () => void;
-  highlightedTourView?: 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | null;
+  highlightedTourView?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | null;
 }
 
 export const Header: React.FC<HeaderProps> = React.memo(({
@@ -483,8 +484,32 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           {/* Controls & Action Buttons */}
           <div className="flex flex-wrap items-center gap-2">
             
-            {/* View Switcher: 4 Primary Daily-Ops Tabs + Grouped More Menu */}
-            <div className="bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg flex items-center gap-0.5 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300">
+            {/* View Switcher: Single-Vantage Home + Daily-Ops Tabs + Grouped More Menu */}
+            <div className="bg-slate-100/90 dark:bg-slate-800/90 p-0.5 rounded-lg flex items-center gap-0.5 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <button
+                id="view-home-btn"
+                type="button"
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  setActiveView('home');
+                }}
+                className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
+                  activeView === 'home'
+                    ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+                title="Single-Vantage Estates Overview & Today's Priorities"
+              >
+                <LayoutDashboard
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    activeView === 'home'
+                      ? 'text-[#EA580C] dark:text-orange-400'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                />
+                <span>Home</span>
+              </button>
+
               <button
                 id="view-table-btn"
                 type="button"
@@ -494,12 +519,12 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 }}
                 className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
                   activeView === 'table'
-                    ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
+                    ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                } ${highlightedTourView === 'table' ? 'z-10 text-blue-800 dark:text-sky-300' : ''}`}
+                } ${highlightedTourView === 'table' ? 'z-10 text-[#EA580C] dark:text-orange-400' : ''}`}
                 title="Equipment Asset Register & SFG20 Maintenance Tracker"
               >
-                <TableProperties className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                <TableProperties className={`w-3.5 h-3.5 shrink-0 ${activeView === 'table' ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`} />
                 <span>Register</span>
               </button>
 
@@ -512,16 +537,16 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 }}
                 className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
                   activeView === 'ppm-schedule'
-                    ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
+                    ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                } ${highlightedTourView === 'ppm-schedule' ? 'z-10 text-blue-800 dark:text-sky-300' : ''}`}
+                } ${highlightedTourView === 'ppm-schedule' ? 'z-10 text-[#EA580C] dark:text-orange-400' : ''}`}
                 title={
                   currentMonthPpmCount > 0
                     ? `Rolling 12-Month PPM Schedule (${currentMonthPpmCount} due this month)`
                     : 'Rolling 12-Month PPM Schedule grouped by linked servicing company'
                 }
               >
-                <CalendarRange className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                <CalendarRange className={`w-3.5 h-3.5 shrink-0 ${activeView === 'ppm-schedule' ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`} />
                 <span>PPM Schedule</span>
               </button>
 
@@ -534,9 +559,9 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 }}
                 className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
                   activeView === 'callouts'
-                    ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
+                    ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                } ${highlightedTourView === 'callouts' ? 'z-10 text-blue-800 dark:text-sky-300' : ''}`}
+                } ${highlightedTourView === 'callouts' ? 'z-10 text-[#EA580C] dark:text-orange-400' : ''}`}
                 title="Reactive Maintenance Callout Log & Ongoing Defect Tracking"
               >
                 <PhoneCall className="w-3.5 h-3.5 text-rose-500 shrink-0" />
@@ -563,18 +588,18 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 }}
                 className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
                   activeView === 'my-jobs'
-                    ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
+                    ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                } ${highlightedTourView === 'my-jobs' ? 'z-10 text-blue-800 dark:text-sky-300' : ''}`}
+                } ${highlightedTourView === 'my-jobs' ? 'z-10 text-[#EA580C] dark:text-orange-400' : ''}`}
                 title="Private Personal Job Tracker (Aware, Started, Ongoing, Completed)"
               >
-                <ClipboardList className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                <ClipboardList className={`w-3.5 h-3.5 shrink-0 ${activeView === 'my-jobs' ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`} />
                 <span>My Jobs</span>
                 {personalJobsOpenCount > 0 && (
                   <span
                     className={`px-1.5 py-0.2 rounded text-[10px] font-semibold font-mono tabular-nums ${
                       activeView === 'my-jobs'
-                        ? 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300'
+                        ? 'bg-slate-900 dark:bg-slate-700 text-white'
                         : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
                     }`}
                   >
@@ -597,11 +622,11 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   aria-haspopup="menu"
                   className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
                     activeSecondaryMeta
-                      ? 'bg-white dark:bg-slate-900 text-blue-900 dark:text-blue-400 shadow-2xs font-semibold'
+                      ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs font-semibold'
                       : isMoreMenuOpen
                       ? 'bg-white/75 dark:bg-slate-900/75 text-slate-900 dark:text-white'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                  } ${isTourHighlightingMore ? 'z-10 text-blue-800 dark:text-sky-300' : ''}`}
+                  } ${isTourHighlightingMore ? 'z-10 text-[#EA580C] dark:text-orange-400' : ''}`}
                   title="Risk & Compliance, Contractors, Change Log & Administration"
                 >
                   {activeSecondaryMeta ? (
@@ -867,7 +892,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               id="new-asset-btn"
               type="button"
               onClick={onOpenNewAsset}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] rounded-lg transition-colors shadow-2xs cursor-pointer whitespace-nowrap shrink-0"
               title="Open window to register a new CAFM equipment asset"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -1128,16 +1153,16 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   id="guided-tour-header-btn"
                   type="button"
                   onClick={onOpenGuidedTour}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
                     isGuidedTourOpen
-                      ? 'bg-blue-700 text-white shadow-2xs'
+                      ? 'bg-[#EA580C] text-white shadow-2xs'
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-700'
                   }`}
                   title="Launch interactive 6-step Guided Walkthrough"
                 >
                   <Compass
                     className={`w-3.5 h-3.5 ${
-                      isGuidedTourOpen ? 'text-white' : 'text-blue-600 dark:text-sky-400'
+                      isGuidedTourOpen ? 'text-white' : 'text-[#EA580C] dark:text-orange-400'
                     }`}
                   />
                   <span>Tour</span>
