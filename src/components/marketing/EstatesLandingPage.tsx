@@ -9,6 +9,7 @@ import {
   X,
   Building2,
   LayoutDashboard,
+  Smartphone,
 } from 'lucide-react';
 import {
   BRAND_ICON_SRC,
@@ -39,6 +40,7 @@ interface EstatesLandingPageProps {
   onOpenRequestAccess: () => void;
   isDarkMode: boolean;
   onToggleTheme: () => void;
+  onOpenOccupantPortal?: (mode?: 'report' | 'track') => void;
 }
 
 interface ComparisonRow {
@@ -126,6 +128,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
   onOpenRequestAccess,
   isDarkMode,
   onToggleTheme,
+  onOpenOccupantPortal,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
@@ -259,6 +262,18 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
               >
                 Sign In to Workspace
               </button>
+              {onOpenOccupantPortal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenOccupantPortal('report');
+                  }}
+                  className="py-2 text-left text-slate-200 hover:text-orange-400 font-medium cursor-pointer"
+                >
+                  Occupant Fault Portal (/report)
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -307,13 +322,25 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   </button>
                 </div>
 
-                {/* Unboxed Verifiable Metadata */}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 pt-1">
+                {/* Unboxed Verifiable Metadata + Occupant PWA Entry */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-400 pt-1">
                   <span>Zero account needed for live demo</span>
                   <span aria-hidden="true">·</span>
                   <span>SFG20 &amp; BSRIA compliant</span>
-                  <span aria-hidden="true">·</span>
-                  <span>Excel, CSV &amp; PDF audit packs built in</span>
+                  {onOpenOccupantPortal && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <button
+                        id="landing-open-occupant-portal-btn"
+                        type="button"
+                        onClick={() => onOpenOccupantPortal('report')}
+                        className="inline-flex items-center gap-1.5 font-semibold text-orange-300 hover:text-orange-200 underline underline-offset-4 cursor-pointer transition-colors"
+                      >
+                        <Smartphone className="w-3.5 h-3.5" />
+                        <span>Mobile Occupant Portal (/report &amp; /track)</span>
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 

@@ -10,22 +10,33 @@ import {
   ClipboardList,
   FileCheck2,
   FileText,
+  Filter,
   PhoneCall,
   Plus,
   ShieldAlert,
-  ShieldCheck,
   Users,
-  Wrench,
 } from 'lucide-react';
 import {
   AssetItem,
+  BSRIARisk,
   CalloutRecord,
   ContractorSupplier,
   PersonalJob,
+  SFG20Tier,
   SummaryStats,
 } from '../../types';
 import { buildRolling12MonthPpmSchedule } from '../../utils/monthlyPpmSchedule';
+import { toNaturalLanguageSystem } from '../../utils/assetSystems';
 import { formatDateUk } from '../ppm/ppmScheduleTypes';
+import {
+  ComplianceRing,
+  DistributionSlice,
+  MonthlyWorkloadDatum,
+  RiskBreakdownDonut,
+  SystemDistributionDatum,
+  TopSystemsBarChart,
+  TwelveMonthPpmChart,
+} from './HomeDashboardCharts';
 
 export type WorkspaceViewId =
   | 'home'
@@ -50,6 +61,9 @@ interface HomeOverviewViewProps {
   onNavigateView: (view: WorkspaceViewId) => void;
   onFilterOverdueInRegister: () => void;
   onFilterBuildingInRegister: (building: string) => void;
+  onFilterBSRIAInRegister?: (risk: BSRIARisk | '') => void;
+  onFilterSFGInRegister?: (tier: SFG20Tier | '') => void;
+  onFilterSystemInRegister?: (system: string) => void;
   onOpenNewAsset: () => void;
   onOpenNewCallout: () => void;
   onOpenNewPersonalJob: () => void;
@@ -63,15 +77,50 @@ interface HomeOverviewViewProps {
 }
 
 type AttentionTab = 'overdue' | 'due_month' | 'callouts';
+type BreakdownMode = 'bsria' | 'sfg20';
 
-function isOverdueDate(iso?: string): boolean {
-  if (!iso || iso === 'Unscheduled') return false;
+const BSRIA_RANK: Record<BSRIARisk, number> = {
+  Critical: 4,
+  High: 3,
+  Medium: 2,
+  Low: 1,
+};
+
+function getDateState(iso?: string): 'overdue' | 'due_soon' | 'on_track' | 'unscheduled' {
+  if (!iso || iso === 'Unscheduled') return 'unscheduled';
   const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return false;
+  if (Number.isNaN(parsed.getTime())) return 'unscheduled';
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   parsed.setHours(0, 0, 0, 0);
-  return parsed < today;
+  if (parsed < today) return 'overdue';
+  const in30Days = new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
+  if (parsed <= in30Days) return 'due_soon';
+  return 'on_track';
+}
+
+function formatPersonalStageLabel(stage: PersonalJob['stage']): string {
+  switch (stage) {
+    case 'aware':
+      return 'Aware';
+    case 'started':
+      return 'Started';
+    case 'ongoing':
+      return 'Ongoing';
+    case 'completed':
+      return 'Completed';
+  }
+}
+
+function formatCalloutStatusLabel(status: CalloutRecord['status']): string {
+  switch (status) {
+    case 'active':
+      return 'Active';
+    case 'ongoing':
+      return 'Ongoing';
+    case 'closed':
+      return 'Closed';
+  }
 }
 
 export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
@@ -85,6 +134,9 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   onNavigateView,
   onFilterOverdueInRegister,
   onFilterBuildingInRegister,
+  onFilterBSRIAInRegister,
+  onFilterSFGInRegister,
+  onFilterSystemInRegister,
   onOpenNewAsset,
   onOpenNewCallout,
   onOpenNewPersonalJob,
@@ -96,6 +148,8 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   onOpenFrameworkGuide,
   onOpenUserGuide,
 }) => {
+  const [selectedBuilding, setSelectedBuilding] = useState<string>('ALL');
+  const [breakdownMode, setBreakdownMode] = useState<BreakdownMode>('bsria');
   const [attentionTab, setAttentionTab] = useState<AttentionTab>('overdue');
 
   const todayFormatted = useMemo(() => {
@@ -107,29 +161,81 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
     });
   }, []);
 
-  const physicalAssets = useMemo(
+  const allPhysicalAssets = useMemo(
     () => assets.filter((a) => !a.isVirtualParent),
     [assets]
   );
 
-  // Overdue items prioritized by Statutory first, then BSRIA Risk 5 -> 1, then oldest due date
+  // Available buildings for interactive dashboard scope filter
+  const availableBuildings = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const a of allPhysicalAssets) {
+      const b = a.building?.trim() || 'General Campus';
+      counts.set(b, (counts.get(b) || 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([name]) => name);
+  }, [allPhysicalAssets]);
+
+  // Scoped assets for live dashboard charts & metrics
+  const scopedAssets = useMemo(() => {
+    if (selectedBuilding === 'ALL') return assets;
+    return assets.filter((a) => (a.building?.trim() || 'General Campus') === selectedBuilding);
+  }, [assets, selectedBuilding]);
+
+  const physicalAssets = useMemo(
+    () => scopedAssets.filter((a) => !a.isVirtualParent),
+    [scopedAssets]
+  );
+
+  // Schedule health counts (On Track / Due Soon / Overdue / Unscheduled)
+  const scheduleHealth = useMemo(() => {
+    let overdue = 0;
+    let dueSoon = 0;
+    let onTrack = 0;
+    let unscheduled = 0;
+    for (const asset of physicalAssets) {
+      const state = getDateState(asset.nextDueDate);
+      if (state === 'overdue') overdue += 1;
+      else if (state === 'due_soon') dueSoon += 1;
+      else if (state === 'on_track') onTrack += 1;
+      else unscheduled += 1;
+    }
+    const scheduledTotal = overdue + dueSoon + onTrack;
+    const onTrackPct = scheduledTotal > 0 ? Math.round((onTrack / scheduledTotal) * 100) : 100;
+    const dueSoonPct = scheduledTotal > 0 ? Math.round((dueSoon / scheduledTotal) * 100) : 0;
+    const overduePct = scheduledTotal > 0 ? Math.max(0, 100 - onTrackPct - dueSoonPct) : 0;
+    return {
+      overdue,
+      dueSoon,
+      onTrack,
+      unscheduled,
+      scheduledTotal,
+      onTrackPct,
+      dueSoonPct,
+      overduePct,
+    };
+  }, [physicalAssets]);
+
+  // Overdue items prioritized by Statutory first, then BSRIA Risk Critical -> Low, then oldest due date
   const overdueItems = useMemo(() => {
     return physicalAssets
-      .filter((a) => isOverdueDate(a.nextDueDate))
+      .filter((a) => getDateState(a.nextDueDate) === 'overdue')
       .sort((a, b) => {
         const aStat = a.sfg20Tier === 'Statutory' ? 0 : a.sfg20Tier === 'Mandatory' ? 1 : 2;
         const bStat = b.sfg20Tier === 'Statutory' ? 0 : b.sfg20Tier === 'Mandatory' ? 1 : 2;
         if (aStat !== bStat) return aStat - bStat;
-        if ((b.bsriaRisk || 0) !== (a.bsriaRisk || 0)) {
-          return (b.bsriaRisk || 0) - (a.bsriaRisk || 0);
-        }
+        const diffRisk = (BSRIA_RANK[b.bsriaRisk] || 0) - (BSRIA_RANK[a.bsriaRisk] || 0);
+        if (diffRisk !== 0) return diffRisk;
         return (a.nextDueDate || '').localeCompare(b.nextDueDate || '');
       });
   }, [physicalAssets]);
 
+  // Statutory compliance metrics
   const statutoryStats = useMemo(() => {
     const statutory = physicalAssets.filter((a) => a.sfg20Tier === 'Statutory');
-    const overdueStatutory = statutory.filter((a) => isOverdueDate(a.nextDueDate)).length;
+    const overdueStatutory = statutory.filter((a) => getDateState(a.nextDueDate) === 'overdue').length;
     const compliant = Math.max(0, statutory.length - overdueStatutory);
     const rate = statutory.length > 0 ? Math.round((compliant / statutory.length) * 1000) / 10 : 100;
     return {
@@ -140,57 +246,218 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
     };
   }, [physicalAssets]);
 
-  // Current month PPM servicing groups
-  const currentMonthBucket = useMemo(() => {
-    const schedule = buildRolling12MonthPpmSchedule(assets, contractors);
-    return schedule[0] || null;
-  }, [assets, contractors]);
+  // Rolling 12-month PPM schedule for chart & current month panel
+  const rollingSchedule = useMemo(
+    () => buildRolling12MonthPpmSchedule(scopedAssets, contractors),
+    [scopedAssets, contractors]
+  );
 
-  // Active reactive callouts
+  const currentMonthBucket = rollingSchedule[0] || null;
+
+  const monthlyWorkloadData: MonthlyWorkloadDatum[] = useMemo(() => {
+    return rollingSchedule.map((bucket) => {
+      const discretionary = Math.max(
+        0,
+        bucket.totalTasks - bucket.statutoryCount - bucket.mandatoryCount
+      );
+      return {
+        id: bucket.id,
+        month: bucket.shortLabel,
+        fullLabel: bucket.fullLabel,
+        overdue: bucket.overdueCount,
+        statutory: Math.max(0, bucket.statutoryCount - bucket.overdueCount),
+        mandatory: bucket.mandatoryCount,
+        discretionary,
+        totalTasks: bucket.totalTasks,
+        hours: bucket.totalEstimatedHours,
+      };
+    });
+  }, [rollingSchedule]);
+
+  const annualTotals = useMemo(() => {
+    let tasks = 0;
+    let hours = 0;
+    for (const m of monthlyWorkloadData) {
+      tasks += m.totalTasks;
+      hours += m.hours;
+    }
+    return { tasks, hours };
+  }, [monthlyWorkloadData]);
+
+  // Donut Chart Slices: BSRIA Risk or SFG20 Tier
+  const distributionSlices: DistributionSlice[] = useMemo(() => {
+    const total = physicalAssets.length || 1;
+    if (breakdownMode === 'bsria') {
+      const counts: Record<BSRIARisk, number> = { Critical: 0, High: 0, Medium: 0, Low: 0 };
+      for (const a of physicalAssets) {
+        if (a.bsriaRisk in counts) counts[a.bsriaRisk] += 1;
+      }
+      return [
+        {
+          key: 'Critical',
+          label: 'Critical Risk',
+          count: counts.Critical,
+          percent: Math.round((counts.Critical / total) * 100),
+          color: '#DC2626',
+        },
+        {
+          key: 'High',
+          label: 'High Risk',
+          count: counts.High,
+          percent: Math.round((counts.High / total) * 100),
+          color: '#EA580C',
+        },
+        {
+          key: 'Medium',
+          label: 'Medium Risk',
+          count: counts.Medium,
+          percent: Math.round((counts.Medium / total) * 100),
+          color: '#D97706',
+        },
+        {
+          key: 'Low',
+          label: 'Low Risk',
+          count: counts.Low,
+          percent: Math.round((counts.Low / total) * 100),
+          color: '#16A34A',
+        },
+      ];
+    }
+
+    const sfgCounts: Record<SFG20Tier, number> = {
+      Statutory: 0,
+      Mandatory: 0,
+      Discretionary: 0,
+    };
+    for (const a of physicalAssets) {
+      if (a.sfg20Tier in sfgCounts) sfgCounts[a.sfg20Tier] += 1;
+    }
+    return [
+      {
+        key: 'Statutory',
+        label: 'Statutory (Legal)',
+        count: sfgCounts.Statutory,
+        percent: Math.round((sfgCounts.Statutory / total) * 100),
+        color: '#DC2626',
+      },
+      {
+        key: 'Mandatory',
+        label: 'Mandatory (Core)',
+        count: sfgCounts.Mandatory,
+        percent: Math.round((sfgCounts.Mandatory / total) * 100),
+        color: '#D97706',
+      },
+      {
+        key: 'Discretionary',
+        label: 'Discretionary',
+        count: sfgCounts.Discretionary,
+        percent: Math.round((sfgCounts.Discretionary / total) * 100),
+        color: '#0284C7',
+      },
+    ];
+  }, [physicalAssets, breakdownMode]);
+
+  // Top 6 Building Systems distribution
+  const topSystemsData: SystemDistributionDatum[] = useMemo(() => {
+    const map = new Map<string, { raw: string; total: number; overdue: number }>();
+    for (const asset of physicalAssets) {
+      const label = toNaturalLanguageSystem(asset.assetSystem || 'General Plant');
+      const existing = map.get(label) || {
+        raw: asset.assetSystem || label,
+        total: 0,
+        overdue: 0,
+      };
+      existing.total += 1;
+      if (getDateState(asset.nextDueDate) === 'overdue') existing.overdue += 1;
+      map.set(label, existing);
+    }
+    return Array.from(map.entries())
+      .sort((a, b) => b[1].total - a[1].total)
+      .slice(0, 6)
+      .map(([label, meta]) => ({
+        system: meta.raw,
+        shortLabel: label.length > 19 ? `${label.slice(0, 18)}…` : label,
+        total: meta.total,
+        overdue: meta.overdue,
+      }));
+  }, [physicalAssets]);
+
+  // Active reactive callouts (scoped by building if selected)
   const openCallouts = useMemo(() => {
     const priorityRank: Record<string, number> = {
       Emergency: 0,
       Urgent: 1,
       Routine: 2,
-      Low: 3,
     };
     return callouts
-      .filter((c) => c.status !== 'Closed')
+      .filter((c) => {
+        if (c.status === 'closed') return false;
+        if (selectedBuilding !== 'ALL' && (c.building?.trim() || 'General Campus') !== selectedBuilding) {
+          return false;
+        }
+        return true;
+      })
       .sort((a, b) => {
         const pa = priorityRank[a.priority] ?? 9;
         const pb = priorityRank[b.priority] ?? 9;
         if (pa !== pb) return pa - pb;
-        return (b.reportedAt || '').localeCompare(a.reportedAt || '');
+        return (b.calloutDateTime || '').localeCompare(a.calloutDateTime || '');
       });
-  }, [callouts]);
+  }, [callouts, selectedBuilding]);
 
-  const urgentCalloutsCount = useMemo(
-    () => openCallouts.filter((c) => c.priority === 'Emergency' || c.priority === 'Urgent').length,
-    [openCallouts]
-  );
+  const calloutSeverity = useMemo(() => {
+    let emergency = 0;
+    let urgent = 0;
+    let routine = 0;
+    for (const c of openCallouts) {
+      if (c.priority === 'Emergency') emergency += 1;
+      else if (c.priority === 'Urgent') urgent += 1;
+      else routine += 1;
+    }
+    return { emergency, urgent, routine };
+  }, [openCallouts]);
 
-  // Active private personal jobs
+  // Active private personal jobs (using real lowercase stages)
   const activePersonalJobs = useMemo(() => {
-    const stageRank: Record<string, number> = {
-      Ongoing: 0,
-      Started: 1,
-      Aware: 2,
-      Completed: 3,
+    const stageRank: Record<PersonalJob['stage'], number> = {
+      ongoing: 0,
+      started: 1,
+      aware: 2,
+      completed: 3,
     };
     return personalJobs
-      .filter((j) => j.stage !== 'Completed')
+      .filter((j) => j.stage !== 'completed')
       .sort((a, b) => (stageRank[a.stage] ?? 9) - (stageRank[b.stage] ?? 9));
   }, [personalJobs]);
 
-  // Building health overview (top 6 buildings by asset count)
+  const personalJobStages = useMemo(() => {
+    let aware = 0;
+    let started = 0;
+    let ongoing = 0;
+    let completed = 0;
+    for (const j of personalJobs) {
+      if (j.stage === 'aware') aware += 1;
+      else if (j.stage === 'started') started += 1;
+      else if (j.stage === 'ongoing') ongoing += 1;
+      else if (j.stage === 'completed') completed += 1;
+    }
+    return { aware, started, ongoing, completed };
+  }, [personalJobs]);
+
+  // Campus Building Health (always shows campus-wide comparison so users can click any building)
   const buildingHealth = useMemo(() => {
-    const map = new Map<string, { building: string; total: number; overdue: number; critical: number }>();
-    for (const asset of physicalAssets) {
+    const map = new Map<
+      string,
+      { building: string; total: number; overdue: number; dueSoon: number; critical: number }
+    >();
+    for (const asset of allPhysicalAssets) {
       const b = asset.building?.trim() || 'General Campus';
-      const entry = map.get(b) || { building: b, total: 0, overdue: 0, critical: 0 };
+      const entry = map.get(b) || { building: b, total: 0, overdue: 0, dueSoon: 0, critical: 0 };
       entry.total += 1;
-      if (isOverdueDate(asset.nextDueDate)) entry.overdue += 1;
-      if ((asset.bsriaRisk || 0) >= 4) entry.critical += 1;
+      const dState = getDateState(asset.nextDueDate);
+      if (dState === 'overdue') entry.overdue += 1;
+      else if (dState === 'due_soon') entry.dueSoon += 1;
+      if (asset.bsriaRisk === 'Critical' || asset.bsriaRisk === 'High') entry.critical += 1;
       map.set(b, entry);
     }
     return Array.from(map.values())
@@ -199,12 +466,12 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
         return b.total - a.total;
       })
       .slice(0, 6);
-  }, [physicalAssets]);
+  }, [allPhysicalAssets]);
 
-  // Top emergency contractors with 24/7 phone lines
+  // Active 24/7 emergency contractors
   const emergencyContractors = useMemo(() => {
     return contractors
-      .filter((c) => c.status !== 'Archived' && (c.emergencyPhone || c.officePhone))
+      .filter((c) => c.status === 'Active' && (c.emergencyPhone || c.officePhone))
       .slice(0, 4);
   }, [contractors]);
 
@@ -214,35 +481,67 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
     return trimmed.split(/\s+/)[0];
   }, [userDisplayName]);
 
+  const handleDonutDrilldown = (key: string) => {
+    if (breakdownMode === 'bsria' && onFilterBSRIAInRegister) {
+      onFilterBSRIAInRegister(key as BSRIARisk);
+    } else if (breakdownMode === 'sfg20' && onFilterSFGInRegister) {
+      onFilterSFGInRegister(key as SFG20Tier);
+    } else {
+      onNavigateView('table');
+    }
+  };
+
   return (
     <div id="home-overview-view" className="space-y-6 animate-fadeIn">
-      {/* Executive Single-Vantage Banner (Deep Navy + Coral-Orange Primary Action) */}
-      <section className="rounded-xl bg-[#0F172A] dark:bg-slate-900 border border-slate-800 px-5 sm:px-7 py-5 sm:py-6 text-white">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+      {/* Executive Command Header with Live Building Scope Filter */}
+      <section className="rounded-xl bg-[#0F172A] dark:bg-slate-900 border border-slate-800 px-5 sm:px-6 py-5 text-white">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-400">
               <span className="font-semibold text-slate-200">{activeCompanyName}</span>
               <span aria-hidden="true">·</span>
               <span>{todayFormatted}</span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">
+              <span className="font-mono tabular-nums text-slate-300">
                 {physicalAssets.length} active plant assets
               </span>
             </div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white [text-wrap:balance]">
-              Welcome back, {firstName}. Everything requiring action today.
+              Estates Operations Dashboard — Welcome back, {firstName}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
-              Your single vantage point across statutory compliance, upcoming servicing company visits, reactive callouts, and personal tasks.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {/* Live Building Scope Switcher */}
+            {availableBuildings.length > 1 && (
+              <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-800/90 border border-slate-700 text-xs">
+                <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <label htmlFor="home-building-scope" className="sr-only">
+                  Filter dashboard by building
+                </label>
+                <select
+                  id="home-building-scope"
+                  value={selectedBuilding}
+                  onChange={(e) => setSelectedBuilding(e.target.value)}
+                  className="bg-transparent text-slate-100 font-semibold focus:outline-none cursor-pointer pr-1"
+                >
+                  <option value="ALL" className="bg-slate-900 text-white">
+                    All Campus Buildings
+                  </option>
+                  {availableBuildings.map((b) => (
+                    <option key={b} value={b} className="bg-slate-900 text-white">
+                      {b}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <button
               id="home-new-asset-btn"
               type="button"
               onClick={onOpenNewAsset}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
               <span>New Asset</span>
@@ -251,7 +550,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
               id="home-log-callout-btn"
               type="button"
               onClick={onOpenNewCallout}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-100 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-100 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
             >
               <PhoneCall className="w-4 h-4 text-rose-400" />
               <span>Log Callout</span>
@@ -260,7 +559,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
               id="home-emergency-dir-btn"
               type="button"
               onClick={onOpenEmergencyDirectory}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg text-xs sm:text-sm font-medium text-slate-300 hover:text-white bg-transparent hover:bg-slate-800/80 border border-slate-700/80 transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-300 hover:text-white bg-transparent hover:bg-slate-800/80 border border-slate-700/80 transition-colors cursor-pointer whitespace-nowrap"
             >
               <ShieldAlert className="w-4 h-4 text-amber-400" />
               <span>24/7 Emergency</span>
@@ -269,20 +568,20 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
         </div>
       </section>
 
-      {/* 4-Column Clickable Compliance & Operations KPI Strip */}
-      <section aria-label="Key estate metrics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Row 1: 4 Visual KPI Cards with Gauges & Segmented Status Bars */}
+      <section aria-label="Key visual estate metrics" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {/* KPI 1: Statutory Compliance Gauge */}
         <button
           type="button"
           onClick={() => onNavigateView('risk-intelligence')}
-          className="group text-left p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer"
+          className="group text-left p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer flex items-center justify-between gap-4"
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <span>Statutory Compliance</span>
-            <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          </div>
-          <div className="mt-2.5 flex items-baseline gap-2">
-            <span
-              className={`text-2xl sm:text-3xl font-bold font-mono tabular-nums ${
+          <div className="min-w-0 space-y-1.5">
+            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              Statutory Compliance
+            </div>
+            <div
+              className={`text-2xl sm:text-3xl font-bold font-mono tabular-nums leading-none ${
                 statutoryStats.rate >= 95
                   ? 'text-emerald-700 dark:text-emerald-400'
                   : statutoryStats.rate >= 85
@@ -291,492 +590,810 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
               }`}
             >
               {statutoryStats.rate.toFixed(1)}%
-            </span>
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+              {statutoryStats.compliant} / {statutoryStats.total} legal assets on time
+            </div>
+            <div className="pt-1 inline-flex items-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-300 group-hover:text-[#EA580C] dark:group-hover:text-orange-400 transition-colors">
+              <span>Risk Matrix</span>
+              <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+            </div>
           </div>
-          <div className="mt-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span className="font-mono tabular-nums">
-              {statutoryStats.compliant} / {statutoryStats.total} statutory on time
-            </span>
-            <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white group-hover:translate-x-0.5 transition-all shrink-0" />
-          </div>
+
+          <ComplianceRing percent={statutoryStats.rate} size={68} strokeWidth={6} />
         </button>
 
+        {/* KPI 2: PPM Schedule Health Bar */}
         <button
           type="button"
           onClick={onFilterOverdueInRegister}
-          className="group text-left p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer"
+          className="group text-left p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer flex flex-col justify-between gap-3"
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <span>Overdue PPMs</span>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                PPM Schedule Health
+              </div>
+              <div className="mt-1.5 flex items-baseline gap-2">
+                <span
+                  className={`text-2xl sm:text-3xl font-bold font-mono tabular-nums leading-none ${
+                    scheduleHealth.overdue > 0
+                      ? 'text-rose-700 dark:text-rose-400'
+                      : 'text-emerald-700 dark:text-emerald-400'
+                  }`}
+                >
+                  {scheduleHealth.overdue}
+                </span>
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  overdue · {scheduleHealth.dueSoon} due ≤30d
+                </span>
+              </div>
+            </div>
             <AlertTriangle
               className={`w-4 h-4 shrink-0 ${
-                overdueItems.length > 0
+                scheduleHealth.overdue > 0
                   ? 'text-rose-600 dark:text-rose-400'
                   : 'text-emerald-600 dark:text-emerald-400'
               }`}
             />
           </div>
-          <div className="mt-2.5 flex items-baseline gap-2">
-            <span
-              className={`text-2xl sm:text-3xl font-bold font-mono tabular-nums ${
-                overdueItems.length > 0
-                  ? 'text-rose-700 dark:text-rose-400'
-                  : 'text-emerald-700 dark:text-emerald-400'
-              }`}
-            >
-              {overdueItems.length}
-            </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {overdueItems.length === 0 ? 'All clear' : 'requiring sign-off'}
-            </span>
-          </div>
-          <div className="mt-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span className="font-mono tabular-nums">
-              {statutoryStats.overdue} statutory · {stats.due30Days} due ≤30d
-            </span>
-            <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white group-hover:translate-x-0.5 transition-all shrink-0" />
+
+          <div className="space-y-1.5">
+            <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
+              <div
+                className="h-full bg-emerald-600 dark:bg-emerald-500"
+                style={{ width: `${scheduleHealth.onTrackPct}%` }}
+                title={`On track: ${scheduleHealth.onTrack}`}
+              />
+              <div
+                className="h-full bg-amber-500"
+                style={{ width: `${scheduleHealth.dueSoonPct}%` }}
+                title={`Due within 30 days: ${scheduleHealth.dueSoon}`}
+              />
+              <div
+                className="h-full bg-rose-600"
+                style={{ width: `${scheduleHealth.overduePct}%` }}
+                title={`Overdue: ${scheduleHealth.overdue}`}
+              />
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+              <span>{scheduleHealth.onTrack} on track</span>
+              <span className="inline-flex items-center gap-1 font-sans font-semibold text-slate-700 dark:text-slate-300 group-hover:text-[#EA580C] dark:group-hover:text-orange-400">
+                Inspect <ArrowRight className="w-3 h-3" />
+              </span>
+            </div>
           </div>
         </button>
 
+        {/* KPI 3: Reactive Callouts Severity */}
         <button
           type="button"
           onClick={() => onNavigateView('callouts')}
-          className="group text-left p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer"
+          className="group text-left p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer flex flex-col justify-between gap-3"
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <span>Active Callouts</span>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                Active Reactive Callouts
+              </div>
+              <div className="mt-1.5 flex items-baseline gap-2">
+                <span className="text-2xl sm:text-3xl font-bold font-mono tabular-nums leading-none text-slate-900 dark:text-white">
+                  {openCallouts.length}
+                </span>
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  open logs
+                </span>
+              </div>
+            </div>
             <PhoneCall
               className={`w-4 h-4 shrink-0 ${
-                openCallouts.length > 0
+                calloutSeverity.emergency > 0
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : openCallouts.length > 0
                   ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-slate-400 dark:text-slate-500'
+                  : 'text-slate-400'
               }`}
             />
           </div>
-          <div className="mt-2.5 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
-              {openCallouts.length}
-            </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              open reactive logs
-            </span>
-          </div>
-          <div className="mt-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span className="font-mono tabular-nums">
-              {urgentCalloutsCount} emergency / urgent
-            </span>
-            <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white group-hover:translate-x-0.5 transition-all shrink-0" />
+
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-3 gap-1.5 text-[11px] font-mono tabular-nums">
+              <div className="space-y-1">
+                <div className="h-1.5 rounded-full bg-rose-100 dark:bg-rose-950 overflow-hidden">
+                  <div
+                    className="h-full bg-rose-600"
+                    style={{
+                      width: `${openCallouts.length > 0 ? Math.round((calloutSeverity.emergency / openCallouts.length) * 100) : 0}%`,
+                    }}
+                  />
+                </div>
+                <span className="text-rose-700 dark:text-rose-400 font-semibold">
+                  {calloutSeverity.emergency} Emrg
+                </span>
+              </div>
+              <div className="space-y-1">
+                <div className="h-1.5 rounded-full bg-amber-100 dark:bg-amber-950 overflow-hidden">
+                  <div
+                    className="h-full bg-amber-500"
+                    style={{
+                      width: `${openCallouts.length > 0 ? Math.round((calloutSeverity.urgent / openCallouts.length) * 100) : 0}%`,
+                    }}
+                  />
+                </div>
+                <span className="text-amber-700 dark:text-amber-400 font-semibold">
+                  {calloutSeverity.urgent} Urg
+                </span>
+              </div>
+              <div className="space-y-1">
+                <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-slate-500"
+                    style={{
+                      width: `${openCallouts.length > 0 ? Math.round((calloutSeverity.routine / openCallouts.length) * 100) : 0}%`,
+                    }}
+                  />
+                </div>
+                <span className="text-slate-600 dark:text-slate-400">
+                  {calloutSeverity.routine} Rout
+                </span>
+              </div>
+            </div>
           </div>
         </button>
 
+        {/* KPI 4: Personal Board Pipeline */}
         <button
           type="button"
           onClick={() => onNavigateView('my-jobs')}
-          className="group text-left p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer"
+          className="group text-left p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer flex flex-col justify-between gap-3"
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <span>My Open Jobs</span>
-            <ClipboardList className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                My Open Jobs
+              </div>
+              <div className="mt-1.5 flex items-baseline gap-2">
+                <span className="text-2xl sm:text-3xl font-bold font-mono tabular-nums leading-none text-slate-900 dark:text-white">
+                  {activePersonalJobs.length}
+                </span>
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  active · {personalJobStages.completed} done
+                </span>
+              </div>
+            </div>
+            <ClipboardList className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
           </div>
-          <div className="mt-2.5 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
-              {activePersonalJobs.length}
-            </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              on private board
-            </span>
-          </div>
-          <div className="mt-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span className="font-mono tabular-nums">
-              {activePersonalJobs.filter((j) => j.stage === 'Ongoing').length} ongoing ·{' '}
-              {activePersonalJobs.filter((j) => j.stage === 'Aware' || j.stage === 'Started').length} queued
-            </span>
-            <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white group-hover:translate-x-0.5 transition-all shrink-0" />
+
+          <div className="space-y-1.5">
+            <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
+              {activePersonalJobs.length > 0 && (
+                <>
+                  <div
+                    className="h-full bg-[#EA580C]"
+                    style={{
+                      width: `${Math.round((personalJobStages.ongoing / activePersonalJobs.length) * 100)}%`,
+                    }}
+                    title={`Ongoing: ${personalJobStages.ongoing}`}
+                  />
+                  <div
+                    className="h-full bg-sky-600"
+                    style={{
+                      width: `${Math.round((personalJobStages.started / activePersonalJobs.length) * 100)}%`,
+                    }}
+                    title={`Started: ${personalJobStages.started}`}
+                  />
+                  <div
+                    className="h-full bg-slate-400"
+                    style={{
+                      width: `${Math.round((personalJobStages.aware / activePersonalJobs.length) * 100)}%`,
+                    }}
+                    title={`Aware: ${personalJobStages.aware}`}
+                  />
+                </>
+              )}
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+              <span>
+                {personalJobStages.ongoing} ongoing · {personalJobStages.started + personalJobStages.aware} queued
+              </span>
+              <span className="inline-flex items-center gap-1 font-sans font-semibold text-slate-700 dark:text-slate-300 group-hover:text-[#EA580C] dark:group-hover:text-orange-400">
+                Board <ArrowRight className="w-3 h-3" />
+              </span>
+            </div>
           </div>
         </button>
       </section>
 
-      {/* Main 2-Column Operational Workspace Grid */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* LEFT COLUMN (8 cols): Needs Attention Today + Building Compliance Health */}
-        <div className="xl:col-span-8 space-y-6">
-          {/* Unified Action Queue */}
-          <section className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                  Needs Attention Today
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Direct actions across overdue compliance, this month&apos;s servicing companies, and open callouts.
-                </p>
-              </div>
-
-              {/* Clean Segmented Filter Tabs */}
-              <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setAttentionTab('overdue')}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                    attentionTab === 'overdue'
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  Overdue ({overdueItems.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAttentionTab('due_month')}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                    attentionTab === 'due_month'
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  Due {currentMonthBucket?.shortLabel || 'This Month'} ({currentMonthBucket?.taskCount || 0})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAttentionTab('callouts')}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                    attentionTab === 'callouts'
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  Callouts ({openCallouts.length})
-                </button>
-              </div>
+      {/* Row 2: Visual Analytics Row (12-Month Stacked PPM Chart + Risk/SFG20 Interactive Donut) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
+        {/* Left (8 cols): 12-Month Rolling PPM Compliance Workload Chart */}
+        <section className="xl:col-span-8 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                12-Month Rolling PPM Workload Forecast
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <span className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-200">
+                  {annualTotals.tasks}
+                </span>{' '}
+                scheduled visits across the next 12 months
+                {annualTotals.hours > 0 ? (
+                  <>
+                    {' · '}
+                    <span className="font-mono tabular-nums">
+                      {Math.round(annualTotals.hours)} est. hours
+                    </span>
+                  </>
+                ) : null}
+                . Click any bar to manage visits.
+              </p>
             </div>
 
-            {/* Tab 1: Overdue Assets */}
-            {attentionTab === 'overdue' && (
-              <div className="divide-y divide-slate-200 dark:divide-slate-800">
-                {overdueItems.length === 0 ? (
-                  <div className="p-8 text-center space-y-2">
-                    <CheckCircle2 className="w-7 h-7 text-emerald-600 dark:text-emerald-400 mx-auto" />
-                    <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                      No overdue maintenance tasks
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Every statutory and operational asset is within its scheduled compliance date.
-                    </p>
-                  </div>
-                ) : (
-                  <>
-                    {overdueItems.slice(0, 7).map((asset) => (
-                      <div
-                        key={asset.id}
-                        className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
-                      >
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <button
-                              type="button"
-                              onClick={() => onOpenAssetPassport(asset)}
-                              className="font-mono text-xs font-bold text-slate-900 dark:text-white hover:text-[#EA580C] dark:hover:text-orange-400 transition-colors cursor-pointer"
-                            >
-                              {asset.assetCode}
-                            </button>
-                            <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
-                              {asset.description}
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                            <span
-                              className={`font-semibold ${
-                                asset.sfg20Tier === 'Statutory'
-                                  ? 'text-rose-700 dark:text-rose-400'
-                                  : asset.sfg20Tier === 'Mandatory'
-                                  ? 'text-amber-700 dark:text-amber-400'
-                                  : 'text-slate-600 dark:text-slate-400'
-                              }`}
-                            >
-                              {asset.sfg20Tier}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>{asset.building || 'General Campus'}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-mono tabular-nums">
-                              BSRIA {asset.bsriaRisk}/5
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>{asset.assignedContractor || 'Unassigned'}</span>
-                          </div>
-                        </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 shrink-0">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-xs bg-rose-600" />
+                Overdue
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#EA580C]" />
+                Statutory
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-xs bg-sky-600" />
+                Mandatory
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-xs bg-slate-400" />
+                Discretionary
+              </span>
+            </div>
+          </div>
 
-                        <div className="flex items-center gap-3 shrink-0">
-                          <div className="text-right">
-                            <div className="text-xs font-mono font-semibold tabular-nums text-rose-700 dark:text-rose-400">
-                              Due {formatDateUk(asset.nextDueDate)}
-                            </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                              {asset.ppmFrequency || 'Scheduled'}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => onCompletePpmAsset(asset)}
-                            className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 transition-colors cursor-pointer whitespace-nowrap"
-                          >
-                            Sign Off
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                    <div className="px-5 py-3 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between text-xs">
-                      <span className="text-slate-500 dark:text-slate-400">
-                        Showing {Math.min(7, overdueItems.length)} of {overdueItems.length} overdue items
-                      </span>
-                      <button
-                        type="button"
-                        onClick={onFilterOverdueInRegister}
-                        className="inline-flex items-center gap-1 font-semibold text-slate-900 dark:text-white hover:text-[#EA580C] dark:hover:text-orange-400 transition-colors cursor-pointer"
-                      >
-                        <span>View all overdue in Register</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
+          <TwelveMonthPpmChart
+            data={monthlyWorkloadData}
+            onSelectMonth={() => onNavigateView('ppm-schedule')}
+          />
 
-            {/* Tab 2: Servicing Companies Due This Month */}
-            {attentionTab === 'due_month' && (
-              <div className="divide-y divide-slate-200 dark:divide-slate-800">
-                {!currentMonthBucket || currentMonthBucket.groups.length === 0 ? (
-                  <div className="p-8 text-center space-y-2">
-                    <CalendarRange className="w-7 h-7 text-slate-400 mx-auto" />
-                    <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                      No PPM visits scheduled for {currentMonthBucket?.label || 'this month'}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => onNavigateView('ppm-schedule')}
-                      className="text-xs font-semibold text-[#EA580C] hover:underline cursor-pointer"
-                    >
-                      Inspect rolling 12-month schedule
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    {currentMonthBucket.groups.slice(0, 6).map((group) => (
-                      <div
-                        key={group.key}
-                        className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
-                      >
-                        <div className="min-w-0 space-y-1">
-                          <div className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
-                            {group.companyName}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                            <span className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-300">
-                              {group.entries.length} task{group.entries.length === 1 ? '' : 's'}
-                            </span>
-                            {group.statutoryCount > 0 && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="text-rose-700 dark:text-rose-400 font-semibold font-mono tabular-nums">
-                                  {group.statutoryCount} statutory
-                                </span>
-                              </>
-                            )}
-                            {group.overdueCount > 0 && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="text-rose-700 dark:text-rose-400 font-mono tabular-nums">
-                                  {group.overdueCount} overdue
-                                </span>
-                              </>
-                            )}
-                            <span aria-hidden="true">·</span>
-                            <span className="capitalize">{group.kind.replace('_', ' ')}</span>
-                          </div>
-                        </div>
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-slate-500 dark:text-slate-400">
+              Current month ({currentMonthBucket?.fullLabel || 'This Month'}):{' '}
+              <span className="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200">
+                {currentMonthBucket?.totalTasks || 0} visits across {currentMonthBucket?.servicingCompaniesCount || 0} servicing groups
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => onNavigateView('ppm-schedule')}
+              className="inline-flex items-center gap-1 font-semibold text-slate-900 dark:text-white hover:text-[#EA580C] dark:hover:text-orange-400 transition-colors cursor-pointer"
+            >
+              <span>Open 12-Month Schedule</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </section>
 
-                        <button
-                          type="button"
-                          onClick={() => onNavigateView('ppm-schedule')}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                        >
-                          <span>Manage in PPM Schedule</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                    <div className="px-5 py-3 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between text-xs">
-                      <span className="text-slate-500 dark:text-slate-400">
-                        {currentMonthBucket.groups.length} servicing groups scheduled in {currentMonthBucket.label}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onNavigateView('ppm-schedule')}
-                        className="inline-flex items-center gap-1 font-semibold text-slate-900 dark:text-white hover:text-[#EA580C] dark:hover:text-orange-400 transition-colors cursor-pointer"
-                      >
-                        <span>Open Calendar &amp; 12-Month Matrix</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
+        {/* Right (4 cols): Asset Risk & SFG20 Visual Donut Breakdown */}
+        <section className="xl:col-span-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                Asset Risk Profile
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Click any tier to filter register
+              </p>
+            </div>
 
-            {/* Tab 3: Open Reactive Callouts */}
-            {attentionTab === 'callouts' && (
-              <div className="divide-y divide-slate-200 dark:divide-slate-800">
-                {openCallouts.length === 0 ? (
-                  <div className="p-8 text-center space-y-2">
-                    <CheckCircle2 className="w-7 h-7 text-emerald-600 dark:text-emerald-400 mx-auto" />
-                    <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                      Zero open reactive callouts
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      All logged breakdowns have been resolved and closed.
-                    </p>
-                  </div>
-                ) : (
-                  <>
-                    {openCallouts.slice(0, 6).map((callout) => (
-                      <button
-                        key={callout.id}
-                        type="button"
-                        onClick={() => onOpenCalloutDetail(callout)}
-                        className="w-full text-left px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
-                      >
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <span className="font-mono text-xs font-bold text-slate-500 dark:text-slate-400">
-                              {callout.referenceNumber}
-                            </span>
-                            <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
-                              {callout.issueTitle}
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                            <span
-                              className={`font-semibold ${
-                                callout.priority === 'Emergency'
-                                  ? 'text-rose-700 dark:text-rose-400'
-                                  : callout.priority === 'Urgent'
-                                  ? 'text-amber-700 dark:text-amber-400'
-                                  : 'text-slate-600 dark:text-slate-400'
-                              }`}
-                            >
-                              {callout.priority}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>{callout.building || 'General Campus'}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{callout.contractorName || 'In-House Estates'}</span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-3 shrink-0">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                            {callout.status}
-                          </span>
-                          <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        </div>
-                      </button>
-                    ))}
-                    <div className="px-5 py-3 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between text-xs">
-                      <span className="text-slate-500 dark:text-slate-400">
-                        {openCallouts.length} active callout{openCallouts.length === 1 ? '' : 's'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onNavigateView('callouts')}
-                        className="inline-flex items-center gap-1 font-semibold text-slate-900 dark:text-white hover:text-[#EA580C] dark:hover:text-orange-400 transition-colors cursor-pointer"
-                      >
-                        <span>Open Callouts Log</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-          </section>
-
-          {/* Campus Building Compliance Overview */}
-          <section className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                  Campus Compliance by Building
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Click any building to filter its plant register immediately.
-                </p>
-              </div>
+            <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
               <button
                 type="button"
-                onClick={() => onNavigateView('risk-intelligence')}
-                className="text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-[#EA580C] dark:hover:text-orange-400 transition-colors cursor-pointer whitespace-nowrap"
+                onClick={() => setBreakdownMode('bsria')}
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  breakdownMode === 'bsria'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
               >
-                Full Risk Heatmap &rarr;
+                BSRIA
+              </button>
+              <button
+                type="button"
+                onClick={() => setBreakdownMode('sfg20')}
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  breakdownMode === 'sfg20'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                SFG20
               </button>
             </div>
+          </div>
 
-            <div className="divide-y divide-slate-200 dark:divide-slate-800">
-              {buildingHealth.map((row) => {
-                const pct =
-                  row.total > 0
-                    ? Math.round(((row.total - row.overdue) / row.total) * 100)
-                    : 100;
-                return (
-                  <button
-                    key={row.building}
-                    type="button"
-                    onClick={() => onFilterBuildingInRegister(row.building)}
-                    className="w-full text-left px-5 py-3 flex items-center gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
-                  >
-                    <div className="w-40 sm:w-52 min-w-0 shrink-0">
-                      <div className="text-xs font-semibold text-slate-900 dark:text-white truncate flex items-center gap-1.5">
+          <RiskBreakdownDonut
+            slices={distributionSlices}
+            totalCount={physicalAssets.length}
+            centerLabel={breakdownMode === 'bsria' ? 'Active Assets' : 'SFG20 Total'}
+            onSelectSlice={handleDonutDrilldown}
+          />
+
+          <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800">
+            {distributionSlices.map((slice) => (
+              <button
+                key={slice.key}
+                type="button"
+                onClick={() => handleDonutDrilldown(slice.key)}
+                className="w-full py-2 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-xs px-1 rounded"
+              >
+                <span className="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200 truncate">
+                  <span
+                    className="w-2.5 h-2.5 rounded-xs shrink-0"
+                    style={{ backgroundColor: slice.color }}
+                  />
+                  <span className="truncate">{slice.label}</span>
+                </span>
+                <span className="flex items-center gap-2.5 font-mono tabular-nums shrink-0">
+                  <span className="font-bold text-slate-900 dark:text-white">{slice.count}</span>
+                  <span className="text-slate-400 dark:text-slate-500 w-9 text-right">
+                    {slice.percent}%
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      {/* Row 3: Visual Campus Compliance Grid + Top Plant Systems Horizontal Chart */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
+        {/* Left (6 cols): Campus Compliance by Building (Visual Health Grid) */}
+        <section className="xl:col-span-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col">
+          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                Campus Compliance by Building
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Click any building to open its filtered plant register.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateView('risk-intelligence')}
+              className="text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-[#EA580C] dark:hover:text-orange-400 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Risk Heatmap &rarr;
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:gap-px bg-slate-200/80 dark:bg-slate-800 flex-1">
+            {buildingHealth.map((row) => {
+              const compliantCount = Math.max(0, row.total - row.overdue);
+              const pct = row.total > 0 ? Math.round((compliantCount / row.total) * 100) : 100;
+              const onTrackWidth =
+                row.total > 0 ? Math.round((Math.max(0, row.total - row.overdue - row.dueSoon) / row.total) * 100) : 100;
+              const dueSoonWidth =
+                row.total > 0 ? Math.round((row.dueSoon / row.total) * 100) : 0;
+              const overdueWidth = Math.max(0, 100 - onTrackWidth - dueSoonWidth);
+
+              return (
+                <button
+                  key={row.building}
+                  type="button"
+                  onClick={() => onFilterBuildingInRegister(row.building)}
+                  className="bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/60 p-4 text-left transition-colors cursor-pointer flex flex-col justify-between gap-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate flex items-center gap-1.5">
                         <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <span className="truncate">{row.building}</span>
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5 pl-5">
-                        {row.total} assets · {row.overdue} overdue
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5">
+                        {row.total} assets · {row.critical} high/crit
                       </div>
                     </div>
-
-                    <div className="flex-1 min-w-[80px]">
-                      <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            pct >= 95
-                              ? 'bg-emerald-600 dark:bg-emerald-500'
-                              : pct >= 85
-                              ? 'bg-amber-500'
-                              : 'bg-rose-600'
-                          }`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="w-12 text-right font-mono text-xs font-bold tabular-nums text-slate-800 dark:text-slate-200 shrink-0">
+                    <span
+                      className={`text-sm font-bold font-mono tabular-nums shrink-0 ${
+                        pct >= 95
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : pct >= 85
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : 'text-rose-700 dark:text-rose-400'
+                      }`}
+                    >
                       {pct}%
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
+                      <div
+                        className="h-full bg-emerald-600 dark:bg-emerald-500"
+                        style={{ width: `${onTrackWidth}%` }}
+                      />
+                      <div
+                        className="h-full bg-amber-500"
+                        style={{ width: `${dueSoonWidth}%` }}
+                      />
+                      <div
+                        className="h-full bg-rose-600"
+                        style={{ width: `${overdueWidth}%` }}
+                      />
                     </div>
-                  </button>
-                );
-              })}
-              {buildingHealth.length === 0 && (
-                <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                  No building records available yet.
+                    <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      <span className={row.overdue > 0 ? 'text-rose-700 dark:text-rose-400 font-semibold' : ''}>
+                        {row.overdue} overdue
+                      </span>
+                      <span>{row.dueSoon} due ≤30d</span>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+            {buildingHealth.length === 0 && (
+              <div className="col-span-2 bg-white dark:bg-slate-900 p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                No building records available yet.
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Right (6 cols): Top Building Systems Distribution */}
+        <section className="xl:col-span-6 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                Top Plant &amp; Building Systems
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Inventory concentration by discipline. Orange bars contain overdue PPMs.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateView('table')}
+              className="text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-[#EA580C] dark:hover:text-orange-400 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Full Register &rarr;
+            </button>
+          </div>
+
+          <TopSystemsBarChart
+            data={topSystemsData}
+            onSelectSystem={(system) => {
+              if (onFilterSystemInRegister) {
+                onFilterSystemInRegister(system);
+              } else {
+                onNavigateView('table');
+              }
+            }}
+          />
+
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-4">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#0F172A] dark:bg-slate-500" />
+                On schedule
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#EA580C]" />
+                Has overdue tasks
+              </span>
+            </div>
+            <span className="font-mono tabular-nums">
+              {stats.highRiskCount} high/critical campus-wide
+            </span>
+          </div>
+        </section>
+      </div>
+
+      {/* Row 4: Actionable Operations Queue + Quick Sidebar */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        {/* Left (8 cols): Priority Action Queue */}
+        <section className="xl:col-span-8 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                Needs Attention Today
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Sign off overdue statutory checks, review this month&apos;s contractors, or inspect open callouts.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setAttentionTab('overdue')}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  attentionTab === 'overdue'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Overdue ({overdueItems.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setAttentionTab('due_month')}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  attentionTab === 'due_month'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Due {currentMonthBucket?.shortLabel || 'Month'} ({currentMonthBucket?.totalTasks || 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => setAttentionTab('callouts')}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  attentionTab === 'callouts'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Callouts ({openCallouts.length})
+              </button>
+            </div>
+          </div>
+
+          {/* Tab 1: Overdue Assets */}
+          {attentionTab === 'overdue' && (
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              {overdueItems.length === 0 ? (
+                <div className="p-8 text-center space-y-2">
+                  <CheckCircle2 className="w-7 h-7 text-emerald-600 dark:text-emerald-400 mx-auto" />
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                    No overdue maintenance tasks
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Every statutory and operational asset in this scope is within its compliance window.
+                  </p>
                 </div>
+              ) : (
+                <>
+                  {overdueItems.slice(0, 6).map((asset) => (
+                    <div
+                      key={asset.id}
+                      className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <button
+                            type="button"
+                            onClick={() => onOpenAssetPassport(asset)}
+                            className="font-mono text-xs font-bold text-slate-900 dark:text-white hover:text-[#EA580C] dark:hover:text-orange-400 transition-colors cursor-pointer"
+                          >
+                            {asset.assetCode}
+                          </button>
+                          <span className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 truncate">
+                            {asset.assetDescription}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                          <span
+                            className={`font-semibold ${
+                              asset.sfg20Tier === 'Statutory'
+                                ? 'text-rose-700 dark:text-rose-400'
+                                : asset.sfg20Tier === 'Mandatory'
+                                ? 'text-amber-700 dark:text-amber-400'
+                                : 'text-slate-600 dark:text-slate-400'
+                            }`}
+                          >
+                            {asset.sfg20Tier}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{asset.building || 'General Campus'}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums">
+                            BSRIA {asset.bsriaRisk}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{asset.assignedTo || 'Unassigned'}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 shrink-0">
+                        <div className="text-right">
+                          <div className="text-xs font-mono font-semibold tabular-nums text-rose-700 dark:text-rose-400">
+                            Due {formatDateUk(asset.nextDueDate)}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {asset.ppmFrequency || 'Scheduled'}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onCompletePpmAsset(asset)}
+                          className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          Sign Off
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  <div className="px-5 py-3 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between text-xs">
+                    <span className="text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                      Showing {Math.min(6, overdueItems.length)} of {overdueItems.length} overdue items
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onFilterOverdueInRegister}
+                      className="inline-flex items-center gap-1 font-semibold text-slate-900 dark:text-white hover:text-[#EA580C] dark:hover:text-orange-400 transition-colors cursor-pointer"
+                    >
+                      <span>View all overdue in Register</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </>
               )}
             </div>
-          </section>
-        </div>
+          )}
 
-        {/* RIGHT COLUMN (4 cols): My Jobs Snapshot + 24/7 Emergency Contacts + Quick Shortcuts */}
+          {/* Tab 2: Servicing Companies Due This Month */}
+          {attentionTab === 'due_month' && (
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              {!currentMonthBucket || currentMonthBucket.groups.length === 0 ? (
+                <div className="p-8 text-center space-y-2">
+                  <CalendarRange className="w-7 h-7 text-slate-400 mx-auto" />
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                    No PPM visits scheduled for {currentMonthBucket?.fullLabel || 'this month'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateView('ppm-schedule')}
+                    className="text-xs font-semibold text-[#EA580C] hover:underline cursor-pointer"
+                  >
+                    Inspect rolling 12-month schedule
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {currentMonthBucket.groups.slice(0, 6).map((group) => (
+                    <div
+                      key={group.key}
+                      className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
+                          {group.displayName}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                          <span className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-300">
+                            {group.taskCount} task{group.taskCount === 1 ? '' : 's'}
+                          </span>
+                          {group.statutoryCount > 0 && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-rose-700 dark:text-rose-400 font-semibold font-mono tabular-nums">
+                                {group.statutoryCount} statutory
+                              </span>
+                            </>
+                          )}
+                          {group.overdueCount > 0 && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-rose-700 dark:text-rose-400 font-mono tabular-nums">
+                                {group.overdueCount} overdue
+                              </span>
+                            </>
+                          )}
+                          <span aria-hidden="true">·</span>
+                          <span>{group.tradeCategory}</span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onNavigateView('ppm-schedule')}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <span>Manage Schedule</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                  <div className="px-5 py-3 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between text-xs">
+                    <span className="text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                      {currentMonthBucket.groups.length} servicing groups in {currentMonthBucket.fullLabel}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onNavigateView('ppm-schedule')}
+                      className="inline-flex items-center gap-1 font-semibold text-slate-900 dark:text-white hover:text-[#EA580C] dark:hover:text-orange-400 transition-colors cursor-pointer"
+                    >
+                      <span>Open Calendar &amp; 12-Month Matrix</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Tab 3: Open Reactive Callouts */}
+          {attentionTab === 'callouts' && (
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              {openCallouts.length === 0 ? (
+                <div className="p-8 text-center space-y-2">
+                  <CheckCircle2 className="w-7 h-7 text-emerald-600 dark:text-emerald-400 mx-auto" />
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                    Zero open reactive callouts
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    All logged breakdowns have been resolved and closed.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {openCallouts.slice(0, 6).map((callout) => (
+                    <button
+                      key={callout.id}
+                      type="button"
+                      onClick={() => onOpenCalloutDetail(callout)}
+                      className="w-full text-left px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span className="font-mono text-xs font-bold text-slate-500 dark:text-slate-400">
+                            {callout.referenceNumber}
+                          </span>
+                          <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
+                            {callout.defectDescription || callout.assetDescription}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                          <span
+                            className={`font-semibold ${
+                              callout.priority === 'Emergency'
+                                ? 'text-rose-700 dark:text-rose-400'
+                                : callout.priority === 'Urgent'
+                                ? 'text-amber-700 dark:text-amber-400'
+                                : 'text-slate-600 dark:text-slate-400'
+                            }`}
+                          >
+                            {callout.priority}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{callout.building || 'General Campus'}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{callout.contractorName || 'In-House Estates'}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                          {formatCalloutStatusLabel(callout.status)}
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      </div>
+                    </button>
+                  ))}
+                  <div className="px-5 py-3 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between text-xs">
+                    <span className="text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                      {openCallouts.length} active callout{openCallouts.length === 1 ? '' : 's'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onNavigateView('callouts')}
+                      className="inline-flex items-center gap-1 font-semibold text-slate-900 dark:text-white hover:text-[#EA580C] dark:hover:text-orange-400 transition-colors cursor-pointer"
+                    >
+                      <span>Open Callouts Log</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Right (4 cols): My Jobs + 24/7 Emergency Lines + Quick Shortcuts */}
         <div className="xl:col-span-4 space-y-6">
-          {/* My Jobs Private Board Preview */}
+          {/* My Jobs Snapshot */}
           <section className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
               <div>
@@ -799,12 +1416,12 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
 
             <div className="divide-y divide-slate-200 dark:divide-slate-800">
               {activePersonalJobs.length === 0 ? (
-                <div className="p-5 text-center space-y-2">
+                <div className="p-5 text-center space-y-1.5">
                   <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                     Your private board is clear
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Track personal snagging, quotes, or plant-room checks here without cluttering the shared log.
+                    Track personal snagging, quotes, or plant-room checks here.
                   </p>
                 </div>
               ) : (
@@ -820,7 +1437,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
                     </div>
                     <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                       <span className="font-semibold text-slate-700 dark:text-slate-300">
-                        {job.stage}
+                        {formatPersonalStageLabel(job.stage)}
                       </span>
                       <span aria-hidden="true">·</span>
                       <span>{job.priority}</span>
@@ -900,8 +1517,8 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
 
           {/* Direct Workspace Shortcuts */}
           <section className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
-              Rapid Workspace Shortcuts
+            <h2 className="text-xs font-bold text-slate-500 dark:text-slate-400 px-1">
+              Quick Workspace Tools
             </h2>
             <div className="grid grid-cols-2 gap-2">
               <button

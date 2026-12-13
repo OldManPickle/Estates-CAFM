@@ -28,7 +28,8 @@ import {
   RotateCcw,
   Upload,
   PhoneCall,
-  Briefcase
+  Briefcase,
+  ShieldAlert
 } from 'lucide-react';
 
 interface AssetTableProps {
@@ -56,6 +57,9 @@ interface AssetTableProps {
   onCompletePpm?: (asset: AssetItem) => void;
   onCompleteSelectedPpms?: (selectedAssets: AssetItem[]) => void;
   newlyCreatedAssetId?: string | null;
+  bsriaRiskFilter?: BSRIARisk | '';
+  onFilterBsriaRisk?: (risk: BSRIARisk | '') => void;
+  allAssetsForRiskCounts?: AssetItem[];
 }
 
 type SortField = 'assetCode' | 'assetDescription' | 'building' | 'assetSystem' | 'assignedTo' | 'sfg20Tier' | 'bsriaRisk' | 'nextDueDate' | 'assetQuantity';
@@ -86,6 +90,9 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
   onCompletePpm,
   onCompleteSelectedPpms,
   newlyCreatedAssetId,
+  bsriaRiskFilter = '',
+  onFilterBsriaRisk,
+  allAssetsForRiskCounts,
 }) => {
   const [sortField, setSortField] = useState<SortField>('sfg20Tier');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
@@ -124,6 +131,48 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
   // Priority lookups
   const SFG20_PRIORITY: Record<SFG20Tier, number> = useMemo(() => ({ Statutory: 1, Mandatory: 2, Discretionary: 3 }), []);
   const BSRIA_PRIORITY: Record<BSRIARisk, number> = useMemo(() => ({ Critical: 1, High: 2, Medium: 3, Low: 4 }), []);
+
+  // Live BSRIA risk counts for one-click header quick filter pills
+  const bsriaCounts = useMemo(() => {
+    const source = allAssetsForRiskCounts ?? assets;
+    const counts: Record<BSRIARisk, number> = { Critical: 0, High: 0, Medium: 0, Low: 0 };
+    for (const item of source) {
+      if (item.bsriaRisk in counts) {
+        counts[item.bsriaRisk] += 1;
+      }
+    }
+    return {
+      ...counts,
+      all: source.length,
+    };
+  }, [allAssetsForRiskCounts, assets]);
+
+  const isSortedCriticalFirst = sortField === 'bsriaRisk' && sortDirection === 'asc';
+
+  const handleBsriaQuickPillClick = (risk: BSRIARisk | '') => {
+    if (!onFilterBsriaRisk) {
+      setSortField('bsriaRisk');
+      setSortDirection('asc');
+      setCurrentPage(1);
+      return;
+    }
+    const nextRisk = risk !== '' && bsriaRiskFilter === risk ? '' : risk;
+    onFilterBsriaRisk(nextRisk);
+    setSortField('bsriaRisk');
+    setSortDirection('asc');
+    setCurrentPage(1);
+  };
+
+  const handleToggleCriticalRiskSort = () => {
+    if (isSortedCriticalFirst) {
+      setSortField('sfg20Tier');
+      setSortDirection('asc');
+    } else {
+      setSortField('bsriaRisk');
+      setSortDirection('asc');
+    }
+    setCurrentPage(1);
+  };
 
   // Memoized Sorting
   const sortedAssets = useMemo(() => {
@@ -346,6 +395,121 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
 
   return (
     <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs overflow-hidden">
+
+      {/* Asset Register Header — One-Click BSRIA Risk Quick Filter & Critical Sort Pills */}
+      <div className="px-4 py-3 border-b border-slate-200/90 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/90 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100 mr-1">
+            <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+            <span>BSRIA Risk Triage</span>
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filter assets by BSRIA risk">
+            <button
+              type="button"
+              id="bsria-pill-all"
+              onClick={() => handleBsriaQuickPillClick('')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+                bsriaRiskFilter === ''
+                  ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100 shadow-2xs'
+                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+              }`}
+            >
+              <span>All Risks</span>
+              <span className="tabular-nums opacity-75 font-mono text-[11px]">{bsriaCounts.all}</span>
+            </button>
+
+            <button
+              type="button"
+              id="bsria-pill-critical"
+              onClick={() => handleBsriaQuickPillClick('Critical')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+                bsriaRiskFilter === 'Critical'
+                  ? 'bg-rose-600 text-white border-rose-600 shadow-xs ring-2 ring-rose-500/20'
+                  : 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-200 border-rose-200 dark:border-rose-800/80 hover:bg-rose-100 dark:hover:bg-rose-900/60'
+              }`}
+              title="One-click filter & sort to Critical BSRIA risk assets"
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${bsriaRiskFilter === 'Critical' ? 'bg-white' : 'bg-rose-600 dark:bg-rose-400'}`} />
+              <span>Critical</span>
+              <span className="tabular-nums font-mono text-[11px]">{bsriaCounts.Critical}</span>
+            </button>
+
+            <button
+              type="button"
+              id="bsria-pill-high"
+              onClick={() => handleBsriaQuickPillClick('High')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+                bsriaRiskFilter === 'High'
+                  ? 'bg-amber-600 text-white border-amber-600 shadow-xs ring-2 ring-amber-500/20'
+                  : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800/80 hover:bg-amber-100 dark:hover:bg-amber-900/60'
+              }`}
+              title="Filter to High BSRIA risk assets"
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${bsriaRiskFilter === 'High' ? 'bg-white' : 'bg-amber-500'}`} />
+              <span>High</span>
+              <span className="tabular-nums font-mono text-[11px]">{bsriaCounts.High}</span>
+            </button>
+
+            <button
+              type="button"
+              id="bsria-pill-medium"
+              onClick={() => handleBsriaQuickPillClick('Medium')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+                bsriaRiskFilter === 'Medium'
+                  ? 'bg-slate-700 text-white border-slate-700 shadow-xs'
+                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+              }`}
+            >
+              <span>Medium</span>
+              <span className="tabular-nums font-mono text-[11px] opacity-80">{bsriaCounts.Medium}</span>
+            </button>
+
+            <button
+              type="button"
+              id="bsria-pill-low"
+              onClick={() => handleBsriaQuickPillClick('Low')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+                bsriaRiskFilter === 'Low'
+                  ? 'bg-slate-600 text-white border-slate-600 shadow-xs'
+                  : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+              }`}
+            >
+              <span>Low</span>
+              <span className="tabular-nums font-mono text-[11px] opacity-80">{bsriaCounts.Low}</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            id="btn-sort-critical-bsria-first"
+            onClick={handleToggleCriticalRiskSort}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+              isSortedCriticalFirst
+                ? 'bg-[#EA580C] text-white border-[#EA580C] shadow-xs'
+                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-rose-300 hover:text-rose-700 dark:hover:text-rose-300'
+            }`}
+            title="Instantly sort register from Critical BSRIA risk down to Low"
+          >
+            <ArrowUpDown className="w-3.5 h-3.5" />
+            <span>{isSortedCriticalFirst ? 'Sorted: Critical Risk First' : 'Sort: Critical Risk First'}</span>
+          </button>
+
+          {bsriaRiskFilter !== '' && onFilterBsriaRisk && (
+            <button
+              type="button"
+              onClick={() => onFilterBsriaRisk('')}
+              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
+              title="Clear BSRIA risk filter"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Clear</span>
+            </button>
+          )}
+        </div>
+      </div>
       
       {/* Selected Items Action Bar */}
       {selectedIds.length > 0 && (

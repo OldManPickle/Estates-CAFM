@@ -438,6 +438,67 @@ service cloud.firestore {
         && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128));
     }
 
+    function isValidTrackingToken(token) {
+      return token is string && token.size() >= 6 && token.size() <= 64 && token.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidWorkOrder(data) {
+      return data.keys().hasAll([
+          'id', 'woNumber', 'trackingToken', 'status', 'priority', 'category', 'urgency',
+          'requesterName', 'requesterEmail', 'locationText', 'description', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'woNumber', 'trackingToken', 'status', 'priority', 'category', 'urgency',
+          'requesterName', 'requesterEmail', 'requesterPhone', 'locationCode', 'locationText',
+          'assetTag', 'assetName', 'description', 'photoCount', 'companyId', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.woNumber is string && data.woNumber.size() >= 3 && data.woNumber.size() <= 32
+        && isValidTrackingToken(data.trackingToken)
+        && data.status in ['triage', 'open', 'in_progress', 'on_hold_parts', 'awaiting_signoff', 'closed']
+        && data.priority in ['red', 'pink', 'amber', 'green']
+        && data.category in ['plumbing', 'electrical', 'hvac', 'fabric', 'fire_safety']
+        && data.urgency in ['emergency', 'urgent', 'routine']
+        && data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 120
+        && data.requesterEmail is string && data.requesterEmail.size() >= 3 && data.requesterEmail.size() <= 200
+        && data.locationText is string && data.locationText.size() >= 2 && data.locationText.size() <= 240
+        && data.description is string && data.description.size() >= 3 && data.description.size() <= 2000
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+        && (!('requesterPhone' in data) || (data.requesterPhone is string && data.requesterPhone.size() <= 40))
+        && (!('locationCode' in data) || (data.locationCode is string && data.locationCode.size() <= 64))
+        && (!('assetTag' in data) || (data.assetTag is string && data.assetTag.size() <= 64))
+        && (!('assetName' in data) || (data.assetName is string && data.assetName.size() <= 200))
+        && (!('photoCount' in data) || (data.photoCount is number && data.photoCount >= 0 && data.photoCount <= 5))
+        && (!('companyId' in data) || isValidCompanyId(data.companyId));
+    }
+
+    function isValidPublicTracker(data) {
+      return data.keys().hasAll([
+          'woNumber', 'trackingToken', 'status', 'priority', 'category',
+          'locationText', 'summary', 'submittedAt', 'slaTargetLabel', 'timeline'
+        ])
+        && data.keys().hasOnly([
+          'woNumber', 'trackingToken', 'status', 'priority', 'category',
+          'locationText', 'assetName', 'summary', 'submittedAt', 'slaTargetLabel',
+          'holdMessage', 'resolutionNote', 'timeline', 'updatedAt'
+        ])
+        && data.woNumber is string && data.woNumber.size() >= 3 && data.woNumber.size() <= 32
+        && isValidTrackingToken(data.trackingToken)
+        && data.status in ['triage', 'open', 'in_progress', 'on_hold_parts', 'awaiting_signoff', 'closed']
+        && data.priority in ['red', 'pink', 'amber', 'green']
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && data.locationText is string && data.locationText.size() >= 2 && data.locationText.size() <= 240
+        && data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 320
+        && data.submittedAt is string && data.submittedAt.size() >= 1 && data.submittedAt.size() <= 64
+        && data.slaTargetLabel is string && data.slaTargetLabel.size() >= 1 && data.slaTargetLabel.size() <= 120
+        && data.timeline is list && data.timeline.size() >= 1 && data.timeline.size() <= 8
+        && (!('assetName' in data) || (data.assetName is string && data.assetName.size() <= 200))
+        && (!('holdMessage' in data) || (data.holdMessage is string && data.holdMessage.size() <= 500))
+        && (!('resolutionNote' in data) || (data.resolutionNote is string && data.resolutionNote.size() <= 500))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
     // =========================================================================
     // Platform Directory: Private Company Codes, Companies, User Memberships
     // =========================================================================
@@ -812,6 +873,41 @@ service cloud.firestore {
         && incoming().username == existing().username
         && incoming().createdAt == existing().createdAt;
       allow delete: if canAdminCompany('goodenough') && isValidId(memberId);
+    }
+
+    // =========================================================================
+    // Public Occupant Portal Split Collections (Zero-Login Intake + Token Tracker)
+    // =========================================================================
+
+    // Full work orders (contains requester PII — public create only; staff-only read/update/delete)
+    match /workOrders/{workOrderId} {
+      allow get, list: if canAccessCompany('goodenough');
+      allow create: if isValidId(workOrderId)
+        && isValidWorkOrder(incoming())
+        && incoming().id == workOrderId
+        && incoming().status == 'triage';
+      allow update: if canAccessCompany('goodenough')
+        && isValidId(workOrderId)
+        && isValidWorkOrder(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if canAccessCompany('goodenough') && isValidId(workOrderId);
+    }
+
+    // PII-free public status tracker (exact-token lookup only; list permanently blocked)
+    match /publicTrackers/{trackingToken} {
+      allow get: if isValidTrackingToken(trackingToken);
+      allow list: if false;
+      allow create: if isValidTrackingToken(trackingToken)
+        && isValidPublicTracker(incoming())
+        && incoming().trackingToken == trackingToken
+        && incoming().status == 'triage';
+      allow update: if canAccessCompany('goodenough')
+        && isValidTrackingToken(trackingToken)
+        && isValidPublicTracker(incoming())
+        && incoming().trackingToken == existing().trackingToken
+        && incoming().woNumber == existing().woNumber;
+      allow delete: if canAccessCompany('goodenough') && isValidTrackingToken(trackingToken);
     }
 
     // Connectivity test endpoint

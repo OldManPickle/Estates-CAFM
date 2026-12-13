@@ -4744,6 +4744,12 @@ export default function App() {
             onNavigateView={handleHeaderSetActiveView}
             onFilterOverdueInRegister={handleFilterOverdueFromBanner}
             onFilterBuildingInRegister={handleFilterBuildingFromSummary}
+            onFilterBSRIAInRegister={handleFilterBSRIAFromSummary}
+            onFilterSFGInRegister={handleFilterSFGFromSummary}
+            onFilterSystemInRegister={(assetSystem) => {
+              setFilters((prev) => ({ ...prev, assetSystem }));
+              setActiveView('table');
+            }}
             onOpenNewAsset={handleOpenNewAssetModal}
             onOpenNewCallout={() => {
               if (blockIfDemo('log a new reactive maintenance callout')) return;

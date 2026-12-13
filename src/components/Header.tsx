@@ -37,9 +37,11 @@ import {
   Moon,
   Search,
   Compass,
-  LayoutDashboard
+  LayoutDashboard,
+  Smartphone
 } from 'lucide-react';
 import { User } from 'firebase/auth';
+import { PWAInstallButton } from './pwa/PWAInstallButton';
 import { BRAND_ICON_SRC, BRAND_NAME } from '../utils/branding';
 import { DEFAULT_COMPANY_ID } from '../utils/companyContext';
 import { 
@@ -97,6 +99,7 @@ interface HeaderProps {
   isDemoMode?: boolean;
   onExitDemo?: () => void;
   highlightedTourView?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | null;
+  onOpenOccupantPortal?: (mode?: 'report' | 'track') => void;
 }
 
 export const Header: React.FC<HeaderProps> = React.memo(({
@@ -145,6 +148,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   isDemoMode = false,
   onExitDemo,
   highlightedTourView = null,
+  onOpenOccupantPortal,
 }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCompanySwitcherOpen, setIsCompanySwitcherOpen] = useState(false);
@@ -721,6 +725,33 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                           )}
                         </div>
                       </button>
+
+                      {onOpenOccupantPortal && (
+                        <button
+                          id="view-occupant-portal-btn"
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setIsMoreMenuOpen(false);
+                            onOpenOccupantPortal('report');
+                          }}
+                          className="w-full text-left flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <div className="p-1.5 rounded-md bg-orange-50 dark:bg-orange-950/70 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5">
+                              <Smartphone className="w-3.5 h-3.5" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-semibold text-slate-900 dark:text-slate-100 leading-tight">
+                                Occupant Fault Portal
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                                Public QR fault intake (/report) &amp; live tracker (/track)
+                              </div>
+                            </div>
+                          </div>
+                        </button>
+                      )}
                     </div>
 
                     {/* Section 2: Governance & Administration (signed-in only) */}
@@ -1169,6 +1200,9 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 </button>
               )}
             </div>
+
+            {/* PWA Install Button (only renders when installable) */}
+            <PWAInstallButton compact />
 
             {/* Theme Toggle */}
             {onThemeChange && (

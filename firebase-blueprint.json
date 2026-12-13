@@ -1005,6 +1005,61 @@
         }
       },
       "required": ["uid", "companyId", "memberId", "username", "displayName", "role", "status", "createdAt", "updatedAt"]
+    },
+    "WorkOrder": {
+      "title": "WorkOrder",
+      "description": "Public occupant-submitted reactive maintenance request containing requester contact details (staff-read only)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "woNumber": { "type": "string", "maxLength": 32 },
+        "trackingToken": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": {
+          "type": "string",
+          "enum": ["triage", "open", "in_progress", "on_hold_parts", "awaiting_signoff", "closed"]
+        },
+        "priority": { "type": "string", "enum": ["red", "pink", "amber", "green"] },
+        "category": { "type": "string", "enum": ["plumbing", "electrical", "hvac", "fabric", "fire_safety"] },
+        "urgency": { "type": "string", "enum": ["emergency", "urgent", "routine"] },
+        "requesterName": { "type": "string", "maxLength": 120 },
+        "requesterEmail": { "type": "string", "maxLength": 200 },
+        "requesterPhone": { "type": "string", "maxLength": 40 },
+        "locationCode": { "type": "string", "maxLength": 64 },
+        "locationText": { "type": "string", "maxLength": 240 },
+        "assetTag": { "type": "string", "maxLength": 64 },
+        "assetName": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "photoCount": { "type": "number" },
+        "companyId": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "woNumber", "trackingToken", "status", "priority", "category", "urgency", "requesterName", "requesterEmail", "locationText", "description", "createdAt", "updatedAt"]
+    },
+    "PublicTracker": {
+      "title": "PublicTracker",
+      "description": "PII-free public job status tracker document accessible only by exact unguessable trackingToken",
+      "type": "object",
+      "properties": {
+        "woNumber": { "type": "string", "maxLength": 32 },
+        "trackingToken": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": {
+          "type": "string",
+          "enum": ["triage", "open", "in_progress", "on_hold_parts", "awaiting_signoff", "closed"]
+        },
+        "priority": { "type": "string", "enum": ["red", "pink", "amber", "green"] },
+        "category": { "type": "string", "maxLength": 40 },
+        "locationText": { "type": "string", "maxLength": 240 },
+        "assetName": { "type": "string", "maxLength": 200 },
+        "summary": { "type": "string", "maxLength": 320 },
+        "submittedAt": { "type": "string", "maxLength": 64 },
+        "slaTargetLabel": { "type": "string", "maxLength": 120 },
+        "holdMessage": { "type": "string", "maxLength": 500 },
+        "resolutionNote": { "type": "string", "maxLength": 500 },
+        "timeline": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["woNumber", "trackingToken", "status", "priority", "category", "locationText", "summary", "submittedAt", "slaTargetLabel", "timeline"]
     }
   },
   "firestore": {
@@ -1091,6 +1146,14 @@
     "/companies/{companyId}/admin_snapshots/{snapshotId}": {
       "schema": "AdminUsersSnapshot",
       "description": "Company-isolated admin-only Users roster snapshots"
+    },
+    "/workOrders/{workOrderId}": {
+      "schema": "WorkOrder",
+      "description": "Occupant-submitted reactive work orders (public validated create; staff-only read/update/delete to protect requester PII)"
+    },
+    "/publicTrackers/{trackingToken}": {
+      "schema": "PublicTracker",
+      "description": "PII-free occupant job trackers keyed by opaque trackingToken (exact get only; list permanently denied)"
     },
     "/test/{testId}": {
       "schema": "TestConnection",
