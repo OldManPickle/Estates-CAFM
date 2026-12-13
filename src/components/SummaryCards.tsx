@@ -780,13 +780,13 @@ export const SummaryCards: React.FC<SummaryCardsProps> = React.memo(({
                       );
                     } else if (criticalCount > 0) {
                       healthBadge = (
-                        <span className="compliance-status-badge inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-200 border border-transparent dark:border-rose-800 uppercase tabular-nums">
+                        <span className="risk-score-indicator risk-score-critical inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-200 border border-transparent dark:border-rose-800 uppercase tabular-nums">
                           <Flame className="w-3 h-3 text-rose-600 dark:text-rose-400" /> {criticalCount} Critical
                         </span>
                       );
                     } else if (highCount > 0) {
                       healthBadge = (
-                        <span className="compliance-status-badge inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-transparent dark:border-amber-800 uppercase">
+                        <span className="risk-score-indicator risk-score-high inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-transparent dark:border-amber-800 uppercase">
                           <AlertTriangle className="w-3 h-3 text-amber-700 dark:text-amber-400" /> High Care
                         </span>
                       );
@@ -825,7 +825,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = React.memo(({
                             <td 
                               key={tierObj.tier}
                               onClick={() => handleCellClick(buildingName, tierObj.tier)}
-                              className={`py-2 px-3 text-center border-r border-slate-200 dark:border-slate-800 transition-all cursor-pointer relative group ${styling}`}
+                              className={`risk-heatmap-cell py-2 px-3 text-center border-r border-slate-200 dark:border-slate-800 cursor-pointer relative group ${styling}`}
                               title={`${buildingName} - ${tierObj.tier} Risk: ${cell.count} assets (${cell.quantity} total qty)${cell.overdueCount > 0 ? ` • ${cell.overdueCount} OVERDUE` : ''}`}
                             >
                               <div className="flex items-center justify-center gap-1.5">

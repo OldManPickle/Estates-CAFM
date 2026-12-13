@@ -1,8 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { SFG20Tier, BSRIARisk, PPMFrequency, AssetStatus, ContractorSupplier } from '../types';
-import { STANDARD_ASSET_SYSTEMS, DEFAULT_BUILDINGS, toNaturalLanguageSystem, getSystemCoverage } from '../utils/assetSystems';
+import { STANDARD_ASSET_SYSTEMS, toNaturalLanguageSystem, getSystemCoverage, isUnassignedBuilding } from '../utils/assetSystems';
 import { SFG20_CODES, formatSFG20Label } from '../utils/sfg20Codes';
-import { loadStoredContractors } from '../utils/storage';
 import { ChangeConfirmationModal, FieldChangeDiff } from './ChangeConfirmationModal';
 import { 
   X, 
@@ -63,7 +62,7 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
   const [pendingUpdates, setPendingUpdates] = useState<any>(null);
 
   const effectiveContractors = useMemo(() => {
-    return contractors && contractors.length > 0 ? contractors : loadStoredContractors();
+    return Array.isArray(contractors) ? contractors : [];
   }, [contractors]);
 
   const approvedContractors = useMemo(() => {
@@ -79,12 +78,15 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
     );
   }, [contractorSelection, approvedContractors]);
 
-  const EXCLUDED_BUILDINGS = new Set(['Goodenough Club', 'Mecklenburgh Square Grounds', 'Estate Overheads', 'London House Kitchen']);
-
-  const buildingOptions = Array.from(new Set([
-    ...DEFAULT_BUILDINGS,
-    ...availableBuildings
-  ].filter((b) => Boolean(b) && !EXCLUDED_BUILDINGS.has(b) && b.trim().toLowerCase() !== 'unassigned'))).sort();
+  const buildingOptions = useMemo(() => {
+    return Array.from(
+      new Set(
+        availableBuildings
+          .filter((b) => Boolean(b) && !isUnassignedBuilding(b))
+          .map((b) => b.trim())
+      )
+    ).sort((a, b) => a.localeCompare(b));
+  }, [availableBuildings]);
 
   // Combined Natural Language System Presets
   const systemOptions = Array.from(new Set([

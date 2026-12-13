@@ -11,6 +11,7 @@ import {
   calculateDefaultNextDueDate,
   formatDateWithWeek,
 } from './dateUtils';
+import { DEFAULT_COMPANY_ID, getActiveCompanyId } from './companyContext';
 
 // Re-export date utilities for backwards compatibility
 export { parseScheduleDate, getIsoWeekNum, getIsoWeekDate, calculateDefaultNextDueDate, formatDateWithWeek };
@@ -678,10 +679,14 @@ export function downloadSamplePpmScheduleTemplate(): void {
     'Assigned To',
   ];
 
+  const isDefaultCompany = getActiveCompanyId() === DEFAULT_COMPANY_ID;
+  const primaryBuilding = isDefaultCompany ? 'London House' : 'Main Building';
+  const secondaryBuilding = isDefaultCompany ? 'JAM College House' : 'North Wing';
+
   const sampleRows = [
     [
       'AHU-01',
-      'London House',
+      primaryBuilding,
       'Roof Plantroom Level 5',
       'Air Handling Unit - Main Dining Hall',
       'Quarterly',
@@ -691,7 +696,7 @@ export function downloadSamplePpmScheduleTemplate(): void {
     ],
     [
       'BOIL-01',
-      'JAM College House',
+      secondaryBuilding,
       'Basement Boiler House',
       'Commercial Condensing Gas Boiler 1',
       'Annual',
@@ -701,7 +706,7 @@ export function downloadSamplePpmScheduleTemplate(): void {
     ],
     [
       'CHILL-01',
-      'London House',
+      primaryBuilding,
       'West Courtyard Enclosure',
       'Chilled Water Packaged Chiller 1',
       'Quarterly',
@@ -711,7 +716,7 @@ export function downloadSamplePpmScheduleTemplate(): void {
     ],
     [
       'FIRE-P-01',
-      'London House',
+      primaryBuilding,
       'Main Reception Foyer',
       'Fire Alarm Main Control Panel',
       'Annual',
@@ -721,7 +726,7 @@ export function downloadSamplePpmScheduleTemplate(): void {
     ],
     [
       'LIFT-PASS-01',
-      'JAM College House',
+      secondaryBuilding,
       'Central Core Lift Shaft',
       'Passenger Lift 1 (LOLER 6-Month)',
       'Semi-Annual',
@@ -731,7 +736,7 @@ export function downloadSamplePpmScheduleTemplate(): void {
     ],
     [
       'CWST-01',
-      'London House',
+      primaryBuilding,
       'Roof Header Tank Room',
       'Cold Water Storage Tank 1 (L8 Inspection)',
       'Semi-Annual',

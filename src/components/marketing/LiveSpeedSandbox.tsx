@@ -16,7 +16,15 @@ import { AssetItem } from '../../types';
 interface LiveSpeedSandboxProps {
   assets: AssetItem[];
   onLaunchDemoAtView: (
-    view?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs'
+    view?:
+      | 'home'
+      | 'table'
+      | 'ppm-schedule'
+      | 'risk-intelligence'
+      | 'contractors'
+      | 'callouts'
+      | 'my-jobs'
+      | 'changelog'
   ) => void;
 }
 

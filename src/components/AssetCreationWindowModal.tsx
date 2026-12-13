@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AssetItem, SFG20Tier, BSRIARisk, PPMFrequency, AssetStatus, MaintenanceLogEntry } from '../types';
-import { STANDARD_ASSET_SYSTEMS, DEFAULT_BUILDINGS, toNaturalLanguageSystem, getSystemCoverage } from '../utils/assetSystems';
+import { STANDARD_ASSET_SYSTEMS, toNaturalLanguageSystem, getSystemCoverage, isUnassignedBuilding } from '../utils/assetSystems';
 import { SFG20_CODES, getSFG20Meaning, getSFG20Code, inferSFG20Frequency } from '../utils/sfg20Codes';
 import { calculateDefaultNextDueDate } from '../utils/dateUtils';
 import { ConfirmationDialog } from './ConfirmationDialog';
@@ -47,23 +47,43 @@ export const AssetCreationWindowModal: React.FC<AssetCreationWindowModalProps> =
   existingAssetCodes = [],
   existingAssets = [],
 }) => {
-  const EXCLUDED_BUILDINGS = new Set(['Goodenough Club', 'Mecklenburgh Square Grounds', 'Estate Overheads', 'London House Kitchen']);
-
-  const buildingOptions = Array.from(new Set([
-    ...DEFAULT_BUILDINGS,
-    ...availableBuildings,
-  ].filter((b) => Boolean(b) && !EXCLUDED_BUILDINGS.has(b) && b.trim().toLowerCase() !== 'unassigned'))).sort();
+  const buildingOptions = React.useMemo(() => {
+    const set = new Set<string>();
+    for (const b of availableBuildings) {
+      if (b && !isUnassignedBuilding(b)) {
+        set.add(b.trim());
+      }
+    }
+    for (const a of existingAssets) {
+      if (a.building && !isUnassignedBuilding(a.building)) {
+        set.add(a.building.trim());
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [availableBuildings, existingAssets]);
 
   const systemOptions = Array.from(new Set([
     ...STANDARD_ASSET_SYSTEMS,
     ...availableSystems.map(toNaturalLanguageSystem),
   ].filter(Boolean))).sort();
 
-  // Helper to generate a clean, sensible asset code suggestion
-  const generateSuggestedCode = (building: string, system: string) => {
-    let bldgCode = 'EST';
-    if (building.toLowerCase().includes('william')) bldgCode = 'WGH';
-    else if (building.toLowerCase().includes('london')) bldgCode = 'LH';
+  // Helper to generate a clean, sensible asset code suggestion derived strictly from the active company's building
+  const generateSuggestedCode = (buildingName: string, system: string) => {
+    const words = (buildingName || '')
+      .replace(/[^a-zA-Z0-9\s]/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    let bldgCode = 'SITE';
+    if (words.length >= 2) {
+      bldgCode = words
+        .slice(0, 3)
+        .map((w) => w[0])
+        .join('')
+        .toUpperCase();
+    } else if (words.length === 1) {
+      bldgCode = words[0].slice(0, 3).toUpperCase();
+    }
 
     let sysCode = 'EQP';
     if (system.toLowerCase().includes('heat') || system.toLowerCase().includes('boiler')) sysCode = 'HEAT';
@@ -74,9 +94,8 @@ export const AssetCreationWindowModal: React.FC<AssetCreationWindowModalProps> =
     else if (system.toLowerCase().includes('fire')) sysCode = 'FIRE';
     else if (system.toLowerCase().includes('access') || system.toLowerCase().includes('door')) sysCode = 'ACCE';
 
-    // Find next number
     const randomSuffix = Math.floor(100 + Math.random() * 900);
-    return `GC-${bldgCode}-${sysCode}-${randomSuffix}`;
+    return `AST-${bldgCode}-${sysCode}-${randomSuffix}`;
   };
 
   const getInitialDueDate = (frequency: PPMFrequency): string => {
@@ -86,8 +105,8 @@ export const AssetCreationWindowModal: React.FC<AssetCreationWindowModalProps> =
   // Form State
   const [assetCode, setAssetCode] = useState<string>('');
   const [assetDescription, setAssetDescription] = useState<string>('');
-  const [building, setBuilding] = useState<string>(() => buildingOptions[0] || 'London House');
-  const [isCustomBuilding, setIsCustomBuilding] = useState<boolean>(false);
+  const [building, setBuilding] = useState<string>(() => buildingOptions[0] || 'Unassigned');
+  const [isCustomBuilding, setIsCustomBuilding] = useState<boolean>(() => buildingOptions.length === 0);
   const [customBuildingText, setCustomBuildingText] = useState<string>('');
   
   const [location, setLocation] = useState<string>('');
@@ -153,18 +172,21 @@ export const AssetCreationWindowModal: React.FC<AssetCreationWindowModalProps> =
   // Auto initialize code on mount
   useEffect(() => {
     if (isOpen) {
-      const initialBldg = buildingOptions[0] || 'London House';
-      const initialSys = systemOptions[0] || 'Heating & Boilers';
+      const hasCompanyBuildings = buildingOptions.length > 0;
+      const initialBldg = hasCompanyBuildings ? buildingOptions[0] : 'Unassigned';
+      const initialSys = systemOptions[0] || 'Heating, Ventilation, Air Conditioning & Mechanical';
+      setIsCustomBuilding(!hasCompanyBuildings);
+      setCustomBuildingText('');
       setBuilding(initialBldg);
       setAssetSystem(initialSys);
-      setAssetCode(generateSuggestedCode(initialBldg, initialSys));
+      setAssetCode(generateSuggestedCode(hasCompanyBuildings ? initialBldg : 'SITE', initialSys));
       setNextDueDate(getInitialDueDate('Quarterly'));
       setSfg20Code(getSFG20Code(initialSys));
       setActiveTab('info');
       setValidationError('');
       setCodeWarning('');
     }
-  }, [isOpen]);
+  }, [isOpen, buildingOptions]);
 
   // Update SFG20 Code and Frequency Suggestion when system changes
   const handleSystemChange = (newSys: string) => {

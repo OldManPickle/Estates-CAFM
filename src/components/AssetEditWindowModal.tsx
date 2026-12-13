@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { AssetItem, SFG20Tier, BSRIARisk, PPMFrequency, AssetStatus, MaintenanceLogEntry, ContractorSupplier } from '../types';
-import { STANDARD_ASSET_SYSTEMS, DEFAULT_BUILDINGS, toNaturalLanguageSystem, getSystemCoverage } from '../utils/assetSystems';
+import { STANDARD_ASSET_SYSTEMS, toNaturalLanguageSystem, getSystemCoverage, isUnassignedBuilding } from '../utils/assetSystems';
 import { SFG20_CODES, getSFG20Meaning, getSFG20Code, formatSFG20Label, inferSFG20Frequency, getSFG20FrequencyExplanation } from '../utils/sfg20Codes';
 import { ConfirmationDialog } from './ConfirmationDialog';
 import { findMatchingContractor, doesAssetMatchContractor } from '../utils/storage';
@@ -224,13 +224,19 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
     }
   };
 
-  const EXCLUDED_BUILDINGS = new Set(['Goodenough Club', 'Mecklenburgh Square Grounds', 'Estate Overheads', 'London House Kitchen']);
-
-  const buildingOptions = Array.from(new Set([
-    ...DEFAULT_BUILDINGS,
-    ...availableBuildings,
-    formData.building
-  ].filter((b) => Boolean(b) && !EXCLUDED_BUILDINGS.has(b) && b.trim().toLowerCase() !== 'unassigned'))).sort();
+  const buildingOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const b of availableBuildings) {
+      if (b && !isUnassignedBuilding(b)) set.add(b.trim());
+    }
+    for (const a of existingAssets) {
+      if (a.building && !isUnassignedBuilding(a.building)) set.add(a.building.trim());
+    }
+    if (formData.building && !isUnassignedBuilding(formData.building)) {
+      set.add(formData.building.trim());
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [availableBuildings, existingAssets, formData.building]);
 
   // Auto-populate locations based on selected building
   const availableLocationsForBuilding = useMemo(() => {

@@ -29,7 +29,7 @@ import {
   LayoutGrid
 } from 'lucide-react';
 import { CalloutRecord, CalloutStatus, CalloutPriority, AssetItem, ContractorSupplier } from '../../types';
-import { DEFAULT_BUILDINGS, isUnassignedBuilding } from '../../utils/assetSystems';
+import { isUnassignedBuilding } from '../../utils/assetSystems';
 import { MonthlyCalloutChart } from './MonthlyCalloutChart';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
@@ -49,13 +49,6 @@ const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
-
-const EXCLUDED_BUILDINGS = new Set([
-  'Goodenough Club',
-  'Mecklenburgh Square Grounds',
-  'Estate Overheads',
-  'London House Kitchen',
-]);
 
 export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
   callouts,
@@ -87,19 +80,26 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
 
   useBodyScrollLock(Boolean(calloutToDelete));
 
-  // All buildings matching the Register's Location & Asset Hierarchy BUILDING dropdown
+  // All buildings strictly scoped to the active company's register and callouts
   const availableBuildings = useMemo(() => {
+    const set = new Set<string>();
     if (buildings && buildings.length > 0) {
-      return buildings;
-    }
-    const set = new Set<string>(DEFAULT_BUILDINGS.filter((b) => !EXCLUDED_BUILDINGS.has(b)));
-    for (const a of assets) {
-      if (a.building && !EXCLUDED_BUILDINGS.has(a.building) && !isUnassignedBuilding(a.building)) {
-        set.add(a.building);
+      for (const b of buildings) {
+        if (b && !isUnassignedBuilding(b)) set.add(b.trim());
       }
     }
-    return Array.from(set).sort();
-  }, [buildings, assets]);
+    for (const a of assets) {
+      if (a.building && !isUnassignedBuilding(a.building)) {
+        set.add(a.building.trim());
+      }
+    }
+    for (const c of callouts) {
+      if (c.building && !isUnassignedBuilding(c.building)) {
+        set.add(c.building.trim());
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [buildings, assets, callouts]);
 
   // Callouts in the selected year (for baseline count & stats)
   const calloutsInYear = useMemo(() => {
@@ -156,9 +156,6 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
         if (selectedBuilding !== 'all') {
           if (selectedBuilding === 'UNASSIGNED') {
             if (!isUnassignedBuilding(c.building)) return false;
-          } else if (selectedBuilding.toLowerCase() === 'london house') {
-            const bLower = (c.building || '').trim().toLowerCase();
-            if (bLower !== 'london house' && bLower !== 'london house kitchen') return false;
           } else if (c.building !== selectedBuilding) {
             return false;
           }

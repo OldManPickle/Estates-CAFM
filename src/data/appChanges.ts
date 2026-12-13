@@ -117,7 +117,13 @@ export const recordSessionChange = (
   action: SessionChangeLogEntry['action'],
   title: string,
   details: string,
-  meta?: { assetCode?: string; count?: number; userName?: string; companyId?: string }
+  meta?: {
+    assetCode?: string;
+    count?: number;
+    userName?: string;
+    companyId?: string;
+    skipPersistence?: boolean;
+  }
 ): SessionChangeLogEntry => {
   const now = new Date();
   const dateFormatted = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -143,6 +149,10 @@ export const recordSessionChange = (
     count: meta?.count,
     orgId: activeCompanyId,
   };
+
+  if (meta?.skipPersistence) {
+    return newEntry;
+  }
 
   const current = loadSessionChanges(activeCompanyId);
   const updated = [newEntry, ...current];

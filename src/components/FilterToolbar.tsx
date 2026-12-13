@@ -34,28 +34,6 @@ export interface FilterToolbarProps {
   assets?: AssetItem[];
 }
 
-const DEFAULT_KNOWN_COST_CENTRES = [
-  'EST-LH-MECH',
-  'EST-LH-ELEC',
-  'EST-LH-FIRE',
-  'EST-LH-PLUMB',
-  'EST-LH-SEC',
-  'EST-LH-CAT',
-  'EST-LH-HERIT',
-  'EST-LH-WATER',
-  'EST-LH-LIFT',
-  'EST-LH-CAP',
-  'EST-WGH-FIRE',
-  'EST-WGH-ELEC',
-  'EST-WGH-WATER',
-  'EST-WGH-LIFT',
-  'EST-WGH-CAP',
-  'EST-SAFE-2026',
-  'EST-BURN-OPS',
-  'EST-GEN-OVH',
-  'EST-HOLDING-2026',
-];
-
 export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
   filters,
   onFilterChange,
@@ -77,25 +55,26 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
     }
   }, [filters.location, filters, onFilterChange]);
 
-  // Auto-redirect legacy 'London House Kitchen' building filter to building: 'London House'
+  // Auto-clear stale building filter if it no longer exists in the active company's buildings
   useEffect(() => {
-    if (filters.building && filters.building.trim().toLowerCase() === 'london house kitchen') {
-      onFilterChange({
-        ...filters,
-        building: 'London House',
-        location: filters.location || 'London House Kitchen',
-      });
+    if (!filters.building) return;
+    const upper = filters.building.toUpperCase();
+    if (upper === 'UNASSIGNED' || filters.building.toLowerCase() === 'unassigned assets') return;
+    if (buildings.length > 0 && !buildings.includes(filters.building)) {
+      onFilterChange({ ...filters, building: '', location: '' });
     }
-  }, [filters.building, filters, onFilterChange]);
+  }, [buildings, filters, onFilterChange]);
 
-  // Combine provided cost centres with standard defaults
+  // Cost centres strictly scoped to the active company's assets
   const availableCostCentres = useMemo(() => {
-    const set = new Set<string>([...costCentres, ...DEFAULT_KNOWN_COST_CENTRES]);
-    if (filters.costCentre) set.add(filters.costCentre);
+    const set = new Set<string>(costCentres);
+    if (filters.costCentre && costCentres.includes(filters.costCentre)) {
+      set.add(filters.costCentre);
+    }
     return Array.from(set).filter(Boolean).sort();
   }, [costCentres, filters.costCentre]);
 
-  // Auto-populate locations based on the selected building
+  // Auto-populate locations strictly from the active company's assets matching the selected building
   const availableLocations = useMemo(() => {
     if (!assets || assets.length === 0) return [];
 
@@ -103,11 +82,6 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
     if (filters.building) {
       if (filters.building.toUpperCase() === 'UNASSIGNED' || filters.building.toLowerCase() === 'unassigned assets') {
         relevantAssets = assets.filter((a) => isUnassignedBuilding(a.building));
-      } else if (filters.building.toLowerCase() === 'london house') {
-        relevantAssets = assets.filter((a) => {
-          const b = (a.building || '').trim().toLowerCase();
-          return b === 'london house' || b === 'london house kitchen';
-        });
       } else {
         relevantAssets = assets.filter((a) => a.building === filters.building);
       }
@@ -120,20 +94,8 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
       const loc = (a.location || '').trim();
       if (loc && !EXCLUDED_LOCATION_NAMES.has(loc.toLowerCase())) {
         map.set(loc, (map.get(loc) || 0) + 1);
-      } else if (a.building === 'London House Kitchen' || ((a.building || '').toLowerCase() === 'london house' && (a.assetDescription || '').toLowerCase().includes('kitchen'))) {
-        map.set('London House Kitchen', (map.get('London House Kitchen') || 0) + 1);
       }
     });
-
-    // If London House is selected, also make sure 'London House Kitchen' is in the location dropdown
-    if (filters.building === 'London House') {
-      const kitchenCount = assets.filter(
-        (a) => a.building === 'London House Kitchen' || (a.location || '').toLowerCase().includes('kitchen')
-      ).length;
-      if (kitchenCount > 0 && !map.has('London House Kitchen')) {
-        map.set('London House Kitchen', kitchenCount);
-      }
-    }
 
     return Array.from(map.entries())
       .filter(([name]) => !EXCLUDED_LOCATION_NAMES.has(name.toLowerCase()))
@@ -141,12 +103,12 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
       .map(([name, count]) => ({ name, count }));
   }, [assets, filters.building]);
 
-  // Dynamic list of assigned contractors combining directory and assets
+  // Dynamic list of assigned contractors strictly scoped to the active company's directory and assets
   const availableContractorOptions = useMemo(() => {
     const map = new Map<string, { label: string; trade?: string; count: number }>();
     const lowerKeyMap = new Map<string, string>();
 
-    // Seed approved contractors
+    // Seed approved contractors from active company directory only
     for (const c of contractors) {
       map.set(c.companyName, {
         label: c.companyName,
@@ -156,18 +118,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
       lowerKeyMap.set(c.companyName.toLowerCase(), c.companyName);
     }
 
-    // Ensure Commercial Catering Specialist is always seeded
-    const cateringKey = 'Commercial Catering Specialist (Hobart & Rational Care)';
-    if (!map.has(cateringKey)) {
-      map.set(cateringKey, {
-        label: cateringKey,
-        trade: 'Catering & Kitchen Equipment',
-        count: 0,
-      });
-      lowerKeyMap.set(cateringKey.toLowerCase(), cateringKey);
-    }
-
-    // Tally and include any contractors assigned to assets
+    // Tally and include any contractors assigned to the active company's assets
     for (const a of assets) {
       const assigned = (a.assignedTo || '').trim();
       if (!assigned) continue;
@@ -183,16 +134,10 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
       const matchedKey = lowerKeyMap.get(lower);
       if (matchedKey) {
         map.get(matchedKey)!.count += 1;
-      } else if (
-        lower.includes('commercial catering') ||
-        lower.includes('hobart') ||
-        lower.includes('rational')
-      ) {
-        map.get(cateringKey)!.count += 1;
       } else {
         map.set(assigned, {
           label: assigned,
-          trade: lower.includes('catering') || lower.includes('hobart') ? 'Catering' : 'Specialist Contractor',
+          trade: 'Specialist Contractor',
           count: 1,
         });
         lowerKeyMap.set(lower, assigned);

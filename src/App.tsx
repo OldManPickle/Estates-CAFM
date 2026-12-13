@@ -39,7 +39,7 @@ import {
   clearAllStoredSnapshots,
   getAvailableSectionsInSnapshot,
 } from './utils/snapshotManager';
-import { DEFAULT_BUILDINGS, STANDARD_ASSET_SYSTEMS, toNaturalLanguageSystem, isUnassignedBuilding } from './utils/assetSystems';
+import { STANDARD_ASSET_SYSTEMS, toNaturalLanguageSystem, isUnassignedBuilding } from './utils/assetSystems';
 import { getSFG20Meaning, getSFG20Code, inferSFG20Frequency } from './utils/sfg20Codes';
 import { getCurrentMonthPpmCount, type MonthlyContractorGroup } from './utils/monthlyPpmSchedule';
 import {
@@ -95,6 +95,7 @@ import {
   DEMO_PREVIEW_COUNTS,
   DEMO_TOUR_STEPS,
   DEMO_USER_DISPLAY_NAME,
+  DEMO_USER_ID,
   type DemoTourTryActionId,
 } from './data/liveDemoData';
 import {
@@ -309,7 +310,7 @@ export default function App() {
   const [deletingContractor, setDeletingContractor] = useState<ContractorSupplier | null>(null);
 
   // Callouts & Breakdown Defect Log Module State
-  const [callouts, setCallouts] = useState<CalloutRecord[]>(() => loadCalloutsFromStorage());
+  const [callouts, setCallouts] = useState<CalloutRecord[]>(() => loadCalloutsFromStorage(activeCompanyId));
   const [isNewCalloutOpen, setIsNewCalloutOpen] = useState<boolean>(false);
   const [calloutToUpdate, setCalloutToUpdate] = useState<CalloutRecord | null>(null);
   const [viewingCalloutDetail, setViewingCalloutDetail] = useState<CalloutRecord | null>(null);
@@ -399,12 +400,23 @@ export default function App() {
     [isDemoMode]
   );
 
-  // Guard mutation actions: intercepts demo mode with read-only modal, or prompts Sign-In if unauthenticated
+  // Guard mutation actions: intercepts demo mode with read-only modal for admin/cloud ops, or prompts Sign-In if unauthenticated
   const requireAuth = (actionDescription: string = 'make changes'): boolean => {
     if (isDemoMode) {
       setDemoReadOnlyAction(actionDescription);
       return false;
     }
+    if (!user) {
+      setSignInPromptAction(actionDescription);
+      setIsSignInPromptOpen(true);
+      return false;
+    }
+    return true;
+  };
+
+  // Allow safe in-memory interactive mutations in the JAM College live sandbox without writing to localStorage or Firestore
+  const requireAuthOrDemo = (actionDescription: string = 'make changes'): boolean => {
+    if (isDemoMode) return true;
     if (!user) {
       setSignInPromptAction(actionDescription);
       setIsSignInPromptOpen(true);
@@ -474,7 +486,7 @@ export default function App() {
   const isSuperAdmin = !isDemoMode && isSuperAdminUser(user);
   const portalRole = isDemoMode ? 'guest' : getPortalAccessRole(user, userMembership);
   const isAdmin = !isDemoMode && (portalRole === 'super_admin' || portalRole === 'company_admin');
-  const userRoleLabel = isDemoMode ? 'Read-Only Preview' : getUserRoleLabel(user, userMembership);
+  const userRoleLabel = isDemoMode ? 'Live Sandbox' : getUserRoleLabel(user, userMembership);
   const currentIdentity = isDemoMode
     ? DEMO_USER_DISPLAY_NAME
     : user
@@ -510,6 +522,23 @@ export default function App() {
     return null;
   }, [isDemoMode, companies, activeCompanyRecord, activeCompanyId]);
 
+  // Strict tenant readiness gate: prevents any non-SuperAdmin user from subscribing to or
+  // briefly seeing another company's cached data before their authoritative companyId is bound.
+  const isCompanyScopeReady = useMemo(() => {
+    if (!user) return false;
+    if (isSuperAdmin) return true;
+    if (isPinUser(user)) {
+      const pinCid = extractPinCompanyId(user);
+      return Boolean(pinCid && pinCid === activeCompanyId);
+    }
+    return Boolean(
+      hasLoadedMembership &&
+        userMembership &&
+        userMembership.status === 'active' &&
+        userMembership.companyId === activeCompanyId
+    );
+  }, [user, isSuperAdmin, activeCompanyId, hasLoadedMembership, userMembership]);
+
   const hydrateCompanyLocalState = useCallback((targetCompanyId: string, uid?: string | null) => {
     setActiveCompanyId(targetCompanyId);
     setActiveCompanyIdState(targetCompanyId);
@@ -529,7 +558,9 @@ export default function App() {
     setIsResetConfirmOpen(false);
     setHasLoadedTeamMembersFromCloud(false);
 
-    setAssets(loadStoredAssets(targetCompanyId));
+    const hydratedAssets = loadStoredAssets(targetCompanyId);
+    lastPersistedAssetsRef.current = hydratedAssets;
+    setAssets(hydratedAssets);
     setContractors(loadStoredContractors(targetCompanyId));
     setCallouts(loadCalloutsFromStorage(targetCompanyId));
     setSessionChanges(loadSessionChanges(targetCompanyId));
@@ -581,20 +612,37 @@ export default function App() {
         }
         if (isPinUser(currentUser)) {
           const pinCompanyId = extractPinCompanyId(currentUser);
-          if (pinCompanyId && pinCompanyId !== activeCompanyId) {
+          if (pinCompanyId) {
             hydrateCompanyLocalState(pinCompanyId, currentUser.uid);
           }
         }
       } else {
+        // Immediately wipe in-memory tenant state on sign-out so zero records can bleed across sessions
         setUserMembership(null);
         setHasLoadedMembership(false);
         setActiveCompanyRecord(null);
         setCompanies([]);
+        setProvisionedPinUsers([]);
+        setSelectedIds([]);
+        setFilters(INITIAL_FILTERS);
+        const emptyAssets: AssetItem[] = [];
+        lastPersistedAssetsRef.current = emptyAssets;
+        setAssets(emptyAssets);
+        setContractors([]);
+        setCallouts([]);
+        setPersonalJobs([]);
+        setTeamMembers([]);
+        setSessionChanges([]);
         setCloudSyncStatus('disconnected');
+        try {
+          localStorage.removeItem('estates_cafm_superadmin_companies_cache_v1');
+        } catch {
+          // ignore
+        }
       }
     });
     return () => unsubscribe();
-  }, [activeCompanyId, hydrateCompanyLocalState]);
+  }, [hydrateCompanyLocalState]);
 
   const hasTriggeredAutoDemoSeedRef = useRef(false);
   const hasTriggeredAutoPinSeedRef = useRef(false);
@@ -949,10 +997,10 @@ export default function App() {
     activeView,
   ]);
 
-  // 1. Core Asset Register real-time listener (active whenever signed in, scoped to activeCompanyId)
+  // 1. Core Asset Register real-time listener (active whenever signed in & tenant-verified, scoped to activeCompanyId)
   useEffect(() => {
     const uid = user?.uid;
-    if (!uid || cloudSyncStatus === 'quota_exceeded') return;
+    if (!uid || !isCompanyScopeReady || cloudSyncStatus === 'quota_exceeded') return;
 
     const targetCompanyId = activeCompanyId;
     setCloudSyncStatus('syncing');
@@ -966,7 +1014,7 @@ export default function App() {
         setCloudSyncStatus('connected');
         setCloudErrorMessage(null);
 
-        if (isCloudPurgeInProgress()) {
+        if (isCloudPurgeInProgress(targetCompanyId)) {
           return;
         }
 
@@ -1002,15 +1050,17 @@ export default function App() {
       isUnsubscribed = true;
       unsubAssets();
     };
-  }, [user?.uid, activeCompanyId, cloudSyncStatus === 'quota_exceeded']);
+  }, [user?.uid, isCompanyScopeReady, activeCompanyId, cloudSyncStatus === 'quota_exceeded']);
 
   // 2. On-demand Contractors listener (scoped to activeCompanyId)
   const shouldSyncContractors = Boolean(
     user?.uid &&
+      isCompanyScopeReady &&
       cloudSyncStatus !== 'quota_exceeded' &&
       (activeView === 'home' ||
         activeView === 'contractors' ||
         activeView === 'ppm-schedule' ||
+        activeView === 'table' ||
         isContractorModalOpen ||
         isContractorImportModalOpen ||
         isEmergencyDirectoryOpen)
@@ -1062,6 +1112,7 @@ export default function App() {
   // 3. On-demand Callouts listener (scoped to activeCompanyId)
   const shouldSyncCallouts = Boolean(
     user?.uid &&
+      isCompanyScopeReady &&
       cloudSyncStatus !== 'quota_exceeded' &&
       (activeView === 'home' ||
         activeView === 'callouts' ||
@@ -1117,6 +1168,7 @@ export default function App() {
   // 4. On-demand Change Log listener (scoped to activeCompanyId)
   const shouldSyncChangeLogs = Boolean(
     user?.uid &&
+      isCompanyScopeReady &&
       cloudSyncStatus !== 'quota_exceeded' &&
       activeView === 'changelog'
   );
@@ -1166,7 +1218,7 @@ export default function App() {
   // 5. Lightweight server-side count refresh via getCountFromServer (scoped to activeCompanyId)
   useEffect(() => {
     const uid = user?.uid;
-    if (!uid || cloudSyncStatus === 'quota_exceeded') return;
+    if (!uid || !isCompanyScopeReady || cloudSyncStatus === 'quota_exceeded') return;
     if (!isCloudSyncModalOpen && !isResetConfirmOpen) return;
 
     let cancelled = false;
@@ -1237,6 +1289,7 @@ export default function App() {
   // 7. On-demand ownerUid-isolated subscription for Personal Job Tracker (scoped to activeCompanyId)
   const shouldSyncPersonalJobs = Boolean(
     user?.uid &&
+      isCompanyScopeReady &&
       cloudSyncStatus !== 'quota_exceeded' &&
       (activeView === 'home' || activeView === 'my-jobs' || isPersonalJobModalOpen)
   );
@@ -1331,12 +1384,8 @@ export default function App() {
       setCloudSyncStatus('syncing');
       setCloudErrorMessage(null);
 
-      // Lock client context to the verified company BEFORE signing in
-      if (targetCompanyId !== activeCompanyId) {
-        hydrateCompanyLocalState(targetCompanyId, null);
-      } else {
-        setActiveCompanyId(targetCompanyId);
-      }
+      // Lock client context to the verified company BEFORE signing in and re-hydrate clean company cache
+      hydrateCompanyLocalState(targetCompanyId, null);
 
       const signedInUser = await loginWithPin(normalizedHandle, pin, targetCompanyId);
 
@@ -1392,11 +1441,7 @@ export default function App() {
       setCloudSyncStatus('syncing');
       setCloudErrorMessage(null);
 
-      if (targetCompanyId !== activeCompanyId) {
-        hydrateCompanyLocalState(targetCompanyId, null);
-      } else {
-        setActiveCompanyId(targetCompanyId);
-      }
+      hydrateCompanyLocalState(targetCompanyId, null);
 
       const signedInUser = await createAccountWithPin(normalizedHandle, pin, targetCompanyId);
 
@@ -2692,34 +2737,38 @@ export default function App() {
     }
   };
 
-  // Debounced Sync to localStorage (strictly disabled in Interactive Live Demo mode)
+  // Debounced Sync to localStorage (strictly disabled in Interactive Live Demo mode or unauthenticated state)
   useEffect(() => {
-    if (isDemoMode) return;
+    if (isDemoMode || !user || !isCompanyScopeReady) return;
     if (lastPersistedAssetsRef.current === assets) return;
+    const targetCompanyId = activeCompanyId;
     setSaveStatus('saving');
     const timer = setTimeout(() => {
-      saveAssetsToStorage(assets);
+      saveAssetsToStorage(assets, targetCompanyId);
       lastPersistedAssetsRef.current = assets;
       setLastSaved(new Date());
       setSaveStatus('saved');
     }, 400);
     return () => clearTimeout(timer);
-  }, [assets, isDemoMode]);
+  }, [assets, activeCompanyId, isDemoMode, user, isCompanyScopeReady]);
 
-  // Dynamic unique lists for filter dropdowns
-  const EXCLUDED_BUILDINGS = useMemo(() => new Set(['Goodenough Club', 'Mecklenburgh Square Grounds', 'Estate Overheads', 'London House Kitchen']), []);
+  // Dynamic unique building list strictly isolated to the active company's own assets
+  const LEGACY_DEFAULT_EXCLUDED_BUILDINGS = useMemo(
+    () => new Set(['Goodenough Club', 'Mecklenburgh Square Grounds', 'Estate Overheads', 'London House Kitchen']),
+    []
+  );
 
   const buildings = useMemo(() => {
-    const set = new Set<string>(DEFAULT_BUILDINGS.filter((b) => !EXCLUDED_BUILDINGS.has(b)));
+    const set = new Set<string>();
+    const applyLegacyExclusions = activeCompanyId === DEFAULT_COMPANY_ID;
     for (const a of assets) {
-      if (a.building && !EXCLUDED_BUILDINGS.has(a.building)) {
-        if (!isUnassignedBuilding(a.building)) {
-          set.add(a.building);
-        }
-      }
+      const b = (a.building || '').trim();
+      if (!b || isUnassignedBuilding(b)) continue;
+      if (applyLegacyExclusions && LEGACY_DEFAULT_EXCLUDED_BUILDINGS.has(b)) continue;
+      set.add(b);
     }
-    return Array.from(set).sort();
-  }, [assets, EXCLUDED_BUILDINGS]);
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [assets, activeCompanyId, LEGACY_DEFAULT_EXCLUDED_BUILDINGS]);
 
   // Count of unassigned assets awaiting building/site allocation
   const unassignedCount = useMemo(() => {
@@ -2924,21 +2973,23 @@ export default function App() {
     });
   }, [filteredAssets]);
 
-  // Create new asset upon confirmation
+  // Create new asset upon confirmation (works in-memory in JAM College Live Sandbox)
   const handleCreateAsset = (newAsset: AssetItem, options?: { openQR?: boolean; addAnother?: boolean }) => {
-    if (!requireAuth('register new equipment')) return;
-    clearPurgedSentinel();
+    if (!requireAuthOrDemo('register new equipment')) return;
+    if (!isDemoMode) {
+      clearPurgedSentinel();
+    }
     const sanitizedAsset: AssetItem = {
       ...newAsset,
       assetSystem: toNaturalLanguageSystem(newAsset.assetSystem),
       updatedAt: new Date().toISOString(),
     };
 
-    // 1. Immediately merge the object into the main asset state (persisted via debounced auto-save)
+    // 1. Immediately merge the object into the main asset state (persisted via debounced auto-save when signed in)
     setAssets((prev) => [sanitizedAsset, ...prev]);
 
-    // Cloud DB write-through
-    if (user) {
+    // Cloud DB write-through (disabled in demo mode)
+    if (!isDemoMode && user) {
       saveAssetToCloud(sanitizedAsset, currentIdentity).catch((err) => {
         console.error('Cloud save new asset error:', err);
         setCloudSyncStatus('error');
@@ -2982,7 +3033,7 @@ export default function App() {
       'create',
       `Asset ${sanitizedAsset.assetCode} Registered`,
       `${sanitizedAsset.assetDescription} • ${sanitizedAsset.building} (${sanitizedAsset.location}) • SFG20 ${sanitizedAsset.sfg20Tier}`,
-      { assetCode: sanitizedAsset.assetCode, userName: currentIdentity }
+      { assetCode: sanitizedAsset.assetCode, userName: currentIdentity, skipPersistence: isDemoMode }
     );
     setSessionChanges((prev) => [logged, ...prev]);
   };
@@ -2990,7 +3041,7 @@ export default function App() {
   // Handle Confirm Clone
   const handleConfirmClone = (clonedAssets: AssetItem[]) => {
     if (clonedAssets.length === 0) return;
-    if (!requireAuth('clone equipment records')) return;
+    if (!requireAuthOrDemo('clone equipment records')) return;
 
     // Merge into main asset state/database immediately (prepended so they are immediately visible at the top)
     setAssets((prev) => [...clonedAssets, ...prev]);
@@ -3020,12 +3071,12 @@ export default function App() {
       'clone',
       `Cloned ${clonedAssets.length} ${clonedAssets.length === 1 ? 'Asset' : 'Assets'}`,
       `Created duplicates: ${clonedAssets.map((a) => a.assetCode).join(', ')}`,
-      { count: clonedAssets.length, assetCode: clonedAssets[0].assetCode, userName: currentIdentity }
+      { count: clonedAssets.length, assetCode: clonedAssets[0].assetCode, userName: currentIdentity, skipPersistence: isDemoMode }
     );
     setSessionChanges((prev) => [logged, ...prev]);
 
-    // Cloud DB write-through
-    if (user) {
+    // Cloud DB write-through (disabled in demo mode)
+    if (!isDemoMode && user) {
       seedAssetsToCloud(clonedAssets, currentIdentity).catch((err) => {
         console.error('Cloud clone seed error:', err);
         setCloudSyncStatus('error');
@@ -3036,7 +3087,7 @@ export default function App() {
 
   // Save / Update asset
   const handleSaveAsset = (updatedAsset: AssetItem) => {
-    if (!requireAuth('save asset changes')) return;
+    if (!requireAuthOrDemo('save asset changes')) return;
     const sanitizedAsset: AssetItem = {
       ...updatedAsset,
       assetSystem: toNaturalLanguageSystem(updatedAsset.assetSystem),
@@ -3050,8 +3101,8 @@ export default function App() {
       return [sanitizedAsset, ...prev];
     });
 
-    // Cloud DB write-through
-    if (user) {
+    // Cloud DB write-through (disabled in demo mode)
+    if (!isDemoMode && user) {
       saveAssetToCloud(sanitizedAsset, currentIdentity).catch((err) => {
         console.error('Cloud save asset error:', err);
         setCloudSyncStatus('error');
@@ -3064,20 +3115,20 @@ export default function App() {
       'update',
       `Asset ${sanitizedAsset.assetCode} Updated`,
       `PPM: ${sanitizedAsset.ppmFrequency} • ${sanitizedAsset.assignedTo || 'Unassigned'} • Tier: ${sanitizedAsset.sfg20Tier}`,
-      { assetCode: sanitizedAsset.assetCode, userName: currentIdentity }
+      { assetCode: sanitizedAsset.assetCode, userName: currentIdentity, skipPersistence: isDemoMode }
     );
     setSessionChanges((prev) => [logged, ...prev]);
   };
 
   // Delete single asset
   const handleDeleteAsset = (id: string) => {
-    if (!requireAuth('delete asset records')) return;
+    if (!requireAuthOrDemo('delete asset records')) return;
     const target = assets.find((a) => a.id === id);
     setAssets((prev) => prev.filter((a) => a.id !== id));
     setSelectedIds((prev) => prev.filter((item) => item !== id));
 
-    // Cloud DB write-through
-    if (user) {
+    // Cloud DB write-through (disabled in demo mode)
+    if (!isDemoMode && user) {
       deleteAssetFromCloud(id).catch((err) => {
         console.error('Cloud delete asset error:', err);
         setCloudSyncStatus('error');
@@ -3089,14 +3140,14 @@ export default function App() {
       'delete',
       `Asset ${target?.assetCode || id} Deleted`,
       `Removed "${target?.assetDescription || 'equipment'}" from active register`,
-      { assetCode: target?.assetCode, userName: currentIdentity }
+      { assetCode: target?.assetCode, userName: currentIdentity, skipPersistence: isDemoMode }
     );
     setSessionChanges((prev) => [logged, ...prev]);
   };
 
   // Quick update PPM
   const handleQuickUpdatePPM = (id: string, frequency: PPMFrequency, nextDue: string) => {
-    if (!requireAuth('update maintenance intervals')) return;
+    if (!requireAuthOrDemo('update maintenance intervals')) return;
     const target = assets.find((a) => a.id === id);
     setAssets((prev) =>
       prev.map((a) =>
@@ -3106,8 +3157,8 @@ export default function App() {
       )
     );
 
-    // Cloud DB write-through
-    if (user && target) {
+    // Cloud DB write-through (disabled in demo mode)
+    if (!isDemoMode && user && target) {
       saveAssetToCloud({
         ...target,
         ppmFrequency: frequency,
@@ -3124,7 +3175,7 @@ export default function App() {
       'update',
       `PPM Interval Updated: ${target?.assetCode || id}`,
       `Changed frequency to ${frequency} • Next inspection due: ${nextDue}`,
-      { assetCode: target?.assetCode, userName: currentIdentity }
+      { assetCode: target?.assetCode, userName: currentIdentity, skipPersistence: isDemoMode }
     );
     setSessionChanges((prev) => [logged, ...prev]);
   };
@@ -3143,7 +3194,7 @@ export default function App() {
     permitRequired?: string;
   }) => {
     if (selectedIds.length === 0) return;
-    if (!requireAuth('apply batch modifications')) return;
+    if (!requireAuthOrDemo('apply batch modifications')) return;
     const batchCount = selectedIds.length;
     const scores: Record<BSRIARisk, number> = { Critical: 5, High: 4, Medium: 3, Low: 1 };
     const updatedAssetsList = assets.map((a) => {
@@ -3184,7 +3235,7 @@ export default function App() {
     setAssets(updatedAssetsList);
     setSelectedIds([]);
 
-    if (user && changedItems.length > 0) {
+    if (!isDemoMode && user && changedItems.length > 0) {
       seedAssetsToCloud(changedItems, currentIdentity).catch((err) => {
         console.error('Cloud batch edit error:', err);
         setCloudSyncStatus('error');
@@ -3208,7 +3259,7 @@ export default function App() {
       changedParts.length > 0
         ? `Updated ${changedParts.join(' • ')} across ${batchCount} selected equipment assets`
         : `Updated properties across ${batchCount} selected equipment assets`,
-      { count: batchCount, userName: currentIdentity }
+      { count: batchCount, userName: currentIdentity, skipPersistence: isDemoMode }
     );
     setSessionChanges((prev) => [logged, ...prev]);
   };
@@ -3222,10 +3273,9 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [ppmCompletionNotice]);
 
-  // Open single-asset Mark PPM Done modal
+  // Open single-asset Mark PPM Done modal (enabled live in JAM College sandbox)
   const handleOpenSinglePpmComplete = useCallback(
     (asset: AssetItem, defaultPerformedBy?: string) => {
-      if (blockIfDemo(`mark PPM done for ${asset.assetCode}`)) return;
       setPpmCompletionTarget({
         mode: 'single',
         assets: [asset],
@@ -3234,17 +3284,16 @@ export default function App() {
         defaultPerformedBy: defaultPerformedBy || asset.assignedTo || currentIdentity,
       });
     },
-    [blockIfDemo, currentIdentity]
+    [currentIdentity]
   );
 
-  // Open grouped / bulk Mark PPM Done modal
+  // Open grouped / bulk Mark PPM Done modal (enabled live in JAM College sandbox)
   const handleOpenBulkPpmComplete = useCallback(
-    (target: PpmCompletionTarget, demoActionLabel: string) => {
-      if (blockIfDemo(demoActionLabel)) return;
+    (target: PpmCompletionTarget, _demoActionLabel: string) => {
       if (target.assets.length === 0) return;
       setPpmCompletionTarget(target);
     },
-    [blockIfDemo]
+    []
   );
 
   // Open grouped Mark PPM Done from a Monthly PPM Schedule servicing company group
@@ -3318,12 +3367,11 @@ export default function App() {
     [handleOpenBulkPpmComplete]
   );
 
-  // Persist single or grouped PPM completion, advance Next Due Dates, log maintenance history & sync to Firestore
+  // Persist single or grouped PPM completion, advance Next Due Dates, log maintenance history & sync to Firestore (in-memory in demo mode)
   const handleConfirmPpmCompletion = useCallback(
     (payload: CompletePpmPayload) => {
       if (payload.assetIds.length === 0) return;
-      if (blockIfDemo('mark PPMs as completed')) return;
-      if (!requireAuth('mark PPMs as completed')) return;
+      if (!requireAuthOrDemo('mark PPMs as completed')) return;
 
       const targetIdSet = new Set(payload.assetIds);
       const nowIso = new Date().toISOString();
@@ -3349,8 +3397,8 @@ export default function App() {
       // Clear completed items from Register multi-selection
       setSelectedIds((prev) => prev.filter((id) => !targetIdSet.has(id)));
 
-      // Quota-safe Firestore sync (writes only modified asset documents)
-      if (user) {
+      // Quota-safe Firestore sync (writes only modified asset documents, strictly disabled in demo mode)
+      if (!isDemoMode && user) {
         seedAssetsToCloud(changedItems, currentIdentity).catch((err) => {
           console.error('Cloud PPM completion sync error:', err);
           setCloudSyncStatus('error');
@@ -3369,7 +3417,7 @@ export default function App() {
           'update',
           `PPM Completed: ${single.assetCode}`,
           `Marked done on ${completedLabel} by ${payload.performedBy} (${payload.conditionFound}) • Next Due moved to ${nextDueLabel} (${modeLabel})${payload.workOrderNumber ? ` • WO: ${payload.workOrderNumber}` : ''}`,
-          { assetCode: single.assetCode, count: 1, userName: currentIdentity }
+          { assetCode: single.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
         );
         setSessionChanges((prev) => [logged, ...prev]);
         setPpmCompletionNotice({
@@ -3382,7 +3430,7 @@ export default function App() {
           'batch_edit',
           `Grouped PPM Completed (${changedItems.length} Assets)`,
           `Marked ${changedItems.length} assets done on ${completedLabel} by ${payload.performedBy} (${payload.conditionFound}) • Next Due Dates advanced (${modeLabel})${payload.workOrderNumber ? ` • WO: ${payload.workOrderNumber}` : ''}`,
-          { count: changedItems.length, userName: currentIdentity }
+          { count: changedItems.length, userName: currentIdentity, skipPersistence: isDemoMode }
         );
         setSessionChanges((prev) => [logged, ...prev]);
         setPpmCompletionNotice({
@@ -3392,7 +3440,7 @@ export default function App() {
         });
       }
     },
-    [assets, blockIfDemo, currentIdentity, requireAuth, user]
+    [assets, currentIdentity, isDemoMode, requireAuthOrDemo, user]
   );
 
   // Auto assign SFG20 standard PPM frequencies to specific or selected assets
@@ -3763,14 +3811,14 @@ export default function App() {
   // Batch delete assets
   const handleConfirmBatchDelete = () => {
     if (selectedIds.length === 0) return;
-    if (!requireAuth('batch delete assets')) return;
+    if (!requireAuthOrDemo('batch delete assets')) return;
     const count = selectedIds.length;
     const idsToDelete = [...selectedIds];
     setAssets((prev) => prev.filter((a) => !idsToDelete.includes(a.id)));
     setSelectedIds([]);
     setIsBatchDeleteConfirmOpen(false);
 
-    if (user) {
+    if (!isDemoMode && user) {
       idsToDelete.forEach((id) => {
         deleteAssetFromCloud(id).catch((err) =>
           console.error('Cloud batch delete error:', err)
@@ -3782,24 +3830,26 @@ export default function App() {
       'delete',
       `Batch Deleted ${count} Assets`,
       `Removed ${count} selected records from the estates database`,
-      { count, userName: currentIdentity }
+      { count, userName: currentIdentity, skipPersistence: isDemoMode }
     );
     setSessionChanges((prev) => [logged, ...prev]);
   };
 
   // Contractor Management Handlers
   const handleSaveContractor = (contractor: ContractorSupplier) => {
-    if (!requireAuth('save contractor details')) return;
+    if (!requireAuthOrDemo('save contractor details')) return;
     setContractors((prev) => {
       const exists = prev.some((c) => c.id === contractor.id);
       const updated = exists
         ? prev.map((c) => (c.id === contractor.id ? contractor : c))
         : [contractor, ...prev];
-      saveContractorsToStorage(updated);
+      if (!isDemoMode) {
+        saveContractorsToStorage(updated);
+      }
       return updated;
     });
 
-    if (user) {
+    if (!isDemoMode && user) {
       saveContractorToCloud(contractor, currentIdentity).catch((err) =>
         console.error('Cloud save contractor error:', err)
       );
@@ -3812,21 +3862,23 @@ export default function App() {
       'update',
       `Contractor Saved: ${contractor.companyName}`,
       `Trade: ${contractor.tradeCategory} • Status: ${contractor.status} • Emergency: ${contractor.emergencyPhone}`,
-      { userName: currentIdentity }
+      { userName: currentIdentity, skipPersistence: isDemoMode }
     );
     setSessionChanges((prev) => [logged, ...prev]);
   };
 
   const handleContractorStatusChange = (id: string, newStatus: ContractorStatus) => {
-    if (!requireAuth('update contractor status')) return;
+    if (!requireAuthOrDemo('update contractor status')) return;
     setContractors((prev) => {
       const updated = prev.map((c) => (c.id === id ? { ...c, status: newStatus, updatedAt: new Date().toISOString() } : c));
-      saveContractorsToStorage(updated);
+      if (!isDemoMode) {
+        saveContractorsToStorage(updated);
+      }
       return updated;
     });
 
     const target = contractors.find((c) => c.id === id);
-    if (user && target) {
+    if (!isDemoMode && user && target) {
       saveContractorToCloud({ ...target, status: newStatus, updatedAt: new Date().toISOString() }, currentIdentity).catch((err) =>
         console.error('Cloud contractor status error:', err)
       );
@@ -3836,23 +3888,25 @@ export default function App() {
       'update',
       `Contractor Status Changed: ${target?.companyName || id}`,
       `Status updated to "${newStatus}"`,
-      { userName: currentIdentity }
+      { userName: currentIdentity, skipPersistence: isDemoMode }
     );
     setSessionChanges((prev) => [logged, ...prev]);
   };
 
   const handleConfirmDeleteContractor = (contractorId?: string) => {
-    if (!requireAuth('remove contractor from directory')) return;
+    if (!requireAuthOrDemo('remove contractor from directory')) return;
     const target = deletingContractor || (contractorId ? contractors.find((c) => c.id === contractorId) : null);
     if (!target) return;
     setContractors((prev) => {
       const updated = prev.filter((c) => c.id !== target.id);
-      saveContractorsToStorage(updated);
+      if (!isDemoMode) {
+        saveContractorsToStorage(updated);
+      }
       return updated;
     });
     setDeletingContractor(null);
 
-    if (user) {
+    if (!isDemoMode && user) {
       deleteContractorFromCloud(target.id).catch((err) =>
         console.error('Cloud delete contractor error:', err)
       );
@@ -3862,7 +3916,7 @@ export default function App() {
       'delete',
       `Contractor Removed: ${target.companyName}`,
       `Trade: ${target.tradeCategory} • Account: ${target.accountNumber}`,
-      { userName: currentIdentity }
+      { userName: currentIdentity, skipPersistence: isDemoMode }
     );
     setSessionChanges((prev) => [logged, ...prev]);
   };
@@ -3974,19 +4028,21 @@ export default function App() {
     setActiveView('table');
   };
 
-  // Callouts & Breakdown Defect Log Handlers
+  // Callouts & Breakdown Defect Log Handlers (in-memory interactive in demo sandbox)
   const handleSaveCallout = (callout: CalloutRecord) => {
-    if (!requireAuth('save contractor callout record')) return;
+    if (!requireAuthOrDemo('save contractor callout record')) return;
     setCallouts((prev) => {
       const exists = prev.some((c) => c.id === callout.id);
       const updated = exists
         ? prev.map((c) => (c.id === callout.id ? callout : c))
         : [callout, ...prev];
-      saveCalloutsToStorage(updated);
+      if (!isDemoMode) {
+        saveCalloutsToStorage(updated);
+      }
       return updated;
     });
 
-    if (user) {
+    if (!isDemoMode && user) {
       saveCalloutToCloud(callout, currentIdentity).catch((err) => {
         console.error('Cloud save callout error:', err);
         setCloudSyncStatus('error');
@@ -4001,17 +4057,19 @@ export default function App() {
       'update',
       `Callout ${callout.referenceNumber} ${callout.status === 'closed' ? 'Closed' : callout.status === 'ongoing' ? 'Ongoing Defect' : 'Dispatched'}`,
       `${callout.assetCode} • ${callout.contractorName} • ${callout.defectDescription}`,
-      { userName: currentIdentity }
+      { userName: currentIdentity, skipPersistence: isDemoMode }
     );
     setSessionChanges((prev) => [logged, ...prev]);
   };
 
   const handleDeleteCallout = (id: string) => {
-    if (!requireAuth('delete callout record')) return;
+    if (!requireAuthOrDemo('delete callout record')) return;
     const target = callouts.find((c) => c.id === id);
     setCallouts((prev) => {
       const updated = prev.filter((c) => c.id !== id);
-      saveCalloutsToStorage(updated);
+      if (!isDemoMode) {
+        saveCalloutsToStorage(updated);
+      }
       return updated;
     });
 
@@ -4022,7 +4080,7 @@ export default function App() {
       setCalloutToUpdate(null);
     }
 
-    if (user) {
+    if (!isDemoMode && user) {
       deleteCalloutFromCloud(id).catch((err) => {
         console.error('Cloud delete callout error:', err);
         setCloudSyncStatus('error');
@@ -4035,7 +4093,7 @@ export default function App() {
         'delete',
         `Callout ${target.referenceNumber} Deleted`,
         `Removed callout for ${target.assetCode} (${target.contractorName})`,
-        { userName: currentIdentity }
+        { userName: currentIdentity, skipPersistence: isDemoMode }
       );
       setSessionChanges((prev) => [logged, ...prev]);
     }
@@ -4043,11 +4101,13 @@ export default function App() {
 
   const handleResetCalloutsToSample = () => {
     if (!requireAuth('reset reactive callouts')) return;
-    clearPurgedSentinel();
+    // Strictly prevent JAM College sample callouts from ever being injected into other companies
+    if (activeCompanyId !== DEFAULT_COMPANY_ID) return;
+    clearPurgedSentinel(activeCompanyId);
     setCallouts(INITIAL_GOODENOUGH_CALLOUTS);
-    saveCalloutsToStorage(INITIAL_GOODENOUGH_CALLOUTS);
+    saveCalloutsToStorage(INITIAL_GOODENOUGH_CALLOUTS, activeCompanyId);
     if (user) {
-      seedCalloutsToCloud(INITIAL_GOODENOUGH_CALLOUTS, currentIdentity).catch((err) => {
+      seedCalloutsToCloud(INITIAL_GOODENOUGH_CALLOUTS, currentIdentity, activeCompanyId).catch((err) => {
         console.warn('Reset callouts to cloud error:', err);
       });
     }
@@ -4061,21 +4121,20 @@ export default function App() {
   };
 
   const handleOpenNewCalloutForAsset = (assetId: string) => {
-    if (blockIfDemo('log a new reactive maintenance callout')) return;
     setPreselectedAssetIdForCallout(assetId);
     setIsNewCalloutOpen(true);
   };
 
-  // Private Per-User Personal Job Tracker Handlers (strictly excluded from shared Change Log)
+  // Private Per-User Personal Job Tracker Handlers (interactive in-memory in demo sandbox)
   const handleOpenNewPersonalJob = (stage: PersonalJobStage = 'aware') => {
-    if (!requireAuth('add a personal job')) return;
+    if (!requireAuthOrDemo('add a personal job')) return;
     setPersonalJobToEdit(null);
     setPersonalJobDefaultStage(stage);
     setIsPersonalJobModalOpen(true);
   };
 
   const handleOpenEditPersonalJob = (job: PersonalJob) => {
-    if (!requireAuth('edit your personal job')) return;
+    if (!requireAuthOrDemo('edit your personal job')) return;
     setPersonalJobToEdit(job);
     setPersonalJobDefaultStage(job.stage);
     setIsPersonalJobModalOpen(true);
@@ -4092,8 +4151,8 @@ export default function App() {
     linkedAssetCode?: string;
     linkedBuilding?: string;
   }) => {
-    if (!user) return;
-    const ownerUid = user.uid;
+    const ownerUid = isDemoMode ? DEMO_USER_ID : user?.uid;
+    if (!ownerUid) return;
     const nowIso = new Date().toISOString();
     const existing = jobData.id ? personalJobs.find((j) => j.id === jobData.id) : undefined;
 
@@ -4124,11 +4183,13 @@ export default function App() {
         ? prev.map((j) => (j.id === jobRecord.id ? jobRecord : j))
         : [jobRecord, ...prev];
       const sorted = sortPersonalJobs(updated);
-      savePersonalJobsForUser(ownerUid, sorted);
+      if (!isDemoMode) {
+        savePersonalJobsForUser(ownerUid, sorted);
+      }
       return sorted;
     });
 
-    if (cloudSyncStatus !== 'quota_exceeded') {
+    if (!isDemoMode && user && cloudSyncStatus !== 'quota_exceeded') {
       savePersonalJobToCloud(jobRecord, ownerUid).catch((err) => {
         if (isFirestoreQuotaError(err)) {
           setCloudSyncStatus('quota_exceeded');
@@ -4140,9 +4201,8 @@ export default function App() {
   };
 
   const handleMovePersonalJobStage = (jobId: string, nextStage: PersonalJobStage) => {
-    if (blockIfDemo('move a personal job to another stage')) return;
-    if (!user) return;
-    const ownerUid = user.uid;
+    const ownerUid = isDemoMode ? DEMO_USER_ID : user?.uid;
+    if (!ownerUid) return;
     const target = personalJobs.find((j) => j.id === jobId && j.ownerUid === ownerUid);
     if (!target || target.stage === nextStage) return;
 
@@ -4156,11 +4216,13 @@ export default function App() {
 
     setPersonalJobs((prev) => {
       const sorted = sortPersonalJobs(prev.map((j) => (j.id === jobId ? updatedJob : j)));
-      savePersonalJobsForUser(ownerUid, sorted);
+      if (!isDemoMode) {
+        savePersonalJobsForUser(ownerUid, sorted);
+      }
       return sorted;
     });
 
-    if (cloudSyncStatus !== 'quota_exceeded') {
+    if (!isDemoMode && user && cloudSyncStatus !== 'quota_exceeded') {
       savePersonalJobToCloud(updatedJob, ownerUid).catch((err) => {
         if (isFirestoreQuotaError(err)) {
           setCloudSyncStatus('quota_exceeded');
@@ -4172,16 +4234,17 @@ export default function App() {
   };
 
   const handleDeletePersonalJob = (jobId: string) => {
-    if (blockIfDemo('delete a personal job')) return;
-    if (!user) return;
-    const ownerUid = user.uid;
+    const ownerUid = isDemoMode ? DEMO_USER_ID : user?.uid;
+    if (!ownerUid) return;
     setPersonalJobs((prev) => {
       const updated = prev.filter((j) => j.id !== jobId);
-      savePersonalJobsForUser(ownerUid, updated);
+      if (!isDemoMode) {
+        savePersonalJobsForUser(ownerUid, updated);
+      }
       return updated;
     });
 
-    if (cloudSyncStatus !== 'quota_exceeded') {
+    if (!isDemoMode && user && cloudSyncStatus !== 'quota_exceeded') {
       deletePersonalJobFromCloud(jobId).catch((err) => {
         if (isFirestoreQuotaError(err)) {
           setCloudSyncStatus('quota_exceeded');
@@ -4193,10 +4256,12 @@ export default function App() {
   };
 
   const handleAddExamplePersonalJobs = () => {
-    if (!requireAuth('add example personal jobs')) return;
-    if (!user) return;
-    const ownerUid = user.uid;
-    markPersonalJobExamplesSeeded(ownerUid);
+    if (!requireAuthOrDemo('add example personal jobs')) return;
+    const ownerUid = isDemoMode ? DEMO_USER_ID : user?.uid;
+    if (!ownerUid) return;
+    if (!isDemoMode) {
+      markPersonalJobExamplesSeeded(ownerUid);
+    }
 
     const examples = generateRandomExamplePersonalJobs({
       ownerUid,
@@ -4208,11 +4273,13 @@ export default function App() {
 
     setPersonalJobs((prev) => {
       const sorted = sortPersonalJobs([...examples, ...prev]);
-      savePersonalJobsForUser(ownerUid, sorted);
+      if (!isDemoMode) {
+        savePersonalJobsForUser(ownerUid, sorted);
+      }
       return sorted;
     });
 
-    if (cloudSyncStatus !== 'quota_exceeded') {
+    if (!isDemoMode && user && cloudSyncStatus !== 'quota_exceeded') {
       seedPersonalJobsToCloud(examples, ownerUid).catch((err) => {
         if (isFirestoreQuotaError(err)) {
           setCloudSyncStatus('quota_exceeded');
@@ -4230,21 +4297,22 @@ export default function App() {
     }
   };
 
-  // Enter Interactive Live Demo (Goodenough College Read-Only Showcase)
+  // Enter Interactive Live Demo (JAM College Full Interactive Sandbox & 8-Step Guided Walkthrough)
   const handleEnterDemoMode = useCallback((initialView?: LandingDemoTargetView) => {
     const bundle = buildGoodenoughDemoBundle();
-    const targetView: LandingDemoTargetView = initialView || 'table';
+    const targetView: LandingDemoTargetView = initialView || 'home';
     const matchingStepIndex = DEMO_TOUR_STEPS.findIndex((s) => s.targetView === targetView);
     setIsDemoMode(true);
     setAssets(bundle.assets);
     setContractors(bundle.contractors);
     setCallouts(bundle.callouts);
     setPersonalJobs(bundle.personalJobs);
+    setSessionChanges(bundle.changeLogs);
     setSelectedIds([]);
     setFilters(INITIAL_FILTERS);
     setActiveView(targetView);
     setDemoTourStepIndex(matchingStepIndex >= 0 ? matchingStepIndex : 0);
-    setIsDemoTourOpen(targetView !== 'home');
+    setIsDemoTourOpen(true);
     setDemoReadOnlyAction(null);
     setIsRequestAccessOpen(false);
     setEditingAsset(null);
@@ -4254,9 +4322,27 @@ export default function App() {
     setViewingCalloutDetail(null);
     setIsEmergencyDirectoryOpen(false);
     setQrStickerAssets(null);
+    setPpmCompletionNotice(null);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
+  }, []);
+
+  // Reset JAM College live sandbox data cleanly in-memory without exiting demo mode
+  const handleResetDemoSandbox = useCallback(() => {
+    const bundle = buildGoodenoughDemoBundle();
+    setAssets(bundle.assets);
+    setContractors(bundle.contractors);
+    setCallouts(bundle.callouts);
+    setPersonalJobs(bundle.personalJobs);
+    setSessionChanges(bundle.changeLogs);
+    setSelectedIds([]);
+    setFilters(INITIAL_FILTERS);
+    setPpmCompletionNotice({
+      count: 0,
+      headline: 'JAM College Sandbox Reset',
+      detail: 'All assets, PPM schedules, callouts, jobs, and audit logs have been restored to the fresh showcase baseline.',
+    });
   }, []);
 
   // Exit Interactive Live Demo and restore clean local state
@@ -4281,6 +4367,7 @@ export default function App() {
     setContractors(loadStoredContractors(activeCompanyId));
     setCallouts(loadCalloutsFromStorage(activeCompanyId));
     setPersonalJobs(user ? loadPersonalJobsForUser(user.uid, activeCompanyId) : []);
+    setSessionChanges(loadSessionChanges(activeCompanyId));
   }, [activeCompanyId, user]);
 
   // Guided Tour step selection & interactive showcase shortcuts
@@ -4303,7 +4390,7 @@ export default function App() {
       setDemoTourStepIndex(matchingStepIndex);
     } else {
       setDemoTourStepIndex(0);
-      setActiveView('table');
+      setActiveView('home');
     }
     setIsDemoTourOpen(true);
   }, [isDemoTourOpen, activeView]);
@@ -4316,9 +4403,23 @@ export default function App() {
           assets.find((a) => !a.isVirtualParent);
         if (sampleAsset) {
           setViewingPassportAsset(sampleAsset);
-        } else if (!blockIfDemo('register a new equipment asset')) {
+        } else {
           setActiveView('table');
           setIsNewAssetOpen(true);
+        }
+      } else if (actionId === 'open-qr-stickers') {
+        const sampleBatch = assets.filter((a) => !a.isVirtualParent).slice(0, 12);
+        setQrStickerAssets(sampleBatch.length > 0 ? sampleBatch : assets);
+      } else if (actionId === 'try-complete-ppm') {
+        const dueAsset =
+          assets.find(
+            (a) =>
+              !a.isVirtualParent &&
+              Boolean(a.nextDueDate) &&
+              a.nextDueDate !== 'Unscheduled'
+          ) || assets.find((a) => !a.isVirtualParent);
+        if (dueAsset) {
+          handleOpenSinglePpmComplete(dueAsset);
         }
       } else if (actionId === 'export-ppm-schedule') {
         void handleExportPpmSchedule();
@@ -4331,18 +4432,33 @@ export default function App() {
           callouts[0];
         if (sampleCallout) {
           setViewingCalloutDetail(sampleCallout);
-        } else if (!blockIfDemo('log a reactive maintenance callout')) {
+        } else {
           setActiveView('callouts');
           setIsNewCalloutOpen(true);
         }
+      } else if (actionId === 'open-new-callout') {
+        setActiveView('callouts');
+        setPreselectedAssetIdForCallout(undefined);
+        setIsNewCalloutOpen(true);
       } else if (actionId === 'open-new-personal-job') {
         setActiveView('my-jobs');
         handleOpenNewPersonalJob('aware');
+      } else if (actionId === 'open-standards-guide') {
+        setIsFrameworkGuideOpen(true);
+      } else if (actionId === 'open-user-guide') {
+        setIsUserGuideOpen(true);
       } else if (actionId === 'download-compliance-pdf' || actionId === 'download-sample-pdf') {
         void handleExportPdf();
       }
     },
-    [assets, callouts, blockIfDemo, handleExportPpmSchedule, handleExportPdf, handleOpenNewPersonalJob]
+    [
+      assets,
+      callouts,
+      handleOpenSinglePpmComplete,
+      handleExportPpmSchedule,
+      handleExportPdf,
+      handleOpenNewPersonalJob,
+    ]
   );
 
   // Memoized derived badge counts & stable references for React.memo child views
@@ -4370,9 +4486,8 @@ export default function App() {
   );
 
   const handleOpenNewAssetModal = useCallback(() => {
-    if (blockIfDemo('register a new equipment asset')) return;
     setIsNewAssetOpen(true);
-  }, [blockIfDemo]);
+  }, []);
 
   const handleOpenUploadModal = useCallback(() => {
     if (blockIfDemo('import an Excel asset register')) return;
@@ -4397,14 +4512,12 @@ export default function App() {
   const handleOpenUserGuideModal = useCallback(() => setIsUserGuideOpen(true), []);
 
   const handleOpenBatchEditModal = useCallback(() => {
-    if (blockIfDemo('batch edit selected assets')) return;
     setIsBatchOpen(true);
-  }, [blockIfDemo]);
+  }, []);
 
   const handleOpenBatchDeleteModal = useCallback(() => {
-    if (blockIfDemo('batch delete selected assets')) return;
     setIsBatchDeleteConfirmOpen(true);
-  }, [blockIfDemo]);
+  }, []);
 
   const handleClearAssetSelection = useCallback(() => setSelectedIds([]), []);
 
@@ -4433,15 +4546,14 @@ export default function App() {
   }, [assets, selectedIds, handleCompleteTableSelectedPpms]);
 
   const handleCloneSelectedAssets = useCallback(() => {
-    if (blockIfDemo('clone selected equipment assets')) return;
     const selectedSet = new Set(selectedIds);
     const selected = assets.filter((a) => selectedSet.has(a.id));
     if (selected.length > 0) setAssetsToClone(selected);
-  }, [assets, selectedIds, blockIfDemo]);
+  }, [assets, selectedIds]);
 
   const handleHeaderSetActiveView = useCallback(
     (nextView: typeof activeView) => {
-      if (isDemoMode && (nextView === 'companies' || nextView === 'users' || nextView === 'changelog')) return;
+      if (isDemoMode && (nextView === 'companies' || nextView === 'users')) return;
       if (nextView === 'companies' && (!user || !isSuperAdmin)) return;
       if (nextView === 'users' && (!user || !isAdmin)) return;
       setActiveView(nextView);
@@ -4475,25 +4587,17 @@ export default function App() {
 
   const handleResetAssetFilters = useCallback(() => setFilters(INITIAL_FILTERS), []);
 
-  const handleEditAssetFromTable = useCallback(
-    (asset: AssetItem) => {
-      if (blockIfDemo(`edit asset ${asset.assetCode}`)) return;
-      setEditingAsset(asset);
-    },
-    [blockIfDemo]
-  );
+  const handleEditAssetFromTable = useCallback((asset: AssetItem) => {
+    setEditingAsset(asset);
+  }, []);
 
   const handleOpenSingleQrSticker = useCallback((asset: AssetItem) => setQrStickerAssets([asset]), []);
   const handleOpenBatchQrStickers = useCallback((batch: AssetItem[]) => setQrStickerAssets(batch), []);
   const handleOpenAssetPassport = useCallback((asset: AssetItem) => setViewingPassportAsset(asset), []);
 
-  const handleOpenCloneAssets = useCallback(
-    (batch: AssetItem[]) => {
-      if (blockIfDemo('clone equipment assets')) return;
-      setAssetsToClone(batch);
-    },
-    [blockIfDemo]
-  );
+  const handleOpenCloneAssets = useCallback((batch: AssetItem[]) => {
+    setAssetsToClone(batch);
+  }, []);
 
   const handleOpenCalloutDetail = useCallback((callout: CalloutRecord) => setViewingCalloutDetail(callout), []);
   const handleOpenContractorPassport = useCallback(
@@ -4502,27 +4606,18 @@ export default function App() {
   );
 
   const handleOpenNewContractorModal = useCallback(() => {
-    if (blockIfDemo('add a new approved contractor')) return;
     setContractorToEdit(null);
     setIsContractorModalOpen(true);
-  }, [blockIfDemo]);
+  }, []);
 
-  const handleEditContractorFromView = useCallback(
-    (contractor: ContractorSupplier) => {
-      if (blockIfDemo(`edit contractor ${contractor.companyName}`)) return;
-      setContractorToEdit(contractor);
-      setIsContractorModalOpen(true);
-    },
-    [blockIfDemo]
-  );
+  const handleEditContractorFromView = useCallback((contractor: ContractorSupplier) => {
+    setContractorToEdit(contractor);
+    setIsContractorModalOpen(true);
+  }, []);
 
-  const handleDeleteContractorFromView = useCallback(
-    (contractor: ContractorSupplier) => {
-      if (blockIfDemo(`remove contractor ${contractor.companyName}`)) return;
-      setDeletingContractor(contractor);
-    },
-    [blockIfDemo]
-  );
+  const handleDeleteContractorFromView = useCallback((contractor: ContractorSupplier) => {
+    setDeletingContractor(contractor);
+  }, []);
 
   const handleOpenEmergencyDirectory = useCallback(() => setIsEmergencyDirectoryOpen(true), []);
 
@@ -4613,7 +4708,7 @@ export default function App() {
         actionDescription="access the Estates CAFM portal"
         teamMembers={teamMembers}
         accessRevokedMessage={accessRevokedMessage}
-        onEnterDemoMode={() => handleEnterDemoMode('table')}
+        onEnterDemoMode={() => handleEnterDemoMode('home')}
         onBackToOverview={() => {
           setAccessRevokedMessage(null);
           setPreAuthView('landing');
@@ -4636,6 +4731,7 @@ export default function App() {
           totalTourSteps={DEMO_TOUR_STEPS.length}
           isTourOpen={isDemoTourOpen}
           onToggleTour={handleToggleGuidedTour}
+          onResetDemo={handleResetDemoSandbox}
           onOpenRequestAccess={() => setIsRequestAccessOpen(true)}
           onExitDemo={handleExitDemoMode}
         />
@@ -4734,6 +4830,7 @@ export default function App() {
         <Suspense fallback={<ViewLoadingFallback />}>
         {activeView === 'home' ? (
           <HomeOverviewView
+            key={`home-${activeCompanyId}`}
             assets={assets}
             contractors={contractors}
             callouts={callouts}
@@ -4752,7 +4849,6 @@ export default function App() {
             }}
             onOpenNewAsset={handleOpenNewAssetModal}
             onOpenNewCallout={() => {
-              if (blockIfDemo('log a new reactive maintenance callout')) return;
               setPreselectedAssetIdForCallout(undefined);
               setIsNewCalloutOpen(true);
             }}
@@ -4767,6 +4863,7 @@ export default function App() {
           />
         ) : activeView === 'ppm-schedule' ? (
           <MonthlyPpmScheduleView
+            key={`ppm-${activeCompanyId}`}
             assets={assets}
             contractors={contractors}
             buildings={buildings}
@@ -4828,6 +4925,7 @@ export default function App() {
             )}
 
             <ContractorsView
+              key={`contractors-${activeCompanyId}`}
               contractors={contractors}
               assets={assets}
               onOpenNewContractor={handleOpenNewContractorModal}
@@ -4843,25 +4941,27 @@ export default function App() {
           </>
         ) : activeView === 'callouts' ? (
           <CalloutLogView
+            key={`callouts-${activeCompanyId}`}
             callouts={callouts}
             onOpenNewCallout={() => {
-              if (blockIfDemo('log a new reactive maintenance callout')) return;
               setPreselectedAssetIdForCallout(undefined);
               setIsNewCalloutOpen(true);
             }}
             onOpenUpdateModal={(c) => {
-              if (blockIfDemo(`update callout ${c.referenceNumber}`)) return;
               setCalloutToUpdate(c);
             }}
             onOpenDetailModal={(c) => setViewingCalloutDetail(c)}
             onDeleteCallout={handleDeleteCallout}
-            onResetSampleCallouts={handleResetCalloutsToSample}
+            onResetSampleCallouts={
+              activeCompanyId === DEFAULT_COMPANY_ID ? handleResetCalloutsToSample : undefined
+            }
             contractors={contractors}
             assets={assets}
             buildings={buildings}
           />
         ) : activeView === 'my-jobs' ? (
           <PersonalJobTrackerView
+            key={`my-jobs-${activeCompanyId}`}
             jobs={personalJobs}
             assets={assets}
             currentUserDisplayName={currentUserDisplayName}
@@ -5178,6 +5278,7 @@ export default function App() {
           <>
             {/* Filter Toolbar */}
             <FilterToolbar
+              key={`filter-toolbar-${activeCompanyId}`}
               filters={filters}
               onFilterChange={setFilters}
               onResetFilters={handleResetAssetFilters}
@@ -5194,6 +5295,7 @@ export default function App() {
 
             {/* Interactive Data Table */}
             <AssetTable
+              key={`asset-table-${activeCompanyId}`}
               assets={filteredAssets}
               selectedIds={selectedIds}
               totalAssetsCount={assets.length}
@@ -5223,6 +5325,7 @@ export default function App() {
         ) : (
           <>
             <SummaryCards
+              key={`summary-${activeCompanyId}`}
               stats={summaryStats}
               assets={assets}
               buildings={buildings}
@@ -5268,8 +5371,8 @@ export default function App() {
             <span className="text-slate-600">·</span>
             <FooterClock />
             <span className="text-slate-600">·</span>
-            <span className={isDemoMode ? 'text-sky-300' : 'text-emerald-300'}>
-              {isDemoMode ? 'Read-Only Interactive Demo' : 'Storage Synced'}
+            <span className={isDemoMode ? 'text-orange-300' : 'text-emerald-300'}>
+              {isDemoMode ? 'Interactive JAM College Sandbox · Resets on Exit' : 'Storage Synced'}
             </span>
           </div>
         </div>
@@ -5329,7 +5432,6 @@ export default function App() {
             onOpenCalloutModal={(callout) => setViewingCalloutDetail(callout)}
             onLogNewCallout={(asset) => handleOpenNewCalloutForAsset(asset.id)}
             onOpenFullEditor={(asset) => {
-              if (blockIfDemo(`edit asset ${asset.assetCode}`)) return;
               handleClosePassport();
               setEditingAsset(asset);
             }}
@@ -5459,7 +5561,6 @@ export default function App() {
             assets={assets}
             onClose={() => setViewingContractorPassport(null)}
             onEdit={(contractor) => {
-              if (blockIfDemo(`edit contractor ${contractor.companyName}`)) return;
               setViewingContractorPassport(null);
               setContractorToEdit(contractor);
               setIsContractorModalOpen(true);
@@ -5592,7 +5693,6 @@ export default function App() {
             onClose={() => setViewingCalloutDetail(null)}
             callout={viewingCalloutDetail}
             onOpenUpdateModal={(c) => {
-              if (blockIfDemo(`update callout ${c.referenceNumber}`)) return;
               setViewingCalloutDetail(null);
               setCalloutToUpdate(c);
             }}

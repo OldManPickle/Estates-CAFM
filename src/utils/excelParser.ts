@@ -4,6 +4,7 @@ import { toNaturalLanguageSystem } from './assetSystems';
 import { getSFG20Meaning, getSFG20Code, inferSFG20Code, inferSFG20Frequency, formatSFG20Label } from './sfg20Codes';
 import { parseScheduleDate, calculateDefaultNextDueDate } from './dateUtils';
 import { sanitizeAssignedContractor } from './storage';
+import { DEFAULT_COMPANY_ID, getActiveCompanyId } from './companyContext';
 
 export interface ParseResult {
   assets: AssetItem[];
@@ -179,8 +180,10 @@ export async function parseExcelFile(file: File): Promise<ParseResult> {
         const colPermit = findCol(['Permit Required', 'Permit', 'Access Requirement', 'Safety Permit']);
         const colNotes = findCol(['Notes', 'Maintenance Notes', 'Comments', 'Remarks']);
 
+        const isDefaultCompany = getActiveCompanyId() === DEFAULT_COMPANY_ID;
         const parsedAssets: AssetItem[] = rawRows.map((row, index) => {
-          const rawCode = colAssetCode && row[colAssetCode] ? String(row[colAssetCode]).trim() : `GC-ASSET-${String(index + 1).padStart(4, '0')}`;
+          const defaultCodePrefix = isDefaultCompany ? 'GC-ASSET' : 'AST';
+          const rawCode = colAssetCode && row[colAssetCode] ? String(row[colAssetCode]).trim() : `${defaultCodePrefix}-${String(index + 1).padStart(4, '0')}`;
           const rawDesc = colAssetDesc && row[colAssetDesc] ? String(row[colAssetDesc]).trim() : `Unspecified Asset #${index + 1}`;
           
           let rawBuilding = colBuilding && row[colBuilding] ? String(row[colBuilding]).trim() : '';
@@ -190,13 +193,16 @@ export async function parseExcelFile(file: File): Promise<ParseResult> {
           const rawBldgLower = rawBuilding.toLowerCase();
           const rawLocLower = rawLocation.toLowerCase();
 
-          // Normalize London House Kitchen variations: Building is 'London House', Location is 'London House Kitchen'
+          // Legacy London House Kitchen normalization applies strictly to the primary default company
           if (
-            rawBldgLower === 'goodenough college london house kitchen' ||
-            rawBldgLower === 'lh kitchen' ||
-            rawBldgLower === 'kitchen' ||
-            rawBldgLower === 'london house - kitchen' ||
-            rawBldgLower === 'london house kitchen'
+            isDefaultCompany &&
+            (
+              rawBldgLower === 'goodenough college london house kitchen' ||
+              rawBldgLower === 'lh kitchen' ||
+              rawBldgLower === 'kitchen' ||
+              rawBldgLower === 'london house - kitchen' ||
+              rawBldgLower === 'london house kitchen'
+            )
           ) {
             rawBuilding = 'London House';
             if (!rawLocation) {
@@ -206,23 +212,23 @@ export async function parseExcelFile(file: File): Promise<ParseResult> {
 
           // Data sanitization requirement: handle blank Building or Location
           if (!rawBuilding) {
-            if (rawLocLower.includes('kitchen') || rawDescLower.includes('oven') || rawDescLower.includes('cooker') || rawDescLower.includes('dishwasher') || rawDescLower.includes('rational') || rawDescLower.includes('hobart')) {
+            if (isDefaultCompany && (rawLocLower.includes('kitchen') || rawDescLower.includes('oven') || rawDescLower.includes('cooker') || rawDescLower.includes('dishwasher') || rawDescLower.includes('rational') || rawDescLower.includes('hobart'))) {
               rawBuilding = 'London House';
               if (!rawLocation) rawLocation = 'London House Kitchen';
             } else {
-              rawBuilding = 'Estate Overheads';
+              rawBuilding = isDefaultCompany ? 'Estate Overheads' : 'Unassigned';
               sanitizedBuildingCount++;
             }
           }
           // Data sanitization requirement: handle blank or legacy 'Estate Overheads' in Location
           if (!rawLocation || rawLocation.toLowerCase() === 'estate overheads' || rawLocation.toLowerCase() === 'estate overhead') {
-            if (rawBuilding === 'London House' && (rawLocLower.includes('kitchen') || rawDescLower.includes('oven') || rawDescLower.includes('cooker') || rawDescLower.includes('dish') || rawDescLower.includes('rational') || rawDescLower.includes('hobart'))) {
+            if (isDefaultCompany && rawBuilding === 'London House' && (rawLocLower.includes('kitchen') || rawDescLower.includes('oven') || rawDescLower.includes('cooker') || rawDescLower.includes('dish') || rawDescLower.includes('rational') || rawDescLower.includes('hobart'))) {
               rawLocation = 'London House Kitchen';
             } else if (rawBuilding && rawBuilding !== 'Estate Overheads' && rawBuilding !== 'Unassigned') {
               rawLocation = `${rawBuilding} - General`;
               sanitizedLocationCount++;
             } else {
-              rawLocation = 'Campus General';
+              rawLocation = isDefaultCompany ? 'Campus General' : 'General Area';
               sanitizedLocationCount++;
             }
           }

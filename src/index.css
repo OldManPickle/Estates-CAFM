@@ -252,12 +252,16 @@
 }
 
 .ppm-overdue-pulse {
+  position: relative;
+  overflow: hidden;
   animation: ppmOverdueBreath 2.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
   transition:
-    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 0.18s ease,
-    border-color 0.18s ease,
-    color 0.18s ease;
+    transform 0.22s cubic-bezier(0.2, 0, 0, 1),
+    background-color 0.2s cubic-bezier(0.2, 0, 0, 1),
+    border-color 0.2s cubic-bezier(0.2, 0, 0, 1),
+    color 0.2s cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 0.22s cubic-bezier(0.2, 0, 0, 1);
+  will-change: transform, box-shadow;
 }
 
 .dark .ppm-overdue-pulse {
@@ -265,7 +269,22 @@
 }
 
 .ppm-overdue-pulse:hover {
-  transform: translateY(-0.5px);
+  transform: translateY(-1.5px) scale(1.025);
+  box-shadow:
+    0 5px 12px -3px rgba(225, 29, 72, 0.28),
+    0 2px 5px -2px rgba(225, 29, 72, 0.16),
+    0 0 0 1px rgba(225, 29, 72, 0.18);
+}
+
+.dark .ppm-overdue-pulse:hover {
+  box-shadow:
+    0 6px 14px -3px rgba(244, 63, 94, 0.36),
+    0 2px 6px -2px rgba(0, 0, 0, 0.4),
+    0 0 0 1px rgba(244, 63, 94, 0.32);
+}
+
+.ppm-overdue-pulse:active {
+  transform: translateY(0) scale(0.985);
 }
 
 .ppm-overdue-icon-pulse {
@@ -274,12 +293,35 @@
 }
 
 .ppm-due-soon-pulse {
+  position: relative;
+  overflow: hidden;
   animation: ppmDueSoonBreath 3.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
   transition:
-    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 0.18s ease,
-    border-color 0.18s ease,
-    color 0.18s ease;
+    transform 0.22s cubic-bezier(0.2, 0, 0, 1),
+    background-color 0.2s cubic-bezier(0.2, 0, 0, 1),
+    border-color 0.2s cubic-bezier(0.2, 0, 0, 1),
+    color 0.2s cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 0.22s cubic-bezier(0.2, 0, 0, 1);
+  will-change: transform, box-shadow;
+}
+
+.ppm-due-soon-pulse:hover {
+  transform: translateY(-1.5px) scale(1.025);
+  box-shadow:
+    0 5px 12px -3px rgba(217, 119, 6, 0.26),
+    0 2px 5px -2px rgba(217, 119, 6, 0.14),
+    0 0 0 1px rgba(217, 119, 6, 0.2);
+}
+
+.dark .ppm-due-soon-pulse:hover {
+  box-shadow:
+    0 6px 14px -3px rgba(245, 158, 11, 0.32),
+    0 2px 6px -2px rgba(0, 0, 0, 0.4),
+    0 0 0 1px rgba(245, 158, 11, 0.28);
+}
+
+.ppm-due-soon-pulse:active {
+  transform: translateY(0) scale(0.985);
 }
 
 .ppm-overdue-banner-pulse {
@@ -290,18 +332,172 @@
     box-shadow 0.2s ease;
 }
 
-.compliance-status-badge {
-  animation: complianceStatusEnter 0.2s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+/* Material Design 3 Elevated Hover Micro-Interactions for Compliance Status Badges & Risk Score Indicators */
+.compliance-status-badge,
+.risk-score-indicator {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  animation: complianceStatusEnter 0.22s cubic-bezier(0.2, 0, 0, 1) backwards;
   transition:
-    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 0.18s ease,
-    border-color 0.18s ease,
-    color 0.18s ease,
-    box-shadow 0.18s ease;
+    transform 0.22s cubic-bezier(0.2, 0, 0, 1),
+    background-color 0.2s cubic-bezier(0.2, 0, 0, 1),
+    border-color 0.2s cubic-bezier(0.2, 0, 0, 1),
+    color 0.2s cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 0.22s cubic-bezier(0.2, 0, 0, 1),
+    filter 0.2s cubic-bezier(0.2, 0, 0, 1);
+  will-change: transform, box-shadow;
+}
+
+.compliance-status-badge::after,
+.risk-score-indicator::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.34) 50%,
+    transparent 80%
+  );
+  transform: translateX(-135%) skewX(-16deg);
+  transition: transform 0.52s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.dark .compliance-status-badge::after,
+.dark .risk-score-indicator::after {
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.16) 50%,
+    transparent 80%
+  );
+}
+
+.compliance-status-badge:hover::after,
+.risk-score-indicator:hover::after {
+  transform: translateX(135%) skewX(-16deg);
 }
 
 .compliance-status-badge:hover {
-  transform: translateY(-0.5px);
+  transform: translateY(-1.5px) scale(1.03);
+  box-shadow:
+    0 5px 12px -3px rgba(15, 23, 42, 0.14),
+    0 2px 5px -2px rgba(15, 23, 42, 0.08);
+}
+
+.dark .compliance-status-badge:hover {
+  box-shadow:
+    0 6px 14px -3px rgba(0, 0, 0, 0.48),
+    0 2px 6px -2px rgba(0, 0, 0, 0.3);
+}
+
+.compliance-status-badge:active,
+.risk-score-indicator:active {
+  transform: translateY(0) scale(0.98);
+  transition-duration: 0.1s;
+}
+
+.compliance-status-badge svg,
+.risk-score-indicator svg {
+  transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.compliance-status-badge:hover svg,
+.risk-score-indicator:hover svg {
+  transform: scale(1.12);
+}
+
+.risk-score-indicator:hover {
+  transform: translateY(-1.5px) scale(1.035);
+  box-shadow:
+    0 6px 14px -3px rgba(15, 23, 42, 0.16),
+    0 2px 6px -2px rgba(15, 23, 42, 0.09);
+}
+
+.dark .risk-score-indicator:hover {
+  box-shadow:
+    0 6px 16px -3px rgba(0, 0, 0, 0.5),
+    0 2px 6px -2px rgba(0, 0, 0, 0.32);
+}
+
+.risk-score-indicator .risk-score-dot {
+  transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.22s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.risk-score-indicator:hover .risk-score-dot {
+  transform: scale(1.28);
+}
+
+/* Semantic Material Elevation Halos by BSRIA Risk Tier */
+.risk-score-critical:hover {
+  box-shadow:
+    0 6px 14px -3px rgba(225, 29, 72, 0.3),
+    0 2px 5px -2px rgba(225, 29, 72, 0.18),
+    0 0 0 1px rgba(225, 29, 72, 0.24);
+}
+
+.dark .risk-score-critical:hover {
+  box-shadow:
+    0 6px 16px -3px rgba(244, 63, 94, 0.38),
+    0 2px 6px -2px rgba(0, 0, 0, 0.42),
+    0 0 0 1px rgba(244, 63, 94, 0.34);
+}
+
+.risk-score-high:hover {
+  box-shadow:
+    0 6px 14px -3px rgba(217, 119, 6, 0.28),
+    0 2px 5px -2px rgba(217, 119, 6, 0.16),
+    0 0 0 1px rgba(217, 119, 6, 0.24);
+}
+
+.dark .risk-score-high:hover {
+  box-shadow:
+    0 6px 16px -3px rgba(245, 158, 11, 0.34),
+    0 2px 6px -2px rgba(0, 0, 0, 0.42),
+    0 0 0 1px rgba(245, 158, 11, 0.32);
+}
+
+.risk-score-medium:hover {
+  box-shadow:
+    0 5px 12px -3px rgba(71, 85, 105, 0.22),
+    0 2px 5px -2px rgba(71, 85, 105, 0.12),
+    0 0 0 1px rgba(100, 116, 139, 0.22);
+}
+
+.risk-score-low:hover {
+  box-shadow:
+    0 5px 12px -3px rgba(16, 185, 129, 0.22),
+    0 2px 5px -2px rgba(15, 23, 42, 0.1),
+    0 0 0 1px rgba(16, 185, 129, 0.2);
+}
+
+/* Material Elevation Lift for Interactive BSRIA Risk Matrix Cells */
+.risk-heatmap-cell {
+  transition:
+    transform 0.2s cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 0.2s cubic-bezier(0.2, 0, 0, 1),
+    background-color 0.18s cubic-bezier(0.2, 0, 0, 1),
+    filter 0.18s ease;
+}
+
+.risk-heatmap-cell:hover {
+  transform: translateY(-1px) scale(1.035);
+  z-index: 10;
+  box-shadow:
+    0 8px 18px -6px rgba(15, 23, 42, 0.2),
+    0 3px 6px -3px rgba(15, 23, 42, 0.12);
+}
+
+.dark .risk-heatmap-cell:hover {
+  box-shadow:
+    0 10px 20px -6px rgba(0, 0, 0, 0.55),
+    0 3px 8px -3px rgba(0, 0, 0, 0.35);
+}
+
+.risk-heatmap-cell:active {
+  transform: scale(0.985);
 }
 
 /* My Jobs Kanban Board: Smooth Drop Animations & Hover Micro-Interactions */
@@ -438,6 +634,7 @@
   .ppm-due-soon-pulse,
   .ppm-overdue-banner-pulse,
   .compliance-status-badge,
+  .risk-score-indicator,
   .animate-kanban-drop-settle,
   .animate-kanban-drop-settle-complete,
   .animate-kanban-dropzone,
@@ -445,10 +642,26 @@
     animation: none !important;
   }
 
+  .compliance-status-badge::after,
+  .risk-score-indicator::after {
+    display: none !important;
+  }
+
   .cafm-card-lift:hover,
   .cafm-card-lift:active,
   .ppm-overdue-pulse:hover,
+  .ppm-overdue-pulse:active,
+  .ppm-due-soon-pulse:hover,
+  .ppm-due-soon-pulse:active,
   .compliance-status-badge:hover,
+  .compliance-status-badge:active,
+  .compliance-status-badge:hover svg,
+  .risk-score-indicator:hover,
+  .risk-score-indicator:active,
+  .risk-score-indicator:hover svg,
+  .risk-score-indicator:hover .risk-score-dot,
+  .risk-heatmap-cell:hover,
+  .risk-heatmap-cell:active,
   .kanban-column-drop-active,
   .kanban-job-card:hover,
   .kanban-job-card.is-dragging {
@@ -576,7 +789,8 @@ html:has(body.modal-open) {
   .ppm-overdue-icon-pulse,
   .ppm-due-soon-pulse,
   .ppm-overdue-banner-pulse,
-  .compliance-status-badge {
+  .compliance-status-badge,
+  .risk-score-indicator {
     animation: none !important;
     box-shadow: none !important;
     opacity: 1 !important;

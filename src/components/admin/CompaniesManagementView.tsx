@@ -18,9 +18,11 @@ import {
   UserPlus,
   Lock,
   RefreshCw,
+  Layers,
 } from 'lucide-react';
 import { CompanyRecord, CompanyStatus } from '../../types';
 import type {
+  ExpandNonJamAssetsResult,
   ProvisionedCompanyPinUser,
   ProvisionPinUsersResult,
 } from '../../data/demoCompaniesSeeder';
@@ -70,6 +72,7 @@ interface CompaniesManagementViewProps {
     companies: CompanyRecord[];
   }>;
   onProvisionPinUsers?: (forceCreateNew?: boolean) => Promise<ProvisionPinUsersResult>;
+  onExpandNonJamAssets?: (forceExpand?: boolean) => Promise<ExpandNonJamAssetsResult>;
   provisionedPinUsers?: ProvisionedCompanyPinUser[];
 }
 
@@ -94,6 +97,7 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
   onDeleteCompany,
   onSeedDemoCompanies,
   onProvisionPinUsers,
+  onExpandNonJamAssets,
   provisionedPinUsers = [],
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -101,6 +105,7 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [isSeedingDemo, setIsSeedingDemo] = useState(false);
   const [isProvisioningPins, setIsProvisioningPins] = useState(false);
+  const [isExpandingAssets, setIsExpandingAssets] = useState(false);
 
   // Create Modal state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -419,6 +424,34 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
     }
   };
 
+  const handleExpandNonJamAssetsClick = async () => {
+    if (!onExpandNonJamAssets || isExpandingAssets) return;
+    setIsExpandingAssets(true);
+    setFeedback(null);
+    try {
+      const result = await onExpandNonJamAssets(true);
+      const updatedDetails = result.summaries
+        .filter((s) => !s.skipped)
+        .map((s) => `${s.companyName} (+${s.addedCount} assets across ${s.extraBuildingsCount} extra buildings)`)
+        .join(' · ');
+      setFeedback({
+        type: 'success',
+        message:
+          result.expandedCount > 0
+            ? `Added ${result.totalAssetsAdded.toLocaleString()} extra multi-building assets across ${result.expandedCount} non-JAM compan${result.expandedCount === 1 ? 'y' : 'ies'} (JAM College unchanged): ${updatedDetails}`
+            : 'All active non-JAM companies already have 425+ extra multi-building assets populated (JAM College unchanged).',
+      });
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Unable to expand non-JAM company asset registers right now.';
+      setFeedback({ type: 'error', message: msg });
+    } finally {
+      setIsExpandingAssets(false);
+    }
+  };
+
   if (!isSuperAdmin) {
     return (
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center">
@@ -467,11 +500,27 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0 self-start lg:self-auto">
+            {onExpandNonJamAssets && (
+              <button
+                id="super-admin-expand-non-jam-assets-btn"
+                type="button"
+                disabled={isExpandingAssets || isSeedingDemo || isProvisioningPins}
+                onClick={handleExpandNonJamAssetsClick}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-800 dark:text-blue-200 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:hover:bg-blue-900/50 border border-blue-300 dark:border-blue-800 rounded-lg transition cursor-pointer whitespace-nowrap disabled:opacity-60"
+                title="Add 425 extra multi-building assets to every active company except JAM College"
+              >
+                <Layers className={`w-3.5 h-3.5 ${isExpandingAssets ? 'animate-pulse' : ''}`} />
+                <span>
+                  {isExpandingAssets ? 'Adding 425+ Assets...' : 'Add 425+ Assets (Non-JAM)'}
+                </span>
+              </button>
+            )}
+
             {onProvisionPinUsers && (
               <button
                 id="super-admin-provision-pin-users-btn"
                 type="button"
-                disabled={isProvisioningPins || isSeedingDemo}
+                disabled={isProvisioningPins || isSeedingDemo || isExpandingAssets}
                 onClick={handleProvisionPinUsersClick}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/50 border border-emerald-300 dark:border-emerald-800 rounded-lg transition cursor-pointer whitespace-nowrap disabled:opacity-60"
                 title="Create a new random-named standard user with PIN 123456 in every active company"
@@ -487,7 +536,7 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
               <button
                 id="super-admin-seed-demo-companies-btn"
                 type="button"
-                disabled={isSeedingDemo || isProvisioningPins}
+                disabled={isSeedingDemo || isProvisioningPins || isExpandingAssets}
                 onClick={handleSeedDemoClick}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition cursor-pointer whitespace-nowrap disabled:opacity-60"
                 title="Create or regenerate randomized assets, contractors, callouts, and My Jobs across 3 sample companies"

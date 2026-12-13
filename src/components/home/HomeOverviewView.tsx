@@ -3,6 +3,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   BookOpen,
   Building2,
   CalendarRange,
@@ -11,6 +12,7 @@ import {
   FileCheck2,
   FileText,
   Filter,
+  ListChecks,
   PhoneCall,
   Plus,
   ShieldAlert,
@@ -22,6 +24,8 @@ import {
   CalloutRecord,
   ContractorSupplier,
   PersonalJob,
+  PersonalJobPriority,
+  PersonalJobStage,
   SFG20Tier,
   SummaryStats,
 } from '../../types';
@@ -37,6 +41,7 @@ import {
   TopSystemsBarChart,
   TwelveMonthPpmChart,
 } from './HomeDashboardCharts';
+import { DailyWorkHub } from './DailyWorkHub';
 
 export type WorkspaceViewId =
   | 'home'
@@ -67,9 +72,21 @@ interface HomeOverviewViewProps {
   onOpenNewAsset: () => void;
   onOpenNewCallout: () => void;
   onOpenNewPersonalJob: () => void;
+  onQuickCreatePersonalJob?: (jobData: {
+    title: string;
+    stage: PersonalJobStage;
+    priority: PersonalJobPriority;
+    dueDate?: string;
+    notes?: string;
+    linkedBuilding?: string;
+  }) => void;
+  onMovePersonalJobStage?: (jobId: string, nextStage: PersonalJobStage) => void;
+  onOpenEditPersonalJob?: (job: PersonalJob) => void;
   onOpenAssetPassport: (asset: AssetItem) => void;
   onCompletePpmAsset: (asset: AssetItem) => void;
   onOpenCalloutDetail: (callout: CalloutRecord) => void;
+  onOpenUpdateCallout?: (callout: CalloutRecord) => void;
+  onQuickSaveCallout?: (callout: CalloutRecord) => void;
   onOpenEmergencyDirectory: () => void;
   onExportPdf: () => void;
   onOpenFrameworkGuide: () => void;
@@ -78,6 +95,7 @@ interface HomeOverviewViewProps {
 
 type AttentionTab = 'overdue' | 'due_month' | 'callouts';
 type BreakdownMode = 'bsria' | 'sfg20';
+type HomeMode = 'work' | 'insights';
 
 const BSRIA_RANK: Record<BSRIARisk, number> = {
   Critical: 4,
@@ -140,14 +158,20 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   onOpenNewAsset,
   onOpenNewCallout,
   onOpenNewPersonalJob,
+  onQuickCreatePersonalJob,
+  onMovePersonalJobStage,
+  onOpenEditPersonalJob,
   onOpenAssetPassport,
   onCompletePpmAsset,
   onOpenCalloutDetail,
+  onOpenUpdateCallout,
+  onQuickSaveCallout,
   onOpenEmergencyDirectory,
   onExportPdf,
   onOpenFrameworkGuide,
   onOpenUserGuide,
 }) => {
+  const [homeMode, setHomeMode] = useState<HomeMode>('work');
   const [selectedBuilding, setSelectedBuilding] = useState<string>('ALL');
   const [breakdownMode, setBreakdownMode] = useState<BreakdownMode>('bsria');
   const [attentionTab, setAttentionTab] = useState<AttentionTab>('overdue');
@@ -491,9 +515,12 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
     }
   };
 
+  const totalOpenWorkCount =
+    openCallouts.length + activePersonalJobs.length + scheduleHealth.overdue + scheduleHealth.dueSoon;
+
   return (
     <div id="home-overview-view" className="space-y-6 animate-fadeIn">
-      {/* Executive Command Header with Live Building Scope Filter */}
+      {/* Calm Command Header: Switch Effortlessly Between Daily Work Queue & Visual Insights */}
       <section className="rounded-xl bg-[#0F172A] dark:bg-slate-900 border border-slate-800 px-5 sm:px-6 py-5 text-white">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
@@ -503,30 +530,72 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
               <span>{todayFormatted}</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono tabular-nums text-slate-300">
-                {physicalAssets.length} active plant assets
+                {homeMode === 'work'
+                  ? `${totalOpenWorkCount} active work item${totalOpenWorkCount === 1 ? '' : 's'}`
+                  : `${physicalAssets.length} active plant assets`}
               </span>
             </div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white [text-wrap:balance]">
-              Estates Operations Dashboard — Welcome back, {firstName}
+              {homeMode === 'work'
+                ? `Today's Work Hub — Ready when you are, ${firstName}`
+                : `Estates Overview & Insights — ${activeCompanyName}`}
             </h1>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {/* Clean 2-Mode Switcher: Work Queue (Calm Default) vs Visual Charts */}
+            <div
+              role="tablist"
+              aria-label="Home workspace mode"
+              className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-800/90 border border-slate-700"
+            >
+              <button
+                id="home-mode-work-btn"
+                type="button"
+                role="tab"
+                aria-selected={homeMode === 'work'}
+                onClick={() => setHomeMode('work')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  homeMode === 'work'
+                    ? 'bg-white text-slate-950 shadow-2xs'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <ListChecks className="w-3.5 h-3.5" />
+                <span>Work Queue</span>
+              </button>
+              <button
+                id="home-mode-insights-btn"
+                type="button"
+                role="tab"
+                aria-selected={homeMode === 'insights'}
+                onClick={() => setHomeMode('insights')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  homeMode === 'insights'
+                    ? 'bg-white text-slate-950 shadow-2xs'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>Charts &amp; Insights</span>
+              </button>
+            </div>
+
             {/* Live Building Scope Switcher */}
             {availableBuildings.length > 1 && (
               <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-800/90 border border-slate-700 text-xs">
                 <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 <label htmlFor="home-building-scope" className="sr-only">
-                  Filter dashboard by building
+                  Filter workspace by building
                 </label>
                 <select
                   id="home-building-scope"
                   value={selectedBuilding}
                   onChange={(e) => setSelectedBuilding(e.target.value)}
-                  className="bg-transparent text-slate-100 font-semibold focus:outline-none cursor-pointer pr-1"
+                  className="bg-transparent text-slate-100 font-semibold focus:outline-none cursor-pointer pr-1 max-w-[180px]"
                 >
                   <option value="ALL" className="bg-slate-900 text-white">
-                    All Campus Buildings
+                    All Buildings
                   </option>
                   {availableBuildings.map((b) => (
                     <option key={b} value={b} className="bg-slate-900 text-white">
@@ -538,38 +607,43 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
             )}
 
             <button
-              id="home-new-asset-btn"
-              type="button"
-              onClick={onOpenNewAsset}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
-              <span>New Asset</span>
-            </button>
-            <button
-              id="home-log-callout-btn"
-              type="button"
-              onClick={onOpenNewCallout}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-100 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <PhoneCall className="w-4 h-4 text-rose-400" />
-              <span>Log Callout</span>
-            </button>
-            <button
               id="home-emergency-dir-btn"
               type="button"
               onClick={onOpenEmergencyDirectory}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-300 hover:text-white bg-transparent hover:bg-slate-800/80 border border-slate-700/80 transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white bg-transparent hover:bg-slate-800/80 border border-slate-700/80 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <ShieldAlert className="w-4 h-4 text-amber-400" />
+              <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
               <span>24/7 Emergency</span>
             </button>
           </div>
         </div>
       </section>
 
-      {/* Row 1: 4 Visual KPI Cards with Gauges & Segmented Status Bars */}
-      <section aria-label="Key visual estate metrics" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      {homeMode === 'work' ? (
+        <DailyWorkHub
+          assets={assets}
+          contractors={contractors}
+          callouts={callouts}
+          personalJobs={personalJobs}
+          selectedBuilding={selectedBuilding}
+          onOpenNewAsset={onOpenNewAsset}
+          onOpenNewCallout={onOpenNewCallout}
+          onOpenNewPersonalJob={onOpenNewPersonalJob}
+          onQuickCreatePersonalJob={onQuickCreatePersonalJob}
+          onMovePersonalJobStage={onMovePersonalJobStage}
+          onOpenEditPersonalJob={onOpenEditPersonalJob}
+          onCompletePpmAsset={onCompletePpmAsset}
+          onOpenAssetPassport={onOpenAssetPassport}
+          onOpenCalloutDetail={onOpenCalloutDetail}
+          onOpenUpdateCallout={onOpenUpdateCallout}
+          onQuickSaveCallout={onQuickSaveCallout}
+          currentUserDisplayName={userDisplayName}
+          onNavigateView={onNavigateView}
+        />
+      ) : (
+        <>
+          {/* Row 1: 4 Visual KPI Cards with Gauges & Segmented Status Bars */}
+          <section aria-label="Key visual estate metrics" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {/* KPI 1: Statutory Compliance Gauge */}
         <button
           type="button"
@@ -1173,14 +1247,14 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
                             {asset.assetDescription}
                           </span>
                         </div>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
                           <span
-                            className={`font-semibold ${
+                            className={`compliance-status-badge inline-flex items-center px-1.5 py-0.5 rounded font-semibold border ${
                               asset.sfg20Tier === 'Statutory'
-                                ? 'text-rose-700 dark:text-rose-400'
+                                ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/70'
                                 : asset.sfg20Tier === 'Mandatory'
-                                ? 'text-amber-700 dark:text-amber-400'
-                                : 'text-slate-600 dark:text-slate-400'
+                                ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                             }`}
                           >
                             {asset.sfg20Tier}
@@ -1188,8 +1262,32 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
                           <span aria-hidden="true">·</span>
                           <span>{asset.building || 'General Campus'}</span>
                           <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums">
-                            BSRIA {asset.bsriaRisk}
+                          <span
+                            className={`risk-score-indicator inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono tabular-nums font-semibold border ${
+                              asset.bsriaRisk === 'Critical'
+                                ? 'risk-score-critical bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/70'
+                                : asset.bsriaRisk === 'High'
+                                ? 'risk-score-high bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70'
+                                : asset.bsriaRisk === 'Medium'
+                                ? 'risk-score-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                : 'risk-score-low bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70'
+                            }`}
+                          >
+                            <span
+                              className={`risk-score-dot w-1.5 h-1.5 rounded-full shrink-0 ${
+                                asset.bsriaRisk === 'Critical'
+                                  ? 'bg-rose-600 dark:bg-rose-400'
+                                  : asset.bsriaRisk === 'High'
+                                  ? 'bg-amber-500'
+                                  : asset.bsriaRisk === 'Medium'
+                                  ? 'bg-slate-500 dark:bg-slate-400'
+                                  : 'bg-emerald-500'
+                              }`}
+                            />
+                            <span>
+                              BSRIA {asset.bsriaRisk}
+                              {asset.bsriaScore ? ` (${asset.bsriaScore})` : ''}
+                            </span>
                           </span>
                           <span aria-hidden="true">·</span>
                           <span>{asset.assignedTo || 'Unassigned'}</span>
@@ -1590,6 +1688,8 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
           </section>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 });

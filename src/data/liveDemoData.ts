@@ -4,6 +4,7 @@ import {
   CompanyRecord,
   ContractorSupplier,
   PersonalJob,
+  SessionChangeLogEntry,
 } from '../types';
 import { INITIAL_GOODENOUGH_ASSETS } from './initialAssets';
 import { INITIAL_GOODENOUGH_CONTRACTORS } from './initialContractors';
@@ -12,7 +13,7 @@ import { migrateCalloutDatesAwayFromNovDec } from '../utils/calloutStorage';
 import { sortPersonalJobs } from '../utils/personalJobsStorage';
 
 export const DEMO_USER_ID = 'demo-visitor-jam-college';
-export const DEMO_USER_DISPLAY_NAME = 'Estates Director (Preview)';
+export const DEMO_USER_DISPLAY_NAME = 'Estates Director (JAM College Tour)';
 
 export const DEMO_COMPANY_RECORD: CompanyRecord = {
   id: 'demo-jam-college',
@@ -24,6 +25,16 @@ export const DEMO_COMPANY_RECORD: CompanyRecord = {
   createdBy: 'Estates CAFM Live Showcase',
 };
 
+export type DemoTourTargetView =
+  | 'home'
+  | 'table'
+  | 'ppm-schedule'
+  | 'risk-intelligence'
+  | 'contractors'
+  | 'callouts'
+  | 'my-jobs'
+  | 'changelog';
+
 export interface DemoTourHighlight {
   label: string;
   detail: string;
@@ -31,139 +42,187 @@ export interface DemoTourHighlight {
 
 export type DemoTourTryActionId =
   | 'open-sample-passport'
+  | 'open-qr-stickers'
+  | 'try-complete-ppm'
   | 'export-ppm-schedule'
   | 'download-compliance-pdf'
   | 'open-emergency-directory'
   | 'open-sample-callout'
+  | 'open-new-callout'
   | 'open-new-personal-job'
+  | 'open-standards-guide'
+  | 'open-user-guide'
   | 'download-sample-pdf';
 
 export interface DemoTourStep {
   id: string;
   stepNumber: string;
   title: string;
-  targetView: 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs';
+  shortLabel: string;
+  targetView: DemoTourTargetView;
   viewLabel: string;
   goal: string;
   highlights: DemoTourHighlight[];
   outcome: string;
   tryActionLabel?: string;
   tryActionId?: DemoTourTryActionId;
+  secondaryTryActionLabel?: string;
+  secondaryTryActionId?: DemoTourTryActionId;
   signedInTryActionLabel?: string;
   signedInTryActionId?: DemoTourTryActionId;
 }
 
 export const DEMO_TOUR_STEPS: DemoTourStep[] = [
   {
-    id: 'register',
+    id: 'home',
     stepNumber: '01',
-    title: 'Asset Register, QR Passports & Bulk Management',
-    targetView: 'table',
-    viewLabel: 'Asset Register',
-    goal: 'Maintain one authoritative record of every physical plant asset across all buildings without spreadsheet drift.',
+    shortLabel: 'Home',
+    title: 'Visual Estates Command & Daily Overview',
+    targetView: 'home',
+    viewLabel: 'Home Dashboard',
+    goal: 'Start every shift with an instant visual snapshot of JAM College compliance health, building status, due PPMs, and active reactive callouts.',
     highlights: [
       {
-        label: 'Create, Edit & Clone',
-        detail: 'Add new equipment with SFG20 tiers and BSRIA risk scores, clone identical units in seconds, or batch-edit multiple selected rows at once.',
+        label: 'Live Compliance & Risk Gauges',
+        detail: 'See statutory SFG20 compliance rate, overdue alerts, and BSRIA risk distribution at a glance with one-click drill-down.',
       },
       {
-        label: 'Multi-Facet Filtering',
-        detail: 'Filter instantaneously by building, system, SFG20 discipline, risk tier, servicing contractor, or overdue status.',
+        label: 'Building-by-Building Health',
+        detail: 'Compare London House, JAM College House, and surrounding campus zones side by side and click any building to filter immediately.',
       },
       {
-        label: 'QR Passports & Stickers',
-        detail: 'Open any asset’s full compliance passport, print plant-room QR sticker sheets, or export single-asset PDFs.',
+        label: 'Today’s Action Queue',
+        detail: 'Jump directly into overdue PPM sign-offs, live reactive callouts, or your personal tasks without hunting through nested menus.',
       },
       {
-        label: 'Direct PPM Sign-Off & Exports',
-        detail: 'Mark individual or multi-selected PPMs done right from the table, import registers, or export filtered Excel, CSV, and PDF packs.',
+        label: 'One-Click Executive Reports',
+        detail: 'Generate formatted PDF compliance packs or open the 24/7 emergency escalation list straight from the dashboard.',
       },
     ],
-    outcome: 'Replaces scattered spreadsheets with instant plant-room visibility and one-click audit documentation.',
-    tryActionLabel: 'Inspect Sample Asset Passport',
+    outcome: 'Gives directors and engineers total estate clarity within 5 seconds of logging in.',
+    tryActionLabel: 'Download Board Compliance PDF',
+    tryActionId: 'download-compliance-pdf',
+    secondaryTryActionLabel: 'Open 24/7 Emergency Contacts',
+    secondaryTryActionId: 'open-emergency-directory',
+  },
+  {
+    id: 'register',
+    stepNumber: '02',
+    shortLabel: 'Assets',
+    title: 'Asset Register, QR Passports & Bulk Editing',
+    targetView: 'table',
+    viewLabel: 'Asset Register',
+    goal: 'Maintain one authoritative record of every physical plant asset across JAM College with instant filtering, QR stickers, and bulk updates.',
+    highlights: [
+      {
+        label: 'Instant Multi-Facet Search & Quick Risk Pills',
+        detail: 'Filter across every building, system, SFG20 tier, BSRIA risk level, contractor, or overdue status with zero page reloads.',
+      },
+      {
+        label: 'Create, Edit, Clone & Batch Update',
+        detail: 'Try registering a test asset, editing a row, cloning identical plant units, or multi-selecting rows to update contractors in bulk.',
+      },
+      {
+        label: 'QR Asset Passports & A4 Plant Stickers',
+        detail: 'Inspect any equipment item’s full history passport or generate print-ready A4 QR code sticker sheets for plant rooms.',
+      },
+      {
+        label: 'Direct Sign-Off & Filtered Exports',
+        detail: 'Complete PPMs right from the register or export your exact filtered view to Excel, CSV, or PDF anytime.',
+      },
+    ],
+    outcome: 'Eliminates spreadsheet drift and puts plant-room compliance documentation one scan away.',
+    tryActionLabel: 'Inspect Boiler Asset Passport',
     tryActionId: 'open-sample-passport',
+    secondaryTryActionLabel: 'Preview Printable QR Stickers',
+    secondaryTryActionId: 'open-qr-stickers',
   },
   {
     id: 'ppm-schedule',
-    stepNumber: '02',
-    title: 'Rolling 12-Month PPM Schedule & Sign-Off',
+    stepNumber: '03',
+    shortLabel: 'PPM',
+    title: '3-View 12-Month PPM Schedule & Live Sign-Off',
     targetView: 'ppm-schedule',
     viewLabel: 'PPM Schedule',
-    goal: 'Plan preventative maintenance month by month so every statutory inspection and contractor visit lands on time.',
+    goal: 'Switch seamlessly between Monthly Contractor Grouping, Calendar View, and 52-Week Matrix so every statutory visit lands on time.',
     highlights: [
       {
-        label: '12-Month Calendar Grouping',
-        detail: 'Automatically projects upcoming services into monthly buckets grouped by Approved Contractor, In-House Estates, or Unassigned plant.',
+        label: 'Three Synchronised Views',
+        detail: 'Toggle between Contractor Monthly Cards, Visual Calendar, and full 52-Week Planned Maintenance Matrix in one click.',
+      },
+      {
+        label: 'Live In-Demo PPM Sign-Off',
+        detail: 'Try marking a JAM College asset or full contractor group done—log date, condition, and WO ref and watch the Next Due Date roll forward automatically.',
       },
       {
         label: 'Contractor Checklists & Email Briefs',
-        detail: 'Review estimated engineer hours and permits per visit, copy formatted checklists, or launch pre-filled email briefs to each supplier.',
+        detail: 'Review estimated hours and permits per visit, copy formatted job checklists, or draft pre-filled supplier email briefs.',
       },
       {
-        label: 'Individual, Group & Month Batch Sign-Off',
-        detail: 'Mark a single asset, a contractor group, or an entire month batch done—logging date, condition, WO ref, and notes while rolling Next Due Dates forward.',
-      },
-      {
-        label: 'Schedule Import & Workbook Export',
-        detail: 'Ingest external maintenance schedules or export the full planned maintenance matrix to Excel anytime.',
+        label: 'Instant Excel Matrix Export',
+        detail: 'Download the rolling 12-month preventative maintenance workbook for facilities committee packs or supplier tenders.',
       },
     ],
-    outcome: 'Turns reactive chasing into predictable monthly contractor coordination with full sign-off traceability.',
-    tryActionLabel: 'Download PPM Schedule (Excel)',
-    tryActionId: 'export-ppm-schedule',
+    outcome: 'Turns manual calendar chasing into predictable monthly execution with full sign-off traceability.',
+    tryActionLabel: 'Try Signing Off a Live PPM',
+    tryActionId: 'try-complete-ppm',
+    secondaryTryActionLabel: 'Export 12-Month Excel',
+    secondaryTryActionId: 'export-ppm-schedule',
   },
   {
     id: 'compliance',
-    stepNumber: '03',
+    stepNumber: '04',
+    shortLabel: 'Risk',
     title: 'Compliance & BSRIA Risk Intelligence',
     targetView: 'risk-intelligence',
-    viewLabel: 'Compliance & Risk',
-    goal: 'Spot statutory exposure, overdue clusters, and quarterly completion trends before inspections or insurance audits arrive.',
+    viewLabel: 'Risk & Compliance',
+    goal: 'Spot statutory exposure, overdue clusters, and quarterly completion trends before insurance audits or regulatory inspections arrive.',
     highlights: [
       {
-        label: 'Interactive SFG20 KPIs & Breakdowns',
-        detail: 'Click Statutory, Mandatory, Overdue, or Due ≤30 Days segments to drill directly into matching rows in the register.',
+        label: 'Interactive SFG20 Compliance Breakdown',
+        detail: 'Click Statutory, Mandatory, Overdue, or Due ≤30 Days segments to jump directly into those exact rows in the Asset Register.',
       },
       {
-        label: 'Historical Quarterly Trend',
-        detail: 'Compare current-month PPM completion rates against the previous four quarters and a rolling benchmark across All, Statutory, or Mandatory tiers.',
+        label: 'Historical Quarterly Completion Trend',
+        detail: 'Track current-month PPM completion against previous quarters across All, Statutory, or Mandatory tiers.',
       },
       {
         label: 'BSRIA Risk × Building Heatmap',
-        detail: 'Cross-reference Critical through Low risk counts by building and click any cell to isolate high-risk plant zones.',
+        detail: 'Cross-reference Critical through Low risk counts by building and click any heatmap cell to isolate high-risk plant zones.',
       },
       {
-        label: 'Proactive Overdue Alerts',
-        detail: 'Automatic priority alert banners surface whenever overdue statutory or operational items require immediate action.',
+        label: 'Board-Ready PDF Audit Packs',
+        detail: 'Export structured executive summaries with building risk tables and compliance scores without waiting on IT.',
       },
     ],
-    outcome: 'Delivers board-ready compliance oversight and early warning across every site and risk tier.',
+    outcome: 'Delivers clear, audit-ready compliance oversight across every JAM College building and risk tier.',
     tryActionLabel: 'Download Compliance PDF Report',
     tryActionId: 'download-compliance-pdf',
   },
   {
     id: 'contractors',
-    stepNumber: '04',
-    title: 'Contractors Directory, Asset Linking & 24/7 Dispatch',
+    stepNumber: '05',
+    shortLabel: 'Vendors',
+    title: 'Contractors Directory & 24/7 Emergency Dispatch',
     targetView: 'contractors',
     viewLabel: 'Contractors',
-    goal: 'Manage specialist supplier profiles, compliance dates, and exact asset assignments in one live directory.',
+    goal: 'Keep approved specialist suppliers, insurance expiries, SLA response tiers, and linked plant portfolios organised in one live directory.',
     highlights: [
       {
-        label: 'Manage Supplier Profiles',
-        detail: 'Add, edit, or import approved contractors with trade categories, SFG20 disciplines, SLA levels, insurance expiry, and contract renewal dates.',
+        label: 'Supplier Passports & Compliance Dates',
+        detail: 'Track trade categories, SFG20 disciplines, public liability insurance dates, accreditations, and contract renewals.',
       },
       {
-        label: 'Assign & View Linked Assets',
-        detail: 'Assign contractors to assets via Asset Edit or Batch Edit, then open a Contractor Passport or asset count to see every plant item they service.',
+        label: 'Direct Plant Linking',
+        detail: 'Click any contractor’s linked asset count to filter every boiler, lift, or panel they service across JAM College.',
       },
       {
-        label: 'Contractor Bulk PPM Completion',
-        detail: 'Complete due PPMs for a contractor’s entire assigned portfolio straight from their directory card or Contractor Passport.',
+        label: 'Portfolio Bulk PPM Completion',
+        detail: 'Complete due preventative visits across a contractor’s entire assigned portfolio in a single batch sign-off.',
       },
       {
-        label: '24/7 Emergency Directory',
-        detail: 'Open a rapid-call out-of-hours escalation directory filtered by trade for immediate breakdown dispatch.',
+        label: '24/7 Emergency Escalation Directory',
+        detail: 'Launch the rapid out-of-hours trade directory to find direct emergency phone numbers and response SLAs in seconds.',
       },
     ],
     outcome: 'Cuts emergency escalation time and prevents lapsed-insurance or unassigned-asset compliance gaps.',
@@ -172,63 +231,97 @@ export const DEMO_TOUR_STEPS: DemoTourStep[] = [
   },
   {
     id: 'callouts',
-    stepNumber: '05',
-    title: 'Reactive Callouts Monitoring & Resolution Tracking',
+    stepNumber: '06',
+    shortLabel: 'Callouts',
+    title: 'Reactive Callouts & Shift Handover Log',
     targetView: 'callouts',
     viewLabel: 'Reactive Callouts',
-    goal: 'Monitor reactive faults, contractor dispatches, and ongoing defects from first report through verified sign-off.',
+    goal: 'Track every reactive breakdown, contractor dispatch, parts-on-order status, and shift handover from initial fault to verified closure.',
     highlights: [
       {
         label: 'Log Breakdowns Linked to Plant',
-        detail: 'Record Emergency, Urgent, or Routine callouts tied directly to buildings, physical assets, responding contractors, and reference numbers.',
+        detail: 'Try logging a test reactive callout right now—link it to a JAM College building, asset code, priority, and responding supplier.',
       },
       {
-        label: 'Live Status Monitoring & Trends',
-        detail: 'Track open vs resolved callout counts, priority exposure, and monthly breakdown charts to pinpoint recurring problem assets.',
+        label: 'Live Exposure & Monthly Breakdown Charts',
+        detail: 'Monitor open vs resolved counts, Emergency/Urgent priority mix, and monthly breakdown volume to spot recurring problem assets.',
       },
       {
         label: 'Shift Handover & Parts Tracking',
-        detail: 'Add progress updates, engineer attendance notes, parts-on-order status, and temporary mitigations so nothing slips between shifts.',
+        detail: 'Record attendance notes, temporary mitigations, and awaiting-parts updates so nothing slips between engineering shifts.',
       },
       {
-        label: 'Full Ticket Audit Trail',
-        detail: 'Inspect any callout’s timeline, asset history, and final completion confirmation from a single detail modal.',
+        label: 'Complete Ticket Audit Timeline',
+        detail: 'Inspect any callout’s chronological progress updates, linked asset passport, and closure confirmation in one modal.',
       },
     ],
-    outcome: 'Eliminates lost breakdown updates and keeps estates teams aligned across shift handovers.',
-    tryActionLabel: 'Inspect Active Callout Ticket',
+    outcome: 'Eliminates lost WhatsApp or email breakdown updates and keeps shifts completely aligned.',
+    tryActionLabel: 'Inspect Active Emergency Callout',
     tryActionId: 'open-sample-callout',
+    secondaryTryActionLabel: 'Try Logging a Test Callout',
+    secondaryTryActionId: 'open-new-callout',
   },
   {
     id: 'my-jobs',
-    stepNumber: '06',
-    title: 'My Jobs Board, Audit Trail & Cloud Backups',
+    stepNumber: '07',
+    shortLabel: 'My Jobs',
+    title: 'My Jobs 4-Stage Visual Kanban Board',
     targetView: 'my-jobs',
     viewLabel: 'My Jobs',
-    goal: 'Give every team member a private task board to create, track, and complete their assigned work alongside full governance.',
+    goal: 'Give every estates engineer and manager a calm, clutter-free personal board to create, run, and complete daily tasks without data overload.',
     highlights: [
       {
-        label: 'Create & Link Personal Jobs',
-        detail: 'Add tasks with priority, target due date, notes, and optional linked estate assets directly to your personal workspace.',
+        label: 'Four Clear Workflow Stages',
+        detail: 'Move tasks effortlessly across Aware → Started → Ongoing → Completed with one-click stage buttons and automatic completion timestamps.',
       },
       {
-        label: 'Track & Complete Across Stages',
-        detail: 'Move jobs smoothly from Aware → Started → Ongoing → Completed with one-click stage controls and automatic completion timestamps.',
+        label: 'Try Creating & Moving Cards Live',
+        detail: 'Create a test task or advance any JAM College job card right now to experience how quick daily job execution feels.',
       },
       {
-        label: 'Private & Cloud-Synced',
-        detail: 'Personal jobs stay strictly private to your signed-in account while syncing cleanly across desktop and mobile devices.',
+        label: 'Linked Directly to Plant Passports',
+        detail: 'Attach any JAM College asset or building to a personal job so its full technical passport is one click away.',
       },
       {
-        label: 'Change Log, Roles & Snapshots',
-        detail: 'Signed-in workspaces also track shared Change Logs, company-scoped team permissions, and point-in-time cloud backup snapshots.',
+        label: 'Private & Cloud-Synced Per User',
+        detail: 'In production workspaces, each staff member’s board stays private to their account while syncing across desktop and mobile.',
       },
     ],
-    outcome: 'Keeps individual daily workloads organized while preserving clean audit history and backup resilience.',
-    tryActionLabel: 'Download Sample PDF Audit Report',
-    tryActionId: 'download-sample-pdf',
-    signedInTryActionLabel: 'Create a New Personal Job',
-    signedInTryActionId: 'open-new-personal-job',
+    outcome: 'Makes running through daily engineering jobs fast, visual, and stress-free.',
+    tryActionLabel: 'Create a Test Job on the Board',
+    tryActionId: 'open-new-personal-job',
+  },
+  {
+    id: 'changelog',
+    stepNumber: '08',
+    shortLabel: 'Audit',
+    title: 'Audit Trail, SFG20 Standards & SOP Governance',
+    targetView: 'changelog',
+    viewLabel: 'Audit & Standards',
+    goal: 'Prove complete operational governance with a live timestamped Change Log, built-in SFG20/BSRIA reference guides, and team SOP documentation.',
+    highlights: [
+      {
+        label: 'Live Timestamped Change Log',
+        detail: 'Every asset edit, PPM sign-off, and callout update you test in this JAM College demo appears live at the top of this audit stream.',
+      },
+      {
+        label: 'Built-In SFG20 & BSRIA Standards Guide',
+        detail: 'Keep statutory maintenance tiers and risk scoring criteria accessible inside the app so every team member classifies plant consistently.',
+      },
+      {
+        label: 'Interactive Estates SOP User Guide',
+        detail: 'Onboard new engineers in minutes with structured workflows covering registers, PPM sign-off, callouts, and exports.',
+      },
+      {
+        label: 'Multi-Company Isolation, PIN Login & Backups',
+        detail: 'Production workspaces include isolated company databases, Google + 6-digit staff PIN sign-in, role permissions, and point-in-time cloud backups.',
+      },
+    ],
+    outcome: 'Everything required to run an audit-proof estates department in one unified platform.',
+    tryActionLabel: 'Open SFG20 & BSRIA Guide',
+    tryActionId: 'open-standards-guide',
+    secondaryTryActionLabel: 'Open Estates SOP Guide',
+    secondaryTryActionId: 'open-user-guide',
   },
 ];
 
@@ -237,12 +330,31 @@ export interface GoodenoughDemoBundle {
   contractors: ContractorSupplier[];
   callouts: CalloutRecord[];
   personalJobs: PersonalJob[];
+  changeLogs: SessionChangeLogEntry[];
 }
 
 function formatOffsetDate(daysOffset: number): string {
   const date = new Date();
   date.setDate(date.getDate() + daysOffset);
   return date.toISOString().split('T')[0];
+}
+
+function formatDemoTimestamp(hoursAgo: number): { timestamp: string; isoTimestamp: string } {
+  const date = new Date(Date.now() - hoursAgo * 60 * 60 * 1000);
+  const dateFormatted = date.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+  const timeFormatted = date.toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  return {
+    timestamp: `${dateFormatted}, ${timeFormatted}`,
+    isoTimestamp: date.toISOString(),
+  };
 }
 
 function buildCuratedGoodenoughDemoJobs(assets: AssetItem[]): PersonalJob[] {
@@ -357,10 +469,99 @@ function buildCuratedGoodenoughDemoJobs(assets: AssetItem[]): PersonalJob[] {
   return sortPersonalJobs(rawJobs);
 }
 
+function buildCuratedJamCollegeChangeLogs(assets: AssetItem[]): SessionChangeLogEntry[] {
+  const boilerAsset = assets.find((a) => !a.isVirtualParent && a.assetCode.toLowerCase().includes('boil'));
+  const liftAsset = assets.find((a) => !a.isVirtualParent && a.assetCode.toLowerCase().includes('lift'));
+  const fireAsset = assets.find(
+    (a) => !a.isVirtualParent && (a.assetCode.toLowerCase().includes('fire') || a.assetDescription.toLowerCase().includes('fire'))
+  );
+
+  const t1 = formatDemoTimestamp(1.5);
+  const t2 = formatDemoTimestamp(4.2);
+  const t3 = formatDemoTimestamp(9.8);
+  const t4 = formatDemoTimestamp(22.5);
+  const t5 = formatDemoTimestamp(31.0);
+  const t6 = formatDemoTimestamp(48.5);
+
+  return [
+    {
+      id: 'demo-chg-1',
+      ...t1,
+      userName: 'Marcus Reid (Estates Manager)',
+      action: 'batch_edit',
+      title: 'Grouped PPM Completed (6 Assets)',
+      details: 'Marked 6 London House statutory fire & life-safety checks done by Chubb Fire & Security (Good) • Next Due Dates advanced (Fixed Schedule) • WO: WO-2026-4118',
+      count: 6,
+      orgId: DEMO_COMPANY_RECORD.id,
+    },
+    {
+      id: 'demo-chg-2',
+      ...t2,
+      userName: 'Hannah Clarke (Compliance Lead)',
+      action: 'export',
+      title: 'Exported Board Compliance PDF Audit Pack',
+      details: `Generated JAM College SFG20 & BSRIA compliance summary across ${assets.filter((a) => !a.isVirtualParent).length} physical plant assets`,
+      orgId: DEMO_COMPANY_RECORD.id,
+    },
+    {
+      id: 'demo-chg-3',
+      ...t3,
+      userName: 'Devon Patel (Lead HVAC Engineer)',
+      action: 'update',
+      title: `PPM Completed: ${boilerAsset?.assetCode || 'LH-BLR-01'}`,
+      details: 'Logged burner combustion & flue gas safety check (Satisfactory) • Next Due rolled forward automatically • WO: WO-2026-4092',
+      assetCode: boilerAsset?.assetCode || 'LH-BLR-01',
+      count: 1,
+      orgId: DEMO_COMPANY_RECORD.id,
+    },
+    {
+      id: 'demo-chg-4',
+      ...t4,
+      userName: 'Marcus Reid (Estates Manager)',
+      action: 'update',
+      title: 'Callout CO-2026-084 Dispatched',
+      details: `${liftAsset?.assetCode || 'LH-LFT-01'} • Otis Passenger Lifts • Optical door curtain sensor intermittent trip at 2nd floor landing`,
+      assetCode: liftAsset?.assetCode || 'LH-LFT-01',
+      orgId: DEMO_COMPANY_RECORD.id,
+    },
+    {
+      id: 'demo-chg-5',
+      ...t5,
+      userName: 'Hannah Clarke (Compliance Lead)',
+      action: 'sfg20_assign',
+      title: 'SFG20 Maintenance Intervals Aligned (14 Assets)',
+      details: 'Applied UK SFG20 statutory & mandatory inspection frequencies across JAM College House mechanical plant',
+      count: 14,
+      orgId: DEMO_COMPANY_RECORD.id,
+    },
+    {
+      id: 'demo-chg-6',
+      ...t6,
+      userName: 'Devon Patel (Lead HVAC Engineer)',
+      action: 'create',
+      title: `Asset ${fireAsset?.assetCode || 'JAM-FA-01'} QR Passport Printed`,
+      details: 'Generated A4 plant-room QR sticker sheet linked to live digital asset passport and compliance log',
+      assetCode: fireAsset?.assetCode || 'JAM-FA-01',
+      orgId: DEMO_COMPANY_RECORD.id,
+    },
+  ];
+}
+
+const physicalPreviewAssets = INITIAL_GOODENOUGH_ASSETS.filter((a) => !a.isVirtualParent);
+const previewBuildingSet = new Set(
+  physicalPreviewAssets
+    .map((a) => (a.building || '').trim())
+    .filter((b) => Boolean(b) && b.toLowerCase() !== 'unassigned')
+);
+
 export const DEMO_PREVIEW_COUNTS = {
-  assets: INITIAL_GOODENOUGH_ASSETS.filter((a) => !a.isVirtualParent).length,
+  assets: physicalPreviewAssets.length,
+  buildings: previewBuildingSet.size,
+  statutoryAssets: physicalPreviewAssets.filter((a) => a.sfg20Tier === 'Statutory').length,
   contractors: INITIAL_GOODENOUGH_CONTRACTORS.length,
   callouts: INITIAL_GOODENOUGH_CALLOUTS.length,
+  activeCallouts: INITIAL_GOODENOUGH_CALLOUTS.filter((c) => c.status === 'active').length,
+  personalJobs: 6,
 };
 
 export function buildGoodenoughDemoBundle(): GoodenoughDemoBundle {
@@ -372,11 +573,13 @@ export function buildGoodenoughDemoBundle(): GoodenoughDemoBundle {
     INITIAL_GOODENOUGH_CALLOUTS.map((callout) => ({ ...callout }))
   );
   const personalJobs = buildCuratedGoodenoughDemoJobs(assets);
+  const changeLogs = buildCuratedJamCollegeChangeLogs(assets);
 
   return {
     assets,
     contractors,
     callouts,
     personalJobs,
+    changeLogs,
   };
 }

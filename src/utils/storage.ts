@@ -20,14 +20,14 @@ try {
   // ignore
 }
 
-export function sanitizeAssignedContractor(raw?: string): string {
+export function sanitizeAssignedContractor(raw?: string, companyId?: string): string {
   if (!raw) return '';
   const trimmed = raw.trim();
   if (!trimmed) return '';
 
   const lower = trimmed.toLowerCase();
 
-  // In-house estates variants
+  // In-house estates variants (universal across companies)
   if (
     lower === 'in-house estates' ||
     lower.includes('in-house') ||
@@ -37,6 +37,12 @@ export function sanitizeAssignedContractor(raw?: string): string {
     lower.includes('plant room duty')
   ) {
     return 'In-House Estates';
+  }
+
+  // Legacy JAM College contractor directory aliases apply strictly to the primary default company
+  const cid = companyId || getActiveCompanyId();
+  if (cid !== DEFAULT_COMPANY_ID) {
+    return trimmed;
   }
 
   // Known Contractor mappings to match ContractorSupplier entity companyName
@@ -164,17 +170,19 @@ export function doesAssetMatchContractor(assetAssignedTo?: string, contractorNam
     return true;
   }
 
-  // Catering specialist wildcard
-  const isCateringTarget =
-    targetLower.includes('commercial catering') ||
-    targetLower.includes('hobart') ||
-    targetLower.includes('rational');
-  const isCateringAsset =
-    assignedLower.includes('commercial catering') ||
-    assignedLower.includes('hobart') ||
-    assignedLower.includes('rational');
-  if (isCateringTarget && isCateringAsset) {
-    return true;
+  // Catering specialist wildcard (default company legacy dataset only)
+  if (getActiveCompanyId() === DEFAULT_COMPANY_ID) {
+    const isCateringTarget =
+      targetLower.includes('commercial catering') ||
+      targetLower.includes('hobart') ||
+      targetLower.includes('rational');
+    const isCateringAsset =
+      assignedLower.includes('commercial catering') ||
+      assignedLower.includes('hobart') ||
+      assignedLower.includes('rational');
+    if (isCateringTarget && isCateringAsset) {
+      return true;
+    }
   }
 
   // Substring match (e.g. "Daikin Certified Contractor" inside "Daikin Certified Contractor (Apex HVAC)")
@@ -318,7 +326,7 @@ export function loadStoredAssets(companyId?: string): AssetItem[] {
             dLower.includes('rational') ||
             (a.assetSystem || '').toLowerCase().includes('catering');
 
-          let assigned = sanitizeAssignedContractor(a.assignedTo);
+          let assigned = sanitizeAssignedContractor(a.assignedTo, cid);
           if (cid === DEFAULT_COMPANY_ID && (!assigned || assigned === 'In-House Estates' || assigned === 'Estates Technical Services') && isKitchenEquipment) {
             assigned = 'Commercial Catering Specialist (Hobart & Rational Care)';
           }

@@ -302,33 +302,37 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
     }
   };
 
-  // BSRIA Badge UI Renderer
+  // BSRIA Badge UI Renderer (Material Design 3 hover-elevated risk score indicator)
   const renderBSRIABadge = (risk: BSRIARisk, score?: number) => {
     const scoreText = score ? ` (${score})` : '';
     switch (risk) {
       case 'Critical':
         return (
-          <span className="compliance-status-badge px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-800/70 tabular-nums">
-            Critical{scoreText}
+          <span className="risk-score-indicator risk-score-critical inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-800/70 tabular-nums select-none">
+            <span className="risk-score-dot w-1.5 h-1.5 rounded-full bg-rose-600 dark:bg-rose-400 shrink-0" />
+            <span>Critical{scoreText}</span>
           </span>
         );
       case 'High':
         return (
-          <span className="compliance-status-badge px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800/70 tabular-nums">
-            High{scoreText}
+          <span className="risk-score-indicator risk-score-high inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800/70 tabular-nums select-none">
+            <span className="risk-score-dot w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+            <span>High{scoreText}</span>
           </span>
         );
       case 'Medium':
         return (
-          <span className="compliance-status-badge px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 tabular-nums">
-            Medium{scoreText}
+          <span className="risk-score-indicator risk-score-medium inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 tabular-nums select-none">
+            <span className="risk-score-dot w-1.5 h-1.5 rounded-full bg-slate-500 dark:bg-slate-400 shrink-0" />
+            <span>Medium{scoreText}</span>
           </span>
         );
       case 'Low':
       default:
         return (
-          <span className="compliance-status-badge px-2 py-0.5 rounded text-[11px] font-medium bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700/70 tabular-nums">
-            Low{scoreText}
+          <span className="risk-score-indicator risk-score-low inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700/70 tabular-nums select-none">
+            <span className="risk-score-dot w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+            <span>Low{scoreText}</span>
           </span>
         );
     }
@@ -409,7 +413,7 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
               type="button"
               id="bsria-pill-all"
               onClick={() => handleBsriaQuickPillClick('')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+              className={`risk-score-indicator inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border cursor-pointer ${
                 bsriaRiskFilter === ''
                   ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100 shadow-2xs'
                   : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
@@ -423,14 +427,14 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
               type="button"
               id="bsria-pill-critical"
               onClick={() => handleBsriaQuickPillClick('Critical')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+              className={`risk-score-indicator risk-score-critical inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border cursor-pointer ${
                 bsriaRiskFilter === 'Critical'
                   ? 'bg-rose-600 text-white border-rose-600 shadow-xs ring-2 ring-rose-500/20'
                   : 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-200 border-rose-200 dark:border-rose-800/80 hover:bg-rose-100 dark:hover:bg-rose-900/60'
               }`}
               title="One-click filter & sort to Critical BSRIA risk assets"
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${bsriaRiskFilter === 'Critical' ? 'bg-white' : 'bg-rose-600 dark:bg-rose-400'}`} />
+              <span className={`risk-score-dot w-1.5 h-1.5 rounded-full ${bsriaRiskFilter === 'Critical' ? 'bg-white' : 'bg-rose-600 dark:bg-rose-400'}`} />
               <span>Critical</span>
               <span className="tabular-nums font-mono text-[11px]">{bsriaCounts.Critical}</span>
             </button>
@@ -439,14 +443,14 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
               type="button"
               id="bsria-pill-high"
               onClick={() => handleBsriaQuickPillClick('High')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+              className={`risk-score-indicator risk-score-high inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border cursor-pointer ${
                 bsriaRiskFilter === 'High'
                   ? 'bg-amber-600 text-white border-amber-600 shadow-xs ring-2 ring-amber-500/20'
                   : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800/80 hover:bg-amber-100 dark:hover:bg-amber-900/60'
               }`}
               title="Filter to High BSRIA risk assets"
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${bsriaRiskFilter === 'High' ? 'bg-white' : 'bg-amber-500'}`} />
+              <span className={`risk-score-dot w-1.5 h-1.5 rounded-full ${bsriaRiskFilter === 'High' ? 'bg-white' : 'bg-amber-500'}`} />
               <span>High</span>
               <span className="tabular-nums font-mono text-[11px]">{bsriaCounts.High}</span>
             </button>
@@ -455,7 +459,7 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
               type="button"
               id="bsria-pill-medium"
               onClick={() => handleBsriaQuickPillClick('Medium')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+              className={`risk-score-indicator risk-score-medium inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border cursor-pointer ${
                 bsriaRiskFilter === 'Medium'
                   ? 'bg-slate-700 text-white border-slate-700 shadow-xs'
                   : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
@@ -469,7 +473,7 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
               type="button"
               id="bsria-pill-low"
               onClick={() => handleBsriaQuickPillClick('Low')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+              className={`risk-score-indicator risk-score-low inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border cursor-pointer ${
                 bsriaRiskFilter === 'Low'
                   ? 'bg-slate-600 text-white border-slate-600 shadow-xs'
                   : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'

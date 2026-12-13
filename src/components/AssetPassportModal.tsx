@@ -126,31 +126,35 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
     }
   };
 
-  // Render BSRIA Risk Badge
+  // Render BSRIA Risk Badge (Material Design 3 hover-elevated risk score indicator)
   const renderRiskBadge = (risk: BSRIARisk, score?: number) => {
     switch (risk) {
       case 'Critical':
         return (
-          <span className="compliance-status-badge inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-black bg-red-700 text-white uppercase tracking-wider">
-            CRITICAL RISK (SCORE: {score || 5}/5)
+          <span className="risk-score-indicator risk-score-critical inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-black bg-red-700 text-white uppercase tracking-wider tabular-nums select-none">
+            <span className="risk-score-dot w-1.5 h-1.5 rounded-full bg-red-200 shrink-0" />
+            <span>CRITICAL RISK (SCORE: {score || 5}/5)</span>
           </span>
         );
       case 'High':
         return (
-          <span className="compliance-status-badge inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-black bg-orange-600 text-white uppercase tracking-wider">
-            HIGH RISK (SCORE: {score || 4}/5)
+          <span className="risk-score-indicator risk-score-high inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-black bg-orange-600 text-white uppercase tracking-wider tabular-nums select-none">
+            <span className="risk-score-dot w-1.5 h-1.5 rounded-full bg-orange-200 shrink-0" />
+            <span>HIGH RISK (SCORE: {score || 4}/5)</span>
           </span>
         );
       case 'Medium':
         return (
-          <span className="compliance-status-badge inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-black bg-amber-500 text-white uppercase tracking-wider">
-            MEDIUM RISK (SCORE: {score || 3}/5)
+          <span className="risk-score-indicator risk-score-medium inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-black bg-amber-500 text-white uppercase tracking-wider tabular-nums select-none">
+            <span className="risk-score-dot w-1.5 h-1.5 rounded-full bg-amber-100 shrink-0" />
+            <span>MEDIUM RISK (SCORE: {score || 3}/5)</span>
           </span>
         );
       default:
         return (
-          <span className="compliance-status-badge inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-black bg-emerald-700 text-white uppercase tracking-wider">
-            LOW RISK (SCORE: {score || 2}/5)
+          <span className="risk-score-indicator risk-score-low inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-black bg-emerald-700 text-white uppercase tracking-wider tabular-nums select-none">
+            <span className="risk-score-dot w-1.5 h-1.5 rounded-full bg-emerald-200 shrink-0" />
+            <span>LOW RISK (SCORE: {score || 2}/5)</span>
           </span>
         );
     }

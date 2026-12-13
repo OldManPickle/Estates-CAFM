@@ -9,6 +9,7 @@ import {
   PhoneCall,
   KanbanSquare,
   LayoutDashboard,
+  History,
 } from 'lucide-react';
 import { GoodenoughDemoBundle } from '../../data/liveDemoData';
 
@@ -19,7 +20,8 @@ type DemoTargetView =
   | 'risk-intelligence'
   | 'contractors'
   | 'callouts'
-  | 'my-jobs';
+  | 'my-jobs'
+  | 'changelog';
 
 interface ModulesShowcaseProps {
   demoBundle: GoodenoughDemoBundle;
@@ -150,20 +152,38 @@ const MODULE_SPECS: ModuleSpec[] = [
   {
     id: 'my-jobs',
     number: '07',
-    shortLabel: 'My Jobs & Governance',
-    title: '07. My Jobs Kanban Board, Audit Trail & Cloud Backups',
+    shortLabel: 'My Jobs',
+    title: '07. My Jobs 4-Stage Visual Kanban Board',
     summary:
-      'Give every estates team member a private 4-stage Kanban board to track their own tasks alongside company-wide change logs, role permissions, and restore snapshots.',
+      'Give every estates engineer and manager a calm, visual 4-stage Kanban board to create, run, and complete daily tasks without drowning in tables.',
     whyEasier:
-      'Drag tasks smoothly across Aware → Started → Ongoing → Completed with live visual progress tracking—while full Change Logs, PIN/Google team access, and cloud snapshots protect governance.',
+      'Move tasks smoothly across Aware → Started → Ongoing → Completed with one-click stage controls, linked plant passports, and automatic completion timestamps.',
     capabilities: [
-      'Private drag-and-drop 4-column Kanban board with visual progress dashboard and linked assets',
-      'Strictly private per signed-in user while syncing across desktop and mobile devices',
-      'Shared immutable Change Log recording asset edits, PPM completions, and callout updates',
-      'Multi-company workspace isolation, Company Code + PIN or Google Sign-In, and point-in-time cloud backups',
+      'Clean 4-column workflow board (Aware, Started, Ongoing, Completed) built for daily execution',
+      'Link tasks directly to JAM College buildings and plant assets for one-click passport inspection',
+      'Create, edit, prioritize, and advance live demo job cards right inside the interactive tour',
+      'Private per signed-in user in production while syncing automatically across desktop and mobile',
     ],
-    ctaLabel: 'Open My Jobs Board in Live Demo',
+    ctaLabel: 'Try My Jobs Board in Live Tour',
     icon: KanbanSquare,
+  },
+  {
+    id: 'changelog',
+    number: '08',
+    shortLabel: 'Audit & Standards',
+    title: '08. Audit Change Log, Standards & Cloud Governance',
+    summary:
+      'Maintain complete statutory accountability with an immutable company-scoped Change Log, built-in SFG20 & BSRIA guides, team SOPs, and cloud backup snapshots.',
+    whyEasier:
+      'Every edit, PPM sign-off, and callout dispatch is logged automatically with user attribution and timestamps—no manual audit spreadsheets required.',
+    capabilities: [
+      'Real-time timestamped Change Log capturing creations, edits, PPM completions, and exports',
+      'Built-in SFG20 & BSRIA Risk Standards guide plus interactive Estates SOP user handbook',
+      'Company-isolated workspaces with Google Sign-In or fast Company Code + 6-digit staff PINs',
+      'Point-in-time cloud backup snapshots with section-level or full-estate recovery',
+    ],
+    ctaLabel: 'Inspect Audit Log in Live Tour',
+    icon: History,
   },
 ];
 
@@ -612,6 +632,44 @@ export const ModulesShowcase: React.FC<ModulesShowcaseProps> = ({
             </div>
           </div>
         );
+
+      case 'changelog': {
+        const recentLogs = demoBundle.changeLogs.slice(0, 4);
+        return (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+              <span>JAM College Live Audit Stream</span>
+              <span className="font-mono tabular-nums">
+                {demoBundle.changeLogs.length} recent events
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              {recentLogs.map((entry) => (
+                <div
+                  key={entry.id}
+                  className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                      {entry.title}
+                    </span>
+                    <span className="text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                      {entry.timestamp}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 leading-snug">
+                    {entry.details}
+                  </p>
+                  <div className="text-[10px] font-medium text-[#EA580C] dark:text-orange-400">
+                    {entry.userName || 'Estates Team'}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      }
     }
   };
 
@@ -624,13 +682,13 @@ export const ModulesShowcase: React.FC<ModulesShowcaseProps> = ({
         {/* Heading */}
         <div className="max-w-3xl space-y-3">
           <p className="text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
-            Complete Platform · Home Overview + 6 Operational Modules
+            Complete Platform · All 8 JAM College Sections
           </p>
           <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
             Everything your estates team runs daily—from one calm vantage point.
           </h2>
           <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-            Inspect every view below using live JAM College data, or jump straight into any section inside the interactive workspace with a single click.
+            Preview all 8 modules below using real JAM College assets, schedules, callouts, jobs, and audit logs—then click any section to launch the interactive Guided Walkthrough right there.
           </p>
         </div>
 
@@ -718,13 +776,13 @@ export const ModulesShowcase: React.FC<ModulesShowcaseProps> = ({
             {renderLiveModulePreview()}
 
             <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
-              <span>Live read-only preview from JAM College dataset</span>
+              <span>Live JAM College data · Fully interactive inside the Guided Tour</span>
               <button
                 type="button"
                 onClick={() => onLaunchDemoAtView(activeSpec.id)}
                 className="font-semibold text-[#EA580C] dark:text-orange-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Test interactively →
+                Open in Guided Tour →
               </button>
             </div>
           </div>

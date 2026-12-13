@@ -274,6 +274,17 @@ export function generateRandomExamplePersonalJobs(options: {
 
   const excludedSet = new Set(excludeTitles.map((t) => t.trim().toLowerCase()));
   const physicalAssets = assets.filter((a) => !a.isVirtualParent);
+  const companyBuildings = Array.from(
+    new Set(
+      physicalAssets
+        .map((a) => (a.building || '').trim())
+        .filter((b) => {
+          const lower = b.toLowerCase();
+          return b.length > 0 && lower !== 'unassigned' && lower !== 'unassigned assets' && lower !== 'none' && lower !== 'n/a';
+        })
+    )
+  ).sort((a, b) => a.localeCompare(b));
+  const companyBuildingSet = new Set(companyBuildings);
   const stages: PersonalJobStage[] = ['aware', 'started', 'ongoing', 'completed'];
   const nowBase = Date.now();
   const results: PersonalJob[] = [];
@@ -300,6 +311,18 @@ export function generateRandomExamplePersonalJobs(options: {
           ? isoOffsetDays(tpl.completedOffsetDays ?? -2, -idx)
           : isoOffsetDays(-idx, -1);
 
+      // Strictly scope linkedBuilding to the active company's own buildings (never leak another company's building)
+      let resolvedBuilding = 'All Buildings';
+      if (tpl.building !== 'All Buildings') {
+        if (matchedAsset?.building && companyBuildingSet.has(matchedAsset.building.trim())) {
+          resolvedBuilding = matchedAsset.building.trim();
+        } else if (companyBuildingSet.has(tpl.building)) {
+          resolvedBuilding = tpl.building;
+        } else if (companyBuildings.length > 0) {
+          resolvedBuilding = companyBuildings[results.length % companyBuildings.length];
+        }
+      }
+
       const job: PersonalJob = {
         id,
         ownerUid,
@@ -312,7 +335,7 @@ export function generateRandomExamplePersonalJobs(options: {
             ? formatDateOffset(tpl.dueOffsetDays)
             : undefined,
         notes: tpl.notes,
-        linkedBuilding: tpl.building,
+        linkedBuilding: resolvedBuilding,
         linkedAssetId: matchedAsset?.id,
         linkedAssetCode: matchedAsset?.assetCode,
         createdAt,

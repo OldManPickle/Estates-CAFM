@@ -24,7 +24,9 @@ import {
   COMPANY_CODES_PATH,
   db,
   extractPpmScheduleItems,
+  fetchContractorsFromCloud,
   fetchTeamMembersFromCloud,
+  getCloudAssetCount,
   provisionPinAccountForUser,
   purgeCollectionFromCloud,
   replacePersonalJobsInCloud,
@@ -38,6 +40,7 @@ import {
   upsertUserMembership,
 } from '../firebase';
 import {
+  loadStoredAssets,
   saveAssetsToStorage,
   saveContractorsToStorage,
   clearPurgedSentinel,
@@ -58,10 +61,18 @@ import {
   DEFAULT_COMPANY_ID,
   DEFAULT_COMPANY_NAME,
 } from '../utils/companyContext';
-import { saveSessionChanges } from './appChanges';
+import { loadSessionChanges, saveSessionChanges } from './appChanges';
+import {
+  EXTRA_ASSETS_PER_COMPANY,
+  generateExtraAssetsForCompany,
+  getExtraBuildingsCountForCompany,
+  isJamCollegeCompany,
+} from './extraCompanyAssetsGenerator';
 
 const DEMO_COMPANIES_SEEDED_KEY = 'estates_cafm_demo_3_companies_seeded_v1';
 const PIN_USERS_SEEDED_KEY = 'estates_cafm_pin123456_users_seeded_v1';
+const EXTRA_ASSETS_EXPANDED_ALL_KEY = 'estates_cafm_non_jam_425_assets_expanded_v1';
+const EXTRA_ASSETS_COMPANY_PREFIX = 'estates_cafm_company_425_expanded_v1_';
 export const DEFAULT_PROVISIONED_PIN = '123456';
 const PIN_PROVISIONER_TAG = 'Auto-Provisioned (PIN 123456)';
 
@@ -1324,6 +1335,16 @@ function buildRandomizedCompanyDataset(
     };
   });
 
+  // Append 425 extra multi-building, multi-location assets for every non-JAM demo company
+  const extraAssets = generateExtraAssetsForCompany({
+    companyId: bp.id,
+    companyName: bp.name,
+    companyCode: bp.code,
+    contractors,
+    count: EXTRA_ASSETS_PER_COMPANY,
+  });
+  assets.push(...extraAssets);
+
   // 3. Randomized Reactive Callouts (4 per company: active, ongoing, ongoing/active, closed)
   const chosenCallouts = shuffleArray(bp.calloutTemplates).slice(0, 4);
   const statusPattern: CalloutStatus[] = ['active', 'ongoing', 'closed', pickRandom(['active', 'ongoing', 'closed'])];
@@ -1850,4 +1871,258 @@ export async function ensureRandomPinUserForEveryCompany(params?: {
     users: results,
   };
 }
+
+// =========================================================================
+// 400+ Extra Multi-Building Assets Expansion (All Non-JAM Companies Only)
+// =========================================================================
+
+export function hasAutoExpandedNonJamAssets(): boolean {
+  try {
+    return (
+      typeof localStorage !== 'undefined' &&
+      localStorage.getItem(EXTRA_ASSETS_EXPANDED_ALL_KEY) === 'true'
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function markAutoExpandedNonJamAssets(): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(EXTRA_ASSETS_EXPANDED_ALL_KEY, 'true');
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function hasExpandedCompanyAssetsLocally(companyId: string): boolean {
+  if (isJamCollegeCompany(companyId)) return true;
+  try {
+    return (
+      typeof localStorage !== 'undefined' &&
+      localStorage.getItem(`${EXTRA_ASSETS_COMPANY_PREFIX}${companyId}`) === 'true'
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function markExpandedCompanyAssetsLocally(companyId: string): void {
+  if (isJamCollegeCompany(companyId)) return;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(`${EXTRA_ASSETS_COMPANY_PREFIX}${companyId}`, 'true');
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export interface CompanyAssetExpansionSummary {
+  companyId: string;
+  companyName: string;
+  addedCount: number;
+  extraBuildingsCount: number;
+  skipped: boolean;
+}
+
+export interface ExpandNonJamAssetsResult {
+  expandedCount: number;
+  skippedCount: number;
+  totalAssetsAdded: number;
+  updatedCompanyIds: string[];
+  summaries: CompanyAssetExpansionSummary[];
+}
+
+function mergeAssetsById(existing: AssetItem[], incoming: AssetItem[]): AssetItem[] {
+  const byId = new Map<string, AssetItem>();
+  for (const item of existing) {
+    if (item && item.id) byId.set(item.id, item);
+  }
+  for (const item of incoming) {
+    if (item && item.id) byId.set(item.id, item);
+  }
+  return Array.from(byId.values());
+}
+
+/**
+ * Expands a single non-JAM company with 425 extra multi-building assets (never touches JAM College).
+ * Uses deterministic IDs (`EXP-...`) and `{ merge: true }` so existing company assets are preserved.
+ */
+export async function expandSingleNonJamCompanyWithExtraAssets(params: {
+  company: CompanyRecord;
+  createdByIdentity: string;
+  forceExpand?: boolean;
+}): Promise<CompanyAssetExpansionSummary> {
+  const { company, createdByIdentity, forceExpand = false } = params;
+
+  // Hard exclusion for JAM College
+  if (isJamCollegeCompany(company.id, company.name)) {
+    return {
+      companyId: company.id,
+      companyName: company.name,
+      addedCount: 0,
+      extraBuildingsCount: 0,
+      skipped: true,
+    };
+  }
+
+  if (!forceExpand) {
+    const existingCount = await getCloudAssetCount(company.id).catch(() => 0);
+    if (existingCount >= EXTRA_ASSETS_PER_COMPANY) {
+      markExpandedCompanyAssetsLocally(company.id);
+      return {
+        companyId: company.id,
+        companyName: company.name,
+        addedCount: 0,
+        extraBuildingsCount: getExtraBuildingsCountForCompany(company.id),
+        skipped: true,
+      };
+    }
+  }
+
+  const contractors = await fetchContractorsFromCloud(company.id).catch(() => []);
+  const extraAssets = generateExtraAssetsForCompany({
+    companyId: company.id,
+    companyName: company.name,
+    companyCode: company.code,
+    contractors,
+    count: EXTRA_ASSETS_PER_COMPANY,
+  });
+
+  if (extraAssets.length === 0) {
+    return {
+      companyId: company.id,
+      companyName: company.name,
+      addedCount: 0,
+      extraBuildingsCount: 0,
+      skipped: true,
+    };
+  }
+
+  const ppmSchedules = extractPpmScheduleItems(extraAssets).map((item) => ({
+    ...item,
+    orgId: company.id,
+  }));
+
+  const nowIso = new Date().toISOString();
+  const extraBuildingsCount = getExtraBuildingsCountForCompany(company.id);
+  const safeSuffix = company.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
+  const changeLogEntry: SessionChangeLogEntry = {
+    id: `CHG-EXP425-${safeSuffix}`,
+    timestamp: new Date().toLocaleString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
+    isoTimestamp: nowIso,
+    userName: createdByIdentity.slice(0, 128),
+    action: 'create',
+    title: `Expanded Register: +${extraAssets.length} Multi-Building Assets`,
+    details: `Added ${extraAssets.length} SFG20/BSRIA assets across ${extraBuildingsCount} extra buildings and multi-zone locations for ${company.name}.`,
+    count: extraAssets.length,
+    orgId: company.id,
+  };
+
+  await seedAssetsToCloud(extraAssets, createdByIdentity, company.id);
+  await seedPpmSchedulesToCloud(ppmSchedules, company.id);
+  await seedChangeLogsToCloud([changeLogEntry], company.id).catch(() => {});
+
+  // Keep scoped localStorage cache synchronized immediately
+  clearPurgedSentinel(company.id);
+  const existingLocal = loadStoredAssets(company.id);
+  const mergedLocal = mergeAssetsById(existingLocal, extraAssets);
+  saveAssetsToStorage(mergedLocal, company.id);
+
+  const existingLogs = loadSessionChanges(company.id);
+  const nextLogs = [
+    changeLogEntry,
+    ...existingLogs.filter((entry) => entry.id !== changeLogEntry.id),
+  ];
+  saveSessionChanges(nextLogs, company.id);
+
+  markExpandedCompanyAssetsLocally(company.id);
+
+  return {
+    companyId: company.id,
+    companyName: company.name,
+    addedCount: extraAssets.length,
+    extraBuildingsCount,
+    skipped: false,
+  };
+}
+
+/**
+ * Adds 425 extra multi-building assets to EVERY active non-JAM company in Firestore.
+ * Strictly excludes JAM College (`goodenough`).
+ */
+export async function expandAllNonJamCompaniesWithExtraAssets(params: {
+  createdByIdentity: string;
+  companies?: CompanyRecord[];
+  forceExpand?: boolean;
+}): Promise<ExpandNonJamAssetsResult> {
+  const { createdByIdentity, forceExpand = false } = params;
+
+  const companyMap = new Map<string, CompanyRecord>();
+  if (params.companies) {
+    for (const c of params.companies) {
+      if (c && c.id && !isJamCollegeCompany(c.id, c.name)) {
+        companyMap.set(c.id, c);
+      }
+    }
+  }
+
+  try {
+    const snap = await getDocs(collection(db, COMPANIES_PATH));
+    snap.forEach((docSnap) => {
+      const data = docSnap.data() as CompanyRecord;
+      if (data && data.id && !isJamCollegeCompany(data.id, data.name)) {
+        companyMap.set(data.id, data);
+      }
+    });
+  } catch (err) {
+    console.warn('Could not list companies collection while expanding non-JAM assets:', err);
+  }
+
+  const targetCompanies = Array.from(companyMap.values()).filter(
+    (c) => c.status !== 'suspended' && !isJamCollegeCompany(c.id, c.name)
+  );
+
+  const summaries: CompanyAssetExpansionSummary[] = [];
+  const updatedCompanyIds: string[] = [];
+  let expandedCount = 0;
+  let skippedCount = 0;
+  let totalAssetsAdded = 0;
+
+  for (const company of targetCompanies) {
+    const summary = await expandSingleNonJamCompanyWithExtraAssets({
+      company,
+      createdByIdentity,
+      forceExpand,
+    });
+    summaries.push(summary);
+    if (summary.skipped) {
+      skippedCount += 1;
+    } else {
+      expandedCount += 1;
+      totalAssetsAdded += summary.addedCount;
+      updatedCompanyIds.push(company.id);
+    }
+  }
+
+  markAutoExpandedNonJamAssets();
+
+  return {
+    expandedCount,
+    skippedCount,
+    totalAssetsAdded,
+    updatedCompanyIds,
+    summaries,
+  };
+}
+
 

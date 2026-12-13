@@ -1,14 +1,19 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
-  X,
   ChevronLeft,
   ChevronRight,
-  ArrowUpRight,
-  CheckCircle2,
+  X,
   Compass,
-  ArrowUp,
+  CheckCircle2,
+  Play,
+  ArrowRight,
+  Sparkles,
 } from 'lucide-react';
-import { DemoTourStep, DemoTourTryActionId } from '../../data/liveDemoData';
+import {
+  DemoTourStep,
+  DemoTourTargetView,
+  DemoTourTryActionId,
+} from '../../data/liveDemoData';
 
 interface DemoGuidedTourCardProps {
   isOpen: boolean;
@@ -24,25 +29,29 @@ interface DemoGuidedTourCardProps {
   companyName?: string;
 }
 
-const TARGET_TAB_ELEMENT_IDS: Record<DemoTourStep['targetView'], string> = {
+const TARGET_TAB_ELEMENT_IDS: Record<DemoTourTargetView, string> = {
+  home: 'view-home-btn',
   table: 'view-table-btn',
   'ppm-schedule': 'view-ppm-schedule-btn',
-  'risk-intelligence': 'view-risk-intelligence-btn',
-  contractors: 'view-contractors-btn',
+  'risk-intelligence': 'view-more-menu-btn',
+  contractors: 'view-more-menu-btn',
   callouts: 'view-callouts-btn',
   'my-jobs': 'view-my-jobs-btn',
+  changelog: 'view-more-menu-btn',
 };
 
-const TARGET_TAB_POINTER_LABELS: Record<DemoTourStep['targetView'], string> = {
-  table: 'Assets Register',
+const TARGET_TAB_POINTER_LABELS: Record<DemoTourTargetView, string> = {
+  home: 'Home Dashboard',
+  table: 'Asset Register',
   'ppm-schedule': 'PPM Schedule',
-  'risk-intelligence': 'Risk & Compliance',
-  contractors: 'Contractors',
+  'risk-intelligence': 'More → Risk & Compliance',
+  contractors: 'More → Contractors',
   callouts: 'Reactive Callouts',
   'my-jobs': 'My Jobs Board',
+  changelog: 'More → Audit Change Log',
 };
 
-interface SpotlightRect {
+interface AnchorRect {
   left: number;
   top: number;
   width: number;
@@ -62,342 +71,327 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
   isDemoMode = true,
   companyName,
 }) => {
-  const prevStepIndexRef = useRef<number>(currentStepIndex);
-  const [slideDirection, setSlideDirection] = useState<'forward' | 'backward'>('forward');
-  const [spotlightRect, setSpotlightRect] = useState<SpotlightRect | null>(null);
+  const [anchorRect, setAnchorRect] = useState<AnchorRect | null>(null);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280
+  );
 
-  const step = steps[currentStepIndex] || steps[0];
-  const isFirst = currentStepIndex === 0;
-  const isLast = currentStepIndex === steps.length - 1;
+  const step = steps[currentStepIndex];
 
-  // Determine slide direction whenever the active step changes
-  useEffect(() => {
-    if (currentStepIndex > prevStepIndexRef.current) {
-      setSlideDirection('forward');
-    } else if (currentStepIndex < prevStepIndexRef.current) {
-      setSlideDirection('backward');
+  const updateAnchorPosition = useCallback(() => {
+    if (!isOpen || !step || typeof window === 'undefined') {
+      setAnchorRect(null);
+      return;
     }
-    prevStepIndexRef.current = currentStepIndex;
-  }, [currentStepIndex]);
 
-  // Keyboard navigation (Left/Right arrow keys) when tour card is open
+    setViewportWidth(window.innerWidth);
+    const targetId = TARGET_TAB_ELEMENT_IDS[step.targetView];
+    const el = targetId ? document.getElementById(targetId) : null;
+
+    if (!el) {
+      setAnchorRect(null);
+      return;
+    }
+
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) {
+      setAnchorRect(null);
+      return;
+    }
+
+    setAnchorRect({
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+    });
+  }, [isOpen, step]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setAnchorRect(null);
+      return;
+    }
+
+    updateAnchorPosition();
+
+    const rafId = window.requestAnimationFrame(updateAnchorPosition);
+    const timerId = window.setTimeout(updateAnchorPosition, 180);
+
+    window.addEventListener('resize', updateAnchorPosition);
+    window.addEventListener('scroll', updateAnchorPosition, true);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+      window.removeEventListener('resize', updateAnchorPosition);
+      window.removeEventListener('scroll', updateAnchorPosition, true);
+    };
+  }, [isOpen, currentStepIndex, updateAnchorPosition]);
+
   useEffect(() => {
     if (!isOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-      if (event.key === 'ArrowRight' && !isLast) {
-        event.preventDefault();
-        onNext();
-      } else if (event.key === 'ArrowLeft' && !isFirst) {
-        event.preventDefault();
-        onPrev();
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      } else if (e.key === 'ArrowRight' && currentStepIndex < steps.length - 1) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+          onNext();
+        }
+      } else if (e.key === 'ArrowLeft' && currentStepIndex > 0) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+          onPrev();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isFirst, isLast, onNext, onPrev]);
+  }, [isOpen, currentStepIndex, steps.length, onClose, onNext, onPrev]);
 
-  // Measure and track the active operational tab button in the header for the pulsating spotlight & pointer
-  useEffect(() => {
-    if (!isOpen || !step) {
-      setSpotlightRect(null);
-      return;
-    }
+  if (!isOpen || !step) return null;
 
-    const targetId = TARGET_TAB_ELEMENT_IDS[step.targetView];
-    let rafId = 0;
+  const isFirst = currentStepIndex === 0;
+  const isLast = currentStepIndex === steps.length - 1;
 
-    const updateRect = () => {
-      const el =
-        document.getElementById(targetId) ||
-        (step.targetView === 'risk-intelligence' || step.targetView === 'contractors'
-          ? document.getElementById('view-more-menu-btn')
-          : null);
-      if (!el) {
-        setSpotlightRect(null);
-        return;
-      }
-      const rect = el.getBoundingClientRect();
-      const isVisible =
-        rect.width > 0 &&
-        rect.height > 0 &&
-        rect.bottom > 0 &&
-        rect.top < window.innerHeight &&
-        rect.right > 0 &&
-        rect.left < window.innerWidth;
+  const isWideViewport = viewportWidth >= 768;
+  const cardWidth = Math.min(460, Math.max(320, viewportWidth - 32));
+  const horizontalMargin = 16;
 
-      if (!isVisible) {
-        setSpotlightRect(null);
-        return;
-      }
+  let cardStyle: React.CSSProperties | undefined;
+  let arrowOffsetLeft = 36;
+  let useAnchoredPopover = false;
 
-      setSpotlightRect({
-        left: rect.left,
-        top: rect.top,
-        width: rect.width,
-        height: rect.height,
-      });
+  if (anchorRect && isWideViewport && anchorRect.top >= 0 && anchorRect.top < 280) {
+    useAnchoredPopover = true;
+    const anchorCenterX = anchorRect.left + anchorRect.width / 2;
+    const idealLeft = anchorCenterX - cardWidth / 2;
+    const clampedLeft = Math.max(
+      horizontalMargin,
+      Math.min(viewportWidth - cardWidth - horizontalMargin, idealLeft)
+    );
+    const cardTop = Math.max(12, anchorRect.top + anchorRect.height + 16);
+    arrowOffsetLeft = Math.max(24, Math.min(cardWidth - 24, anchorCenterX - clampedLeft));
+
+    cardStyle = {
+      position: 'fixed',
+      top: `${cardTop}px`,
+      left: `${clampedLeft}px`,
+      width: `${cardWidth}px`,
+      maxHeight: `calc(100vh - ${Math.ceil(cardTop) + 20}px)`,
     };
+  }
 
-    const scheduleUpdate = () => {
-      cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(updateRect);
-    };
-
-    // Measure immediately and once after layout settles
-    scheduleUpdate();
-    const settleTimer = window.setTimeout(scheduleUpdate, 120);
-
-    window.addEventListener('resize', scheduleUpdate);
-    window.addEventListener('scroll', scheduleUpdate, true);
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      window.clearTimeout(settleTimer);
-      window.removeEventListener('resize', scheduleUpdate);
-      window.removeEventListener('scroll', scheduleUpdate, true);
-    };
-  }, [isOpen, step]);
-
-  if (!isOpen || steps.length === 0 || !step) return null;
-
-  const progressRatio = (currentStepIndex + 1) / steps.length;
   const pointerLabel = TARGET_TAB_POINTER_LABELS[step.targetView];
-  const slideAnimationClass =
-    slideDirection === 'forward' ? 'animate-demo-slide-right' : 'animate-demo-slide-left';
 
-  // Clamp pointer callout horizontally so it never clips off the left or right viewport edges
-  const pointerCenterX = spotlightRect
-    ? Math.max(92, Math.min(window.innerWidth - 92, spotlightRect.left + spotlightRect.width / 2))
-    : 0;
+  const activeTryActionId =
+    !isDemoMode && step.signedInTryActionId ? step.signedInTryActionId : step.tryActionId;
+  const activeTryActionLabel =
+    !isDemoMode && step.signedInTryActionLabel
+      ? step.signedInTryActionLabel
+      : step.tryActionLabel;
 
   return (
     <>
-      {/* Gliding Pulsating Spotlight Ring & Upward Pointer on the Active Operational Tab */}
-      {spotlightRect && (
+      {/* Focused Spotlight Ring around the active navigation tab */}
+      {useAnchoredPopover && anchorRect && (
         <div
-          id="demo-tour-tab-spotlight"
           aria-hidden="true"
-          className="fixed inset-0 z-40 pointer-events-none overflow-hidden"
-        >
-          {/* Gliding Halo & Pulsating Beacon Ring around the active header tab */}
-          <div
-            style={{
-              transform: `translate3d(${spotlightRect.left - 4}px, ${spotlightRect.top - 4}px, 0)`,
-              width: `${spotlightRect.width + 8}px`,
-              height: `${spotlightRect.height + 8}px`,
-              transition:
-                'transform 280ms cubic-bezier(0.16, 1, 0.3, 1), width 280ms cubic-bezier(0.16, 1, 0.3, 1), height 280ms cubic-bezier(0.16, 1, 0.3, 1)',
-            }}
-            className="fixed top-0 left-0 rounded-lg"
-          >
-            {/* Outer expanding pulsating ring */}
-            <span className="absolute inset-0 rounded-lg border-2 border-blue-500 dark:border-sky-400 animate-demo-pulse-ring" />
-            {/* Secondary staggered pulsating glow */}
-            <span
-              style={{ animationDelay: '0.55s' }}
-              className="absolute inset-0 rounded-lg border-2 border-sky-400/80 dark:border-blue-400/80 animate-demo-pulse-ring"
-            />
-            {/* Crisp steady focus outline */}
-            <span className="absolute inset-0 rounded-lg ring-2 ring-blue-600/85 dark:ring-sky-400/90 shadow-[0_0_0_3px_rgba(37,99,235,0.16)] dark:shadow-[0_0_0_3px_rgba(56,189,248,0.2)]" />
-          </div>
-
-          {/* Gently Bobbing Pointer Callout Pointing Straight Up at the Highlighted Tab */}
-          <div
-            style={{
-              transform: `translate3d(${pointerCenterX}px, ${spotlightRect.top + spotlightRect.height + 10}px, 0)`,
-              transition: 'transform 280ms cubic-bezier(0.16, 1, 0.3, 1)',
-            }}
-            className="fixed top-0 left-0 -translate-x-1/2 hidden md:flex flex-col items-center"
-          >
-            <div className="animate-demo-pointer-bob flex flex-col items-center">
-              <div className="w-2.5 h-2.5 rotate-45 bg-blue-700 dark:bg-sky-500 -mb-1.5 border-t border-l border-blue-500 dark:border-sky-300" />
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-700 dark:bg-sky-500 text-white dark:text-slate-950 text-[11px] font-semibold shadow-lg whitespace-nowrap">
-                <ArrowUp className="w-3 h-3 shrink-0" />
-                <span className="font-mono tabular-nums opacity-85">{step.stepNumber}</span>
-                <span>{pointerLabel}</span>
-              </div>
-            </div>
-          </div>
-        </div>
+          className="fixed z-40 pointer-events-none rounded-lg border-2 border-[#EA580C] dark:border-orange-400 shadow-[0_0_0_4px_rgba(234,88,12,0.16)] transition-all duration-200"
+          style={{
+            left: `${anchorRect.left - 3}px`,
+            top: `${anchorRect.top - 3}px`,
+            width: `${anchorRect.width + 6}px`,
+            height: `${anchorRect.height + 6}px`,
+          }}
+        />
       )}
 
-      {/* Floating Interactive Guided Tour Card */}
+      {/* Anchored / Mobile-docked Guided Walkthrough Card */}
       <aside
-        id="demo-guided-tour-card"
-        aria-label="Interactive Product Tour"
-        className="fixed bottom-4 right-4 left-4 sm:left-auto z-40 sm:w-[440px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl overflow-hidden animate-demo-tour-enter"
+        aria-label="JAM College interactive guided walkthrough"
+        style={cardStyle}
+        className={
+          useAnchoredPopover
+            ? 'z-40 flex flex-col animate-fadeIn'
+            : 'fixed bottom-4 right-4 left-4 sm:left-auto sm:w-[450px] z-40 max-h-[84vh] flex flex-col animate-fadeIn'
+        }
       >
-        {/* Smooth Compositor-Only Top Progress Bar */}
-        <div className="h-1 w-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-          <div
-            style={{
-              transform: `scaleX(${progressRatio})`,
-              transformOrigin: 'left center',
-              transition: 'transform 260ms cubic-bezier(0.16, 1, 0.3, 1)',
-            }}
-            className="h-full w-full bg-blue-700 dark:bg-sky-400"
-          />
-        </div>
+        <div className="relative bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl shadow-2xl flex flex-col overflow-hidden">
+          {/* Upward Pointer Caret directly beneath the highlighted Header tab */}
+          {useAnchoredPopover && (
+            <div
+              aria-hidden="true"
+              className="w-3.5 h-3.5 bg-[#0F172A] border-t border-l border-slate-700 rotate-45 absolute -top-[7px] z-10 pointer-events-none"
+              style={{ left: `${arrowOffsetLeft - 7}px` }}
+            />
+          )}
 
-        {/* Header */}
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50 dark:bg-slate-950/60">
-          <div className="flex items-center gap-2 min-w-0">
-            <Compass className="w-4 h-4 text-blue-700 dark:text-sky-400 shrink-0" />
-            <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-              Guided Walkthrough
-            </span>
-            <span className="text-slate-400">·</span>
-            <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
-              {step.stepNumber} / {String(steps.length).padStart(2, '0')}
-            </span>
+          {/* Header Strip — Deep Navy + Coral-Orange */}
+          <div className="px-4 py-3 bg-[#0F172A] text-white flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-6 h-6 rounded-md bg-[#EA580C] text-white flex items-center justify-center shrink-0">
+                <Compass className="w-3.5 h-3.5" />
+              </div>
+              <span className="text-xs font-semibold tracking-tight truncate">
+                {isDemoMode ? 'JAM College Guided Tour' : 'Estates CAFM Walkthrough'}
+              </span>
+              <span className="text-[11px] font-mono tabular-nums text-orange-300 shrink-0">
+                {step.stepNumber} / 0{steps.length}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Hide guided walkthrough"
+              className="p-1 text-slate-300 hover:text-white rounded transition-colors cursor-pointer shrink-0"
+              title="Hide walkthrough (reopen anytime from the top bar)"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
 
-          <button
-            id="demo-tour-close-btn"
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-            aria-label="Dismiss guided walkthrough"
-            title="Dismiss walkthrough (you can reopen it from the top demo bar)"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+          {/* Clickable 8-Section Jump Strip */}
+          <div className="px-3 py-2 bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 shrink-0">
+            <div className="grid grid-cols-4 sm:grid-cols-8 gap-1">
+              {steps.map((s, idx) => {
+                const isActive = idx === currentStepIndex;
+                const isPast = idx < currentStepIndex;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => onSelectStep(idx)}
+                    aria-label={`Jump to step ${s.stepNumber}: ${s.viewLabel}`}
+                    title={`${s.stepNumber}. ${s.viewLabel}`}
+                    className={`px-1.5 py-1 rounded text-[10px] font-semibold transition-colors cursor-pointer truncate text-center ${
+                      isActive
+                        ? 'bg-[#EA580C] text-white shadow-2xs'
+                        : isPast
+                        ? 'bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-700'
+                        : 'bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {s.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-        {/* Directionally Animated Step Body */}
-        <div className="overflow-y-auto max-h-[calc(100vh-13.5rem)]">
-          <div key={step.id} className={`p-4 space-y-3 ${slideAnimationClass}`}>
-            <div>
-              <div className="text-xs font-medium text-blue-700 dark:text-sky-400">
-                {step.viewLabel} · {isDemoMode ? 'JAM College' : companyName || 'Estates Workspace'}
-              </div>
-              <h3 className="text-base font-semibold text-slate-900 dark:text-white mt-0.5 leading-snug">
+          {/* Scrollable Step Content */}
+          <div className="p-4 sm:p-5 space-y-3.5 overflow-y-auto">
+            {/* Section Pointer Context */}
+            <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <span className="font-semibold text-[#EA580C] dark:text-orange-400 truncate">
+                {pointerLabel}
+              </span>
+              <span className="shrink-0 font-mono text-[10px] text-slate-400 dark:text-slate-500">
+                {isDemoMode ? 'JAM College Sandbox' : companyName || 'Workspace'}
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white leading-snug">
                 {step.title}
               </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                {step.goal}
+              </p>
             </div>
 
-            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-              <span className="font-semibold text-slate-900 dark:text-slate-100">Goal: </span>
-              {step.goal}
-            </p>
+            {/* Key Capabilities */}
+            <div className="space-y-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800">
+              {step.highlights.map((item, idx) => (
+                <div key={idx} className="flex items-start gap-2.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
+                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                    <span className="font-semibold text-slate-900 dark:text-white">
+                      {item.label}:
+                    </span>{' '}
+                    {item.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
 
-            {/* Concise Key Workflow Bullets */}
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
-              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                Key workflows in this section
+            {/* Outcome Summary */}
+            <div className="rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+              <span className="font-semibold text-slate-900 dark:text-white">
+                Why teams choose this:{' '}
+              </span>
+              {step.outcome}
+            </div>
+
+            {/* Interactive "Try It Live" Actions */}
+            {(activeTryActionId && activeTryActionLabel) ||
+            (step.secondaryTryActionId && step.secondaryTryActionLabel) ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+                {activeTryActionId && activeTryActionLabel && (
+                  <button
+                    type="button"
+                    onClick={() => onTryAction(activeTryActionId)}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-white bg-[#0F172A] hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-white transition-colors cursor-pointer ${
+                      !step.secondaryTryActionId ? 'sm:col-span-2' : ''
+                    }`}
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                    <span className="truncate">{activeTryActionLabel}</span>
+                  </button>
+                )}
+
+                {step.secondaryTryActionId && step.secondaryTryActionLabel && (
+                  <button
+                    type="button"
+                    onClick={() => onTryAction(step.secondaryTryActionId!)}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-[#EA580C] dark:text-orange-400 shrink-0" />
+                    <span className="truncate">{step.secondaryTryActionLabel}</span>
+                  </button>
+                )}
               </div>
-              <ul className="space-y-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                {step.highlights.map((item) => (
-                  <li key={item.label} className="flex items-start gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="mt-1.5 w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-sky-400 shrink-0"
-                    />
-                    <span>
-                      <span className="font-semibold text-slate-900 dark:text-slate-100">
-                        {item.label}:{' '}
-                      </span>
-                      {item.detail}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            ) : null}
 
-            <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 text-xs leading-relaxed text-slate-700 dark:text-slate-200 flex items-start gap-2">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-              <span>{step.outcome}</span>
-            </div>
-
-            {(() => {
-              const activeTryId =
-                !isDemoMode && step.signedInTryActionId
-                  ? step.signedInTryActionId
-                  : step.tryActionId;
-              const activeTryLabel =
-                !isDemoMode && step.signedInTryActionLabel
-                  ? step.signedInTryActionLabel
-                  : step.tryActionLabel;
-              if (!activeTryId || !activeTryLabel) return null;
-              return (
-                <button
-                  id={`demo-tour-try-${activeTryId}`}
-                  type="button"
-                  onClick={() => onTryAction(activeTryId)}
-                  className="w-full inline-flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-blue-800 dark:text-sky-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 transition-colors cursor-pointer"
-                >
-                  <span>{activeTryLabel}</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
-                </button>
-              );
-            })()}
-          </div>
-        </div>
-
-        {/* Footer Navigation */}
-        <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 flex items-center justify-between gap-2">
-          {/* Step Selector Dots */}
-          <div className="flex items-center gap-1.5" role="tablist" aria-label="Tour steps">
-            {steps.map((s, idx) => (
-              <button
-                key={s.id}
-                type="button"
-                role="tab"
-                aria-selected={idx === currentStepIndex}
-                aria-label={`Step ${idx + 1}: ${s.title}`}
-                onClick={() => onSelectStep(idx)}
-                className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
-                  idx === currentStepIndex
-                    ? 'w-6 bg-blue-700 dark:bg-sky-400'
-                    : 'w-2 bg-slate-300 dark:bg-slate-700 hover:bg-slate-400 dark:hover:bg-slate-500'
-                }`}
-              />
-            ))}
+            {isDemoMode && (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                Full interactive sandbox: try completing PPMs, moving jobs, or logging a test callout—all demo changes stay in your browser and reset cleanly on exit.
+              </p>
+            )}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          {/* Footer Navigation Controls */}
+          <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/60 flex items-center justify-between gap-2 shrink-0">
             <button
-              id="demo-tour-prev-btn"
               type="button"
               onClick={onPrev}
               disabled={isFirst}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
-                isFirst
-                  ? 'text-slate-400 dark:text-slate-600 border-slate-200 dark:border-slate-800 cursor-not-allowed'
-                  : 'text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border-slate-200 dark:border-slate-700 cursor-pointer'
-              }`}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
-              <span>Back</span>
+              <span>Previous</span>
             </button>
+
+            <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              {currentStepIndex + 1} of {steps.length}
+            </span>
 
             {isLast ? (
               isDemoMode ? (
                 <button
-                  id="demo-tour-finish-cta-btn"
                   type="button"
                   onClick={onOpenRequestAccess}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors cursor-pointer"
                 >
-                  <span>Request Access</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <span>Request Workspace</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               ) : (
                 <button
-                  id="demo-tour-finish-cta-btn"
                   type="button"
                   onClick={onClose}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-[#0F172A] hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 transition-colors cursor-pointer"
                 >
                   <span>Finish Tour</span>
                   <CheckCircle2 className="w-3.5 h-3.5" />
@@ -405,12 +399,11 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
               )
             ) : (
               <button
-                id="demo-tour-next-btn"
                 type="button"
                 onClick={onNext}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors cursor-pointer"
               >
-                <span>Next</span>
+                <span>Next: {steps[currentStepIndex + 1]?.shortLabel}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             )}

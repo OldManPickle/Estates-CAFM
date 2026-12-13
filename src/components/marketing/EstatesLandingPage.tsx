@@ -10,6 +10,13 @@ import {
   Building2,
   LayoutDashboard,
   Smartphone,
+  QrCode,
+  FileSpreadsheet,
+  BookOpen,
+  PhoneCall,
+  KeyRound,
+  CloudCog,
+  Compass,
 } from 'lucide-react';
 import {
   BRAND_ICON_SRC,
@@ -18,6 +25,7 @@ import {
 import {
   buildGoodenoughDemoBundle,
   DEMO_PREVIEW_COUNTS,
+  DEMO_TOUR_STEPS,
 } from '../../data/liveDemoData';
 import { LiveSpeedSandbox } from './LiveSpeedSandbox';
 import { ModulesShowcase } from './ModulesShowcase';
@@ -32,7 +40,8 @@ export type LandingDemoTargetView =
   | 'risk-intelligence'
   | 'contractors'
   | 'callouts'
-  | 'my-jobs';
+  | 'my-jobs'
+  | 'changelog';
 
 interface EstatesLandingPageProps {
   onLaunchGuidedTour: (initialView?: LandingDemoTargetView) => void;
@@ -101,24 +110,75 @@ const COMPARISON_ROWS: ComparisonRow[] = [
   },
 ];
 
+const INCLUDED_CAPABILITIES = [
+  {
+    icon: QrCode,
+    title: 'Printable A4 QR Plant Stickers & Digital Passports',
+    detail:
+      'Print QR labels straight from the register for every boiler, lift, AHU, and panel. Engineers scan on mobile to open service history, compliance status, and contractor contacts immediately.',
+    targetView: 'table' as LandingDemoTargetView,
+    actionLabel: 'Preview in Asset Register',
+  },
+  {
+    icon: FileSpreadsheet,
+    title: 'Board-Ready PDF, Excel & CSV Audit Packs',
+    detail:
+      'Download formatted compliance PDF reports, 12-month Excel PPM workbooks, and filtered CSV extracts anytime—with zero extra reporting licences or IT wait times.',
+    targetView: 'risk-intelligence' as LandingDemoTargetView,
+    actionLabel: 'Explore Compliance Reporting',
+  },
+  {
+    icon: BookOpen,
+    title: 'Built-In SFG20 & BSRIA Standards + SOP Handbook',
+    detail:
+      'Keep UK statutory tiers, BSRIA risk scoring tables, and interactive Estates SOP walkthroughs embedded inside the app so new engineers follow consistent standards from day one.',
+    targetView: 'changelog' as LandingDemoTargetView,
+    actionLabel: 'Inspect Standards & Audit Trail',
+  },
+  {
+    icon: PhoneCall,
+    title: '24/7 Emergency Escalation & Reactive Handover',
+    detail:
+      'Filter approved servicing contractors by trade for instant out-of-hours dispatch, then log attendance updates, parts-on-order notes, and verified resolution straight onto the asset.',
+    targetView: 'contractors' as LandingDemoTargetView,
+    actionLabel: 'View Contractors & 24/7 Directory',
+  },
+  {
+    icon: KeyRound,
+    title: 'Multi-Company Isolation & Fast Staff PIN Sign-In',
+    detail:
+      'Manage multiple campuses or client portfolios in isolated workspaces. Directors sign in with Google while on-site engineers log in quickly using Company Code + 6-digit PIN.',
+    targetView: 'my-jobs' as LandingDemoTargetView,
+    actionLabel: 'See Personal Job Boards',
+  },
+  {
+    icon: CloudCog,
+    title: 'Real-Time Cloud Sync, Audit Trail & Snapshots',
+    detail:
+      'Every asset edit, PPM sign-off, and callout update syncs across devices with timestamped user attribution and point-in-time cloud backup snapshots for total governance.',
+    targetView: 'changelog' as LandingDemoTargetView,
+    actionLabel: 'Open Live Audit Log',
+  },
+];
+
 const ADOPTION_STEPS = [
   {
     number: '01',
-    title: 'Explore the live workspace in five seconds',
+    title: 'Walk through the live JAM College estate in five seconds',
     detail:
-      'Launch the interactive JAM College estate without creating an account. Inspect the Home overview, filter live assets, switch across the 3-view PPM schedule, and download a real compliance PDF or Excel pack.',
+      'Launch the interactive 8-step JAM College Guided Walkthrough with zero sign-up. Complete a sample PPM, move jobs on the Kanban board, log a test callout, and export a real compliance PDF.',
   },
   {
     number: '02',
-    title: 'Import your existing estate registers',
+    title: 'Import your existing estate registers & contractors',
     detail:
-      'Bring across your current plant spreadsheets, planned maintenance schedules, and approved contractor lists using built-in importers—without months of paid consultancy.',
+      'Bring across your current plant spreadsheets, planned maintenance schedules, and approved supplier lists using built-in importers—without months of paid consultancy.',
   },
   {
     number: '03',
-    title: 'Run daily operations from one vantage point',
+    title: 'Run daily operations from one calm workspace',
     detail:
-      'Sign in via Company Code + PIN or Google, isolate multiple estates cleanly, sync changes across desktop and mobile, and rely on immutable change logs and point-in-time cloud backups.',
+      'Sign in via Company Code + PIN or Google, isolate multiple estates cleanly, sync changes across desktop and mobile, and rely on immutable change logs and cloud backups.',
   },
 ];
 
@@ -202,7 +262,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
             <button
               id="landing-nav-start-tour-btn"
               type="button"
-              onClick={() => onLaunchGuidedTour('table')}
+              onClick={() => onLaunchGuidedTour('home')}
               className="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Start Live Tour
@@ -288,43 +348,46 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
               {/* Proposition Copy */}
               <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
                 <div className="text-xs sm:text-sm font-semibold tracking-wide text-orange-400">
-                  UK Estates &amp; Facilities Platform · Single-Vantage Control
+                  UK Estates &amp; Facilities Platform · Live JAM College Showcase
                 </div>
 
                 <h1 className="text-4xl sm:text-5xl lg:text-[3.4rem] font-extrabold tracking-tight text-white leading-[1.06] [text-wrap:balance]">
-                  Compliance. Connected. Without the legacy clunk.
+                  Compliance. Connected. Ready to test live today.
                 </h1>
 
                 <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-xl">
-                  Move from scattered plant spreadsheets and slow menus to one fast command workspace. Estates CAFM unites your Home overview, SFG20 asset register, 3-view 12-month PPM schedule, contractors, and reactive callouts—ready to test right now.
+                  Step inside our live <strong className="text-white font-semibold">JAM College</strong> example estate and experience full usability across all 8 sections—Home dashboard, {DEMO_PREVIEW_COUNTS.assets} plant assets, 3-view 12-month PPM schedule, BSRIA risk heatmap, contractors, reactive callouts, Kanban jobs, and audit trail.
                 </p>
 
-                {/* Primary Coral-Orange CTA + Secondary Actions */}
+                {/* Primary Coral-Orange CTA + Secondary Action */}
                 <div className="flex flex-wrap items-center gap-3.5 pt-1">
                   <button
                     id="landing-hero-launch-tour-btn"
                     type="button"
-                    onClick={() => onLaunchGuidedTour('table')}
+                    onClick={() => onLaunchGuidedTour('home')}
                     className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm sm:text-base font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <span>Launch Live Guided Tour</span>
+                    <Compass className="w-4 h-4 shrink-0" />
+                    <span>Start JAM College Guided Tour</span>
                     <ArrowRight className="w-4 h-4 shrink-0" />
                   </button>
 
                   <button
                     id="landing-hero-home-demo-btn"
                     type="button"
-                    onClick={() => onLaunchGuidedTour('home')}
+                    onClick={() => onLaunchGuidedTour('table')}
                     className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg text-sm sm:text-base font-semibold text-white bg-slate-800/90 hover:bg-slate-800 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <LayoutDashboard className="w-4 h-4 text-orange-400 shrink-0" />
-                    <span>Open Home Overview</span>
+                    <span>Browse All {DEMO_PREVIEW_COUNTS.assets} Assets</span>
                   </button>
                 </div>
 
                 {/* Unboxed Verifiable Metadata + Occupant PWA Entry */}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-400 pt-1">
-                  <span>Zero account needed for live demo</span>
+                  <span>Full interactive sandbox · Zero login needed</span>
+                  <span aria-hidden="true">·</span>
+                  <span>8-step Guided Walkthrough</span>
                   <span aria-hidden="true">·</span>
                   <span>SFG20 &amp; BSRIA compliant</span>
                   {onOpenOccupantPortal && (
@@ -359,68 +422,87 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                     <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-8 bg-gradient-to-br from-[#162238] to-[#0F172A] text-slate-300">
                       <Building2 className="w-10 h-10 text-orange-400" />
                       <span className="text-sm font-semibold">
-                        Estates CAFM · Plant &amp; Compliance Operations
+                        Estates CAFM · JAM College Live Showcase
                       </span>
                     </div>
                   )}
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0F172A]/95 via-[#0F172A]/65 to-transparent p-5 sm:p-6">
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0F172A]/95 via-[#0F172A]/70 to-transparent p-5 sm:p-6 space-y-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-orange-400">
+                      Featured Live Estate · JAM College ({DEMO_PREVIEW_COUNTS.buildings} Buildings)
+                    </div>
                     <p className="text-xs sm:text-sm font-medium text-slate-100 leading-snug">
-                      Built for real London estate operations — plant-room QR passports, statutory SFG20 servicing, specialist SLAs, and 24/7 out-of-hours dispatch.
+                      Complete a live PPM, inspect boiler QR passports, move daily Kanban jobs, and export formatted PDF or Excel audit packs directly in your browser.
                     </p>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Full-Width 4-Column Verifiable Proof Strip */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 pt-10 border-t border-slate-800">
-              <div className="space-y-1.5">
+            {/* Full-Width 4-Column Interactive JAM College Proof & Quick-Jump Strip */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 pt-10 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => onLaunchGuidedTour('table')}
+                className="text-left p-4 rounded-xl border border-slate-800 hover:border-orange-500/60 bg-slate-900/50 hover:bg-slate-900 transition-colors space-y-1.5 cursor-pointer group"
+              >
                 <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-white">
                   {DEMO_PREVIEW_COUNTS.assets}
                 </div>
-                <div className="text-sm font-semibold text-slate-100">
-                  Live Sample Plant Assets
+                <div className="text-sm font-semibold text-slate-100 group-hover:text-orange-300 transition-colors">
+                  JAM College Plant Assets →
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Real JAM College dataset loaded in your browser right now.
+                  {DEMO_PREVIEW_COUNTS.statutoryAssets} statutory SFG20 items across {DEMO_PREVIEW_COUNTS.buildings} buildings with QR passports.
                 </p>
-              </div>
+              </button>
 
-              <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => onLaunchGuidedTour('ppm-schedule')}
+                className="text-left p-4 rounded-xl border border-slate-800 hover:border-orange-500/60 bg-slate-900/50 hover:bg-slate-900 transition-colors space-y-1.5 cursor-pointer group"
+              >
                 <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-white">
                   3 PPM Views
                 </div>
-                <div className="text-sm font-semibold text-slate-100">
-                  Board, Calendar &amp; Matrix
+                <div className="text-sm font-semibold text-slate-100 group-hover:text-orange-300 transition-colors">
+                  Board, Calendar &amp; Matrix →
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  12-month stacked compliance chart with instant overdue triage.
+                  Test live PPM sign-off and watch Next Due Dates roll forward automatically.
                 </p>
-              </div>
+              </button>
 
-              <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => onLaunchGuidedTour('callouts')}
+                className="text-left p-4 rounded-xl border border-slate-800 hover:border-orange-500/60 bg-slate-900/50 hover:bg-slate-900 transition-colors space-y-1.5 cursor-pointer group"
+              >
                 <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-white">
                   {DEMO_PREVIEW_COUNTS.contractors} &amp; {DEMO_PREVIEW_COUNTS.callouts}
                 </div>
-                <div className="text-sm font-semibold text-slate-100">
-                  Contractors &amp; Callout Logs
+                <div className="text-sm font-semibold text-slate-100 group-hover:text-orange-300 transition-colors">
+                  Contractors &amp; Callouts →
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Inspect live SLAs, 24/7 numbers, and reactive breakdown trails.
+                  Open 24/7 emergency escalation numbers and log reactive breakdown tickets live.
                 </p>
-              </div>
+              </button>
 
-              <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => onLaunchGuidedTour('home')}
+                className="text-left p-4 rounded-xl border border-slate-800 hover:border-orange-500/60 bg-slate-900/50 hover:bg-slate-900 transition-colors space-y-1.5 cursor-pointer group"
+              >
                 <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-orange-400">
-                  0 Sign-Ups
+                  8 Sections
                 </div>
-                <div className="text-sm font-semibold text-slate-100">
-                  Verify Before You Commit
+                <div className="text-sm font-semibold text-slate-100 group-hover:text-orange-300 transition-colors">
+                  Guided Interactive Tour →
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Click through every view and export real sample reports first.
+                  Try every workflow hands-on—from Home dashboard to My Jobs &amp; Audit Trail.
                 </p>
-              </div>
+              </button>
             </div>
           </div>
         </section>
@@ -529,7 +611,56 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
           </div>
         </section>
 
-        {/* Section 5: How It Works + Deep Navy Closing Conversion */}
+        {/* Section 3B: Commercial Capabilities Included Out of the Box */}
+        <section className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+            <div className="max-w-3xl space-y-3">
+              <p className="text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
+                Built to Run Your Entire Estate · Zero Add-On Traps
+              </p>
+              <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
+                Every operational tool estates teams usually pay extra for—included as standard.
+              </h2>
+              <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                From plant-room QR labels and instant committee PDF packs to 24/7 emergency escalation and cloud backups, test every capability live inside the JAM College workspace.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-8 border-t border-slate-200 dark:border-slate-800 pt-10">
+              {INCLUDED_CAPABILITIES.map((cap) => {
+                const Icon = cap.icon;
+                return (
+                  <div
+                    key={cap.title}
+                    className="flex items-start gap-4 pb-8 border-b border-slate-200/80 dark:border-slate-800"
+                  >
+                    <div className="w-10 h-10 rounded-lg bg-slate-900 dark:bg-slate-800 text-orange-400 flex items-center justify-center shrink-0 mt-0.5">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-2 min-w-0">
+                      <h3 className="text-base sm:text-lg font-semibold text-slate-950 dark:text-white leading-snug">
+                        {cap.title}
+                      </h3>
+                      <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                        {cap.detail}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onLaunchGuidedTour(cap.targetView)}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#EA580C] dark:text-orange-400 hover:text-[#C2410C] dark:hover:text-orange-300 transition-colors cursor-pointer pt-0.5"
+                      >
+                        <span>{cap.actionLabel}</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* Section 5: How It Works + Deep Navy Closing Conversion with 8-Step Launcher */}
         <section
           id="how-it-works"
           className="py-20 sm:py-24 bg-[#F8FAFC] dark:bg-slate-950"
@@ -587,46 +718,76 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
               </div>
             </div>
 
-            {/* Deep Navy Closing Action Block */}
-            <div className="rounded-2xl border border-slate-800 bg-[#0F172A] text-white p-8 sm:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
-              <div className="max-w-2xl space-y-3">
-                <p className="text-xs sm:text-sm font-semibold tracking-wide text-orange-400">
-                  Ready When You Are · Zero Sales Friction
-                </p>
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white [text-wrap:balance]">
-                  Test every screen yourself before you ever talk to anyone.
-                </h2>
-                <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                  Open the JAM College live workspace to explore the Single-Vantage Home overview and 6-step Guided Tour, sign straight into your company account, or request a private workspace.
-                </p>
+            {/* Deep Navy Closing Action Block with Direct 8-Step JAM College Tour Map */}
+            <div className="rounded-2xl border border-slate-800 bg-[#0F172A] text-white p-8 sm:p-12 space-y-8">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+                <div className="max-w-2xl space-y-3">
+                  <p className="text-xs sm:text-sm font-semibold tracking-wide text-orange-400">
+                    Live JAM College Interactive Walkthrough · Zero Sales Friction
+                  </p>
+                  <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white [text-wrap:balance]">
+                    Test every section hands-on before you ever talk to anyone.
+                  </h2>
+                  <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+                    Start at Step 01 on the JAM College Home dashboard or jump straight into any of the 8 guided sections below. Try signing off PPMs, moving Kanban jobs, logging callouts, and exporting real compliance reports.
+                  </p>
+                </div>
+
+                <div className="flex flex-col sm:flex-row lg:flex-col gap-3 shrink-0">
+                  <button
+                    id="landing-footer-launch-tour-btn"
+                    type="button"
+                    onClick={() => onLaunchGuidedTour('home')}
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg text-sm font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Compass className="w-4 h-4 shrink-0" />
+                    <span>Launch 8-Step Guided Tour</span>
+                    <ArrowRight className="w-4 h-4 shrink-0" />
+                  </button>
+
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={onOpenSignIn}
+                      className="flex-1 inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Sign In
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onOpenRequestAccess}
+                      className="flex-1 inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-200 hover:text-white bg-transparent hover:bg-slate-800 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Request Workspace
+                    </button>
+                  </div>
+                </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row lg:flex-col gap-3 shrink-0">
-                <button
-                  id="landing-footer-launch-tour-btn"
-                  type="button"
-                  onClick={() => onLaunchGuidedTour('table')}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg text-sm font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <span>Launch Live Guided Tour</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
-                </button>
-
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={onOpenSignIn}
-                    className="flex-1 inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    Sign In
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onOpenRequestAccess}
-                    className="flex-1 inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-200 hover:text-white bg-transparent hover:bg-slate-800 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    Request Workspace
-                  </button>
+              {/* 8-Step Interactive Tour Jump Grid */}
+              <div className="pt-6 border-t border-slate-800">
+                <div className="text-xs font-semibold text-slate-400 mb-3">
+                  Jump directly to any JAM College walkthrough step:
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {DEMO_TOUR_STEPS.map((tourStep) => (
+                    <button
+                      key={tourStep.id}
+                      type="button"
+                      onClick={() => onLaunchGuidedTour(tourStep.targetView)}
+                      className="text-left px-3.5 py-2.5 rounded-lg border border-slate-800 hover:border-orange-500/70 bg-slate-900/70 hover:bg-slate-900 transition-colors cursor-pointer group"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] font-bold tabular-nums text-orange-400">
+                          {tourStep.stepNumber}
+                        </span>
+                        <ArrowRight className="w-3 h-3 text-slate-500 group-hover:text-orange-400 transition-colors" />
+                      </div>
+                      <div className="text-xs font-semibold text-slate-100 mt-1 truncate">
+                        {tourStep.viewLabel}
+                      </div>
+                    </button>
+                  ))}
                 </div>
               </div>
             </div>

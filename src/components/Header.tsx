@@ -98,7 +98,7 @@ interface HeaderProps {
   onRetryCloudSync?: () => void;
   isDemoMode?: boolean;
   onExitDemo?: () => void;
-  highlightedTourView?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | null;
+  highlightedTourView?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | null;
   onOpenOccupantPortal?: (mode?: 'report' | 'track') => void;
 }
 
@@ -232,7 +232,9 @@ export const Header: React.FC<HeaderProps> = React.memo(({
       : null;
 
   const isTourHighlightingMore =
-    highlightedTourView === 'risk-intelligence' || highlightedTourView === 'contractors';
+    highlightedTourView === 'risk-intelligence' ||
+    highlightedTourView === 'contractors' ||
+    highlightedTourView === 'changelog';
 
   const handleSelectSecondaryView = (
     view: 'risk-intelligence' | 'contractors' | 'changelog' | 'users' | 'companies'
@@ -754,50 +756,49 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                       )}
                     </div>
 
-                    {/* Section 2: Governance & Administration (signed-in only) */}
-                    {!isDemoMode && (
-                      <div className="px-1.5 py-1">
-                        <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                          Governance &amp; Admin
+                    {/* Section 2: Governance & Administration */}
+                    <div className="px-1.5 py-1">
+                      <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                        {isDemoMode ? 'Audit & Governance' : 'Governance & Admin'}
+                      </div>
+
+                      <button
+                        id="view-changelog-btn"
+                        type="button"
+                        role="menuitem"
+                        onClick={() => handleSelectSecondaryView('changelog')}
+                        className={`w-full text-left flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                          activeView === 'changelog'
+                            ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-950 dark:text-blue-200'
+                            : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <div className="p-1.5 rounded-md bg-slate-100 dark:bg-slate-800 text-blue-700 dark:text-blue-400 shrink-0 mt-0.5">
+                            <History className="w-3.5 h-3.5" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 dark:text-slate-100 leading-tight">
+                              Change Log
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                              CAFM audit history &amp; activity stream
+                            </div>
+                          </div>
                         </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {changeCount !== undefined && changeCount > 0 && (
+                            <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                              {changeCount}
+                            </span>
+                          )}
+                          {activeView === 'changelog' && (
+                            <Check className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
+                          )}
+                        </div>
+                      </button>
 
-                        <button
-                          id="view-changelog-btn"
-                          type="button"
-                          role="menuitem"
-                          onClick={() => handleSelectSecondaryView('changelog')}
-                          className={`w-full text-left flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
-                            activeView === 'changelog'
-                              ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-950 dark:text-blue-200'
-                              : 'text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-                          }`}
-                        >
-                          <div className="flex items-start gap-2.5 min-w-0">
-                            <div className="p-1.5 rounded-md bg-slate-100 dark:bg-slate-800 text-blue-700 dark:text-blue-400 shrink-0 mt-0.5">
-                              <History className="w-3.5 h-3.5" />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="font-semibold text-slate-900 dark:text-slate-100 leading-tight">
-                                Change Log
-                              </div>
-                              <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
-                                CAFM audit history &amp; activity stream
-                              </div>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            {changeCount !== undefined && changeCount > 0 && (
-                              <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
-                                {changeCount}
-                              </span>
-                            )}
-                            {activeView === 'changelog' && (
-                              <Check className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
-                            )}
-                          </div>
-                        </button>
-
-                        {isAdmin && (
+                      {!isDemoMode && isAdmin && (
                           <button
                             id="view-admin-users-btn"
                             type="button"
@@ -872,8 +873,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                             </div>
                           </button>
                         )}
-                      </div>
-                    )}
+                    </div>
                   </div>
                 )}
               </div>

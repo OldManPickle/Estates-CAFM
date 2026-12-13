@@ -18,7 +18,7 @@ import {
   PersonalJobStage,
 } from '../../types';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
-import { DEFAULT_BUILDINGS, isUnassignedBuilding } from '../../utils/assetSystems';
+import { isUnassignedBuilding } from '../../utils/assetSystems';
 
 interface PersonalJobModalProps {
   isOpen: boolean;
@@ -102,15 +102,18 @@ export const PersonalJobModal: React.FC<PersonalJobModalProps> = ({
   }, [isOpen, jobToEdit, defaultStage]);
 
   const availableBuildings = useMemo(() => {
-    const set = new Set<string>(DEFAULT_BUILDINGS);
+    const set = new Set<string>();
     for (const b of buildings) {
-      if (b && !isUnassignedBuilding(b)) set.add(b);
+      if (b && !isUnassignedBuilding(b)) set.add(b.trim());
     }
     for (const a of assets) {
-      if (a.building && !isUnassignedBuilding(a.building)) set.add(a.building);
+      if (a.building && !isUnassignedBuilding(a.building)) set.add(a.building.trim());
+    }
+    if (jobToEdit?.linkedBuilding && jobToEdit.linkedBuilding !== 'All Buildings' && !isUnassignedBuilding(jobToEdit.linkedBuilding)) {
+      set.add(jobToEdit.linkedBuilding.trim());
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [buildings, assets]);
+  }, [buildings, assets, jobToEdit?.linkedBuilding]);
 
   const matchingAssets = useMemo(() => {
     const q = assetSearchQuery.trim().toLowerCase();
@@ -243,7 +246,7 @@ export const PersonalJobModal: React.FC<PersonalJobModalProps> = ({
               autoFocus
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g., Follow up BMS sensor calibration in London House plant room"
+              placeholder="e.g., Follow up BMS sensor calibration in main plant room"
               className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600 transition"
             />
           </div>
