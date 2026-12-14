@@ -88,7 +88,7 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
     })
     .slice(0, 8); // Limit search results
 
-  // Auto-select linked contractor if asset already has an assigned contractor
+  // Auto-select linked contractor from selected asset
   const handleSelectAsset = (asset: AssetItem) => {
     setSelectedAssetId(asset.id);
     setIsAssetDropdownOpen(false);
@@ -380,8 +380,8 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
             />
           </div>
 
-          {/* Section 5: Logged By Attribution */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+          {/* Section 5: Logged By */}
+          <div className="pt-1">
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Callout Logged By (Staff Identity)
@@ -395,12 +395,9 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
                   className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
                 />
               </div>
-            </div>
-
-            <div className="flex items-end">
-              <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] text-amber-900 dark:text-amber-200 w-full flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>Callout will be dispatched immediately into <strong>Active Callouts</strong> until contractor attends.</span>
+              <div className="mt-2 p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[10px] text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                <ShieldAlert className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <span>Dispatches directly into <strong>Active Callouts</strong> until attended.</span>
               </div>
             </div>
           </div>

@@ -30,7 +30,6 @@ export interface FilterToolbarProps {
   unassignedCount?: number;
   onOpenNewAsset?: () => void;
   contractors?: ContractorSupplier[];
-  costCentres?: string[];
   assets?: AssetItem[];
 }
 
@@ -45,7 +44,6 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
   unassignedCount,
   onOpenNewAsset,
   contractors = [],
-  costCentres = [],
   assets = [],
 }) => {
   // Auto-clear location if it was legacy 'Estate Overheads'
@@ -64,15 +62,6 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
       onFilterChange({ ...filters, building: '', location: '' });
     }
   }, [buildings, filters, onFilterChange]);
-
-  // Cost centres strictly scoped to the active company's assets
-  const availableCostCentres = useMemo(() => {
-    const set = new Set<string>(costCentres);
-    if (filters.costCentre && costCentres.includes(filters.costCentre)) {
-      set.add(filters.costCentre);
-    }
-    return Array.from(set).filter(Boolean).sort();
-  }, [costCentres, filters.costCentre]);
 
   // Auto-populate locations strictly from the active company's assets matching the selected building
   const availableLocations = useMemo(() => {
@@ -161,9 +150,8 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
       Boolean(filters.location),
       Boolean(filters.assetSystem),
       Boolean(filters.assetStatus),
-      Boolean(filters.costCentre),
     ].filter(Boolean).length;
-  }, [filters.building, filters.location, filters.assetSystem, filters.assetStatus, filters.costCentre]);
+  }, [filters.building, filters.location, filters.assetSystem, filters.assetStatus]);
 
   // Group 2 Active Check: Compliance & Risk
   const complianceActiveCount = useMemo(() => {
@@ -229,7 +217,6 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
       location: '',
       assetSystem: '',
       assetStatus: '',
-      costCentre: '',
     });
   };
 
@@ -393,8 +380,8 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
             )}
           </div>
 
-          {/* 5 Compact Dropdowns (Building, Location in Building, System, Status, Cost Centre) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-2 text-xs">
+          {/* 4 Compact Dropdowns (Building, Location in Building, System, Status) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-2 text-xs">
             
             {/* 1. Building */}
             <div>
@@ -556,42 +543,6 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
                 <option value="Decommissioned">Decommissioned</option>
                 <option value="Redundant">Redundant</option>
                 <option value="Inactive">Inactive</option>
-              </select>
-            </div>
-
-            {/* 5. Cost Centre */}
-            <div>
-              <div className="flex items-center justify-between mb-0.5">
-                <label className="text-[10px] font-bold tracking-wider text-slate-600 dark:text-slate-400 uppercase truncate flex items-center gap-1">
-                  <span>Cost Centre</span>
-                </label>
-                {filters.costCentre && (
-                  <button
-                    id="clear-filter-cost-centre"
-                    type="button"
-                    onClick={() => update('costCentre', '')}
-                    className="text-[9px] font-black text-blue-700 dark:text-blue-400 hover:text-red-700 dark:hover:text-red-400 p-0.5"
-                    title="Clear cost centre filter"
-                  >
-                    <X className="w-2.5 h-2.5" />
-                  </button>
-                )}
-              </div>
-              <select
-                id="filter-cost-centre-select"
-                value={filters.costCentre}
-                onChange={(e) => update('costCentre', e.target.value)}
-                title={filters.costCentre ? `Cost Centre: ${filters.costCentre}` : 'Filter by Estates budget / general ledger cost centre'}
-                className={`w-full h-8 py-1 pl-2.5 pr-7 bg-white dark:bg-slate-800 border rounded-md font-semibold text-xs transition-colors outline-none truncate ${
-                  filters.costCentre
-                    ? 'border-blue-700 dark:border-blue-500 text-blue-900 dark:text-blue-200 bg-blue-50/60 dark:bg-blue-950/60 ring-1 ring-blue-700/20 dark:ring-blue-500/20 font-bold'
-                    : 'border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-slate-400 dark:hover:border-slate-600 focus:border-blue-700'
-                }`}
-              >
-                <option value="">All Cost Centres ({availableCostCentres.length})</option>
-                {availableCostCentres.map((cc) => (
-                  <option key={cc} value={cc} title={cc}>{cc}</option>
-                ))}
               </select>
             </div>
 
@@ -986,20 +937,6 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
                 onClick={() => update('assetStatus', '')}
                 className="hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
                 title="Remove status filter"
-              >
-                <X className="w-2.5 h-2.5" />
-              </button>
-            </span>
-          )}
-
-          {filters.costCentre && (
-            <span className="inline-flex items-center gap-1 text-[10px] bg-blue-100 dark:bg-blue-950/70 text-blue-900 dark:text-blue-200 px-2 py-0.5 rounded font-black border border-blue-200 dark:border-blue-800">
-              <span>CC: {filters.costCentre}</span>
-              <button
-                type="button"
-                onClick={() => update('costCentre', '')}
-                className="hover:text-red-700 dark:hover:text-red-400 cursor-pointer"
-                title="Remove cost centre filter"
               >
                 <X className="w-2.5 h-2.5" />
               </button>

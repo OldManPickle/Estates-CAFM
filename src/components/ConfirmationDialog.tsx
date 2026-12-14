@@ -64,7 +64,6 @@ const DEFAULT_ASSET_LABELS: Record<string, string> = {
   manufacturer: 'Manufacturer',
   notes: 'Engineering & Maintenance Notes',
   assetQuantity: 'Asset Quantity',
-  costCentre: 'Cost Centre / Budget',
   permitRequired: 'Permit to Work Required',
   maintenanceNotes: 'Maintenance Protocol Notes',
 };

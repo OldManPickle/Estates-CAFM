@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   PhoneCall, 
   Wrench, 
@@ -26,11 +26,17 @@ import {
   Layers,
   RotateCcw,
   Table as TableIcon,
-  LayoutGrid
+  LayoutGrid,
+  QrCode,
+  Inbox,
+  Camera,
+  ArrowRight
 } from 'lucide-react';
 import { CalloutRecord, CalloutStatus, CalloutPriority, AssetItem, ContractorSupplier } from '../../types';
+import { PublicReactiveReport, TenantBrandingSettings } from '../../types/tenantPortal';
 import { isUnassignedBuilding } from '../../utils/assetSystems';
 import { MonthlyCalloutChart } from './MonthlyCalloutChart';
+import { QrPortalStudioView } from './QrPortalStudioView';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 interface CalloutLogViewProps {
@@ -43,6 +49,22 @@ interface CalloutLogViewProps {
   contractors: ContractorSupplier[];
   assets: AssetItem[];
   buildings?: string[];
+  tenantId?: string;
+  tenantBranding?: TenantBrandingSettings;
+  onTenantBrandingSaved?: (next: TenantBrandingSettings) => void;
+  publicReports?: PublicReactiveReport[];
+  onUpdatePublicReportStatus?: (
+    report: PublicReactiveReport,
+    status: 'active' | 'ongoing' | 'closed'
+  ) => void;
+  onConvertPublicReportToCallout?: (report: PublicReactiveReport) => void;
+  onPublicReportSubmitted?: (report: PublicReactiveReport) => void;
+  isAdmin?: boolean;
+  isDemoMode?: boolean;
+  currentUserLabel?: string;
+  initialSubTab?: 'log' | 'qr-studio';
+  initialQrAssetId?: string | null;
+  onConsumeInitialSubTab?: () => void;
 }
 
 const MONTH_NAMES = [
@@ -60,7 +82,35 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
   contractors,
   assets,
   buildings,
+  tenantId,
+  tenantBranding,
+  onTenantBrandingSaved,
+  publicReports = [],
+  onUpdatePublicReportStatus,
+  onConvertPublicReportToCallout,
+  onPublicReportSubmitted,
+  isAdmin = false,
+  isDemoMode = false,
+  currentUserLabel,
+  initialSubTab = 'log',
+  initialQrAssetId = null,
+  onConsumeInitialSubTab,
 }) => {
+  // Reactive dashboard sub-tab: 'log' | 'qr-studio'
+  const [subTab, setSubTab] = useState<'log' | 'qr-studio'>(initialSubTab);
+  const [studioInitialAssetId, setStudioInitialAssetId] = useState<string | null>(initialQrAssetId);
+  const [previewPhotoUrl, setPreviewPhotoUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialSubTab === 'qr-studio') {
+      setSubTab('qr-studio');
+      if (initialQrAssetId) {
+        setStudioInitialAssetId(initialQrAssetId);
+      }
+      onConsumeInitialSubTab?.();
+    }
+  }, [initialSubTab, initialQrAssetId, onConsumeInitialSubTab]);
+
   // Navigation Tabs: 'all' | 'active' | 'ongoing' | 'closed'
   const [activeTab, setActiveTab] = useState<'all' | CalloutStatus>('all');
 
@@ -78,7 +128,12 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
   const [selectedContractor, setSelectedContractor] = useState<string>('all');
   const [calloutToDelete, setCalloutToDelete] = useState<CalloutRecord | null>(null);
 
-  useBodyScrollLock(Boolean(calloutToDelete));
+  useBodyScrollLock(Boolean(calloutToDelete || previewPhotoUrl));
+
+  const openPublicReports = useMemo(
+    () => publicReports.filter((r) => r.status !== 'closed'),
+    [publicReports]
+  );
 
   // All buildings strictly scoped to the active company's register and callouts
   const availableBuildings = useMemo(() => {
@@ -252,56 +307,270 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
   return (
     <div className="space-y-6 animate-fadeIn">
       {/* Top Header & Actions */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-              Reactive Estates Engineering
-            </span>
-            <span className="text-xs text-slate-400 font-medium">
-              Estates CAFM
-            </span>
+      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                Reactive Estates Engineering
+              </span>
+              <span className="text-xs text-slate-400 font-medium">
+                {tenantBranding?.companyName || 'Estates CAFM'}
+              </span>
+            </div>
+            <h1 className="text-2xl font-black text-slate-950 dark:text-white tracking-tight flex items-center gap-2.5">
+              {subTab === 'qr-studio' ? (
+                <QrCode className="w-6 h-6 text-teal-600 dark:text-teal-400" />
+              ) : (
+                <PhoneCall className="w-6 h-6 text-blue-600 dark:text-blue-400" />
+              )}
+              {subTab === 'qr-studio'
+                ? 'QR Portals & Printable Sticker Studio'
+                : 'Contractor Callout & Defect Log'}
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
+              {subTab === 'qr-studio'
+                ? 'Customize your white-labeled public fault reporting page, copy company portal links, and print scannable location or asset QR stickers.'
+                : 'Track reactive contractor dispatch, on-site engineer attendance, diagnostic findings, ongoing unresolved parts orders, and job completion sign-offs.'}
+            </p>
           </div>
-          <h1 className="text-2xl font-black text-slate-950 dark:text-white tracking-tight flex items-center gap-2.5">
-            <PhoneCall className="w-6 h-6 text-blue-600 dark:text-blue-400" />
-            Contractor Callout & Defect Log
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
-            Track reactive contractor dispatch, on-site engineer attendance, diagnostic findings, ongoing unresolved parts orders, and job completion sign-offs.
-          </p>
-        </div>
 
-        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-          {onResetSampleCallouts && (
+          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+            {subTab === 'log' && onResetSampleCallouts && (
+              <button
+                type="button"
+                onClick={onResetSampleCallouts}
+                className="px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                title="Reset and reload all 75 realistic sample callouts across 2026"
+              >
+                <RotateCcw className="w-4 h-4 text-slate-500" />
+                Restore 75 Callouts
+              </button>
+            )}
+            {subTab === 'log' && (
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                title="Export Callout Register to CSV"
+              >
+                <Download className="w-4 h-4 text-slate-500" />
+                Export CSV
+              </button>
+            )}
             <button
               type="button"
-              onClick={onResetSampleCallouts}
-              className="px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
-              title="Reset and reload all 75 realistic sample callouts across 2026"
+              onClick={onOpenNewCallout}
+              className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition flex items-center gap-2 cursor-pointer shadow-xs hover:shadow"
             >
-              <RotateCcw className="w-4 h-4 text-slate-500" />
-              Restore 75 Callouts
+              <Plus className="w-4 h-4" />
+              Log New Callout
             </button>
-          )}
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
-            title="Export Callout Register to CSV"
-          >
-            <Download className="w-4 h-4 text-slate-500" />
-            Export CSV
-          </button>
-          <button
-            type="button"
-            onClick={onOpenNewCallout}
-            className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition flex items-center gap-2 cursor-pointer shadow-xs hover:shadow"
-          >
-            <Plus className="w-4 h-4" />
-            Log New Callout
-          </button>
+          </div>
         </div>
+
+        {/* Reactive Module Sub-Tabs */}
+        {tenantId && tenantBranding && onTenantBrandingSaved && (
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+            <div className="inline-flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+              <button
+                type="button"
+                id="reactive-subtab-log"
+                onClick={() => setSubTab('log')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+                  subTab === 'log'
+                    ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-300 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <PhoneCall className="w-3.5 h-3.5" />
+                <span>Callout &amp; Defect Log</span>
+                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                  {allTimeTotal}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                id="reactive-subtab-qr-studio"
+                onClick={() => setSubTab('qr-studio')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+                  subTab === 'qr-studio'
+                    ? 'bg-teal-700 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                <span>QR Portals &amp; Stickers</span>
+                {openPublicReports.length > 0 && (
+                  <span
+                    className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                      subTab === 'qr-studio'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-teal-100 dark:bg-teal-950 text-teal-800 dark:text-teal-300'
+                    }`}
+                  >
+                    {openPublicReports.length} new
+                  </span>
+                )}
+              </button>
+            </div>
+
+            <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+              Portal slug: <strong className="text-slate-700 dark:text-slate-200">?portal={tenantBranding.tenantSlug}</strong>
+            </span>
+          </div>
+        )}
       </div>
+
+      {subTab === 'qr-studio' && tenantId && tenantBranding && onTenantBrandingSaved ? (
+        <QrPortalStudioView
+          tenantId={tenantId}
+          branding={tenantBranding}
+          onBrandingSaved={onTenantBrandingSaved}
+          assets={assets}
+          buildings={availableBuildings}
+          callouts={callouts}
+          publicReports={publicReports}
+          isAdmin={isAdmin}
+          isDemoMode={isDemoMode}
+          currentUserLabel={currentUserLabel}
+          initialAssetId={studioInitialAssetId}
+          onPublicReportSubmitted={onPublicReportSubmitted}
+        />
+      ) : (
+        <>
+          {/* Incoming QR Portal Submissions Inbox */}
+          {publicReports.length > 0 && (
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-teal-200 dark:border-teal-800/80 shadow-xs overflow-hidden">
+              <div className="px-4 py-3 bg-teal-50/70 dark:bg-teal-950/40 border-b border-teal-100 dark:border-teal-900/60 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Inbox className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+                  <h2 className="text-xs font-black uppercase tracking-wider text-teal-950 dark:text-teal-100">
+                    Incoming QR Portal Reports
+                  </h2>
+                  <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-teal-700 text-white">
+                    {openPublicReports.length} open / {publicReports.length} total
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSubTab('qr-studio')}
+                  className="text-[11px] font-bold text-teal-800 dark:text-teal-300 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Manage QR Portal &amp; Stickers</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              </div>
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto">
+                {publicReports.slice(0, 8).map((report) => (
+                  <div
+                    key={report.id}
+                    className="p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      {report.photoThumbnail ? (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewPhotoUrl(report.photoThumbnail || null)}
+                          className="w-12 h-12 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0 cursor-pointer hover:opacity-90"
+                          title="View reporter photo"
+                        >
+                          <img
+                            src={report.photoThumbnail}
+                            alt="Fault evidence"
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                      ) : (
+                        <div className="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 text-slate-400">
+                          <QrCode className="w-4 h-4" />
+                        </div>
+                      )}
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-xs font-black text-teal-800 dark:text-teal-300">
+                            {report.referenceNumber}
+                          </span>
+                          <span
+                            className={`text-[10px] font-black uppercase px-1.5 py-0.5 rounded ${
+                              report.urgency === 'Urgent'
+                                ? 'bg-red-100 dark:bg-red-950/70 text-red-800 dark:text-red-300'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            {report.urgency}
+                          </span>
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300">
+                            {report.category}
+                          </span>
+                          <span
+                            className={`text-[10px] font-black uppercase px-1.5 py-0.5 rounded ${
+                              report.status === 'closed'
+                                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                                : report.status === 'ongoing'
+                                ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                                : 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300'
+                            }`}
+                          >
+                            {report.status}
+                          </span>
+                          {report.photoThumbnail && (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-500">
+                              <Camera className="w-3 h-3" /> Photo
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          {report.assetCode
+                            ? `${report.assetDescription || report.assetCode} (${report.assetCode})`
+                            : `${report.site} • ${report.location}`}
+                        </p>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-1">
+                          {report.description}
+                        </p>
+                        <p className="text-[10px] text-slate-400">
+                          {report.site} · {report.location}
+                          {report.reporterName ? ` · Reported by ${report.reporterName}` : ''}
+                          {report.reporterEmail ? ` (${report.reporterEmail})` : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                      {onConvertPublicReportToCallout && report.status !== 'closed' && (
+                        <button
+                          type="button"
+                          onClick={() => onConvertPublicReportToCallout(report)}
+                          className="px-2.5 py-1.5 text-[11px] font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition cursor-pointer"
+                        >
+                          Dispatch Callout
+                        </button>
+                      )}
+                      {onUpdatePublicReportStatus && report.status !== 'ongoing' && report.status !== 'closed' && (
+                        <button
+                          type="button"
+                          onClick={() => onUpdatePublicReportStatus(report, 'ongoing')}
+                          className="px-2.5 py-1.5 text-[11px] font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 border border-amber-200 dark:border-amber-800 rounded-lg transition cursor-pointer"
+                        >
+                          Mark Ongoing
+                        </button>
+                      )}
+                      {onUpdatePublicReportStatus && report.status !== 'closed' && (
+                        <button
+                          type="button"
+                          onClick={() => onUpdatePublicReportStatus(report, 'closed')}
+                          className="px-2.5 py-1.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-800 rounded-lg transition cursor-pointer"
+                        >
+                          Close
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
       {/* 4 Summary Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -783,9 +1052,11 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
 
                       {/* Asset Code & Description */}
                       <td className="py-3 px-3.5 max-w-[220px]">
-                        <span className="font-mono font-bold text-slate-900 dark:text-white block truncate">
-                          {callout.assetCode}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-bold text-slate-900 dark:text-white truncate">
+                            {callout.assetCode}
+                          </span>
+                        </div>
                         <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate" title={callout.assetDescription}>
                           {callout.assetDescription}
                         </span>
@@ -1181,6 +1452,41 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Reporter Photo Lightbox */}
+      {previewPhotoUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs"
+          onClick={() => setPreviewPhotoUrl(null)}
+        >
+          <div
+            className="relative max-w-2xl w-full bg-white dark:bg-slate-900 rounded-2xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-900 dark:text-white">
+                Reporter Fault Photo
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewPhotoUrl(null)}
+                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 bg-slate-950 flex items-center justify-center">
+              <img
+                src={previewPhotoUrl}
+                alt="Fault submission photo"
+                className="max-h-[70vh] w-auto object-contain rounded-lg"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+        </>
       )}
     </div>
   );

@@ -1,0 +1,967 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CalendarRange,
+  CheckCircle2,
+  Database,
+  Download,
+  FileCheck2,
+  FileSpreadsheet,
+  FileText,
+  GitMerge,
+  HardDrive,
+  PhoneCall,
+  QrCode,
+  ShieldCheck,
+  UploadCloud,
+  Users,
+} from 'lucide-react';
+import { AssetItem, CalloutRecord, ContractorSupplier } from '../types';
+import {
+  CompliancePackType,
+  downloadAssetRegisterTemplate,
+  downloadContractorsTemplate,
+  downloadPpmScheduleTemplate,
+  ExportScope,
+  getOverdueAndDueSoonAssets,
+  getStatutoryAssets,
+  resolveAssetsByScope,
+} from '../utils/cafmDataEngine';
+
+export type DataHubTab = 'ingestion' | 'exports' | 'templates';
+
+interface DataHubViewProps {
+  activeCompanyName: string;
+  assets: AssetItem[];
+  filteredAssets: AssetItem[];
+  selectedIds: string[];
+  contractors: ContractorSupplier[];
+  callouts: CalloutRecord[];
+  isDemoMode?: boolean;
+  initialTab?: DataHubTab;
+  onOpenAssetImport: () => void;
+  onOpenPpmScheduleImport: () => void;
+  onOpenContractorImport: () => void;
+  onExportAssetsScoped: (scope: ExportScope, format: 'xlsx' | 'csv' | 'pdf' | 'ppm-matrix') => Promise<void> | void;
+  onExportCompliancePack: (packType: CompliancePackType, format: 'xlsx' | 'csv' | 'pdf') => Promise<void> | void;
+  onExportContractors: (format: 'xlsx' | 'csv') => void;
+  onExportCallouts: (format: 'xlsx' | 'csv') => void;
+  onOpenQRStickerSheet: () => void;
+  onOpenCloudSync?: () => void;
+  onNavigateToRegister: () => void;
+}
+
+export const DataHubView: React.FC<DataHubViewProps> = ({
+  activeCompanyName,
+  assets,
+  filteredAssets,
+  selectedIds,
+  contractors,
+  callouts,
+  isDemoMode = false,
+  initialTab = 'exports',
+  onOpenAssetImport,
+  onOpenPpmScheduleImport,
+  onOpenContractorImport,
+  onExportAssetsScoped,
+  onExportCompliancePack,
+  onExportContractors,
+  onExportCallouts,
+  onOpenQRStickerSheet,
+  onOpenCloudSync,
+  onNavigateToRegister,
+}) => {
+  const [activeTab, setActiveTab] = useState<DataHubTab>(initialTab);
+  const [exportScope, setExportScope] = useState<ExportScope>(
+    selectedIds.length > 0 ? 'selected' : filteredAssets.length < assets.length ? 'filtered' : 'all'
+  );
+  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+
+  const todayIso = useMemo(() => new Date().toISOString().split('T')[0], []);
+
+  const statutoryAssets = useMemo(() => getStatutoryAssets(assets), [assets]);
+  const overdueAndSoonAssets = useMemo(() => getOverdueAndDueSoonAssets(assets, 30), [assets]);
+  const overdueCount = useMemo(
+    () => overdueAndSoonAssets.filter((a) => a.nextDueDate && a.nextDueDate < todayIso).length,
+    [overdueAndSoonAssets, todayIso]
+  );
+  const dueSoonCount = overdueAndSoonAssets.length - overdueCount;
+
+  const effectiveScope: ExportScope =
+    exportScope === 'selected' && selectedIds.length === 0 ? 'all' : exportScope;
+
+  const scopedAssets = useMemo(
+    () =>
+      resolveAssetsByScope({
+        scope: effectiveScope,
+        allAssets: assets,
+        filteredAssets,
+        selectedIds,
+      }),
+    [effectiveScope, assets, filteredAssets, selectedIds]
+  );
+
+  const showFeedback = (msg: string) => {
+    setFeedbackMessage(msg);
+    window.setTimeout(() => {
+      setFeedbackMessage((curr) => (curr === msg ? null : curr));
+    }, 4500);
+  };
+
+  const runAction = async (key: string, fn: () => Promise<void> | void, successMsg: string) => {
+    setBusyKey(key);
+    try {
+      await fn();
+      showFeedback(successMsg);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const scopeLabelText =
+    effectiveScope === 'selected'
+      ? `Selected Rows (${scopedAssets.length})`
+      : effectiveScope === 'filtered'
+        ? `Currently Filtered View (${scopedAssets.length})`
+        : `All Company Records (${scopedAssets.length})`;
+
+  return (
+    <div id="cafm-data-hub-view" className="space-y-5">
+      {/* Page Header & KPI Strip */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-xs font-semibold text-blue-700 dark:text-blue-400">
+              <Database className="w-4 h-4 shrink-0" />
+              <span>CAFM Data Operations</span>
+              <span className="text-slate-300 dark:text-slate-700">·</span>
+              <span className="text-slate-600 dark:text-slate-300 truncate">{activeCompanyName}</span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white mt-1">
+              Data Ingestion, Compliance Packs &amp; Reporting
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+              Import spreadsheets with interactive column mapping and Asset Code smart merge, or generate scoped audit packs strictly isolated to {activeCompanyName}.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <button
+              type="button"
+              onClick={onOpenAssetImport}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <UploadCloud className="w-4 h-4" />
+              <span>Launch Import Wizard</span>
+            </button>
+            <button
+              type="button"
+              onClick={onNavigateToRegister}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <span>Asset Register</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Live Company Dataset Counts */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+          {[
+            { label: 'Company Assets', value: assets.length, sub: `${filteredAssets.length} in active filter`, tone: 'text-slate-900 dark:text-white' },
+            { label: 'Statutory SFG20', value: statutoryAssets.length, sub: 'Mandatory legal scope', tone: 'text-rose-700 dark:text-rose-400' },
+            { label: 'Overdue & ≤30d', value: overdueAndSoonAssets.length, sub: `${overdueCount} overdue · ${dueSoonCount} due soon`, tone: overdueCount > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400' },
+            { label: 'Contractors', value: contractors.length, sub: 'Approved vendor directory', tone: 'text-slate-900 dark:text-white' },
+            { label: 'Reactive Callouts', value: callouts.length, sub: 'Logged breakdown tickets', tone: 'text-slate-900 dark:text-white' },
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              className="px-3.5 py-2.5 rounded-lg bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800"
+            >
+              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{stat.label}</div>
+              <div className={`text-xl font-bold font-mono tabular-nums mt-0.5 ${stat.tone}`}>{stat.value}</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">{stat.sub}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Inline Feedback Banner */}
+      {feedbackMessage && (
+        <div className="px-4 py-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <span>{feedbackMessage}</span>
+        </div>
+      )}
+
+      {/* Workspace Tabs */}
+      <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 overflow-x-auto">
+        {(
+          [
+            { id: 'exports' as DataHubTab, label: 'Export & Compliance Packs', icon: Download },
+            { id: 'ingestion' as DataHubTab, label: 'Data Ingestion', icon: UploadCloud },
+            { id: 'templates' as DataHubTab, label: 'CAFM Templates (.xlsx & .csv)', icon: FileSpreadsheet },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                active
+                  ? 'border-blue-700 dark:border-blue-400 text-blue-700 dark:text-blue-400'
+                  : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB 1: DATA INGESTION */}
+      {activeTab === 'ingestion' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {/* Asset Register Import Wizard */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400">
+                    <UploadCloud className="w-5 h-5" />
+                  </div>
+                  <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+                    4-Step CAFM Wizard
+                  </span>
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    Import Asset Register
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                    Upload any `.xlsx`, `.xls`, or `.csv` workbook. Pick the worksheet tab, map columns interactively, resolve validation errors inline, and Smart Merge by Asset Code with zero duplicates.
+                  </p>
+                </div>
+                <div className="text-[11px] text-slate-600 dark:text-slate-400 space-y-1 pt-1">
+                  <div className="flex items-center gap-1.5">
+                    <GitMerge className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span>Upserts matched Asset Codes &amp; preserves service logs</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span>Auto-infers SFG20 Tier, BSRIA Risk &amp; PPM intervals</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={onOpenAssetImport}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors cursor-pointer"
+                >
+                  <UploadCloud className="w-3.5 h-3.5" />
+                  <span>Open Asset Import Wizard</span>
+                </button>
+                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
+                  <span>Templates:</span>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        downloadAssetRegisterTemplate('xlsx', activeCompanyName);
+                        showFeedback('Downloaded Asset Register Excel template (.xlsx)');
+                      }}
+                      className="font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                    >
+                      Excel (.xlsx)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        downloadAssetRegisterTemplate('csv', activeCompanyName);
+                        showFeedback('Downloaded Asset Register CSV template (.csv)');
+                      }}
+                      className="font-semibold text-slate-700 dark:text-slate-300 hover:underline cursor-pointer"
+                    >
+                      CSV (.csv)
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* PPM Schedule Importer */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400">
+                    <CalendarRange className="w-5 h-5" />
+                  </div>
+                  <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-400">
+                    SFG20 Schedule Sync
+                  </span>
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    Import PPM Schedule
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                    Match contractor service schedules against your existing assets to bulk-update PPM frequencies, next service due dates, and assigned contractors with full before/after diff review.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={onOpenPpmScheduleImport}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-800 dark:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors cursor-pointer"
+                >
+                  <CalendarRange className="w-3.5 h-3.5" />
+                  <span>Open PPM Schedule Importer</span>
+                </button>
+                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
+                  <span>Templates:</span>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void runAction(
+                          'tpl-ppm-xlsx',
+                          () => downloadPpmScheduleTemplate('xlsx'),
+                          'Downloaded PPM Schedule Excel template (.xlsx)'
+                        )
+                      }
+                      className="font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                    >
+                      Excel (.xlsx)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void runAction(
+                          'tpl-ppm-csv',
+                          () => downloadPpmScheduleTemplate('csv'),
+                          'Downloaded PPM Schedule CSV template (.csv)'
+                        )
+                      }
+                      className="font-semibold text-slate-700 dark:text-slate-300 hover:underline cursor-pointer"
+                    >
+                      CSV (.csv)
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Contractors Import */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
+                    <Users className="w-5 h-5" />
+                  </div>
+                  <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                    Supply Chain Directory
+                  </span>
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    Import Contractors
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                    Onboard approved FM vendors with trade categories, account numbers, 24/7 emergency callout numbers, SLA tiers, and insurance/contract renewal dates.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={onOpenContractorImport}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-800 dark:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors cursor-pointer"
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Open Contractor Importer</span>
+                </button>
+                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
+                  <span>Templates:</span>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void runAction(
+                          'tpl-con-xlsx',
+                          () => downloadContractorsTemplate('xlsx'),
+                          'Downloaded Contractors Excel template (.xlsx)'
+                        )
+                      }
+                      className="font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                    >
+                      Excel (.xlsx)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void runAction(
+                          'tpl-con-csv',
+                          () => downloadContractorsTemplate('csv'),
+                          'Downloaded Contractors CSV template (.csv)'
+                        )
+                      }
+                      className="font-semibold text-slate-700 dark:text-slate-300 hover:underline cursor-pointer"
+                    >
+                      CSV (.csv)
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-slate-100/80 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-xs text-slate-600 dark:text-slate-400 flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="font-semibold text-slate-800 dark:text-slate-200">CAFM Data Hygiene Safeguards:</span>
+            <span>Strict per-company isolation ({activeCompanyName})</span>
+            <span>·</span>
+            <span>Smart Merge matches normalized Asset Codes</span>
+            <span>·</span>
+            <span>Pre-import snapshot captured for instant Undo</span>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: EXPORT & COMPLIANCE PACKS */}
+      {activeTab === 'exports' && (
+        <div className="space-y-5">
+          {/* One-Click Statutory & Overdue Compliance Packs */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                One-Click Compliance Packs ({activeCompanyName})
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Statutory SFG20 Pack */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400 shrink-0">
+                      <ShieldCheck className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Statutory SFG20 Compliance Pack
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Dedicated audit register of all legal &amp; statutory assets (Fire, LOLER, Gas, Water Hygiene/L8, Pressure Vessels) with executive summary sheet.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-xl font-bold font-mono tabular-nums text-rose-700 dark:text-rose-400">
+                      {statutoryAssets.length}
+                    </div>
+                    <div className="text-[10px] font-semibold uppercase text-slate-400">Assets</div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap pt-3 border-t border-slate-100 dark:border-slate-800">
+                  <button
+                    type="button"
+                    disabled={busyKey !== null || statutoryAssets.length === 0}
+                    onClick={() =>
+                      void runAction(
+                        'pack-stat-xlsx',
+                        async () => {
+                          await onExportCompliancePack('statutory', 'xlsx');
+                        },
+                        `Exported Statutory SFG20 Excel Pack (${statutoryAssets.length} assets)`
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>Excel Pack (.xlsx)</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyKey !== null || statutoryAssets.length === 0}
+                    onClick={() =>
+                      void runAction(
+                        'pack-stat-pdf',
+                        async () => {
+                          await onExportCompliancePack('statutory', 'pdf');
+                        },
+                        `Generated Statutory SFG20 PDF Audit Pack (${statutoryAssets.length} assets)`
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-800 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-950 border border-rose-200 dark:border-rose-800 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <FileCheck2 className="w-3.5 h-3.5" />
+                    <span>PDF Audit Pack</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyKey !== null || statutoryAssets.length === 0}
+                    onClick={() =>
+                      void runAction(
+                        'pack-stat-csv',
+                        async () => {
+                          await onExportCompliancePack('statutory', 'csv');
+                        },
+                        `Exported Statutory SFG20 CSV (${statutoryAssets.length} assets)`
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>CSV</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Overdue & Due <=30d Pack */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 shrink-0">
+                      <AlertTriangle className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Overdue &amp; Due ≤30 Days Exception Pack
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Action-prioritized contractor dispatch list sorted by days overdue (
+                        <span className="font-mono tabular-nums font-semibold">{overdueCount}</span> overdue ·{' '}
+                        <span className="font-mono tabular-nums font-semibold">{dueSoonCount}</span> due within 30 days).
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-xl font-bold font-mono tabular-nums text-amber-700 dark:text-amber-400">
+                      {overdueAndSoonAssets.length}
+                    </div>
+                    <div className="text-[10px] font-semibold uppercase text-slate-400">Urgent</div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap pt-3 border-t border-slate-100 dark:border-slate-800">
+                  <button
+                    type="button"
+                    disabled={busyKey !== null || overdueAndSoonAssets.length === 0}
+                    onClick={() =>
+                      void runAction(
+                        'pack-due-xlsx',
+                        async () => {
+                          await onExportCompliancePack('overdue-30d', 'xlsx');
+                        },
+                        `Exported Overdue & Due <=30d Excel Pack (${overdueAndSoonAssets.length} assets)`
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>Excel Pack (.xlsx)</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyKey !== null || overdueAndSoonAssets.length === 0}
+                    onClick={() =>
+                      void runAction(
+                        'pack-due-pdf',
+                        async () => {
+                          await onExportCompliancePack('overdue-30d', 'pdf');
+                        },
+                        `Generated Overdue & Due <=30d PDF Audit Pack (${overdueAndSoonAssets.length} assets)`
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-900 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-950 border border-amber-200 dark:border-amber-800 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <FileCheck2 className="w-3.5 h-3.5" />
+                    <span>PDF Audit Pack</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyKey !== null || overdueAndSoonAssets.length === 0}
+                    onClick={() =>
+                      void runAction(
+                        'pack-due-csv',
+                        async () => {
+                          await onExportCompliancePack('overdue-30d', 'csv');
+                        },
+                        `Exported Overdue & Due <=30d CSV (${overdueAndSoonAssets.length} assets)`
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>CSV</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Scoped Asset Register & PPM Matrix Exports */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Scoped Asset Register &amp; 52-Week PPM Exports
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Choose exactly which slice of {activeCompanyName}&apos;s register to export below.
+                </p>
+              </div>
+
+              {/* Scope Selector */}
+              <div className="inline-flex items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 gap-1 flex-wrap">
+                {(
+                  [
+                    { id: 'all' as ExportScope, label: 'All Company', count: assets.length, disabled: false },
+                    { id: 'filtered' as ExportScope, label: 'Filtered View', count: filteredAssets.length, disabled: false },
+                    { id: 'selected' as ExportScope, label: 'Selected Rows', count: selectedIds.length, disabled: selectedIds.length === 0 },
+                  ] as const
+                ).map((opt) => {
+                  const active = effectiveScope === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={opt.disabled}
+                      onClick={() => setExportScope(opt.id)}
+                      title={opt.disabled ? 'Select rows in the Asset Register first' : undefined}
+                      className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed ${
+                        active
+                          ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-2xs'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {opt.label}{' '}
+                      <span className="font-mono tabular-nums text-[11px] opacity-80">({opt.count})</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              {[
+                {
+                  key: 'asset-xlsx',
+                  title: 'Excel Register (.xlsx)',
+                  desc: 'Full SFG20, BSRIA & service log workbook',
+                  icon: FileSpreadsheet,
+                  iconTone: 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60',
+                  onClick: () =>
+                    void runAction(
+                      'asset-xlsx',
+                      () => onExportAssetsScoped(effectiveScope, 'xlsx'),
+                      `Exported Excel Register — ${scopeLabelText}`
+                    ),
+                },
+                {
+                  key: 'asset-csv',
+                  title: 'CSV Register (.csv)',
+                  desc: 'UTF-8 RFC-4180 file for BI & ERP tools',
+                  icon: FileText,
+                  iconTone: 'text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800',
+                  onClick: () =>
+                    void runAction(
+                      'asset-csv',
+                      () => onExportAssetsScoped(effectiveScope, 'csv'),
+                      `Exported CSV Register — ${scopeLabelText}`
+                    ),
+                },
+                {
+                  key: 'asset-pdf',
+                  title: 'PDF Audit Report',
+                  desc: 'Executive landscape compliance report',
+                  icon: FileCheck2,
+                  iconTone: 'text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60',
+                  onClick: () =>
+                    void runAction(
+                      'asset-pdf',
+                      () => onExportAssetsScoped(effectiveScope, 'pdf'),
+                      `Generated PDF Audit Report — ${scopeLabelText}`
+                    ),
+                },
+                {
+                  key: 'asset-ppm',
+                  title: '52-Week PPM Matrix',
+                  desc: 'Annual statutory servicing schedule (.xlsx)',
+                  icon: CalendarRange,
+                  iconTone: 'text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60',
+                  onClick: () =>
+                    void runAction(
+                      'asset-ppm',
+                      () => onExportAssetsScoped(effectiveScope, 'ppm-matrix'),
+                      `Exported 52-Week PPM Matrix — ${scopeLabelText}`
+                    ),
+                },
+                {
+                  key: 'asset-qr',
+                  title: 'QR Sticker Sheet',
+                  desc: 'Printable asset tags & mobile passports',
+                  icon: QrCode,
+                  iconTone: 'text-cyan-700 dark:text-cyan-400 bg-cyan-50 dark:bg-cyan-950/60',
+                  onClick: onOpenQRStickerSheet,
+                },
+              ].map((card) => {
+                const Icon = card.icon;
+                return (
+                  <button
+                    key={card.key}
+                    type="button"
+                    disabled={busyKey !== null || (card.key !== 'asset-qr' && scopedAssets.length === 0)}
+                    onClick={card.onClick}
+                    className="text-left p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-600 bg-slate-50/50 dark:bg-slate-800/30 hover:bg-white dark:hover:bg-slate-800/70 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex flex-col justify-between gap-3"
+                  >
+                    <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${card.iconTone}`}>
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-slate-900 dark:text-white">{card.title}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                        {card.desc}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Operations & Backups: Contractors, Callouts & Database Snapshots */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Contractors Directory Export */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 shrink-0">
+                    <Users className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">Contractors Directory</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Contacts, trades, 24/7 hotlines, SLAs &amp; renewal dates.
+                    </p>
+                  </div>
+                </div>
+                <span className="font-mono tabular-nums text-base font-bold text-slate-900 dark:text-white">
+                  {contractors.length}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  disabled={contractors.length === 0}
+                  onClick={() => {
+                    onExportContractors('xlsx');
+                    showFeedback(`Exported Contractors Directory Excel (${contractors.length} vendors)`);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>Excel (.xlsx)</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={contractors.length === 0}
+                  onClick={() => {
+                    onExportContractors('csv');
+                    showFeedback(`Exported Contractors Directory CSV (${contractors.length} vendors)`);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>CSV</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Reactive Callouts Export */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 shrink-0">
+                    <PhoneCall className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">Reactive Callouts Log</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Fault history, SLA priorities, attendance &amp; resolutions.
+                    </p>
+                  </div>
+                </div>
+                <span className="font-mono tabular-nums text-base font-bold text-slate-900 dark:text-white">
+                  {callouts.length}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  disabled={callouts.length === 0}
+                  onClick={() => {
+                    onExportCallouts('xlsx');
+                    showFeedback(`Exported Reactive Callouts Excel (${callouts.length} tickets)`);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>Excel (.xlsx)</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={callouts.length === 0}
+                  onClick={() => {
+                    onExportCallouts('csv');
+                    showFeedback(`Exported Reactive Callouts CSV (${callouts.length} tickets)`);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>CSV</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Database Snapshots & Backups */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 shrink-0">
+                  <HardDrive className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">Database Snapshots</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Create full JSON point-in-time backups or restore archived company snapshots.
+                  </p>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+                {!isDemoMode && onOpenCloudSync ? (
+                  <button
+                    type="button"
+                    onClick={onOpenCloudSync}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-950 border border-blue-200 dark:border-blue-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <HardDrive className="w-3.5 h-3.5" />
+                    <span>Open Snapshots &amp; Backups</span>
+                  </button>
+                ) : (
+                  <span className="text-xs text-slate-400 dark:text-slate-500">
+                    Available when signed in to a live company workspace
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: CAFM TEMPLATES */}
+      {activeTab === 'templates' && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800">
+          {[
+            {
+              id: 'asset-register',
+              title: 'CAFM Asset Register Template',
+              meta: '18 standard columns · Includes SFG20/BSRIA sample rows & Field Guide sheet',
+              desc: 'Use this template for onboarding buildings, mechanical/electrical plant, and fire safety assets into the 4-step Import Wizard.',
+              onXlsx: () => {
+                downloadAssetRegisterTemplate('xlsx', activeCompanyName);
+                showFeedback('Downloaded CAFM Asset Register Excel template (.xlsx)');
+              },
+              onCsv: () => {
+                downloadAssetRegisterTemplate('csv', activeCompanyName);
+                showFeedback('Downloaded CAFM Asset Register CSV template (.csv)');
+              },
+            },
+            {
+              id: 'ppm-schedule',
+              title: 'PPM Maintenance Schedule Template',
+              meta: '8 schedule columns · Matches existing Asset Codes cleanly',
+              desc: 'Send to external maintenance contractors so they can return updated service frequencies, next due dates, and completion statuses ready for instant diff-import.',
+              onXlsx: () =>
+                void runAction(
+                  'dl-ppm-xlsx',
+                  () => downloadPpmScheduleTemplate('xlsx'),
+                  'Downloaded PPM Schedule Excel template (.xlsx)'
+                ),
+              onCsv: () =>
+                void runAction(
+                  'dl-ppm-csv',
+                  () => downloadPpmScheduleTemplate('csv'),
+                  'Downloaded PPM Schedule CSV template (.csv)'
+                ),
+            },
+            {
+              id: 'contractors',
+              title: 'Contractors & Vendors Directory Template',
+              meta: '13 supply-chain columns · Includes 24/7 emergency phone & SLA fields',
+              desc: 'Standardized vendor sheet for bulk-importing approved FM contractors, insurance expiries, and contract renewal dates.',
+              onXlsx: () =>
+                void runAction(
+                  'dl-con-xlsx',
+                  () => downloadContractorsTemplate('xlsx'),
+                  'Downloaded Contractors Excel template (.xlsx)'
+                ),
+              onCsv: () =>
+                void runAction(
+                  'dl-con-csv',
+                  () => downloadContractorsTemplate('csv'),
+                  'Downloaded Contractors CSV template (.csv)'
+                ),
+            },
+          ].map((tpl) => (
+            <div
+              key={tpl.id}
+              className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            >
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">{tpl.title}</h3>
+                <p className="text-[11px] font-medium text-blue-700 dark:text-blue-400 mt-0.5">
+                  {tpl.meta}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
+                  {tpl.desc}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={tpl.onXlsx}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>Excel (.xlsx)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={tpl.onCsv}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>CSV (.csv)</span>
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};

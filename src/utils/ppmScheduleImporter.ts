@@ -814,7 +814,6 @@ export function exportPpmScheduleToExcel(
       'Safety Permit Required': a.permitRequired || 'None',
       'Asset Status': a.assetStatus,
       'Last Completed Date': a.lastCompletedDate || 'Not Recorded',
-      'Cost Centre': a.costCentre || 'EST-OPS',
     };
   });
 
@@ -839,7 +838,6 @@ export function exportPpmScheduleToExcel(
     { wch: 22 }, // Permit Required
     { wch: 14 }, // Status
     { wch: 18 }, // Last Completed
-    { wch: 16 }, // Cost Centre
   ];
 
   // 2. 52-Week Horizontal Matrix Grid Sheet
@@ -931,7 +929,6 @@ export function exportPpmScheduleToCsv(
     'Safety Permit Required',
     'Asset Status',
     'Last Completed Date',
-    'Cost Centre',
   ];
 
   const today = new Date().toISOString().split('T')[0];
@@ -973,7 +970,6 @@ export function exportPpmScheduleToCsv(
       a.permitRequired || 'None',
       a.assetStatus,
       a.lastCompletedDate || 'Not Recorded',
-      a.costCentre || 'EST-OPS',
     ];
   });
 

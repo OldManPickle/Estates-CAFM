@@ -184,7 +184,6 @@ service cloud.firestore {
         && (!('sfg20Code' in data) || (data.sfg20Code is string && data.sfg20Code.size() <= 32))
         && (!('bsriaRisk' in data) || data.bsriaRisk in ['Critical', 'High', 'Medium', 'Low'])
         && (!('bsriaScore' in data) || data.bsriaScore is number)
-        && (!('costCentre' in data) || (data.costCentre is string && data.costCentre.size() <= 64))
         && (!('ppmFrequency' in data) || data.ppmFrequency in ['Daily', 'Weekly', 'Monthly', 'Bi-Monthly', 'Quarterly', 'Semi-Annual', 'Annual', '2-Year', '3-Year', '5-Year', 'None'])
         && (!('lastCompletedDate' in data) || (data.lastCompletedDate is string && data.lastCompletedDate.size() <= 32))
         && (!('nextDueDate' in data) || (data.nextDueDate is string && data.nextDueDate.size() <= 32))
@@ -497,6 +496,118 @@ service cloud.firestore {
         && (!('holdMessage' in data) || (data.holdMessage is string && data.holdMessage.size() <= 500))
         && (!('resolutionNote' in data) || (data.resolutionNote is string && data.resolutionNote.size() <= 500))
         && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidPortalSlug(slug) {
+      return slug is string && slug.size() >= 2 && slug.size() <= 64
+        && slug.matches('^[a-z0-9]+(?:-[a-z0-9]+)*$');
+    }
+
+    function isValidHexColor(color) {
+      return color is string && color.size() == 7 && color.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function isSafeLogoUrl(url) {
+      return url is string && url.size() <= 1024
+        && (url == '' || url.matches('^https?://.*$') || url.matches('^/.*$'));
+    }
+
+    function isValidPortalSlugLookup(data) {
+      return data.keys().hasAll(['tenantSlug', 'tenantId', 'companyName', 'updatedAt'])
+        && data.keys().hasOnly(['tenantSlug', 'tenantId', 'companyName', 'updatedAt'])
+        && isValidPortalSlug(data.tenantSlug)
+        && isValidCompanyId(data.tenantId)
+        && data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 128
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidTenantBranding(data) {
+      return data.keys().hasAll([
+          'tenantId', 'companyName', 'tenantSlug', 'primaryColor',
+          'welcomeMessage', 'emergencyBannerText', 'sites', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'tenantId', 'companyName', 'tenantSlug', 'logoUrl', 'primaryColor',
+          'welcomeMessage', 'emergencyBannerText', 'sites', 'updatedAt', 'updatedBy'
+        ])
+        && isValidCompanyId(data.tenantId)
+        && data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 128
+        && isValidPortalSlug(data.tenantSlug)
+        && isValidHexColor(data.primaryColor)
+        && data.welcomeMessage is string && data.welcomeMessage.size() <= 500
+        && data.emergencyBannerText is string && data.emergencyBannerText.size() <= 500
+        && data.sites is list && data.sites.size() <= 100
+        && (data.sites.size() == 0 || (data.sites[0] is string && data.sites[0].size() <= 128))
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+        && (!('logoUrl' in data) || isSafeLogoUrl(data.logoUrl))
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128));
+    }
+
+    function isValidPublicAssetCard(data) {
+      return data.keys().hasAll([
+          'assetId', 'tenantId', 'assetCode', 'assetDescription', 'building', 'location', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'assetId', 'tenantId', 'assetCode', 'assetDescription', 'building', 'location', 'assetSystem', 'updatedAt'
+        ])
+        && isValidId(data.assetId)
+        && isValidCompanyId(data.tenantId)
+        && data.assetCode is string && data.assetCode.size() >= 1 && data.assetCode.size() <= 64
+        && data.assetDescription is string && data.assetDescription.size() >= 1 && data.assetDescription.size() <= 300
+        && data.building is string && data.building.size() >= 1 && data.building.size() <= 128
+        && data.location is string && data.location.size() <= 256
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+        && (!('assetSystem' in data) || (data.assetSystem is string && data.assetSystem.size() <= 128));
+    }
+
+    function isValidPublicAssetAlert(data) {
+      return data.keys().hasAll([
+          'assetId', 'tenantId', 'referenceNumber', 'status', 'category', 'summary', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'assetId', 'tenantId', 'referenceNumber', 'status', 'category', 'summary', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.assetId)
+        && isValidCompanyId(data.tenantId)
+        && data.referenceNumber is string && data.referenceNumber.size() >= 3 && data.referenceNumber.size() <= 32
+        && data.status in ['active', 'ongoing']
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 240
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidPublicReactiveReport(data) {
+      return data.keys().hasAll([
+          'id', 'referenceNumber', 'tenantId', 'tenantSlug', 'site', 'location',
+          'category', 'urgency', 'description', 'status', 'slaTargetLabel', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'referenceNumber', 'tenantId', 'tenantSlug', 'site', 'location',
+          'assetId', 'assetCode', 'assetDescription', 'category', 'urgency', 'description',
+          'reporterName', 'reporterEmail', 'photoThumbnail', 'status', 'slaTargetLabel',
+          'convertedCalloutId', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.referenceNumber is string && data.referenceNumber.size() >= 3 && data.referenceNumber.size() <= 32
+        && isValidCompanyId(data.tenantId)
+        && isValidPortalSlug(data.tenantSlug)
+        && data.site is string && data.site.size() >= 1 && data.site.size() <= 128
+        && data.location is string && data.location.size() >= 1 && data.location.size() <= 256
+        && data.category in ['HVAC', 'Plumbing', 'Electrical', 'Fabric', 'Fire/Safety', 'Other']
+        && data.urgency in ['Routine', 'Urgent']
+        && data.description is string && data.description.size() >= 3 && data.description.size() <= 2000
+        && data.status in ['active', 'ongoing', 'closed']
+        && data.slaTargetLabel is string && data.slaTargetLabel.size() >= 1 && data.slaTargetLabel.size() <= 120
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+        && (!('assetId' in data) || (data.assetId is string && data.assetId.size() <= 128))
+        && (!('assetCode' in data) || (data.assetCode is string && data.assetCode.size() <= 64))
+        && (!('assetDescription' in data) || (data.assetDescription is string && data.assetDescription.size() <= 300))
+        && (!('reporterName' in data) || (data.reporterName is string && data.reporterName.size() <= 120))
+        && (!('reporterEmail' in data) || (data.reporterEmail is string && data.reporterEmail.size() <= 200))
+        && (!('photoThumbnail' in data) || (data.photoThumbnail is string && data.photoThumbnail.size() <= 90000 && data.photoThumbnail.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')))
+        && (!('convertedCalloutId' in data) || (data.convertedCalloutId is string && data.convertedCalloutId.size() <= 128));
     }
 
     // =========================================================================
@@ -908,6 +1019,192 @@ service cloud.firestore {
         && incoming().trackingToken == existing().trackingToken
         && incoming().woNumber == existing().woNumber;
       allow delete: if canAccessCompany('goodenough') && isValidTrackingToken(trackingToken);
+    }
+
+    // =========================================================================
+    // Per-Company Branded QR Portals & Public Fault Reporting (Tenant Isolated)
+    // =========================================================================
+
+    // Exact-match slug-to-tenantId lookup (list permanently denied to prevent tenant enumeration)
+    match /portal_slugs/{tenantSlug} {
+      allow get: if isValidPortalSlug(tenantSlug);
+      allow list: if false;
+      allow create: if isValidPortalSlug(tenantSlug)
+        && isValidPortalSlugLookup(incoming())
+        && incoming().tenantSlug == tenantSlug
+        && canAdminCompany(incoming().tenantId);
+      allow update: if isValidPortalSlug(tenantSlug)
+        && isValidPortalSlugLookup(incoming())
+        && incoming().tenantSlug == existing().tenantSlug
+        && (isSuperAdmin()
+            || (canAdminCompany(existing().tenantId) && incoming().tenantId == existing().tenantId));
+      allow delete: if isValidPortalSlug(tenantSlug)
+        && (isSuperAdmin() || (resource != null && canAdminCompany(existing().tenantId)));
+    }
+
+    // Tenant-scoped public portal configuration, QR asset cards, active ticket alerts, and fault reports
+    match /tenants/{tenantId} {
+      allow read, write: if false;
+
+      // White-label branding settings (/tenants/{tenantId}/settings/branding)
+      match /settings/{settingId} {
+        allow get: if settingId == 'branding'
+          && isValidCompanyId(tenantId)
+          && isActiveCompany(tenantId);
+        allow list: if false;
+        allow create: if settingId == 'branding'
+          && isValidCompanyId(tenantId)
+          && canAdminCompany(tenantId)
+          && isValidTenantBranding(incoming())
+          && incoming().tenantId == tenantId;
+        allow update: if settingId == 'branding'
+          && isValidCompanyId(tenantId)
+          && canAdminCompany(tenantId)
+          && isValidTenantBranding(incoming())
+          && incoming().tenantId == existing().tenantId;
+        allow delete: if settingId == 'branding'
+          && isSuperAdmin()
+          && isValidCompanyId(tenantId);
+      }
+
+      // Zero-PII public asset cards for ?portal={slug}&asset={assetId} auto-fill (exact get only)
+      match /public_assets/{assetId} {
+        allow get: if isValidCompanyId(tenantId)
+          && isValidId(assetId)
+          && isActiveCompany(tenantId);
+        allow list: if false;
+        allow create: if isValidCompanyId(tenantId)
+          && isValidId(assetId)
+          && canAccessCompany(tenantId)
+          && isValidPublicAssetCard(incoming())
+          && incoming().tenantId == tenantId
+          && incoming().assetId == assetId;
+        allow update: if isValidCompanyId(tenantId)
+          && isValidId(assetId)
+          && canAccessCompany(tenantId)
+          && isValidPublicAssetCard(incoming())
+          && incoming().tenantId == existing().tenantId
+          && incoming().assetId == existing().assetId;
+        allow delete: if isValidCompanyId(tenantId)
+          && isValidId(assetId)
+          && canAccessCompany(tenantId);
+      }
+
+      // Zero-PII active reactive ticket indicator per assetId for duplicate notice (exact get only)
+      match /public_asset_alerts/{assetId} {
+        allow get: if isValidCompanyId(tenantId)
+          && isValidId(assetId)
+          && isActiveCompany(tenantId);
+        allow list: if false;
+        allow create: if isValidCompanyId(tenantId)
+          && isValidId(assetId)
+          && isActiveCompany(tenantId)
+          && isValidPublicAssetAlert(incoming())
+          && incoming().tenantId == tenantId
+          && incoming().assetId == assetId;
+        allow update: if isValidCompanyId(tenantId)
+          && isValidId(assetId)
+          && isValidPublicAssetAlert(incoming())
+          && incoming().tenantId == existing().tenantId
+          && incoming().assetId == existing().assetId
+          && (canAccessCompany(tenantId)
+              || (isActiveCompany(tenantId)
+                  && incoming().diff(existing()).affectedKeys().hasOnly([
+                    'referenceNumber', 'status', 'category', 'summary', 'updatedAt'
+                  ])));
+        allow delete: if isValidCompanyId(tenantId)
+          && isValidId(assetId)
+          && canAccessCompany(tenantId);
+      }
+
+      // Public reactive fault submissions (validated public create; strictly company-staff read/manage)
+      match /public_reports/{reportId} {
+        allow get: if isValidCompanyId(tenantId)
+          && isValidId(reportId)
+          && canAccessCompany(tenantId);
+        allow list: if isValidCompanyId(tenantId)
+          && canAccessCompany(tenantId);
+        allow create: if isValidCompanyId(tenantId)
+          && isValidId(reportId)
+          && isActiveCompany(tenantId)
+          && isValidPublicReactiveReport(incoming())
+          && incoming().id == reportId
+          && incoming().tenantId == tenantId
+          && incoming().status == 'active';
+        allow update: if isValidCompanyId(tenantId)
+          && isValidId(reportId)
+          && canAccessCompany(tenantId)
+          && isValidPublicReactiveReport(incoming())
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if isValidCompanyId(tenantId)
+          && isValidId(reportId)
+          && canAccessCompany(tenantId);
+      }
+    }
+
+    // =========================================================================
+    // JAM College Interactive Live Demo Showcase (Exact-ID Get Only; Admin Write)
+    // =========================================================================
+    function isValidDemoShardId(shardId) {
+      return shardId is string
+        && shardId.size() >= 4
+        && shardId.size() <= 32
+        && (
+          shardId in ['meta', 'contractors', 'callouts', 'changelog']
+          || shardId.matches('^assets_[0-9]{1,2}$')
+        );
+    }
+
+    function isValidPublicDemoShowcaseDoc(data) {
+      return (
+        data.shardType == 'meta'
+          && data.keys().hasAll([
+            'id', 'shardType', 'companyName', 'assetShardCount', 'assetsCount',
+            'physicalAssetsCount', 'buildingsCount', 'statutoryAssetsCount',
+            'contractorsCount', 'calloutsCount', 'changeLogsCount', 'signature', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'id', 'shardType', 'companyName', 'assetShardCount', 'assetsCount',
+            'physicalAssetsCount', 'buildingsCount', 'statutoryAssetsCount',
+            'contractorsCount', 'calloutsCount', 'changeLogsCount', 'signature', 'updatedAt'
+          ])
+          && data.id == 'meta'
+          && data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 128
+          && data.assetShardCount is number && data.assetShardCount >= 0 && data.assetShardCount <= 20
+          && data.assetsCount is number && data.assetsCount >= 0
+          && data.physicalAssetsCount is number && data.physicalAssetsCount >= 0
+          && data.buildingsCount is number && data.buildingsCount >= 0
+          && data.statutoryAssetsCount is number && data.statutoryAssetsCount >= 0
+          && data.contractorsCount is number && data.contractorsCount >= 0
+          && data.calloutsCount is number && data.calloutsCount >= 0
+          && data.changeLogsCount is number && data.changeLogsCount >= 0
+          && data.signature is string && data.signature.size() <= 512
+          && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+      ) || (
+        data.shardType in ['assets', 'contractors', 'callouts', 'changelog']
+          && data.keys().hasAll(['id', 'shardType', 'payload', 'itemCount', 'updatedAt'])
+          && data.keys().hasOnly(['id', 'shardType', 'payload', 'itemCount', 'updatedAt'])
+          && isValidDemoShardId(data.id)
+          && data.payload is string && data.payload.size() <= 900000
+          && data.itemCount is number && data.itemCount >= 0
+          && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+      );
+    }
+
+    match /public_demo_showcase/{shardId} {
+      allow get: if isValidDemoShardId(shardId);
+      allow list: if false;
+      allow create: if canAdminCompany('goodenough')
+        && isValidDemoShardId(shardId)
+        && isValidPublicDemoShowcaseDoc(incoming())
+        && incoming().id == shardId;
+      allow update: if canAdminCompany('goodenough')
+        && isValidDemoShardId(shardId)
+        && isValidPublicDemoShowcaseDoc(incoming())
+        && incoming().id == existing().id;
+      allow delete: if canAdminCompany('goodenough') && isValidDemoShardId(shardId);
     }
 
     // Connectivity test endpoint

@@ -176,7 +176,6 @@ export async function parseExcelFile(file: File): Promise<ParseResult> {
         const colSFG20 = findCol(['SFG20 Tier', 'SFG20', 'Compliance Tier', 'Compliance']);
         const colSFG20Code = findCol(['SFG20 Code', 'SFG Code', 'SFG20 Schedule Code', 'Schedule Code', 'SFG20 Discipline', 'SFG Discipline', 'SFG20 Meaning']);
         const colBSRIA = findCol(['BSRIA Risk', 'BSRIA', 'Risk Score', 'Criticality']);
-        const colCostCentre = findCol(['Cost Centre', 'Cost Center', 'Budget Code', 'GL Code']);
         const colPermit = findCol(['Permit Required', 'Permit', 'Access Requirement', 'Safety Permit']);
         const colNotes = findCol(['Notes', 'Maintenance Notes', 'Comments', 'Remarks']);
 
@@ -344,7 +343,6 @@ export async function parseExcelFile(file: File): Promise<ParseResult> {
             sfg20Code: sfg20Code,
             bsriaRisk: bsria,
             bsriaScore,
-            costCentre: colCostCentre && row[colCostCentre] ? String(row[colCostCentre]).trim() : 'EST-OPS',
             ppmFrequency: freq,
             nextDueDate: nextDue || (freq !== 'None' ? calculateDefaultNextDueDate(freq) : undefined),
             assignedTo: (() => {
@@ -426,7 +424,6 @@ export function exportToExcel(assets: AssetItem[], filename = 'Estates_CAFM_Asse
     'Next Due Date': a.nextDueDate || 'Unscheduled',
     'Last Completed Date': a.lastCompletedDate || 'Not Recorded',
     'Assigned To': a.assignedTo || 'Unassigned',
-    'Cost Centre': a.costCentre || 'EST-OPS',
     'Permit Required': a.permitRequired || 'None',
     'CLOC Owner': a.clocOwner || 'Estates Lead',
     'Maintenance Logs Count': a.maintenanceLogs?.length || 0,
@@ -458,7 +455,6 @@ export function exportToExcel(assets: AssetItem[], filename = 'Estates_CAFM_Asse
     { wch: 15 }, // Next Due Date
     { wch: 18 }, // Last Completed
     { wch: 26 }, // Assigned To
-    { wch: 16 }, // Cost Centre
     { wch: 22 }, // Permit Required
     { wch: 20 }, // CLOC Owner
     { wch: 22 }, // Logs Count
@@ -496,7 +492,6 @@ export function exportToCsv(assets: AssetItem[], filename = 'Estates_CAFM_Asset_
     'Next Due Date': a.nextDueDate || 'Unscheduled',
     'Last Completed Date': a.lastCompletedDate || 'Not Recorded',
     'Assigned To': a.assignedTo || 'Unassigned',
-    'Cost Centre': a.costCentre || 'EST-OPS',
     'Permit Required': a.permitRequired || 'None',
     'CLOC Owner': a.clocOwner || 'Estates Lead',
     'Maintenance Logs Count': a.maintenanceLogs?.length || 0,
@@ -523,7 +518,6 @@ export function exportToCsv(assets: AssetItem[], filename = 'Estates_CAFM_Asset_
     'Next Due Date',
     'Last Completed Date',
     'Assigned To',
-    'Cost Centre',
     'Permit Required',
     'CLOC Owner',
     'Maintenance Logs Count',

@@ -7,7 +7,17 @@ import { getSFG20Meaning, getSFG20Code } from './sfg20Codes';
 /**
  * Generate a comprehensive, professional PDF compliance audit report of the filtered asset register.
  */
-export function generateAssetListPdf(assets: AssetItem[], filterSummary?: string): void {
+export interface AssetPdfOptions {
+  companyName?: string;
+  reportSubtitle?: string;
+  fileName?: string;
+}
+
+export function generateAssetListPdf(
+  assets: AssetItem[],
+  filterSummary?: string,
+  options?: AssetPdfOptions
+): void {
   const doc = new jsPDF({
     orientation: 'landscape',
     unit: 'mm',
@@ -33,6 +43,11 @@ export function generateAssetListPdf(assets: AssetItem[], filterSummary?: string
   const criticalRiskCount = assets.filter((a) => a.bsriaRisk === 'Critical' || a.bsriaRisk === 'High').length;
   const overdueCount = assets.filter((a) => a.nextDueDate && a.nextDueDate < todayStr).length;
 
+  const orgTitle = (options?.companyName || 'ESTATES CAFM').toUpperCase();
+  const subtitleText =
+    options?.reportSubtitle ||
+    'STATUTORY COMPLIANCE AUDIT & SFG20 / BSRIA BG 5/2012 PPM VERIFICATION';
+
   // Header Banner
   doc.setFillColor(30, 58, 138); // Dark Navy Blue (#1E3A8A)
   doc.rect(0, 0, pageWidth, 24, 'F');
@@ -40,13 +55,13 @@ export function generateAssetListPdf(assets: AssetItem[], filterSummary?: string
   // Title & Subtitle
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(16);
-  doc.text('JAM COLLEGE — ESTATES ASSET & PPM REGISTER', 14, 11);
+  doc.setFontSize(15);
+  doc.text(`${orgTitle} — ASSET & PPM REGISTER`, 14, 11);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(219, 234, 254); // Light blue
-  doc.text('STATUTORY COMPLIANCE AUDIT & SFG20 / BSRIA BG 5/2012 PPM VERIFICATION', 14, 18);
+  doc.text(subtitleText, 14, 18);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
@@ -55,7 +70,7 @@ export function generateAssetListPdf(assets: AssetItem[], filterSummary?: string
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(203, 213, 225);
-  doc.text('CAFM Concept Feb 2026', pageWidth - 14, 18, { align: 'right' });
+  doc.text('Estates CAFM Compliance Export', pageWidth - 14, 18, { align: 'right' });
 
   // Filter context info bar
   doc.setFillColor(241, 245, 249);
@@ -231,7 +246,7 @@ export function generateAssetListPdf(assets: AssetItem[], filterSummary?: string
   });
 
   // Save the generated PDF
-  const filename = `Estates_CAFM_Asset_Register_${todayStr}.pdf`;
+  const filename = options?.fileName || `Estates_CAFM_Asset_Register_${todayStr}.pdf`;
   doc.save(filename);
 }
 
@@ -302,7 +317,7 @@ export function generateSingleAssetPdf(asset: AssetItem): void {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(71, 85, 105);
-  doc.text(`Location: ${asset.building} • ${asset.location || 'N/A'} • Cost Centre: ${asset.costCentre || 'EST-OPS'} • Qty: ${asset.assetQuantity}`, 18, 46);
+  doc.text(`Location: ${asset.building} • ${asset.location || 'N/A'} • Qty: ${asset.assetQuantity}`, 18, 46);
 
   // Section 1: Asset Technical & Compliance Specifications
   let currentY = 54;
@@ -325,7 +340,7 @@ export function generateSingleAssetPdf(asset: AssetItem): void {
     [
       { label: 'Building Campus', val: asset.building },
       { label: 'Specific Room / Location', val: asset.location || 'Not Specified' },
-      { label: 'Cost Centre / GL Code', val: asset.costCentre || 'EST-OPS' },
+      { label: 'CLOC / Asset Owner', val: asset.clocOwner || 'Estates Lead' },
     ],
     [
       { label: 'Asset System', val: systemName },

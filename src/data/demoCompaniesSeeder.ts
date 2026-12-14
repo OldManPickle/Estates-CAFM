@@ -84,7 +84,6 @@ export interface DemoCompanyBlueprint {
   notes: string;
   codePrefix: string;
   buildings: string[];
-  costCentres: string[];
   clocLead: string;
   teamMembers: Array<{
     name: string;
@@ -146,7 +145,6 @@ export const DEMO_COMPANY_BLUEPRINTS: DemoCompanyBlueprint[] = [
       'Atrium Exchange',
       'Podium Energy Centre',
     ],
-    costCentres: ['MCE-HVAC-01', 'MCE-ELEC-02', 'MCE-LIFE-03', 'MCE-FAB-04'],
     clocLead: 'Hannah Brooks',
     teamMembers: [
       {
@@ -500,7 +498,6 @@ export const DEMO_COMPANY_BLUEPRINTS: DemoCompanyBlueprint[] = [
       'Diagnostic Imaging Hub',
       'Central Sterile Plant',
     ],
-    costCentres: ['NHG-HTM-01', 'NHG-CLIN-02', 'NHG-MEDG-03', 'NHG-WATR-04'],
     clocLead: 'Dr Claire Henderson',
     teamMembers: [
       {
@@ -840,7 +837,6 @@ export const DEMO_COMPANY_BLUEPRINTS: DemoCompanyBlueprint[] = [
       'Automated Sortation Hall',
       'Gatehouse & HV Compound',
     ],
-    costCentres: ['CLP-COLD-01', 'CLP-DOCK-02', 'CLP-HV-03', 'CLP-SAFE-04'],
     clocLead: 'Gareth Turner',
     teamMembers: [
       {
@@ -1321,7 +1317,6 @@ function buildRandomizedCompanyDataset(
       sfg20Code: tpl.sfg20Code,
       bsriaRisk: tpl.bsriaRisk,
       bsriaScore: scoreForBsriaRisk(tpl.bsriaRisk),
-      costCentre: pickRandom(bp.costCentres),
       ppmFrequency: tpl.ppmFrequency,
       lastCompletedDate,
       nextDueDate: shiftDays(dueOffsetDays),

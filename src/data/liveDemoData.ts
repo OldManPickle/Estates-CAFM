@@ -9,8 +9,18 @@ import {
 import { INITIAL_GOODENOUGH_ASSETS } from './initialAssets';
 import { INITIAL_GOODENOUGH_CONTRACTORS } from './initialContractors';
 import { INITIAL_GOODENOUGH_CALLOUTS } from './defaultCallouts';
-import { migrateCalloutDatesAwayFromNovDec } from '../utils/calloutStorage';
+import {
+  loadCalloutsFromStorage,
+  migrateCalloutDatesAwayFromNovDec,
+} from '../utils/calloutStorage';
+import { loadStoredAssets, loadStoredContractors } from '../utils/storage';
+import { loadSessionChanges } from './appChanges';
+import { DEFAULT_COMPANY_ID } from '../utils/companyContext';
 import { sortPersonalJobs } from '../utils/personalJobsStorage';
+import {
+  loadCachedJamDemoShowcase,
+  type JamDemoShowcasePayload,
+} from '../services/jamDemoShowcaseService';
 
 export const DEMO_USER_ID = 'demo-visitor-jam-college';
 export const DEMO_USER_DISPLAY_NAME = 'Estates Director (JAM College Tour)';
@@ -547,33 +557,150 @@ function buildCuratedJamCollegeChangeLogs(assets: AssetItem[]): SessionChangeLog
   ];
 }
 
-const physicalPreviewAssets = INITIAL_GOODENOUGH_ASSETS.filter((a) => !a.isVirtualParent);
-const previewBuildingSet = new Set(
-  physicalPreviewAssets
-    .map((a) => (a.building || '').trim())
-    .filter((b) => Boolean(b) && b.toLowerCase() !== 'unassigned')
-);
+export interface DemoPreviewCounts {
+  assets: number;
+  totalAssets: number;
+  buildings: number;
+  statutoryAssets: number;
+  contractors: number;
+  callouts: number;
+  activeCallouts: number;
+  personalJobs: number;
+}
 
-export const DEMO_PREVIEW_COUNTS = {
-  assets: physicalPreviewAssets.length,
-  buildings: previewBuildingSet.size,
-  statutoryAssets: physicalPreviewAssets.filter((a) => a.sfg20Tier === 'Statutory').length,
-  contractors: INITIAL_GOODENOUGH_CONTRACTORS.length,
-  callouts: INITIAL_GOODENOUGH_CALLOUTS.length,
-  activeCallouts: INITIAL_GOODENOUGH_CALLOUTS.filter((c) => c.status === 'active').length,
-  personalJobs: 6,
-};
+export function computeDemoPreviewCounts(bundle: GoodenoughDemoBundle): DemoPreviewCounts {
+  const physicalAssets = bundle.assets.filter((a) => !a.isVirtualParent);
+  const buildingSet = new Set(
+    physicalAssets
+      .map((a) => (a.building || '').trim())
+      .filter((b) => Boolean(b) && b.toLowerCase() !== 'unassigned')
+  );
 
-export function buildGoodenoughDemoBundle(): GoodenoughDemoBundle {
-  const assets: AssetItem[] = INITIAL_GOODENOUGH_ASSETS.map((asset) => ({ ...asset }));
-  const contractors: ContractorSupplier[] = INITIAL_GOODENOUGH_CONTRACTORS.map((contractor) => ({
+  return {
+    assets: physicalAssets.length,
+    totalAssets: bundle.assets.length,
+    buildings: buildingSet.size,
+    statutoryAssets: physicalAssets.filter((a) => a.sfg20Tier === 'Statutory').length,
+    contractors: bundle.contractors.length,
+    callouts: bundle.callouts.length,
+    activeCallouts: bundle.callouts.filter((c) => c.status === 'active').length,
+    personalJobs: bundle.personalJobs.length,
+  };
+}
+
+function getLatestItemTimestamp(
+  items: Array<{ updatedAt?: string; isoTimestamp?: string }>
+): string {
+  let latest = '';
+  for (const item of items) {
+    const ts = item.updatedAt || item.isoTimestamp || '';
+    if (ts > latest) {
+      latest = ts;
+    }
+  }
+  return latest;
+}
+
+function pickLiveSlice<T extends { updatedAt?: string; isoTimestamp?: string }>(
+  cloudItems: T[] | undefined,
+  cloudUpdatedAt: string,
+  localItems: T[],
+  fallbackItems: T[]
+): { items: T[]; usedFallback: boolean } {
+  const hasCloud = Boolean(cloudItems && cloudItems.length > 0);
+  const hasLocal = localItems.length > 0;
+
+  if (hasCloud && cloudItems) {
+    if (hasLocal) {
+      const localLatest = getLatestItemTimestamp(localItems);
+      const cloudLatest = getLatestItemTimestamp(cloudItems) || cloudUpdatedAt;
+      if (localLatest && cloudLatest && localLatest > cloudLatest) {
+        return { items: localItems, usedFallback: false };
+      }
+    }
+    return { items: cloudItems, usedFallback: false };
+  }
+
+  if (hasLocal) {
+    return { items: localItems, usedFallback: false };
+  }
+
+  return { items: fallbackItems, usedFallback: true };
+}
+
+/**
+ * Builds the JAM College Interactive Live Demo sandbox bundle using ALL available
+ * JAM College estate assets and operational data (live published cloud showcase,
+ * live JAM College browser workspace data, and built-in JAM College defaults for
+ * any slice not yet populated). Strictly isolated to JAM College (`goodenough`).
+ */
+export function buildGoodenoughDemoBundle(
+  cloudShowcase?: JamDemoShowcasePayload | null
+): GoodenoughDemoBundle {
+  const resolvedCloud = cloudShowcase ?? loadCachedJamDemoShowcase();
+  const cloudUpdatedAt = resolvedCloud?.updatedAt || '';
+
+  const localAssets = loadStoredAssets(DEFAULT_COMPANY_ID);
+  const localContractors = loadStoredContractors(DEFAULT_COMPANY_ID);
+  const localCallouts = loadCalloutsFromStorage(DEFAULT_COMPANY_ID);
+  const localChangeLogs = loadSessionChanges(DEFAULT_COMPANY_ID);
+
+  // 1. Assets: preserve every real JAM College asset cleanly
+  const chosenAssets = pickLiveSlice(
+    resolvedCloud?.assets,
+    cloudUpdatedAt,
+    localAssets,
+    INITIAL_GOODENOUGH_ASSETS
+  );
+  const assets: AssetItem[] = chosenAssets.items.map((asset) => {
+    const cloned = {
+      ...asset,
+      maintenanceLogs: asset.maintenanceLogs ? asset.maintenanceLogs.map((l) => ({ ...l })) : undefined,
+    } as Record<string, unknown>;
+    delete cloned.costCentre;
+    return cloned as unknown as AssetItem;
+  });
+
+  // 2. Contractors
+  const chosenContractors = pickLiveSlice(
+    resolvedCloud?.contractors,
+    cloudUpdatedAt,
+    localContractors,
+    INITIAL_GOODENOUGH_CONTRACTORS
+  );
+  const contractors: ContractorSupplier[] = chosenContractors.items.map((contractor) => ({
     ...contractor,
   }));
-  const { migrated: callouts } = migrateCalloutDatesAwayFromNovDec(
-    INITIAL_GOODENOUGH_CALLOUTS.map((callout) => ({ ...callout }))
+
+  // 3. Callouts
+  const chosenCallouts = pickLiveSlice(
+    resolvedCloud?.callouts,
+    cloudUpdatedAt,
+    localCallouts,
+    INITIAL_GOODENOUGH_CALLOUTS
   );
+  const clonedCallouts = chosenCallouts.items.map((callout) => {
+    const clean = { ...callout } as Record<string, unknown>;
+    delete clean.costCentre;
+    return clean as unknown as CalloutRecord;
+  });
+  const callouts: CalloutRecord[] = chosenCallouts.usedFallback
+    ? migrateCalloutDatesAwayFromNovDec(clonedCallouts).migrated
+    : clonedCallouts;
+
+  // 4. Change Logs (sanitized live logs if present, else curated JAM College audit entries)
+  const fallbackLogs = buildCuratedJamCollegeChangeLogs(assets);
+  const chosenLogs = pickLiveSlice(
+    resolvedCloud?.changeLogs,
+    cloudUpdatedAt,
+    localChangeLogs,
+    fallbackLogs
+  );
+  const changeLogs: SessionChangeLogEntry[] = chosenLogs.items.map((entry) => ({ ...entry }));
+
+  // 5. Personal Jobs (curated demo tasks dynamically linked to the live JAM College assets;
+  // private staff My Jobs are never exposed in public demo mode)
   const personalJobs = buildCuratedGoodenoughDemoJobs(assets);
-  const changeLogs = buildCuratedJamCollegeChangeLogs(assets);
 
   return {
     assets,
@@ -583,3 +710,8 @@ export function buildGoodenoughDemoBundle(): GoodenoughDemoBundle {
     changeLogs,
   };
 }
+
+export const DEMO_PREVIEW_COUNTS: DemoPreviewCounts = computeDemoPreviewCounts(
+  buildGoodenoughDemoBundle()
+);
+

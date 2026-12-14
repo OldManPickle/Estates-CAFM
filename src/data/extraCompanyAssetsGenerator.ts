@@ -15,7 +15,6 @@ export const EXTRA_ASSETS_PER_COMPANY = 425;
 interface SectorAssetProfile {
   codePrefix: string;
   clocLead: string;
-  costCentres: string[];
   extraBuildings: string[];
   locationTemplates: string[];
 }
@@ -40,7 +39,6 @@ const SECTOR_PROFILES: Record<string, SectorAssetProfile> = {
   'co-meridian-estates': {
     codePrefix: 'MCE',
     clocLead: 'Hannah Brooks (Regional FM Lead)',
-    costCentres: ['CC-MCE-HVAC', 'CC-MCE-ELEC', 'CC-MCE-LIFE', 'CC-MCE-LIFT', 'CC-MCE-FAB', 'CC-MCE-BMS'],
     extraBuildings: [
       'Meridian Tower North',
       'Meridian Tower South',
@@ -81,7 +79,6 @@ const SECTOR_PROFILES: Record<string, SectorAssetProfile> = {
   'co-northgate-health': {
     codePrefix: 'NHG',
     clocLead: 'Dr Claire Patel (Director of Estates & Compliance)',
-    costCentres: ['CC-NHG-CLIN', 'CC-NHG-MGS', 'CC-NHG-WAT', 'CC-NHG-ELEC', 'CC-NHG-HVAC', 'CC-NHG-LIFE'],
     extraBuildings: [
       'St Jude Surgical Block',
       'Maternity & Neonatal Pavilion',
@@ -122,7 +119,6 @@ const SECTOR_PROFILES: Record<string, SectorAssetProfile> = {
   'co-crestline-logistics': {
     codePrefix: 'CLP',
     clocLead: 'Gareth Hughes (National Engineering Manager)',
-    costCentres: ['CC-CLP-COLD', 'CC-CLP-DOCK', 'CC-CLP-HV', 'CC-CLP-SPRK', 'CC-CLP-SORT', 'CC-CLP-YARD'],
     extraBuildings: [
       'Hub Beta Cross-Dock Facility',
       'Hub Gamma High-Bay Warehouse',
@@ -171,14 +167,6 @@ function buildGenericProfile(companyName: string, companyCode: string): SectorAs
   return {
     codePrefix,
     clocLead: `${companyName} Estates Lead`,
-    costCentres: [
-      `CC-${codePrefix}-HVAC`,
-      `CC-${codePrefix}-ELEC`,
-      `CC-${codePrefix}-LIFE`,
-      `CC-${codePrefix}-WAT`,
-      `CC-${codePrefix}-LIFT`,
-      `CC-${codePrefix}-FAB`,
-    ],
     extraBuildings: [
       'North Operations Building',
       'South Administration Wing',
@@ -787,7 +775,6 @@ export function generateExtraAssetsForCompany(params: {
 
     const id = `EXP-${safePrefix}-${String(seq).padStart(4, '0')}`;
     const assetCode = `${safePrefix}-${archetype.shortCode}-${String(100 + seq).padStart(3, '0')}`;
-    const costCentre = profile.costCentres[i % profile.costCentres.length];
     const quantity =
       archetype.sfg20Tier === 'Discretionary'
         ? seededInt(rng, 1, 6)
@@ -820,7 +807,6 @@ export function generateExtraAssetsForCompany(params: {
       sfg20Code: archetype.sfg20Code,
       bsriaRisk: archetype.bsriaRisk,
       bsriaScore: bsriaScoreFromRisk(archetype.bsriaRisk, rng),
-      costCentre,
       ppmFrequency: archetype.ppmFrequency,
       lastCompletedDate,
       nextDueDate,

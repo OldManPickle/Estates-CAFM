@@ -73,11 +73,6 @@
           "type": "number",
           "description": "Numeric risk matrix score"
         },
-        "costCentre": {
-          "type": "string",
-          "maxLength": 64,
-          "description": "Accounting cost centre"
-        },
         "ppmFrequency": {
           "type": "string",
           "enum": [
@@ -1060,6 +1055,172 @@
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["woNumber", "trackingToken", "status", "priority", "category", "locationText", "summary", "submittedAt", "slaTargetLabel", "timeline"]
+    },
+    "TenantBrandingSettings": {
+      "title": "TenantBrandingSettings",
+      "description": "Per-company white-label QR portal branding configuration stored at /tenants/{tenantId}/settings/branding",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyName": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "tenantSlug": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "logoUrl": { "type": "string", "maxLength": 1024, "pattern": "^$|^https?://.*$|^/.*$" },
+        "primaryColor": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "welcomeMessage": { "type": "string", "maxLength": 500 },
+        "emergencyBannerText": { "type": "string", "maxLength": 500 },
+        "sites": { "type": "array", "description": "Tenant-specific site/building list for general QR portal dropdowns (max 100)" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["tenantId", "companyName", "tenantSlug", "primaryColor", "welcomeMessage", "emergencyBannerText", "sites", "updatedAt"]
+    },
+    "PortalSlugLookup": {
+      "title": "PortalSlugLookup",
+      "description": "Public exact-match slug-to-tenantId directory for zero-enumeration ?portal={tenantSlug} resolution",
+      "type": "object",
+      "properties": {
+        "tenantSlug": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "tenantId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyName": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["tenantSlug", "tenantId", "companyName", "updatedAt"]
+    },
+    "PublicQrAssetCard": {
+      "title": "PublicQrAssetCard",
+      "description": "Zero-PII public asset context card allowing ?portal={slug}&asset={assetId} auto-fill without exposing private asset registers",
+      "type": "object",
+      "properties": {
+        "assetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assetCode": { "type": "string", "maxLength": 64 },
+        "assetDescription": { "type": "string", "maxLength": 300 },
+        "building": { "type": "string", "maxLength": 128 },
+        "location": { "type": "string", "maxLength": 256 },
+        "assetSystem": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["assetId", "tenantId", "assetCode", "assetDescription", "building", "location", "updatedAt"]
+    },
+    "PublicAssetActiveTicketAlert": {
+      "title": "PublicAssetActiveTicketAlert",
+      "description": "Zero-PII duplicate warning banner card keyed by exact assetId indicating an active reactive ticket",
+      "type": "object",
+      "properties": {
+        "assetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceNumber": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["active", "ongoing"] },
+        "category": { "type": "string", "maxLength": 40 },
+        "summary": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["assetId", "tenantId", "referenceNumber", "status", "category", "summary", "createdAt", "updatedAt"]
+    },
+    "PublicReactiveReport": {
+      "title": "PublicReactiveReport",
+      "description": "Tenant-isolated public reactive fault submission (public create only; company staff read/update/delete only)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceNumber": { "type": "string", "maxLength": 32 },
+        "tenantId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantSlug": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "site": { "type": "string", "maxLength": 128 },
+        "location": { "type": "string", "maxLength": 256 },
+        "assetId": { "type": "string", "maxLength": 128 },
+        "assetCode": { "type": "string", "maxLength": 64 },
+        "assetDescription": { "type": "string", "maxLength": 300 },
+        "category": { "type": "string", "enum": ["HVAC", "Plumbing", "Electrical", "Fabric", "Fire/Safety", "Other"] },
+        "urgency": { "type": "string", "enum": ["Routine", "Urgent"] },
+        "description": { "type": "string", "maxLength": 2000 },
+        "reporterName": { "type": "string", "maxLength": 120 },
+        "reporterEmail": { "type": "string", "maxLength": 200 },
+        "photoThumbnail": { "type": "string", "maxLength": 90000 },
+        "status": { "type": "string", "enum": ["active", "ongoing", "closed"] },
+        "slaTargetLabel": { "type": "string", "maxLength": 120 },
+        "convertedCalloutId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "referenceNumber", "tenantId", "tenantSlug", "site", "location", "category", "urgency", "description", "status", "slaTargetLabel", "createdAt", "updatedAt"]
+    },
+    "PublicDemoShowcaseShard": {
+      "title": "PublicDemoShowcaseShard",
+      "description": "PII-sanitized JAM College Interactive Live Demo showcase metadata or sharded payload document (exact get only; list denied)",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^(meta|assets_([0-9]|1[0-9])|contractors|callouts|changelog)$",
+          "description": "Fixed shard document ID"
+        },
+        "shardType": {
+          "type": "string",
+          "enum": ["meta", "assets", "contractors", "callouts", "changelog"],
+          "description": "Shard category"
+        },
+        "companyName": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Showcase organization name (meta shard)"
+        },
+        "assetShardCount": {
+          "type": "number",
+          "description": "Number of asset shards published (meta shard)"
+        },
+        "assetsCount": {
+          "type": "number",
+          "description": "Total published assets count (meta shard)"
+        },
+        "physicalAssetsCount": {
+          "type": "number",
+          "description": "Total physical assets count (meta shard)"
+        },
+        "buildingsCount": {
+          "type": "number",
+          "description": "Total distinct buildings count (meta shard)"
+        },
+        "statutoryAssetsCount": {
+          "type": "number",
+          "description": "Total statutory SFG20 assets count (meta shard)"
+        },
+        "contractorsCount": {
+          "type": "number",
+          "description": "Total contractors count (meta shard)"
+        },
+        "calloutsCount": {
+          "type": "number",
+          "description": "Total callouts count (meta shard)"
+        },
+        "changeLogsCount": {
+          "type": "number",
+          "description": "Total change logs count (meta shard)"
+        },
+        "signature": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Publish deduplication signature (meta shard)"
+        },
+        "payload": {
+          "type": "string",
+          "maxLength": 900000,
+          "description": "JSON-serialized PII-sanitized array for data shards"
+        },
+        "itemCount": {
+          "type": "number",
+          "description": "Count of items stored in this shard"
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO 8601 last-published timestamp"
+        }
+      },
+      "required": ["id", "shardType", "updatedAt"]
     }
   },
   "firestore": {
@@ -1154,6 +1315,30 @@
     "/publicTrackers/{trackingToken}": {
       "schema": "PublicTracker",
       "description": "PII-free occupant job trackers keyed by opaque trackingToken (exact get only; list permanently denied)"
+    },
+    "/portal_slugs/{tenantSlug}": {
+      "schema": "PortalSlugLookup",
+      "description": "Exact-match public tenantSlug resolver (get only; list denied to prevent tenant enumeration)"
+    },
+    "/tenants/{tenantId}/settings/branding": {
+      "schema": "TenantBrandingSettings",
+      "description": "Per-company white-label portal branding settings (exact get for active tenant; admin write)"
+    },
+    "/tenants/{tenantId}/public_assets/{assetId}": {
+      "schema": "PublicQrAssetCard",
+      "description": "Zero-PII public asset card for QR asset auto-fill (exact get only; list denied)"
+    },
+    "/tenants/{tenantId}/public_asset_alerts/{assetId}": {
+      "schema": "PublicAssetActiveTicketAlert",
+      "description": "Zero-PII open ticket duplicate alert per assetId (exact get only; list denied)"
+    },
+    "/tenants/{tenantId}/public_reports/{reportId}": {
+      "schema": "PublicReactiveReport",
+      "description": "Per-company public fault submissions (public validated create; company staff read/manage only)"
+    },
+    "/public_demo_showcase/{shardId}": {
+      "schema": "PublicDemoShowcaseShard",
+      "description": "PII-sanitized JAM College Interactive Live Demo showcase shards (exact get only; list denied; JAM College admin write only)"
     },
     "/test/{testId}": {
       "schema": "TestConnection",

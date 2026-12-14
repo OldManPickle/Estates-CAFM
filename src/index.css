@@ -619,6 +619,73 @@
   animation: kanbanCountPop 0.32s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Header Navigation Tab Selection Animation & Active Indicator Badge */
+@keyframes headerNavTabSelect {
+  0% {
+    transform: scale(0.955);
+  }
+  55% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes headerNavBadgePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.16);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes headerNavBarExpand {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.35);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+.header-nav-buttons .header-nav-tab {
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.18s ease,
+    border-color 0.16s ease;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.header-nav-buttons .header-nav-tab:active {
+  transform: scale(0.965);
+}
+
+.header-nav-buttons .header-nav-tab-active {
+  animation: headerNavTabSelect 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.header-nav-buttons .header-nav-active-badge {
+  animation: headerNavBadgePop 0.24s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.header-nav-buttons .header-nav-active-bar {
+  animation: headerNavBarExpand 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  transform-origin: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-card-enter,
   .animate-fadeIn,
@@ -638,7 +705,10 @@
   .animate-kanban-drop-settle,
   .animate-kanban-drop-settle-complete,
   .animate-kanban-dropzone,
-  .animate-kanban-count-pop {
+  .animate-kanban-count-pop,
+  .header-nav-buttons .header-nav-tab-active,
+  .header-nav-buttons .header-nav-active-badge,
+  .header-nav-buttons .header-nav-active-bar {
     animation: none !important;
   }
 
@@ -664,7 +734,8 @@
   .risk-heatmap-cell:active,
   .kanban-column-drop-active,
   .kanban-job-card:hover,
-  .kanban-job-card.is-dragging {
+  .kanban-job-card.is-dragging,
+  .header-nav-buttons .header-nav-tab:active {
     transform: none !important;
   }
 }
@@ -798,5 +869,13 @@ html:has(body.modal-open) {
 
   #asset-passport-modal-footer {
     display: none !important;
+  }
+
+  /* When printing from QR Portals & Stickers Studio, show crisp A4 sticker grid cleanly */
+  #qr-portal-print-sheet {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
 }

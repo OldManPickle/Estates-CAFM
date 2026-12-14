@@ -24,8 +24,10 @@ import {
 } from '../../utils/branding';
 import {
   buildGoodenoughDemoBundle,
-  DEMO_PREVIEW_COUNTS,
+  computeDemoPreviewCounts,
   DEMO_TOUR_STEPS,
+  type DemoPreviewCounts,
+  type GoodenoughDemoBundle,
 } from '../../data/liveDemoData';
 import { LiveSpeedSandbox } from './LiveSpeedSandbox';
 import { ModulesShowcase } from './ModulesShowcase';
@@ -50,6 +52,8 @@ interface EstatesLandingPageProps {
   isDarkMode: boolean;
   onToggleTheme: () => void;
   onOpenOccupantPortal?: (mode?: 'report' | 'track') => void;
+  demoBundle?: GoodenoughDemoBundle;
+  demoPreviewCounts?: DemoPreviewCounts;
 }
 
 interface ComparisonRow {
@@ -189,13 +193,22 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
   isDarkMode,
   onToggleTheme,
   onOpenOccupantPortal,
+  demoBundle: externalDemoBundle,
+  demoPreviewCounts: externalDemoPreviewCounts,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [engineerImgFailed, setEngineerImgFailed] = useState(false);
   const [campusImgFailed, setCampusImgFailed] = useState(false);
 
-  const demoBundle = useMemo(() => buildGoodenoughDemoBundle(), []);
+  const demoBundle = useMemo(
+    () => externalDemoBundle ?? buildGoodenoughDemoBundle(),
+    [externalDemoBundle]
+  );
+  const previewCounts = useMemo(
+    () => externalDemoPreviewCounts ?? computeDemoPreviewCounts(demoBundle),
+    [externalDemoPreviewCounts, demoBundle]
+  );
 
   return (
     <div
@@ -356,7 +369,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                 </h1>
 
                 <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-xl">
-                  Step inside our live <strong className="text-white font-semibold">JAM College</strong> example estate and experience full usability across all 8 sections—Home dashboard, {DEMO_PREVIEW_COUNTS.assets} plant assets, 3-view 12-month PPM schedule, BSRIA risk heatmap, contractors, reactive callouts, Kanban jobs, and audit trail.
+                  Step inside our live <strong className="text-white font-semibold">JAM College</strong> example estate and experience full usability across all 8 sections—Home dashboard, {previewCounts.assets.toLocaleString()} plant assets, 3-view 12-month PPM schedule, BSRIA risk heatmap, contractors, reactive callouts, Kanban jobs, and audit trail.
                 </p>
 
                 {/* Primary Coral-Orange CTA + Secondary Action */}
@@ -379,7 +392,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                     className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg text-sm sm:text-base font-semibold text-white bg-slate-800/90 hover:bg-slate-800 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <LayoutDashboard className="w-4 h-4 text-orange-400 shrink-0" />
-                    <span>Browse All {DEMO_PREVIEW_COUNTS.assets} Assets</span>
+                    <span>Browse All {previewCounts.assets.toLocaleString()} Assets</span>
                   </button>
                 </div>
 
@@ -428,7 +441,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   )}
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0F172A]/95 via-[#0F172A]/70 to-transparent p-5 sm:p-6 space-y-2">
                     <div className="text-[11px] font-semibold uppercase tracking-wider text-orange-400">
-                      Featured Live Estate · JAM College ({DEMO_PREVIEW_COUNTS.buildings} Buildings)
+                      Featured Live Estate · JAM College ({previewCounts.buildings} Buildings)
                     </div>
                     <p className="text-xs sm:text-sm font-medium text-slate-100 leading-snug">
                       Complete a live PPM, inspect boiler QR passports, move daily Kanban jobs, and export formatted PDF or Excel audit packs directly in your browser.
@@ -446,13 +459,13 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                 className="text-left p-4 rounded-xl border border-slate-800 hover:border-orange-500/60 bg-slate-900/50 hover:bg-slate-900 transition-colors space-y-1.5 cursor-pointer group"
               >
                 <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-white">
-                  {DEMO_PREVIEW_COUNTS.assets}
+                  {previewCounts.assets.toLocaleString()}
                 </div>
                 <div className="text-sm font-semibold text-slate-100 group-hover:text-orange-300 transition-colors">
                   JAM College Plant Assets →
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  {DEMO_PREVIEW_COUNTS.statutoryAssets} statutory SFG20 items across {DEMO_PREVIEW_COUNTS.buildings} buildings with QR passports.
+                  {previewCounts.statutoryAssets.toLocaleString()} statutory SFG20 items across {previewCounts.buildings} buildings with QR passports.
                 </p>
               </button>
 
@@ -478,7 +491,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                 className="text-left p-4 rounded-xl border border-slate-800 hover:border-orange-500/60 bg-slate-900/50 hover:bg-slate-900 transition-colors space-y-1.5 cursor-pointer group"
               >
                 <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-white">
-                  {DEMO_PREVIEW_COUNTS.contractors} &amp; {DEMO_PREVIEW_COUNTS.callouts}
+                  {previewCounts.contractors.toLocaleString()} &amp; {previewCounts.callouts.toLocaleString()}
                 </div>
                 <div className="text-sm font-semibold text-slate-100 group-hover:text-orange-300 transition-colors">
                   Contractors &amp; Callouts →

@@ -62,6 +62,9 @@ interface GoogleSignInPromptModalProps {
   onBackToOverview?: () => void;
   demoPreviewCounts?: {
     assets: number;
+    totalAssets?: number;
+    buildings?: number;
+    statutoryAssets?: number;
     contractors: number;
     callouts: number;
   };
@@ -437,7 +440,8 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
                   Explore a Live Estate Register Using JAM College
                 </h1>
                 <p className="text-sm text-slate-300 leading-relaxed">
-                  Test how Estates CAFM unifies statutory SFG20 maintenance, BSRIA risk analytics, approved specialist contractors, and reactive breakdown callouts across London House and JAM College House—without creating an account.
+                  Test how Estates CAFM unifies every JAM College asset across{' '}
+                  {demoPreviewCounts?.buildings ?? 2} campus buildings—complete with SFG20 statutory maintenance, BSRIA risk analytics, approved specialist contractors, and reactive breakdown callouts—without creating an account.
                 </p>
               </div>
 
@@ -445,15 +449,15 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
               <div className="grid grid-cols-3 gap-4 py-4 border-y border-slate-800">
                 <div>
                   <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-white">
-                    {demoPreviewCounts?.assets ?? 28}
+                    {(demoPreviewCounts?.assets ?? 28).toLocaleString()}
                   </div>
                   <div className="text-xs text-slate-400 mt-0.5">
-                    Sample Assets
+                    Estate Assets
                   </div>
                 </div>
                 <div>
                   <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-white">
-                    {demoPreviewCounts?.contractors ?? 12}
+                    {(demoPreviewCounts?.contractors ?? 12).toLocaleString()}
                   </div>
                   <div className="text-xs text-slate-400 mt-0.5">
                     Contractors
@@ -461,7 +465,7 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
                 </div>
                 <div>
                   <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-white">
-                    {demoPreviewCounts?.callouts ?? 80}
+                    {(demoPreviewCounts?.callouts ?? 80).toLocaleString()}
                   </div>
                   <div className="text-xs text-slate-400 mt-0.5">
                     Callout Logs
@@ -486,7 +490,7 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
                 <div className="flex items-start gap-2.5">
                   <FileCheck2 className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
                   <span>
-                    <strong className="text-white font-semibold">Instant Sample Reports:</strong> Download real JAM College PDF compliance audits and Excel workbooks.
+                    <strong className="text-white font-semibold">Instant Live Reports:</strong> Download real JAM College PDF compliance audits and Excel workbooks across the entire register.
                   </span>
                 </div>
               </div>
@@ -503,7 +507,7 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
                 <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
               <p className="text-[11px] text-slate-400 text-center">
-                Strictly read-only preview · Includes a 5-step guided product tour · Instant return to sign-in
+                Full interactive sandbox · Uses all live JAM College estate data · 8-step guided product tour
               </p>
             </div>
           </section>

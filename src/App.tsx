@@ -16,6 +16,16 @@ import {
   doesAssetMatchContractor,
 } from './utils/storage';
 import { loadCalloutsFromStorage, saveCalloutsToStorage, migrateCalloutDatesAwayFromNovDec } from './utils/calloutStorage';
+import type { PublicReactiveReport, TenantBrandingSettings } from './types/tenantPortal';
+import {
+  buildDefaultTenantBranding,
+  fetchTenantBranding,
+  loadLocalTenantBranding,
+  loadLocalTenantPublicReports,
+  subscribeTenantPublicReports,
+  syncCalloutToPublicAssetAlert,
+  updateTenantPublicReportStatus,
+} from './services/tenantPortalService';
 import {
   loadPersonalJobsForUser,
   savePersonalJobsForUser,
@@ -71,6 +81,9 @@ import { FilterToolbar } from './components/FilterToolbar';
 import { AssetTable } from './components/AssetTable';
 import { FooterClock } from './components/FooterClock';
 import type { ImportPpmSummary } from './components/ImportPpmScheduleModal';
+import type { AssetImportCommitMeta } from './components/FileUploadModal';
+import type { DataHubTab } from './components/DataHubView';
+import type { CompliancePackType, ExportScope } from './utils/cafmDataEngine';
 import type { AddTeamMemberInput } from './components/admin/UserManagementView';
 import type { CreateCompanyInput, UpdateCompanyInput } from './components/admin/CompaniesManagementView';
 import { OverdueAlertBanner } from './components/OverdueAlertBanner';
@@ -91,13 +104,19 @@ import {
 } from './components/marketing/EstatesLandingPage';
 import {
   buildGoodenoughDemoBundle,
+  computeDemoPreviewCounts,
   DEMO_COMPANY_RECORD,
-  DEMO_PREVIEW_COUNTS,
   DEMO_TOUR_STEPS,
   DEMO_USER_DISPLAY_NAME,
   DEMO_USER_ID,
   type DemoTourTryActionId,
 } from './data/liveDemoData';
+import {
+  fetchJamCollegeLiveShowcase,
+  loadCachedJamDemoShowcase,
+  publishJamCollegeLiveShowcase,
+  type JamDemoShowcasePayload,
+} from './services/jamDemoShowcaseService';
 import {
   DEFAULT_COMPANY_ID,
   DEFAULT_COMPANY_CODE,
@@ -208,6 +227,7 @@ const ContractorsView = lazyWithRetry(() => import('./components/contractors/Con
 const CalloutLogView = lazyWithRetry(() => import('./components/callouts/CalloutLogView').then((m) => ({ default: m.CalloutLogView })));
 const PersonalJobTrackerView = lazyWithRetry(() => import('./components/personal-jobs/PersonalJobTrackerView').then((m) => ({ default: m.PersonalJobTrackerView })));
 const ChangeLogView = lazyWithRetry(() => import('./components/changelog/ChangeLogView').then((m) => ({ default: m.ChangeLogView })));
+const DataHubView = lazyWithRetry(() => import('./components/DataHubView').then((m) => ({ default: m.DataHubView })));
 const UserManagementView = lazyWithRetry(() => import('./components/admin/UserManagementView').then((m) => ({ default: m.UserManagementView })));
 const CompaniesManagementView = lazyWithRetry(() => import('./components/admin/CompaniesManagementView').then((m) => ({ default: m.CompaniesManagementView })));
 
@@ -254,7 +274,6 @@ const INITIAL_FILTERS: FilterState = {
   assetGroupFilter: 'physical_only', // Default to physical assets to prevent inflated counts
   ppmFrequency: '',
   ppmDueStatus: 'all',
-  costCentre: '',
   assignedContractor: '',
 };
 
@@ -293,7 +312,8 @@ export default function App() {
   const [assets, setAssets] = useState<AssetItem[]>(() => loadStoredAssets(activeCompanyId));
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
-  const [activeView, setActiveView] = useState<'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users' | 'companies'>('home');
+  const [activeView, setActiveView] = useState<'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies'>('home');
+  const [dataHubInitialTab, setDataHubInitialTab] = useState<DataHubTab>('exports');
   const [teamMembers, setTeamMembers] = useState<ManagedTeamMember[]>(() => loadStoredTeamMembers(activeCompanyId));
   const [hasLoadedTeamMembersFromCloud, setHasLoadedTeamMembersFromCloud] = useState<boolean>(false);
   const [accessRevokedMessage, setAccessRevokedMessage] = useState<string | null>(null);
@@ -313,6 +333,14 @@ export default function App() {
   const [callouts, setCallouts] = useState<CalloutRecord[]>(() => loadCalloutsFromStorage(activeCompanyId));
   const [isNewCalloutOpen, setIsNewCalloutOpen] = useState<boolean>(false);
   const [calloutToUpdate, setCalloutToUpdate] = useState<CalloutRecord | null>(null);
+  const [tenantBranding, setTenantBranding] = useState<TenantBrandingSettings>(() =>
+    loadLocalTenantBranding(activeCompanyId, DEFAULT_COMPANY_NAME, [])
+  );
+  const [tenantPublicReports, setTenantPublicReports] = useState<PublicReactiveReport[]>(() =>
+    loadLocalTenantPublicReports(activeCompanyId)
+  );
+  const [calloutInitialSubTab, setCalloutInitialSubTab] = useState<'log' | 'qr-studio'>('log');
+  const [calloutInitialQrAssetId, setCalloutInitialQrAssetId] = useState<string | null>(null);
   const [viewingCalloutDetail, setViewingCalloutDetail] = useState<CalloutRecord | null>(null);
   const [preselectedAssetIdForCallout, setPreselectedAssetIdForCallout] = useState<string | undefined>(undefined);
   const [cloudCalloutsCount, setCloudCalloutsCount] = useState<number>(0);
@@ -377,12 +405,17 @@ export default function App() {
   const [isSignInPromptOpen, setIsSignInPromptOpen] = useState<boolean>(false);
   const [signInPromptAction, setSignInPromptAction] = useState<string>('make changes to the estates database');
 
-  // Interactive Live Demo State (Goodenough College Read-Only Showcase — zero Firestore / localStorage writes)
+  // Interactive Live Demo State (JAM College Full Interactive Sandbox — uses all live JAM College estate data)
   const [isDemoMode, setIsDemoMode] = useState<boolean>(false);
   const [isDemoTourOpen, setIsDemoTourOpen] = useState<boolean>(false);
   const [demoTourStepIndex, setDemoTourStepIndex] = useState<number>(0);
   const [demoReadOnlyAction, setDemoReadOnlyAction] = useState<string | null>(null);
   const [isRequestAccessOpen, setIsRequestAccessOpen] = useState<boolean>(false);
+  const [jamDemoShowcase, setJamDemoShowcase] = useState<JamDemoShowcasePayload | null>(() =>
+    loadCachedJamDemoShowcase()
+  );
+  const [demoShowcaseRefreshTick, setDemoShowcaseRefreshTick] = useState<number>(0);
+  const demoEnteredWithCloudRef = useRef<boolean>(false);
 
   // One-time cleanup of legacy PIN storage
   useEffect(() => {
@@ -499,6 +532,8 @@ export default function App() {
     : 'Estates Staff';
   const assetsRef = useRef<AssetItem[]>(assets);
   assetsRef.current = assets;
+  const contractorsRef = useRef<ContractorSupplier[]>(contractors);
+  contractorsRef.current = contractors;
   const currentUserDisplayNameRef = useRef<string>(currentUserDisplayName);
   currentUserDisplayNameRef.current = currentUserDisplayName;
 
@@ -539,6 +574,94 @@ export default function App() {
     );
   }, [user, isSuperAdmin, activeCompanyId, hasLoadedMembership, userMembership]);
 
+  // Live JAM College Interactive Demo bundle & real-time showcase metrics
+  const liveDemoBundle = useMemo(
+    () => buildGoodenoughDemoBundle(jamDemoShowcase),
+    [jamDemoShowcase, demoShowcaseRefreshTick]
+  );
+  const liveDemoPreviewCounts = useMemo(
+    () => computeDemoPreviewCounts(liveDemoBundle),
+    [liveDemoBundle]
+  );
+
+  // Fetch the latest published JAM College live showcase for unauthenticated visitors
+  useEffect(() => {
+    if (user || cloudSyncStatus === 'quota_exceeded') return;
+    let cancelled = false;
+    fetchJamCollegeLiveShowcase()
+      .then((payload) => {
+        if (!cancelled && payload) {
+          setJamDemoShowcase(payload);
+        }
+      })
+      .catch(() => {
+        // Fall back cleanly to local JAM College cache / built-in defaults
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, cloudSyncStatus]);
+
+  // If a visitor launches the Interactive Live Demo before the cloud showcase finishes loading,
+  // seamlessly upgrade the sandbox once the full JAM College dataset arrives.
+  useEffect(() => {
+    if (!isDemoMode || demoEnteredWithCloudRef.current || !jamDemoShowcase) return;
+    demoEnteredWithCloudRef.current = true;
+    const bundle = buildGoodenoughDemoBundle(jamDemoShowcase);
+    setAssets(bundle.assets);
+    setContractors(bundle.contractors);
+    setCallouts(bundle.callouts);
+    setPersonalJobs(bundle.personalJobs);
+    setSessionChanges(bundle.changeLogs);
+  }, [isDemoMode, jamDemoShowcase]);
+
+  // Mirror JAM College's complete live dataset to /public_demo_showcase/{shardId} when a JAM College admin is active
+  useEffect(() => {
+    if (
+      !user ||
+      !isAdmin ||
+      isDemoMode ||
+      !isCompanyScopeReady ||
+      activeCompanyId !== DEFAULT_COMPANY_ID ||
+      cloudSyncStatus === 'quota_exceeded' ||
+      assets.length === 0
+    ) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      publishJamCollegeLiveShowcase({
+        assets,
+        contractors,
+        callouts,
+        changeLogs: sessionChanges,
+      })
+        .then((didPublish) => {
+          if (didPublish) {
+            setJamDemoShowcase(loadCachedJamDemoShowcase());
+          }
+        })
+        .catch((err) => {
+          if (isFirestoreQuotaError(err)) {
+            setCloudSyncStatus('quota_exceeded');
+            return;
+          }
+          console.warn('Could not sync JAM College live demo showcase:', err);
+        });
+    }, 2200);
+    return () => clearTimeout(timer);
+  }, [
+    user,
+    isAdmin,
+    isDemoMode,
+    isCompanyScopeReady,
+    activeCompanyId,
+    cloudSyncStatus,
+    assets,
+    contractors,
+    callouts,
+    sessionChanges,
+  ]);
+
   const hydrateCompanyLocalState = useCallback((targetCompanyId: string, uid?: string | null) => {
     setActiveCompanyId(targetCompanyId);
     setActiveCompanyIdState(targetCompanyId);
@@ -566,6 +689,9 @@ export default function App() {
     setSessionChanges(loadSessionChanges(targetCompanyId));
     setTeamMembers(loadStoredTeamMembers(targetCompanyId));
     setPersonalJobs(uid ? loadPersonalJobsForUser(uid, targetCompanyId) : []);
+    setTenantPublicReports(loadLocalTenantPublicReports(targetCompanyId));
+    setCalloutInitialSubTab('log');
+    setCalloutInitialQrAssetId(null);
 
     setCloudAssetsCount(0);
     setCloudContractorsCount(0);
@@ -634,6 +760,7 @@ export default function App() {
         setTeamMembers([]);
         setSessionChanges([]);
         setCloudSyncStatus('disconnected');
+        setDemoShowcaseRefreshTick((n) => n + 1);
         try {
           localStorage.removeItem('estates_cafm_superadmin_companies_cache_v1');
         } catch {
@@ -1061,6 +1188,7 @@ export default function App() {
         activeView === 'contractors' ||
         activeView === 'ppm-schedule' ||
         activeView === 'table' ||
+        activeView === 'data-hub' ||
         isContractorModalOpen ||
         isContractorImportModalOpen ||
         isEmergencyDirectoryOpen)
@@ -1116,6 +1244,7 @@ export default function App() {
       cloudSyncStatus !== 'quota_exceeded' &&
       (activeView === 'home' ||
         activeView === 'callouts' ||
+        activeView === 'data-hub' ||
         isNewCalloutOpen ||
         Boolean(calloutToUpdate) ||
         Boolean(viewingCalloutDetail))
@@ -1859,6 +1988,9 @@ export default function App() {
       setCalloutToUpdate(null);
       setIsNewCalloutOpen(false);
       setPersonalJobs([]);
+      setTenantPublicReports([]);
+      setCalloutInitialSubTab('log');
+      setCalloutInitialQrAssetId(null);
       setIsPersonalJobModalOpen(false);
       setPersonalJobToEdit(null);
       setActiveView('table');
@@ -2770,6 +2902,69 @@ export default function App() {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [assets, activeCompanyId, LEGACY_DEFAULT_EXCLUDED_BUILDINGS]);
 
+  // Hydrate per-company white-labeled QR portal branding strictly scoped to activeCompanyId
+  useEffect(() => {
+    const targetTenantId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+    const companyName = isDemoMode
+      ? DEMO_COMPANY_RECORD.name
+      : activeCompany?.name || DEFAULT_COMPANY_NAME;
+
+    if (isDemoMode) {
+      setTenantBranding(buildDefaultTenantBranding(targetTenantId, companyName, buildings));
+      return;
+    }
+
+    const localBranding = loadLocalTenantBranding(targetTenantId, companyName, buildings);
+    setTenantBranding(localBranding);
+
+    if (!user || !isCompanyScopeReady || cloudSyncStatus === 'quota_exceeded') return;
+    let cancelled = false;
+    fetchTenantBranding(targetTenantId, companyName, buildings)
+      .then((loaded) => {
+        if (!cancelled) {
+          setTenantBranding(loaded);
+        }
+      })
+      .catch(() => {
+        // Keep local branding cache on transient offline errors
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeCompanyId,
+    activeCompany?.name,
+    buildings,
+    isDemoMode,
+    user,
+    isCompanyScopeReady,
+    cloudSyncStatus,
+  ]);
+
+  // Subscribe to company-scoped public QR fault reports (strictly isolated to activeCompanyId)
+  useEffect(() => {
+    if (isDemoMode) {
+      setTenantPublicReports(loadLocalTenantPublicReports(DEMO_COMPANY_RECORD.id));
+      return;
+    }
+    setTenantPublicReports(loadLocalTenantPublicReports(activeCompanyId));
+    if (!user || !isCompanyScopeReady || cloudSyncStatus === 'quota_exceeded') return;
+    if (activeView !== 'callouts' && activeView !== 'home') return;
+
+    const unsubscribe = subscribeTenantPublicReports(
+      activeCompanyId,
+      (reports) => {
+        setTenantPublicReports(reports);
+      },
+      () => {
+        // Fallback to local cache if offline
+      }
+    );
+
+    return () => unsubscribe();
+  }, [activeCompanyId, isDemoMode, user, isCompanyScopeReady, activeView, cloudSyncStatus]);
+
   // Count of unassigned assets awaiting building/site allocation
   const unassignedCount = useMemo(() => {
     return assets.filter((a) => isUnassignedBuilding(a.building)).length;
@@ -2784,16 +2979,6 @@ export default function App() {
     const set = new Set<string>(STANDARD_ASSET_SYSTEMS);
     assets.forEach((a) => {
       if (a.assetSystem) set.add(toNaturalLanguageSystem(a.assetSystem));
-    });
-    return Array.from(set).sort();
-  }, [assets]);
-
-  const costCentres = useMemo(() => {
-    const set = new Set<string>();
-    assets.forEach((a) => {
-      if (a.costCentre && a.costCentre.trim()) {
-        set.add(a.costCentre.trim());
-      }
     });
     return Array.from(set).sort();
   }, [assets]);
@@ -2851,10 +3036,7 @@ export default function App() {
       // 5. BSRIA Risk filter
       if (filters.bsriaRisk && asset.bsriaRisk !== filters.bsriaRisk) return false;
 
-      // 6. Cost centre filter
-      if (filters.costCentre && asset.costCentre !== filters.costCentre) return false;
-
-      // 7. Asset System filter
+      // 6. Asset System filter
       if (filters.assetSystem && asset.assetSystem !== filters.assetSystem) return false;
 
       // 8. SFG20 Discipline / Schedule Code filter
@@ -2940,7 +3122,6 @@ export default function App() {
     filters.ppmFrequency,
     filters.sfg20Tier,
     filters.bsriaRisk,
-    filters.costCentre,
     filters.assetSystem,
     filters.sfg20Code,
     filters.building,
@@ -3476,8 +3657,12 @@ export default function App() {
     setSessionChanges((prev) => [logged, ...prev]);
   };
 
-  // Ingestion from Excel
-  const handleAssetsImported = (importedAssets: AssetItem[], isAppend: boolean) => {
+  // Ingestion from Excel / CSV (4-step CAFM Import Wizard with Smart Merge Upsert)
+  const handleAssetsImported = (
+    importedAssets: AssetItem[],
+    isAppend: boolean,
+    meta?: AssetImportCommitMeta
+  ) => {
     if (!requireAuth('import asset register spreadsheet')) return;
     // 1. Capture snapshot before import for one-click Undo
     const snapshotBeforeImport = [...assets];
@@ -3495,7 +3680,11 @@ export default function App() {
       id: sanitizeDocId(item.id),
       assetSystem: toNaturalLanguageSystem(item.assetSystem),
     }));
-    const nextAssets = isAppend ? [...assets, ...normalized] : normalized;
+    const nextAssets = meta?.isFullFinalRegister
+      ? normalized
+      : isAppend
+        ? [...assets, ...normalized]
+        : normalized;
     setAssets(nextAssets);
     saveAssetsToStorage(nextAssets);
     setSelectedIds([]);
@@ -3510,16 +3699,32 @@ export default function App() {
       });
     }
 
+    const modeSummary = meta
+      ? meta.mode === 'upsert'
+        ? `Smart Merge: +${meta.createdCount} new, ${meta.updatedCount} updated, ${meta.unchangedCount} unchanged${meta.skippedCount > 0 ? `, ${meta.skippedCount} skipped` : ''}`
+        : meta.mode === 'append'
+          ? `Appended ${meta.createdCount} new assets from ${meta.fileName}`
+          : `Replaced register with ${meta.createdCount} assets from ${meta.fileName}`
+      : `${isAppend ? 'Appended to' : 'Replaced'} active CAFM register`;
+
+    const affectedCount = meta
+      ? meta.mode === 'upsert'
+        ? meta.createdCount + meta.updatedCount
+        : meta.createdCount
+      : normalized.length;
+
     const logged = recordSessionChange(
       'update',
-      `Imported ${normalized.length} Assets from Excel`,
-      `${isAppend ? 'Appended to' : 'Replaced'} active CAFM register`,
-      { count: normalized.length, userName: currentIdentity }
+      `Imported Assets (${meta?.fileName || 'Spreadsheet'})`,
+      modeSummary,
+      { count: affectedCount || normalized.length, userName: currentIdentity }
     );
     setSessionChanges((prev) => [logged, ...prev]);
     setRestoreSuccessNotice({
-      title: `Asset Register Ingested Successfully (${normalized.length} Assets)`,
-      source: `Excel spreadsheet imported (${isAppend ? 'appended' : 'replaced'})`,
+      title: meta?.mode === 'upsert'
+        ? `Smart Merge Complete (+${meta.createdCount} New · ${meta.updatedCount} Updated)`
+        : `Asset Register Ingested Successfully (${affectedCount} Assets)`,
+      source: meta ? `${meta.fileName} (${meta.sheetName}) — ${modeSummary}` : modeSummary,
       assetsCount: nextAssets.length,
       contractorsCount: contractors.length,
       canUndo: true,
@@ -3704,68 +3909,143 @@ export default function App() {
   };
 
   // Export to Excel (dynamically loads xlsx bundle on demand)
+  const activeCompanyDisplayName = isDemoMode
+    ? 'JAM College Demo'
+    : activeCompany?.name || DEFAULT_COMPANY_NAME;
+
+  const handleExportAssetsScoped = async (
+    scope: ExportScope,
+    format: 'xlsx' | 'csv' | 'pdf' | 'ppm-matrix'
+  ) => {
+    const { resolveAssetsByScope, exportScopedAssetRegister } = await import('./utils/cafmDataEngine');
+    const targetAssets = resolveAssetsByScope({
+      scope,
+      allAssets: assets,
+      filteredAssets,
+      selectedIds,
+    });
+    const scopeLabel =
+      scope === 'selected' ? 'Selected' : scope === 'filtered' ? 'Filtered' : 'All';
+
+    if (format === 'xlsx' || format === 'csv') {
+      exportScopedAssetRegister({
+        assets: targetAssets,
+        format,
+        companyName: activeCompanyDisplayName,
+        scopeLabel,
+      });
+      return;
+    }
+
+    if (format === 'ppm-matrix') {
+      const { exportPpmScheduleToExcel } = await import('./utils/ppmScheduleImporter');
+      const slug = activeCompanyDisplayName.replace(/[^a-zA-Z0-9]+/g, '_');
+      exportPpmScheduleToExcel(
+        targetAssets,
+        `${slug}_PPM_52Wk_Matrix_${scopeLabel}_${new Date().toISOString().split('T')[0]}.xlsx`
+      );
+      if (!isDemoMode) {
+        const logged = recordSessionChange(
+          'export',
+          'Exported PPM Compliance Schedule & 52-Week Matrix',
+          `Generated 52-week compliance schedule workbook for ${targetAssets.length} assets (${scopeLabel} scope)`,
+          { count: targetAssets.length, userName: currentIdentity }
+        );
+        setSessionChanges((prev) => [logged, ...prev]);
+      }
+      return;
+    }
+
+    const filterClauses: string[] = [];
+    if (isDemoMode) filterClauses.push('JAM College Live Demo Showcase');
+    filterClauses.push(`Scope: ${scopeLabel} (${targetAssets.length} records)`);
+    if (scope === 'filtered') {
+      if (filters.building) filterClauses.push(`Building: ${filters.building}`);
+      if (filters.assetSystem) filterClauses.push(`System: ${filters.assetSystem}`);
+      if (filters.sfg20Code) filterClauses.push(`SFG20 Code: ${filters.sfg20Code}`);
+      if (filters.sfg20Tier) filterClauses.push(`SFG20 Tier: ${filters.sfg20Tier}`);
+      if (filters.bsriaRisk) filterClauses.push(`BSRIA Risk: ${filters.bsriaRisk}`);
+      if (filters.ppmDueStatus && filters.ppmDueStatus !== 'all') filterClauses.push(`Due Status: ${filters.ppmDueStatus}`);
+      if (filters.searchQuery) filterClauses.push(`Query: "${filters.searchQuery}"`);
+    }
+
+    const { generateAssetListPdf } = await import('./utils/pdfGenerator');
+    generateAssetListPdf(targetAssets, filterClauses.join(' • '), {
+      companyName: activeCompanyDisplayName,
+    });
+  };
+
   const handleExport = async () => {
-    const { exportToExcel } = await import('./utils/excelParser');
-    const prefix = isDemoMode ? 'JAM_College_Demo_PPM_Register' : 'Estates_CAFM_PPM_Register';
-    exportToExcel(
-      filteredAssets.length > 0 ? filteredAssets : assets,
-      `${prefix}_${new Date().toISOString().split('T')[0]}.xlsx`
-    );
+    const scope: ExportScope =
+      selectedIds.length > 0 ? 'selected' : filteredAssets.length > 0 ? 'filtered' : 'all';
+    await handleExportAssetsScoped(scope, 'xlsx');
   };
 
   // Export PPM Compliance Schedule Workbook & 52-Week Matrix (.xlsx)
   const handleExportPpmSchedule = async () => {
-    const targetAssets = filteredAssets.length > 0 ? filteredAssets : assets;
-    const { exportPpmScheduleToExcel } = await import('./utils/ppmScheduleImporter');
-    const prefix = isDemoMode
-      ? 'JAM_College_Demo_PPM_Schedule'
-      : 'Estates_CAFM_PPM_Compliance_Schedule';
-    exportPpmScheduleToExcel(
-      targetAssets,
-      `${prefix}_${new Date().toISOString().split('T')[0]}.xlsx`
-    );
+    const scope: ExportScope =
+      selectedIds.length > 0 ? 'selected' : filteredAssets.length > 0 ? 'filtered' : 'all';
+    await handleExportAssetsScoped(scope, 'ppm-matrix');
+  };
+
+  // Export to CSV (dynamically loads parser on demand)
+  const handleExportCsv = async () => {
+    const scope: ExportScope =
+      selectedIds.length > 0 ? 'selected' : filteredAssets.length > 0 ? 'filtered' : 'all';
+    await handleExportAssetsScoped(scope, 'csv');
+  };
+
+  // Export to PDF Compliance Audit Report (dynamically loads jsPDF bundle on demand)
+  const handleExportPdf = async () => {
+    const scope: ExportScope =
+      selectedIds.length > 0 ? 'selected' : filteredAssets.length > 0 ? 'filtered' : 'all';
+    await handleExportAssetsScoped(scope, 'pdf');
+  };
+
+  const handleExportCompliancePack = async (
+    packType: CompliancePackType,
+    format: 'xlsx' | 'csv' | 'pdf' = 'xlsx'
+  ) => {
+    const { exportCompliancePack } = await import('./utils/cafmDataEngine');
+    const result = await exportCompliancePack({
+      packType,
+      format,
+      assets,
+      companyName: activeCompanyDisplayName,
+    });
     if (!isDemoMode) {
       const logged = recordSessionChange(
         'export',
-        'Exported PPM Compliance Schedule & 52-Week Matrix',
-        `Generated 52-week compliance schedule workbook for ${targetAssets.length} assets`,
-        { count: targetAssets.length, userName: currentIdentity }
+        `Exported ${result.packTitle} (${format.toUpperCase()})`,
+        `Generated ${result.packTitle} for ${activeCompanyDisplayName} (${result.count} matching records)`,
+        { count: result.count, userName: currentIdentity }
       );
       setSessionChanges((prev) => [logged, ...prev]);
     }
   };
 
-  // Export to CSV (dynamically loads parser on demand)
-  const handleExportCsv = async () => {
-    const { exportToCsv } = await import('./utils/excelParser');
-    const prefix = isDemoMode ? 'JAM_College_Demo_PPM_Register' : 'Estates_CAFM_PPM_Register';
-    exportToCsv(
-      filteredAssets.length > 0 ? filteredAssets : assets,
-      `${prefix}_${new Date().toISOString().split('T')[0]}.csv`
-    );
+  const handleExportContractors = (format: 'xlsx' | 'csv') => {
+    void import('./utils/cafmDataEngine').then(({ exportContractorsDirectory }) => {
+      exportContractorsDirectory(contractors, format, activeCompanyDisplayName);
+    });
   };
 
-  // Export to PDF Compliance Audit Report (dynamically loads jsPDF bundle on demand)
-  const handleExportPdf = async () => {
-    const targetAssets = filteredAssets.length > 0 ? filteredAssets : assets;
-    const filterClauses: string[] = [];
-    if (isDemoMode) filterClauses.push('JAM College Live Demo Showcase');
-    if (filters.building) filterClauses.push(`Building: ${filters.building}`);
-    if (filters.assetSystem) filterClauses.push(`System: ${filters.assetSystem}`);
-    if (filters.sfg20Code) filterClauses.push(`SFG20 Code: ${filters.sfg20Code}`);
-    if (filters.sfg20Tier) filterClauses.push(`SFG20 Tier: ${filters.sfg20Tier}`);
-    if (filters.bsriaRisk) filterClauses.push(`BSRIA Risk: ${filters.bsriaRisk}`);
-    if (filters.ppmDueStatus && filters.ppmDueStatus !== 'all') filterClauses.push(`Due Status: ${filters.ppmDueStatus}`);
-    if (filters.assetGroupFilter && filters.assetGroupFilter !== 'all') filterClauses.push(`Scope: ${filters.assetGroupFilter}`);
-    if (filters.searchQuery) filterClauses.push(`Query: "${filters.searchQuery}"`);
-
-    const filterSummary = filterClauses.length > 0
-      ? `Filters: ${filterClauses.join(' • ')} (${targetAssets.length} records matching)`
-      : `Master Scope: All ${targetAssets.length} Registered CAFM Assets`;
-
-    const { generateAssetListPdf } = await import('./utils/pdfGenerator');
-    generateAssetListPdf(targetAssets, filterSummary);
+  const handleExportCallouts = (format: 'xlsx' | 'csv') => {
+    void import('./utils/cafmDataEngine').then(({ exportCalloutsLog }) => {
+      exportCalloutsLog(callouts, format, activeCompanyDisplayName);
+    });
   };
+
+  const handleDownloadAssetTemplate = (format: 'xlsx' | 'csv') => {
+    void import('./utils/cafmDataEngine').then(({ downloadAssetRegisterTemplate }) => {
+      downloadAssetRegisterTemplate(format, activeCompanyDisplayName);
+    });
+  };
+
+  const handleOpenDataHub = useCallback((tab: DataHubTab = 'exports') => {
+    setDataHubInitialTab(tab);
+    setActiveView('data-hub');
+  }, []);
 
   // Reset to default sample
   const handleOpenReset = () => {
@@ -4050,6 +4330,12 @@ export default function App() {
       });
     }
 
+    // Keep public asset QR duplicate-ticket notice aligned with live CAFM callouts
+    const targetTenantId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+    syncCalloutToPublicAssetAlert(targetTenantId, callout, !isDemoMode && Boolean(user)).catch(() => {
+      // Non-blocking public alert sync
+    });
+
     setIsNewCalloutOpen(false);
     setCalloutToUpdate(null);
 
@@ -4061,6 +4347,91 @@ export default function App() {
     );
     setSessionChanges((prev) => [logged, ...prev]);
   };
+
+  const handlePublicReportSubmitted = useCallback((report: PublicReactiveReport) => {
+    setTenantPublicReports((prev) => {
+      const filtered = prev.filter((r) => r.id !== report.id);
+      return [report, ...filtered];
+    });
+  }, []);
+
+  const handleUpdatePublicReportStatus = useCallback(
+    async (
+      report: PublicReactiveReport,
+      nextStatus: 'active' | 'ongoing' | 'closed',
+      convertedCalloutId?: string
+    ) => {
+      const targetTenantId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      await updateTenantPublicReportStatus(targetTenantId, report, nextStatus, {
+        convertedCalloutId,
+        syncToCloud: !isDemoMode && Boolean(user),
+      });
+      setTenantPublicReports((prev) =>
+        prev.map((r) =>
+          r.id === report.id
+            ? {
+                ...r,
+                status: nextStatus,
+                ...(convertedCalloutId ? { convertedCalloutId } : {}),
+                updatedAt: new Date().toISOString(),
+              }
+            : r
+        )
+      );
+    },
+    [activeCompanyId, isDemoMode, user]
+  );
+
+  const handleConvertPublicReportToCallout = useCallback(
+    (report: PublicReactiveReport) => {
+      if (!requireAuthOrDemo('dispatch callout from QR portal report')) return;
+      const linkedAsset = report.assetId
+        ? assets.find((a) => a.id === report.assetId)
+        : undefined;
+      const fallbackContractor = contractors[0];
+      const nowIso = new Date().toISOString();
+      const newCallout: CalloutRecord = {
+        id: `callout-qr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        referenceNumber: report.referenceNumber,
+        assetId: linkedAsset?.id || report.assetId || `qr-loc-${Date.now()}`,
+        assetCode: linkedAsset?.assetCode || report.assetCode || 'QR-PORTAL',
+        assetDescription:
+          linkedAsset?.assetDescription ||
+          report.assetDescription ||
+          `${report.category} Fault — ${report.location}`,
+        building: linkedAsset?.building || report.site || buildings[0] || 'Main Site',
+        location: linkedAsset?.location || report.location || '',
+        contractorId: fallbackContractor?.id || 'estates-direct',
+        contractorName: fallbackContractor?.companyName || 'Estates Direct Response',
+        contractorPhone: fallbackContractor?.emergencyPhone || fallbackContractor?.phone || '',
+        tradeCategory: report.category,
+        calloutDateTime: report.createdAt || nowIso,
+        loggedBy: report.reporterName
+          ? `${report.reporterName} (QR Portal)`
+          : `${currentIdentity} (QR Portal)`,
+        priority: report.urgency === 'Urgent' ? 'Urgent' : 'Routine',
+        defectDescription: report.description,
+        status: 'active',
+        contractorAttended: false,
+        isResolved: false,
+        updatedAt: nowIso,
+        updatedBy: currentIdentity,
+      };
+
+      handleSaveCallout(newCallout);
+      handleUpdatePublicReportStatus(report, 'ongoing', newCallout.id);
+      setCalloutToUpdate(newCallout);
+    },
+    [
+      assets,
+      buildings,
+      contractors,
+      currentIdentity,
+      handleSaveCallout,
+      handleUpdatePublicReportStatus,
+      requireAuthOrDemo,
+    ]
+  );
 
   const handleDeleteCallout = (id: string) => {
     if (!requireAuthOrDemo('delete callout record')) return;
@@ -4298,39 +4669,43 @@ export default function App() {
   };
 
   // Enter Interactive Live Demo (JAM College Full Interactive Sandbox & 8-Step Guided Walkthrough)
-  const handleEnterDemoMode = useCallback((initialView?: LandingDemoTargetView) => {
-    const bundle = buildGoodenoughDemoBundle();
-    const targetView: LandingDemoTargetView = initialView || 'home';
-    const matchingStepIndex = DEMO_TOUR_STEPS.findIndex((s) => s.targetView === targetView);
-    setIsDemoMode(true);
-    setAssets(bundle.assets);
-    setContractors(bundle.contractors);
-    setCallouts(bundle.callouts);
-    setPersonalJobs(bundle.personalJobs);
-    setSessionChanges(bundle.changeLogs);
-    setSelectedIds([]);
-    setFilters(INITIAL_FILTERS);
-    setActiveView(targetView);
-    setDemoTourStepIndex(matchingStepIndex >= 0 ? matchingStepIndex : 0);
-    setIsDemoTourOpen(true);
-    setDemoReadOnlyAction(null);
-    setIsRequestAccessOpen(false);
-    setEditingAsset(null);
-    setIsNewAssetOpen(false);
-    setViewingPassportAsset(null);
-    setViewingContractorPassport(null);
-    setViewingCalloutDetail(null);
-    setIsEmergencyDirectoryOpen(false);
-    setQrStickerAssets(null);
-    setPpmCompletionNotice(null);
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    }
-  }, []);
+  const handleEnterDemoMode = useCallback(
+    (initialView?: LandingDemoTargetView) => {
+      const bundle = buildGoodenoughDemoBundle(jamDemoShowcase);
+      demoEnteredWithCloudRef.current = Boolean(jamDemoShowcase);
+      const targetView: LandingDemoTargetView = initialView || 'home';
+      const matchingStepIndex = DEMO_TOUR_STEPS.findIndex((s) => s.targetView === targetView);
+      setIsDemoMode(true);
+      setAssets(bundle.assets);
+      setContractors(bundle.contractors);
+      setCallouts(bundle.callouts);
+      setPersonalJobs(bundle.personalJobs);
+      setSessionChanges(bundle.changeLogs);
+      setSelectedIds([]);
+      setFilters(INITIAL_FILTERS);
+      setActiveView(targetView);
+      setDemoTourStepIndex(matchingStepIndex >= 0 ? matchingStepIndex : 0);
+      setIsDemoTourOpen(true);
+      setDemoReadOnlyAction(null);
+      setIsRequestAccessOpen(false);
+      setEditingAsset(null);
+      setIsNewAssetOpen(false);
+      setViewingPassportAsset(null);
+      setViewingContractorPassport(null);
+      setViewingCalloutDetail(null);
+      setIsEmergencyDirectoryOpen(false);
+      setQrStickerAssets(null);
+      setPpmCompletionNotice(null);
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    },
+    [jamDemoShowcase]
+  );
 
   // Reset JAM College live sandbox data cleanly in-memory without exiting demo mode
   const handleResetDemoSandbox = useCallback(() => {
-    const bundle = buildGoodenoughDemoBundle();
+    const bundle = buildGoodenoughDemoBundle(jamDemoShowcase);
     setAssets(bundle.assets);
     setContractors(bundle.contractors);
     setCallouts(bundle.callouts);
@@ -4341,9 +4716,9 @@ export default function App() {
     setPpmCompletionNotice({
       count: 0,
       headline: 'JAM College Sandbox Reset',
-      detail: 'All assets, PPM schedules, callouts, jobs, and audit logs have been restored to the fresh showcase baseline.',
+      detail: 'All assets, PPM schedules, callouts, jobs, and audit logs have been restored to the fresh JAM College dataset.',
     });
-  }, []);
+  }, [jamDemoShowcase]);
 
   // Exit Interactive Live Demo and restore clean local state
   const handleExitDemoMode = useCallback(() => {
@@ -4688,6 +5063,8 @@ export default function App() {
             onOpenRequestAccess={() => setIsRequestAccessOpen(true)}
             isDarkMode={isDark}
             onToggleTheme={() => setTheme(isDark ? 'light' : 'dark')}
+            demoBundle={liveDemoBundle}
+            demoPreviewCounts={liveDemoPreviewCounts}
           />
           <RequestAccessModal
             isOpen={isRequestAccessOpen}
@@ -4716,7 +5093,7 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: 'auto' });
           }
         }}
-        demoPreviewCounts={DEMO_PREVIEW_COUNTS}
+        demoPreviewCounts={liveDemoPreviewCounts}
       />
     );
   }
@@ -4747,6 +5124,12 @@ export default function App() {
         onExportCsv={handleExportCsv}
         onExportPdf={handleExportPdf}
         onExportPpmSchedule={handleExportPpmSchedule}
+        onExportStatutoryPack={() => void handleExportCompliancePack('statutory', 'xlsx')}
+        onExportOverduePack={() => void handleExportCompliancePack('overdue-30d', 'xlsx')}
+        onExportContractors={handleExportContractors}
+        onExportCallouts={handleExportCallouts}
+        onDownloadAssetTemplate={handleDownloadAssetTemplate}
+        onOpenDataHub={handleOpenDataHub}
         onOpenQRStickerSheet={handleOpenQRStickerSheet}
         onReset={handleOpenReset}
         onOpenFrameworkGuide={handleOpenFrameworkGuideModal}
@@ -4763,6 +5146,11 @@ export default function App() {
         saveStatus={saveStatus}
         currentMonthPpmCount={currentMonthPpmCount}
         contractorsCount={contractors.length}
+        calloutsCount={callouts.length}
+        statutoryAssetsCount={summaryStats.statutoryAssets}
+        overdueAndSoonCount={summaryStats.overduePPMs + summaryStats.dueSoonPPMs}
+        filteredAssetsCount={filteredAssets.length}
+        totalAssetsCount={assets.length}
         activeCalloutsCount={activeCalloutsCount}
         personalJobsOpenCount={personalJobsOpenCount}
         isAdmin={isAdmin}
@@ -4958,6 +5346,22 @@ export default function App() {
             contractors={contractors}
             assets={assets}
             buildings={buildings}
+            tenantId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
+            tenantBranding={tenantBranding}
+            onTenantBrandingSaved={setTenantBranding}
+            publicReports={tenantPublicReports}
+            onUpdatePublicReportStatus={handleUpdatePublicReportStatus}
+            onConvertPublicReportToCallout={handleConvertPublicReportToCallout}
+            onPublicReportSubmitted={handlePublicReportSubmitted}
+            isAdmin={isAdmin || isDemoMode}
+            isDemoMode={isDemoMode}
+            currentUserLabel={currentIdentity}
+            initialSubTab={calloutInitialSubTab}
+            initialQrAssetId={calloutInitialQrAssetId}
+            onConsumeInitialSubTab={() => {
+              setCalloutInitialSubTab('log');
+              setCalloutInitialQrAssetId(null);
+            }}
           />
         ) : activeView === 'my-jobs' ? (
           <PersonalJobTrackerView
@@ -4971,6 +5375,28 @@ export default function App() {
             onDeleteJob={handleDeletePersonalJob}
             onOpenLinkedAsset={handleOpenPersonalJobLinkedAsset}
             onAddExampleJobs={handleAddExamplePersonalJobs}
+          />
+        ) : activeView === 'data-hub' ? (
+          <DataHubView
+            key={`data-hub-${activeCompanyId}-${dataHubInitialTab}`}
+            activeCompanyName={activeCompanyDisplayName}
+            assets={assets}
+            filteredAssets={filteredAssets}
+            selectedIds={selectedIds}
+            contractors={contractors}
+            callouts={callouts}
+            isDemoMode={isDemoMode}
+            initialTab={dataHubInitialTab}
+            onOpenAssetImport={handleOpenUploadModal}
+            onOpenPpmScheduleImport={handleOpenPpmScheduleImportModal}
+            onOpenContractorImport={handleOpenContractorImportModal}
+            onExportAssetsScoped={handleExportAssetsScoped}
+            onExportCompliancePack={handleExportCompliancePack}
+            onExportContractors={handleExportContractors}
+            onExportCallouts={handleExportCallouts}
+            onOpenQRStickerSheet={handleOpenQRStickerSheet}
+            onOpenCloudSync={handleOpenCloudSyncModal}
+            onNavigateToRegister={handleNavigateToRegister}
           />
         ) : activeView === 'changelog' ? (
           <ChangeLogView
@@ -5284,7 +5710,6 @@ export default function App() {
               onResetFilters={handleResetAssetFilters}
               buildings={buildings}
               systems={systems}
-              costCentres={costCentres}
               totalFiltered={filteredAssets.length}
               totalAssets={assets.length}
               unassignedCount={unassignedCount}
@@ -5455,6 +5880,18 @@ export default function App() {
               setQrStickerAssets(null);
               setViewingPassportAsset(asset);
             }}
+            branding={tenantBranding}
+            tenantId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
+            isDemoMode={isDemoMode}
+            callouts={callouts}
+            publicReports={tenantPublicReports}
+            onPublicReportSubmitted={handlePublicReportSubmitted}
+            onOpenQrStudioForAsset={(asset) => {
+              setQrStickerAssets(null);
+              setCalloutInitialQrAssetId(asset.id);
+              setCalloutInitialSubTab('qr-studio');
+              setActiveView('callouts');
+            }}
           />
         )}
 
@@ -5474,6 +5911,8 @@ export default function App() {
           <FileUploadModal
             isOpen={isUploadOpen}
             onClose={() => setIsUploadOpen(false)}
+            existingAssets={assets}
+            activeCompanyName={activeCompanyDisplayName}
             onAssetsImported={handleAssetsImported}
           />
         )}

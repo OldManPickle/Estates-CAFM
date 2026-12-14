@@ -38,7 +38,9 @@ import {
   Search,
   Compass,
   LayoutDashboard,
-  Smartphone
+  Smartphone,
+  AlertTriangle,
+  ArrowRight
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { PWAInstallButton } from './pwa/PWAInstallButton';
@@ -62,6 +64,12 @@ interface HeaderProps {
   onExportCsv: () => void;
   onExportPdf: () => void;
   onExportPpmSchedule?: () => void;
+  onExportStatutoryPack?: () => void;
+  onExportOverduePack?: () => void;
+  onExportContractors?: (format: 'xlsx' | 'csv') => void;
+  onExportCallouts?: (format: 'xlsx' | 'csv') => void;
+  onDownloadAssetTemplate?: (format: 'xlsx' | 'csv') => void;
+  onOpenDataHub?: (tab?: 'ingestion' | 'exports' | 'templates') => void;
   onOpenQRStickerSheet?: () => void;
   onReset: () => void;
   onOpenFrameworkGuide: () => void;
@@ -72,12 +80,17 @@ interface HeaderProps {
   onCloneSelected?: () => void;
   onCompleteSelectedPpms?: () => void;
   selectedCount: number;
-  activeView: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users' | 'companies';
-  setActiveView: (view: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | 'users' | 'companies') => void;
+  activeView: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies';
+  setActiveView: (view: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies') => void;
   lastSaved?: Date;
   saveStatus?: 'saved' | 'saving';
   currentMonthPpmCount?: number;
   contractorsCount?: number;
+  calloutsCount?: number;
+  statutoryAssetsCount?: number;
+  overdueAndSoonCount?: number;
+  filteredAssetsCount?: number;
+  totalAssetsCount?: number;
   activeCalloutsCount?: number;
   personalJobsOpenCount?: number;
   isAdmin?: boolean;
@@ -111,6 +124,12 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   onExportCsv,
   onExportPdf,
   onExportPpmSchedule,
+  onExportStatutoryPack,
+  onExportOverduePack,
+  onExportContractors,
+  onExportCallouts,
+  onDownloadAssetTemplate,
+  onOpenDataHub,
   onOpenQRStickerSheet,
   onReset,
   onOpenFrameworkGuide,
@@ -127,6 +146,11 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   saveStatus = 'saved',
   currentMonthPpmCount = 0,
   contractorsCount = 0,
+  calloutsCount = 0,
+  statutoryAssetsCount = 0,
+  overdueAndSoonCount = 0,
+  filteredAssetsCount = 0,
+  totalAssetsCount = 0,
   activeCalloutsCount = 0,
   personalJobsOpenCount = 0,
   isAdmin = false,
@@ -491,18 +515,19 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           <div className="flex flex-wrap items-center gap-2">
             
             {/* View Switcher: Single-Vantage Home + Daily-Ops Tabs + Grouped More Menu */}
-            <div className="bg-slate-100/90 dark:bg-slate-800/90 p-0.5 rounded-lg flex items-center gap-0.5 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300">
+            <div className="header-nav-buttons bg-slate-100/90 dark:bg-slate-800/90 p-0.5 rounded-lg flex items-center gap-0.5 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300">
               <button
                 id="view-home-btn"
                 type="button"
+                aria-current={activeView === 'home' ? 'page' : undefined}
                 onClick={() => {
                   setIsMoreMenuOpen(false);
                   setActiveView('home');
                 }}
-                className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`header-nav-tab relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md cursor-pointer whitespace-nowrap shrink-0 ${
                   activeView === 'home'
-                    ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs font-semibold'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    ? 'header-nav-tab-active bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90 font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-slate-700/50'
                 }`}
                 title="Single-Vantage Estates Overview & Today's Priorities"
               >
@@ -514,37 +539,67 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   }`}
                 />
                 <span>Home</span>
+                {activeView === 'home' && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="header-nav-active-badge inline-flex items-center justify-center w-2.5 h-2.5 rounded-full bg-orange-500/15 dark:bg-orange-400/20 shrink-0"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#EA580C] dark:bg-orange-400" />
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="header-nav-active-bar pointer-events-none absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full bg-[#EA580C] dark:bg-orange-400"
+                    />
+                  </>
+                )}
               </button>
 
               <button
                 id="view-table-btn"
                 type="button"
+                aria-current={activeView === 'table' ? 'page' : undefined}
                 onClick={() => {
                   setIsMoreMenuOpen(false);
                   setActiveView('table');
                 }}
-                className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`header-nav-tab relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md cursor-pointer whitespace-nowrap shrink-0 ${
                   activeView === 'table'
-                    ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs font-semibold'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    ? 'header-nav-tab-active bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90 font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-slate-700/50'
                 } ${highlightedTourView === 'table' ? 'z-10 text-[#EA580C] dark:text-orange-400' : ''}`}
                 title="Equipment Asset Register & SFG20 Maintenance Tracker"
               >
-                <TableProperties className={`w-3.5 h-3.5 shrink-0 ${activeView === 'table' ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`} />
+                <TableProperties className={`w-3.5 h-3.5 shrink-0 ${activeView === 'table' ? 'text-[#EA580C] dark:text-orange-400' : 'text-slate-500 dark:text-slate-400'}`} />
                 <span>Register</span>
+                {activeView === 'table' && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="header-nav-active-badge inline-flex items-center justify-center w-2.5 h-2.5 rounded-full bg-orange-500/15 dark:bg-orange-400/20 shrink-0"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#EA580C] dark:bg-orange-400" />
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="header-nav-active-bar pointer-events-none absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full bg-[#EA580C] dark:bg-orange-400"
+                    />
+                  </>
+                )}
               </button>
 
               <button
                 id="view-ppm-schedule-btn"
                 type="button"
+                aria-current={activeView === 'ppm-schedule' ? 'page' : undefined}
                 onClick={() => {
                   setIsMoreMenuOpen(false);
                   setActiveView('ppm-schedule');
                 }}
-                className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`header-nav-tab relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md cursor-pointer whitespace-nowrap shrink-0 ${
                   activeView === 'ppm-schedule'
-                    ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs font-semibold'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    ? 'header-nav-tab-active bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90 font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-slate-700/50'
                 } ${highlightedTourView === 'ppm-schedule' ? 'z-10 text-[#EA580C] dark:text-orange-400' : ''}`}
                 title={
                   currentMonthPpmCount > 0
@@ -552,21 +607,36 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                     : 'Rolling 12-Month PPM Schedule grouped by linked servicing company'
                 }
               >
-                <CalendarRange className={`w-3.5 h-3.5 shrink-0 ${activeView === 'ppm-schedule' ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`} />
+                <CalendarRange className={`w-3.5 h-3.5 shrink-0 ${activeView === 'ppm-schedule' ? 'text-[#EA580C] dark:text-orange-400' : 'text-slate-500 dark:text-slate-400'}`} />
                 <span>PPM Schedule</span>
+                {activeView === 'ppm-schedule' && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="header-nav-active-badge inline-flex items-center justify-center w-2.5 h-2.5 rounded-full bg-orange-500/15 dark:bg-orange-400/20 shrink-0"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#EA580C] dark:bg-orange-400" />
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="header-nav-active-bar pointer-events-none absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full bg-[#EA580C] dark:bg-orange-400"
+                    />
+                  </>
+                )}
               </button>
 
               <button
                 id="view-callouts-btn"
                 type="button"
+                aria-current={activeView === 'callouts' ? 'page' : undefined}
                 onClick={() => {
                   setIsMoreMenuOpen(false);
                   setActiveView('callouts');
                 }}
-                className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`header-nav-tab relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md cursor-pointer whitespace-nowrap shrink-0 ${
                   activeView === 'callouts'
-                    ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs font-semibold'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    ? 'header-nav-tab-active bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90 font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-slate-700/50'
                 } ${highlightedTourView === 'callouts' ? 'z-10 text-[#EA580C] dark:text-orange-400' : ''}`}
                 title="Reactive Maintenance Callout Log & Ongoing Defect Tracking"
               >
@@ -583,23 +653,38 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                     {activeCalloutsCount}
                   </span>
                 )}
+                {activeView === 'callouts' && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="header-nav-active-badge inline-flex items-center justify-center w-2.5 h-2.5 rounded-full bg-rose-500/15 dark:bg-rose-400/20 shrink-0"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500 dark:bg-rose-400" />
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="header-nav-active-bar pointer-events-none absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full bg-rose-500 dark:bg-rose-400"
+                    />
+                  </>
+                )}
               </button>
 
               <button
                 id="view-my-jobs-btn"
                 type="button"
+                aria-current={activeView === 'my-jobs' ? 'page' : undefined}
                 onClick={() => {
                   setIsMoreMenuOpen(false);
                   setActiveView('my-jobs');
                 }}
-                className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`header-nav-tab relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md cursor-pointer whitespace-nowrap shrink-0 ${
                   activeView === 'my-jobs'
-                    ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs font-semibold'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    ? 'header-nav-tab-active bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90 font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-slate-700/50'
                 } ${highlightedTourView === 'my-jobs' ? 'z-10 text-[#EA580C] dark:text-orange-400' : ''}`}
                 title="Private Personal Job Tracker (Aware, Started, Ongoing, Completed)"
               >
-                <ClipboardList className={`w-3.5 h-3.5 shrink-0 ${activeView === 'my-jobs' ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`} />
+                <ClipboardList className={`w-3.5 h-3.5 shrink-0 ${activeView === 'my-jobs' ? 'text-[#EA580C] dark:text-orange-400' : 'text-slate-500 dark:text-slate-400'}`} />
                 <span>My Jobs</span>
                 {personalJobsOpenCount > 0 && (
                   <span
@@ -612,6 +697,20 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                     {personalJobsOpenCount}
                   </span>
                 )}
+                {activeView === 'my-jobs' && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="header-nav-active-badge inline-flex items-center justify-center w-2.5 h-2.5 rounded-full bg-orange-500/15 dark:bg-orange-400/20 shrink-0"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#EA580C] dark:bg-orange-400" />
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="header-nav-active-bar pointer-events-none absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full bg-[#EA580C] dark:bg-orange-400"
+                    />
+                  </>
+                )}
               </button>
 
               {/* Grouped More Dropdown (Risk & Compliance, Contractors, Change Log, Users, Companies) */}
@@ -619,6 +718,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 <button
                   id="view-more-menu-btn"
                   type="button"
+                  aria-current={activeSecondaryMeta ? 'page' : undefined}
                   onClick={() => {
                     setIsDropdownOpen(false);
                     setIsCompanySwitcherOpen(false);
@@ -626,12 +726,12 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   }}
                   aria-expanded={isMoreMenuOpen}
                   aria-haspopup="menu"
-                  className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`header-nav-tab relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md cursor-pointer whitespace-nowrap shrink-0 ${
                     activeSecondaryMeta
-                      ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs font-semibold'
+                      ? 'header-nav-tab-active bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90 font-semibold'
                       : isMoreMenuOpen
                       ? 'bg-white/75 dark:bg-slate-900/75 text-slate-900 dark:text-white'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-slate-700/50'
                   } ${isTourHighlightingMore ? 'z-10 text-[#EA580C] dark:text-orange-400' : ''}`}
                   title="Risk & Compliance, Contractors, Change Log & Administration"
                 >
@@ -639,6 +739,18 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                     <>
                       {activeSecondaryMeta.icon}
                       <span>{activeSecondaryMeta.label}</span>
+                      <span
+                        key={`more-badge-${activeView}`}
+                        aria-hidden="true"
+                        className="header-nav-active-badge inline-flex items-center justify-center w-2.5 h-2.5 rounded-full bg-orange-500/15 dark:bg-orange-400/20 shrink-0"
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#EA580C] dark:bg-orange-400" />
+                      </span>
+                      <span
+                        key={`more-bar-${activeView}`}
+                        aria-hidden="true"
+                        className="header-nav-active-bar pointer-events-none absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full bg-[#EA580C] dark:bg-orange-400"
+                      />
                     </>
                   ) : (
                     <span>More</span>
@@ -930,7 +1042,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               <span>New Asset</span>
             </button>
 
-            {/* Import / Export Dropdown */}
+            {/* Import / Export Wide 2-Column Data Menu */}
             <div className="relative" ref={dropdownRef}>
               <button
                 id="import-export-dropdown-btn"
@@ -940,7 +1052,11 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   setIsCompanySwitcherOpen(false);
                   setIsDropdownOpen(!isDropdownOpen);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors shadow-2xs cursor-pointer"
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors shadow-2xs cursor-pointer whitespace-nowrap shrink-0 border ${
+                  activeView === 'data-hub' || isDropdownOpen
+                    ? 'text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800'
+                    : 'text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border-slate-200 dark:border-slate-700'
+                }`}
                 aria-expanded={isDropdownOpen}
                 aria-haspopup="true"
               >
@@ -949,206 +1065,416 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 <ChevronDown className={`w-3.5 h-3.5 text-slate-400 dark:text-slate-400 transition-transform duration-150 ${isDropdownOpen ? 'rotate-180' : ''}`} />
               </button>
 
-              {/* Dropdown Menu Popup */}
+              {/* Wide 2-Column Inline Data Menu */}
               {isDropdownOpen && (
                 <div
                   id="import-export-menu"
-                  className="absolute right-0 mt-2 w-72 sm:w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-50 py-1.5 divide-y divide-slate-100 dark:divide-slate-800 animate-in fade-in slide-in-from-top-1 duration-150 text-slate-800 dark:text-slate-200"
+                  className="absolute right-0 mt-2 w-[92vw] sm:w-[600px] lg:w-[670px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150 text-slate-800 dark:text-slate-200"
                   role="menu"
                 >
-                  {/* Import Section */}
-                  <div className="px-1 py-1">
-                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                      Data Ingestion
+                  <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-slate-800">
+                    {/* LEFT COLUMN: DATA INGESTION */}
+                    <div className="p-3 flex flex-col justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="px-2.5 py-1 flex items-center justify-between">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Data Ingestion
+                          </span>
+                          <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                            Smart Merge
+                          </span>
+                        </div>
+
+                        <button
+                          id="import-excel-btn"
+                          type="button"
+                          onClick={() => {
+                            setIsDropdownOpen(false);
+                            onOpenUpload();
+                          }}
+                          className="w-full text-left flex items-start gap-2.5 px-2.5 py-2 text-xs rounded-lg hover:bg-blue-50/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          role="menuitem"
+                        >
+                          <div className="p-1.5 bg-blue-50 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 rounded-md shrink-0 mt-0.5">
+                            <UploadCloud className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 dark:text-slate-100">
+                              Import Asset Register
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                              Column mapper · Upsert by Asset Code · Inline fixes
+                            </div>
+                          </div>
+                        </button>
+
+                        {onOpenPpmScheduleImport && (
+                          <button
+                            id="import-ppm-schedule-btn"
+                            type="button"
+                            onClick={() => {
+                              setIsDropdownOpen(false);
+                              onOpenPpmScheduleImport();
+                            }}
+                            className="w-full text-left flex items-start gap-2.5 px-2.5 py-2 text-xs rounded-lg hover:bg-rose-50/70 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            role="menuitem"
+                          >
+                            <div className="p-1.5 bg-rose-50 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 rounded-md shrink-0 mt-0.5">
+                              <CalendarRange className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-semibold text-slate-900 dark:text-slate-100">
+                                Import PPM Schedule
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                                Update frequencies, due dates &amp; SFG20 intervals
+                              </div>
+                            </div>
+                          </button>
+                        )}
+
+                        {onOpenContractorImport && (
+                          <button
+                            id="import-contractors-btn"
+                            type="button"
+                            onClick={() => {
+                              setIsDropdownOpen(false);
+                              onOpenContractorImport();
+                            }}
+                            className="w-full text-left flex items-start gap-2.5 px-2.5 py-2 text-xs rounded-lg hover:bg-emerald-50/70 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            role="menuitem"
+                          >
+                            <div className="p-1.5 bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 rounded-md shrink-0 mt-0.5">
+                              <Users className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-semibold text-slate-900 dark:text-slate-100">
+                                Import Contractors
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                                Bulk upload vendor contacts, SLAs &amp; 24/7 hotlines
+                              </div>
+                            </div>
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Quick CAFM Templates Strip */}
+                      <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 px-2">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1.5">
+                          CAFM Templates
+                        </div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {onDownloadAssetTemplate && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsDropdownOpen(false);
+                                  onDownloadAssetTemplate('xlsx');
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                <Download className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                                <span>Asset .xlsx</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsDropdownOpen(false);
+                                  onDownloadAssetTemplate('csv');
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                <FileText className="w-3 h-3 text-slate-500" />
+                                <span>Asset .csv</span>
+                              </button>
+                            </>
+                          )}
+                          {onOpenDataHub && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsDropdownOpen(false);
+                                onOpenDataHub('templates');
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              <span>All Templates</span>
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    <button
-                      id="import-excel-btn"
-                      onClick={() => {
-                        setIsDropdownOpen(false);
-                        onOpenUpload();
-                      }}
-                      className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-900 dark:hover:text-blue-300 rounded-lg transition-colors cursor-pointer"
-                      role="menuitem"
-                    >
-                      <div className="p-1.5 bg-blue-100 dark:bg-blue-950/80 text-blue-800 dark:text-blue-300 rounded">
-                        <UploadCloud className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <div className="font-semibold text-slate-900 dark:text-slate-100">Import Asset Register</div>
-                        <div className="text-[10px] text-slate-400 dark:text-slate-500">Upload Excel (.xlsx) register</div>
-                      </div>
-                    </button>
 
-                    {onOpenPpmScheduleImport && (
-                      <button
-                        id="import-ppm-schedule-btn"
-                        onClick={() => {
-                          setIsDropdownOpen(false);
-                          onOpenPpmScheduleImport();
-                        }}
-                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-rose-50 dark:hover:bg-slate-800 hover:text-rose-950 dark:hover:text-rose-300 rounded-lg transition-colors cursor-pointer"
-                        role="menuitem"
-                      >
-                        <div className="p-1.5 bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300 rounded">
-                          <CalendarRange className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                            <span>Import PPM Schedule</span>
-                            <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300">SFG20</span>
-                          </div>
-                          <div className="text-[10px] text-slate-400 dark:text-slate-500">Update frequencies, due dates &amp; service schedules</div>
-                        </div>
-                      </button>
-                    )}
+                    {/* RIGHT COLUMN: EXPORT & REPORTS */}
+                    <div className="p-3 space-y-2.5">
+                      <div className="px-2 py-0.5 flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Export &amp; Reports
+                        </span>
+                        <span className="text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                          {selectedCount > 0
+                            ? `${selectedCount} selected`
+                            : `${filteredAssetsCount || totalAssetsCount} in view`}
+                        </span>
+                      </div>
 
-                    {onOpenContractorImport && (
-                      <button
-                        id="import-contractors-btn"
-                        onClick={() => {
-                          setIsDropdownOpen(false);
-                          onOpenContractorImport();
-                        }}
-                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800 hover:text-emerald-950 dark:hover:text-emerald-300 rounded-lg transition-colors cursor-pointer"
-                        role="menuitem"
-                      >
-                        <div className="p-1.5 bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 rounded">
-                          <Users className="w-4 h-4" />
+                      {/* One-Click Compliance Packs */}
+                      {(onExportStatutoryPack || onExportOverduePack) && (
+                        <div className="grid grid-cols-2 gap-1.5 px-1">
+                          {onExportStatutoryPack && (
+                            <button
+                              id="export-statutory-pack-btn"
+                              type="button"
+                              onClick={() => {
+                                setIsDropdownOpen(false);
+                                onExportStatutoryPack();
+                              }}
+                              className="text-left p-2 rounded-lg border border-rose-200/80 dark:border-rose-900/70 bg-rose-50/50 dark:bg-rose-950/30 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition-colors cursor-pointer"
+                              role="menuitem"
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <ShieldCheck className="w-3.5 h-3.5 text-rose-700 dark:text-rose-400 shrink-0" />
+                                <span className="text-xs font-bold font-mono tabular-nums text-rose-700 dark:text-rose-400">
+                                  {statutoryAssetsCount}
+                                </span>
+                              </div>
+                              <div className="text-[11px] font-semibold text-slate-900 dark:text-slate-100 mt-1">
+                                Statutory Pack
+                              </div>
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                                SFG20 Excel (.xlsx)
+                              </div>
+                            </button>
+                          )}
+
+                          {onExportOverduePack && (
+                            <button
+                              id="export-overdue-pack-btn"
+                              type="button"
+                              onClick={() => {
+                                setIsDropdownOpen(false);
+                                onExportOverduePack();
+                              }}
+                              className="text-left p-2 rounded-lg border border-amber-200/80 dark:border-amber-900/70 bg-amber-50/50 dark:bg-amber-950/30 hover:bg-amber-50 dark:hover:bg-amber-950/60 transition-colors cursor-pointer"
+                              role="menuitem"
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <AlertTriangle className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
+                                <span className="text-xs font-bold font-mono tabular-nums text-amber-700 dark:text-amber-400">
+                                  {overdueAndSoonCount}
+                                </span>
+                              </div>
+                              <div className="text-[11px] font-semibold text-slate-900 dark:text-slate-100 mt-1">
+                                Overdue &amp; ≤30d
+                              </div>
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                                Exception Pack (.xlsx)
+                              </div>
+                            </button>
+                          )}
                         </div>
-                        <div>
-                          <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                            <span>Import Contractors</span>
-                            <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">CAFM</span>
-                          </div>
-                          <div className="text-[10px] text-slate-400 dark:text-slate-500">Upload contractor directory &amp; vendor contacts</div>
+                      )}
+
+                      {/* Asset Register & PPM Formats */}
+                      <div className="space-y-0.5">
+                        <div className="grid grid-cols-2 gap-1 px-1">
+                          <button
+                            id="export-excel-btn"
+                            type="button"
+                            onClick={() => {
+                              setIsDropdownOpen(false);
+                              onExport();
+                            }}
+                            className="flex items-center gap-2 px-2 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                            role="menuitem"
+                          >
+                            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            <span>Assets Excel</span>
+                          </button>
+
+                          <button
+                            id="export-csv-btn"
+                            type="button"
+                            onClick={() => {
+                              setIsDropdownOpen(false);
+                              onExportCsv();
+                            }}
+                            className="flex items-center gap-2 px-2 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                            role="menuitem"
+                          >
+                            <FileText className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                            <span>Assets CSV</span>
+                          </button>
+
+                          <button
+                            id="export-pdf-btn"
+                            type="button"
+                            onClick={() => {
+                              setIsDropdownOpen(false);
+                              onExportPdf();
+                            }}
+                            className="flex items-center gap-2 px-2 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                            role="menuitem"
+                          >
+                            <FileCheck2 className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                            <span>PDF Audit</span>
+                          </button>
+
+                          {onExportPpmSchedule && (
+                            <button
+                              id="export-ppm-schedule-btn"
+                              type="button"
+                              onClick={() => {
+                                setIsDropdownOpen(false);
+                                onExportPpmSchedule();
+                              }}
+                              className="flex items-center gap-2 px-2 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                              role="menuitem"
+                            >
+                              <CalendarRange className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                              <span>52-Wk PPM</span>
+                            </button>
+                          )}
                         </div>
-                      </button>
-                    )}
+                      </div>
+
+                      {/* Contractors & Callouts Direct Exports */}
+                      {(onExportContractors || onExportCallouts) && (
+                        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1 px-1">
+                          {onExportContractors && (
+                            <div className="flex items-center justify-between gap-2 px-1.5 py-1 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                <span className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
+                                  Contractors
+                                </span>
+                                <span className="text-[10px] font-mono tabular-nums text-slate-400">
+                                  {contractorsCount}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setIsDropdownOpen(false);
+                                    onExportContractors('xlsx');
+                                  }}
+                                  className="px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 rounded cursor-pointer"
+                                >
+                                  .xlsx
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setIsDropdownOpen(false);
+                                    onExportContractors('csv');
+                                  }}
+                                  className="px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 rounded cursor-pointer"
+                                >
+                                  .csv
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {onExportCallouts && (
+                            <div className="flex items-center justify-between gap-2 px-1.5 py-1 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <PhoneCall className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                                <span className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
+                                  Reactive Callouts
+                                </span>
+                                <span className="text-[10px] font-mono tabular-nums text-slate-400">
+                                  {calloutsCount}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setIsDropdownOpen(false);
+                                    onExportCallouts('xlsx');
+                                  }}
+                                  className="px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 rounded cursor-pointer"
+                                >
+                                  .xlsx
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setIsDropdownOpen(false);
+                                    onExportCallouts('csv');
+                                  }}
+                                  className="px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 rounded cursor-pointer"
+                                >
+                                  .csv
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* QR Stickers & Snapshots */}
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1 px-1 flex-wrap">
+                        {onOpenQRStickerSheet && (
+                          <button
+                            id="export-qr-stickers-btn"
+                            type="button"
+                            onClick={() => {
+                              setIsDropdownOpen(false);
+                              onOpenQRStickerSheet();
+                            }}
+                            className="inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                            role="menuitem"
+                          >
+                            <QrCode className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                            <span>QR Stickers</span>
+                          </button>
+                        )}
+
+                        {!isDemoMode && onOpenCloudSync && (
+                          <button
+                            id="header-database-snapshots-btn"
+                            type="button"
+                            onClick={() => {
+                              setIsDropdownOpen(false);
+                              onOpenCloudSync();
+                            }}
+                            className="inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                            role="menuitem"
+                          >
+                            <Database className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                            <span>Snapshots</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
 
-                  {/* Export Section */}
-                  <div className="px-1 py-1">
-                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                      Export &amp; Reports
+                  {/* Footer Bar: Open Full Data Hub */}
+                  {onOpenDataHub && (
+                    <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950/70 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        Choose All / Filtered / Selected scope, templates &amp; audit packs
+                      </span>
+                      <button
+                        id="open-full-data-hub-btn"
+                        type="button"
+                        onClick={() => {
+                          setIsDropdownOpen(false);
+                          onOpenDataHub('exports');
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <span>Open Full Data Hub</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
                     </div>
-
-                    {onExportPpmSchedule && (
-                      <button
-                        id="export-ppm-schedule-btn"
-                        onClick={() => {
-                          setIsDropdownOpen(false);
-                          onExportPpmSchedule();
-                        }}
-                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-rose-50 dark:hover:bg-slate-800 hover:text-rose-950 dark:hover:text-rose-300 rounded-lg transition-colors cursor-pointer"
-                        role="menuitem"
-                      >
-                        <div className="p-1.5 bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300 rounded">
-                          <ShieldCheck className="w-4 h-4 text-rose-700 dark:text-rose-300" />
-                        </div>
-                        <div>
-                          <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                            <span>Export PPM Schedule &amp; Matrix</span>
-                            <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300">52-Wk</span>
-                          </div>
-                          <div className="text-[10px] text-slate-400 dark:text-slate-500">Statutory schedule workbook with 52-week plan (.xlsx)</div>
-                        </div>
-                      </button>
-                    )}
-
-                    <button
-                      id="export-excel-btn"
-                      onClick={() => {
-                        setIsDropdownOpen(false);
-                        onExport();
-                      }}
-                      className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800 hover:text-emerald-900 dark:hover:text-emerald-300 rounded-lg transition-colors cursor-pointer"
-                      role="menuitem"
-                    >
-                      <div className="p-1.5 bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 rounded">
-                        <FileSpreadsheet className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <div className="font-semibold text-slate-900 dark:text-slate-100">Export Excel (.xlsx)</div>
-                        <div className="text-[10px] text-slate-400 dark:text-slate-500">Full spreadsheet with SFG20 codes</div>
-                      </div>
-                    </button>
-
-                    <button
-                      id="export-csv-btn"
-                      onClick={() => {
-                        setIsDropdownOpen(false);
-                        onExportCsv();
-                      }}
-                      className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors cursor-pointer"
-                      role="menuitem"
-                    >
-                      <div className="p-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded">
-                        <FileText className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <div className="font-semibold text-slate-900 dark:text-slate-100">Export CSV (.csv)</div>
-                        <div className="text-[10px] text-slate-400 dark:text-slate-500">Standard comma-separated file</div>
-                      </div>
-                    </button>
-
-                    <button
-                      id="export-pdf-btn"
-                      onClick={() => {
-                        setIsDropdownOpen(false);
-                        onExportPdf();
-                      }}
-                      className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-red-50 dark:hover:bg-slate-800 hover:text-red-900 dark:hover:text-rose-300 rounded-lg transition-colors cursor-pointer"
-                      role="menuitem"
-                    >
-                      <div className="p-1.5 bg-red-100 dark:bg-rose-950/80 text-red-800 dark:text-rose-300 rounded">
-                        <FileCheck2 className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <div className="font-semibold text-slate-900 dark:text-slate-100">Export PDF Audit Report</div>
-                        <div className="text-[10px] text-slate-400 dark:text-slate-500">Official compliance audit document</div>
-                      </div>
-                    </button>
-
-                    {onOpenQRStickerSheet && (
-                      <button
-                        id="export-qr-stickers-btn"
-                        onClick={() => {
-                          setIsDropdownOpen(false);
-                          onOpenQRStickerSheet();
-                        }}
-                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-cyan-50 dark:hover:bg-slate-800 hover:text-blue-950 dark:hover:text-cyan-300 rounded-lg transition-colors cursor-pointer"
-                        role="menuitem"
-                      >
-                        <div className="p-1.5 bg-cyan-100 dark:bg-cyan-950/80 text-blue-900 dark:text-cyan-300 rounded">
-                          <QrCode className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <div className="font-semibold text-slate-900 dark:text-slate-100">Print QR Sticker Sheet</div>
-                          <div className="text-[10px] text-slate-400 dark:text-slate-500">Printable asset tags with mobile passports</div>
-                        </div>
-                      </button>
-                    )}
-
-                    {!isDemoMode && onOpenCloudSync && (
-                      <button
-                        id="header-database-snapshots-btn"
-                        onClick={() => {
-                          setIsDropdownOpen(false);
-                          onOpenCloudSync();
-                        }}
-                        className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-900 dark:hover:text-blue-300 rounded-lg transition-colors cursor-pointer"
-                        role="menuitem"
-                      >
-                        <div className="p-1.5 bg-blue-100 dark:bg-blue-950/80 text-blue-900 dark:text-blue-300 rounded">
-                          <Database className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <div className="font-semibold text-slate-900 dark:text-slate-100">Database Snapshots &amp; Backups</div>
-                          <div className="text-[10px] text-slate-400 dark:text-slate-500">Point-in-time JSON snapshots with current date</div>
-                        </div>
-                      </button>
-                    )}
-                  </div>
+                  )}
                 </div>
               )}
             </div>

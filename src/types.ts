@@ -44,7 +44,6 @@ export interface AssetItem {
   sfg20Code?: string; // e.g. 'ACCE', 'ACON', 'BFAB', 'CATE', 'COMB', 'CONT', 'HEAT', 'MNGT', 'PUBH', 'SECU', 'WATR', 'VENT', 'ZZ'
   bsriaRisk: BSRIARisk;
   bsriaScore?: number; // 1 to 25 or 1 to 5
-  costCentre?: string;
   
   // PPM Scheduling Fields (Stored/Editable)
   ppmFrequency: PPMFrequency;
@@ -74,7 +73,6 @@ export interface FilterState {
   assetGroupFilter: 'all' | 'physical_only' | 'parents_only';
   ppmFrequency: string;
   ppmDueStatus: 'all' | 'overdue' | 'due_30_days' | 'scheduled' | 'unscheduled';
-  costCentre: string;
   assignedContractor?: string;
 }
 
@@ -425,6 +423,3 @@ export interface ManagedTeamMember {
   createdBy?: string;
   updatedAt: string; // ISO 8601 timestamp
 }
-
-
-

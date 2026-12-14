@@ -126,14 +126,14 @@ export async function renderAssetStickerPng(asset: AssetItem): Promise<string> {
   const locTrunc = loc.length > 40 ? loc.substring(0, 38) + '...' : loc;
   ctx.fillText(locTrunc, leftX, 250);
 
-  // System & Cost Centre
+  // System
   ctx.fillStyle = '#64748b';
   ctx.font = 'bold 12px sans-serif';
-  ctx.fillText('SYSTEM / COST CENTRE', leftX, 284);
+  ctx.fillText('SYSTEM / DISCIPLINE', leftX, 284);
 
   ctx.fillStyle = '#334155';
   ctx.font = '14px sans-serif';
-  const sysInfo = `${asset.assetSystem}${asset.costCentre ? ` (${asset.costCentre})` : ''}`;
+  const sysInfo = `${asset.assetSystem}`;
   const sysTrunc = sysInfo.length > 42 ? sysInfo.substring(0, 40) + '...' : sysInfo;
   ctx.fillText(sysTrunc, leftX, 308);
 
@@ -187,3 +187,191 @@ export async function renderAssetStickerPng(asset: AssetItem): Promise<string> {
 
   return canvas.toDataURL('image/png');
 }
+
+export interface BrandedStickerRenderOptions {
+  companyName: string;
+  primaryColor: string;
+  logoUrl?: string;
+  qrUrl: string;
+  primaryLabel: string;
+  secondaryLabel: string;
+  scopeLabel: string;
+  footerCta?: string;
+}
+
+/**
+ * Renders a crisp high-resolution print-ready PNG sticker for Company, Location, or Asset QR codes.
+ */
+export async function renderBrandedPortalStickerPng(
+  options: BrandedStickerRenderOptions
+): Promise<string> {
+  const canvas = document.createElement('canvas');
+  const width = 900;
+  const height = 540;
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  const primary = /^#[0-9A-Fa-f]{6}$/.test(options.primaryColor) ? options.primaryColor : '#0F766E';
+  const qrDataUrl = await generateQrDataUrl(options.qrUrl, 360);
+
+  // Clean white sticker card canvas
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, width, height);
+
+  // Outer crisp border
+  ctx.strokeStyle = '#0F172A';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, width - 4, height - 4);
+
+  // Top Branded Header Bar
+  ctx.fillStyle = primary;
+  ctx.fillRect(4, 4, width - 8, 92);
+
+  // Company Logo or Monogram Emblem
+  let drewLogo = false;
+  if (options.logoUrl) {
+    try {
+      const logoImg = new Image();
+      logoImg.crossOrigin = 'anonymous';
+      await new Promise<void>((resolve) => {
+        const timer = window.setTimeout(() => resolve(), 2000);
+        logoImg.onload = () => {
+          window.clearTimeout(timer);
+          drewLogo = true;
+          resolve();
+        };
+        logoImg.onerror = () => {
+          window.clearTimeout(timer);
+          resolve();
+        };
+        logoImg.src = options.logoUrl!;
+      });
+      if (drewLogo) {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(26, 20, 56, 56);
+        ctx.drawImage(logoImg, 30, 24, 48, 48);
+      }
+    } catch {
+      drewLogo = false;
+    }
+  }
+
+  if (!drewLogo) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.fillRect(26, 20, 56, 56);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(26, 20, 56, 56);
+    const initials = options.companyName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0].toUpperCase())
+      .join('') || 'EC';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(initials, 54, 57);
+    ctx.textAlign = 'left';
+  }
+
+  // Company Name in Header
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 28px sans-serif';
+  const companyTrunc =
+    options.companyName.length > 34
+      ? `${options.companyName.slice(0, 32)}...`
+      : options.companyName;
+  ctx.fillText(companyTrunc, 98, 52);
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.font = '600 14px sans-serif';
+  ctx.fillText(options.scopeLabel.toUpperCase(), 98, 76);
+
+  // Main Body: Left Human-Readable Asset / Location Info
+  const leftX = 34;
+  ctx.fillStyle = '#64748B';
+  ctx.font = 'bold 13px sans-serif';
+  ctx.fillText('TAG / LOCATION IDENTIFIER', leftX, 146);
+
+  ctx.fillStyle = '#0F172A';
+  ctx.font = 'bold 30px monospace';
+  const primaryTrunc =
+    options.primaryLabel.length > 26
+      ? `${options.primaryLabel.slice(0, 24)}...`
+      : options.primaryLabel;
+  ctx.fillText(primaryTrunc, leftX, 186);
+
+  // Secondary label (wrapped to 2 lines cleanly)
+  ctx.fillStyle = '#334155';
+  ctx.font = '600 20px sans-serif';
+  const words = options.secondaryLabel.split(' ');
+  const lines: string[] = [];
+  let currentLine = '';
+  for (const word of words) {
+    const testLine = currentLine ? `${currentLine} ${word}` : word;
+    if (ctx.measureText(testLine).width > 470 && currentLine) {
+      lines.push(currentLine);
+      currentLine = word;
+    } else {
+      currentLine = testLine;
+    }
+  }
+  if (currentLine) lines.push(currentLine);
+  lines.slice(0, 3).forEach((line, idx) => {
+    ctx.fillText(line, leftX, 232 + idx * 30);
+  });
+
+  // Quick instruction strip
+  ctx.fillStyle = '#F8FAFC';
+  ctx.fillRect(leftX, 342, 470, 92);
+  ctx.strokeStyle = '#E2E8F0';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(leftX, 342, 470, 92);
+
+  ctx.fillStyle = primary;
+  ctx.font = 'bold 15px sans-serif';
+  ctx.fillText('1. Point your smartphone camera at the QR code', leftX + 18, 376);
+  ctx.fillStyle = '#475569';
+  ctx.font = '600 14px sans-serif';
+  ctx.fillText('2. Choose fault type, add a photo & tap Submit', leftX + 18, 408);
+
+  // Right QR Code Card
+  const qrSize = 276;
+  const qrX = width - qrSize - 44;
+  const qrY = 128;
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(qrX - 12, qrY - 12, qrSize + 24, qrSize + 24);
+  ctx.strokeStyle = '#CBD5E1';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(qrX - 12, qrY - 12, qrSize + 24, qrSize + 24);
+
+  if (qrDataUrl) {
+    const qrImg = new Image();
+    await new Promise<void>((resolve) => {
+      qrImg.onload = () => resolve();
+      qrImg.onerror = () => resolve();
+      qrImg.src = qrDataUrl;
+    });
+    ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+  }
+
+  // Bottom Call-to-Action Footer Bar
+  ctx.fillStyle = '#0F172A';
+  ctx.fillRect(4, height - 74, width - 8, 70);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 21px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(
+    options.footerCta || 'Scan to Report a Fault or Breakdown',
+    width / 2,
+    height - 32
+  );
+
+  return canvas.toDataURL('image/png');
+}
+

@@ -361,8 +361,10 @@ export function loadStoredAssets(companyId?: string): AssetItem[] {
             }
           }
 
+          const { costCentre: _legacyCostCentre, ...restAsset } = a as AssetItem & { costCentre?: string };
+          void _legacyCostCentre;
           return {
-            ...a,
+            ...restAsset,
             id: safeId,
             building,
             location,

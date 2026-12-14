@@ -26,6 +26,7 @@ import {
   writeBatch,
   getDocs,
   getCountFromServer,
+  deleteField,
   Unsubscribe,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
@@ -1031,7 +1032,14 @@ export function subscribeToAssets(
       }
       const items: AssetItem[] = [];
       snapshot.forEach((docSnap) => {
-        items.push(docSnap.data() as AssetItem);
+        const raw = docSnap.data() as Record<string, unknown>;
+        if ('costCentre' in raw) {
+          const clean = { ...raw };
+          delete clean.costCentre;
+          items.push(clean as unknown as AssetItem);
+        } else {
+          items.push(raw as unknown as AssetItem);
+        }
       });
       onData(items);
     },
@@ -1081,7 +1089,9 @@ export async function saveAssetToCloud(
     updatedAt: asset.updatedAt || new Date().toISOString(),
     updatedBy: authorName || (auth.currentUser?.email ? auth.currentUser.email : 'Estates Team'),
     orgId: cid,
-  });
+  }) as Record<string, unknown>;
+  delete payload.costCentre;
+  payload.costCentre = deleteField();
   try {
     await setDoc(docRef, payload, { merge: true });
   } catch (error) {
@@ -1119,7 +1129,9 @@ export async function seedAssetsToCloud(
         updatedAt: item.updatedAt || new Date().toISOString(),
         updatedBy: authorName || (auth.currentUser?.email ? auth.currentUser.email : 'Estates Team'),
         orgId: cid,
-      });
+      }) as Record<string, unknown>;
+      delete payload.costCentre;
+      payload.costCentre = deleteField();
       batch.set(docRef, payload, { merge: true });
     }
     try {
@@ -1494,7 +1506,14 @@ export async function fetchAssetsFromCloud(companyId?: string): Promise<AssetIte
     );
     const items: AssetItem[] = [];
     snapshot.forEach((docSnap) => {
-      items.push(docSnap.data() as AssetItem);
+      const raw = docSnap.data() as Record<string, unknown>;
+      if ('costCentre' in raw) {
+        const clean = { ...raw };
+        delete clean.costCentre;
+        items.push(clean as unknown as AssetItem);
+      } else {
+        items.push(raw as unknown as AssetItem);
+      }
     });
     return items;
   } catch (error) {
@@ -2010,7 +2029,14 @@ export function subscribeToCallouts(
       if (isCloudPurgeInProgress(cid)) return;
       const items: CalloutRecord[] = [];
       snapshot.forEach((docSnap) => {
-        items.push(docSnap.data() as CalloutRecord);
+        const raw = docSnap.data() as Record<string, unknown>;
+        if ('costCentre' in raw) {
+          const clean = { ...raw };
+          delete clean.costCentre;
+          items.push(clean as unknown as CalloutRecord);
+        } else {
+          items.push(raw as unknown as CalloutRecord);
+        }
       });
       onData(items);
     },
@@ -2040,7 +2066,9 @@ export async function saveCalloutToCloud(
     updatedAt: callout.updatedAt || new Date().toISOString(),
     updatedBy: authorName || (auth.currentUser?.email ? auth.currentUser.email : 'Estates Team'),
     orgId: cid,
-  });
+  }) as Record<string, unknown>;
+  delete payload.costCentre;
+  payload.costCentre = deleteField();
   try {
     await setDoc(docRef, payload, { merge: true });
   } catch (error) {
@@ -2078,7 +2106,9 @@ export async function seedCalloutsToCloud(
         updatedAt: c.updatedAt || new Date().toISOString(),
         updatedBy: authorName || (auth.currentUser?.email ? auth.currentUser.email : 'Estates Team'),
         orgId: cid,
-      });
+      }) as Record<string, unknown>;
+      delete payload.costCentre;
+      payload.costCentre = deleteField();
       batch.set(docRef, payload, { merge: true });
     }
     try {
@@ -2097,7 +2127,14 @@ export async function fetchCalloutsFromCloud(companyId?: string): Promise<Callou
     );
     const items: CalloutRecord[] = [];
     snapshot.forEach((docSnap) => {
-      items.push(docSnap.data() as CalloutRecord);
+      const raw = docSnap.data() as Record<string, unknown>;
+      if ('costCentre' in raw) {
+        const clean = { ...raw };
+        delete clean.costCentre;
+        items.push(clean as unknown as CalloutRecord);
+      } else {
+        items.push(raw as unknown as CalloutRecord);
+      }
     });
     return items;
   } catch (error) {

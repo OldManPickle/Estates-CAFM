@@ -907,12 +907,6 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
                             {asset.assetGroup || 'PHYSICAL'}
                           </span>
                         )}
-                        
-                        {asset.costCentre && (
-                          <span className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">
-                            · {asset.costCentre}
-                          </span>
-                        )}
                       </div>
                     </td>
 
@@ -1036,6 +1030,7 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           id={`qr-asset-${asset.id}`}
+                          type="button"
                           onClick={() => {
                             if (onOpenQRSticker) {
                               onOpenQRSticker(asset);
@@ -1043,10 +1038,11 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
                               onOpenPassport(asset);
                             }
                           }}
-                          className="p-1.5 text-slate-600 dark:text-slate-300 hover:text-blue-900 dark:hover:text-blue-300 bg-white dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/60 rounded border border-slate-200 dark:border-slate-700 transition-colors shadow-2xs cursor-pointer"
-                          title={`Generate QR Code Tag Sticker & View Mobile Passport for ${asset.assetCode}`}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50/70 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-900/60 rounded border border-teal-200 dark:border-teal-800/80 transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
+                          title={`Generate Branded Fault-Reporting QR Sticker for ${asset.assetCode}`}
                         >
                           <QrCode className="w-3.5 h-3.5" />
+                          <span className="hidden xl:inline">Generate QR</span>
                         </button>
 
                         <button
