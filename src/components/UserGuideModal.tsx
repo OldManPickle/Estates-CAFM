@@ -33,6 +33,10 @@ import {
   ChevronLeft,
   ChevronRight,
   SunMoon,
+  LayoutDashboard,
+  Database,
+  Link2,
+  Compass,
 } from 'lucide-react';
 
 interface UserGuideModalProps {
@@ -64,17 +68,17 @@ const GUIDE_SECTIONS: GuideSectionDef[] = [
   {
     id: 'overview',
     number: '01',
-    title: 'Quick Start & Navigation',
+    title: 'Quick Start, Home & Navigation',
     shortTitle: 'Quick Start',
-    keywords: 'overview navigation header register ppm callouts my jobs more menu dark mode tour pin workspace jam college explain',
+    keywords: 'overview navigation header home daily work hub register ppm callouts my jobs more menu data hub dark mode floating tab guided tour 8 step pin workspace jam college live demo explain',
     icon: Shield,
   },
   {
     id: 'assets',
     number: '02',
-    title: 'Asset Register, Bulk Edits & QR Stickers',
+    title: 'Asset Register, Maintenance History & QR Stickers',
     shortTitle: 'Asset Register',
-    keywords: 'asset new add commission filter bulk batch edit clone delete qr sticker passport plant room',
+    keywords: 'asset new add commission filter bulk batch edit clone delete qr sticker card passport maintenance history completion log audit trail callout badge plant room',
     icon: Layers,
   },
   {
@@ -83,15 +87,14 @@ const GUIDE_SECTIONS: GuideSectionDef[] = [
     title: 'Visual Monthly PPM Schedule & Servicing Companies',
     shortTitle: 'PPM Schedule',
     keywords: 'ppm monthly schedule servicing companies stacked bar chart overdue statutory unassigned major annual contractor board calendar grid day detail 12 month matrix brief email sign off advance',
-    isNew: true,
     icon: CalendarRange,
   },
   {
     id: 'callouts_jobs',
     number: '04',
-    title: 'Reactive Callouts & My Jobs Kanban Board',
+    title: 'Callouts, Asset Audit Trail, QR Portals & My Jobs',
     shortTitle: 'Callouts & My Jobs',
-    keywords: 'callout reactive breakdown defect fault my jobs private kanban board aware started ongoing completed drag drop personal',
+    keywords: 'callout reactive breakdown defect fault clickable asset code audit trail maintenance history completion log asset card qr portal sticker studio public inbox my jobs private kanban board aware started ongoing completed drag drop personal analytics',
     isNew: true,
     icon: ClipboardList,
   },
@@ -106,9 +109,10 @@ const GUIDE_SECTIONS: GuideSectionDef[] = [
   {
     id: 'ingestion_exports',
     number: '06',
-    title: 'Importing Data, 1-Click Undo & Compliance Exports',
-    shortTitle: 'Import & Exports',
-    keywords: 'import excel csv ingestion ppm schedule contractors undo rollback export 52 week matrix pdf audit report qr sheet',
+    title: 'Data Hub: Smart Ingestion, 1-Click Undo & Compliance Packs',
+    shortTitle: 'Data Hub & Exports',
+    keywords: 'data hub menu import excel csv ingestion column mapping smart merge asset code validation template ppm schedule contractors callouts undo rollback export scoped filtered selected statutory pack overdue compliance pack 52 week matrix pdf audit report qr sheet',
+    isNew: true,
     icon: UploadCloud,
   },
   {
@@ -116,7 +120,7 @@ const GUIDE_SECTIONS: GuideSectionDef[] = [
     number: '07',
     title: 'Change Log, Team Access & Cloud Backups',
     shortTitle: 'Access & Backups',
-    keywords: 'change log audit trail users pin role admin super admin companies workspace cloud sync firebase snapshot backup restore selective disaster recovery offline',
+    keywords: 'change log audit trail per asset history users pin role admin super admin companies workspace jam college live demo cloud sync firebase snapshot backup restore selective disaster recovery offline',
     icon: CloudDownload,
   },
   {
@@ -124,7 +128,7 @@ const GUIDE_SECTIONS: GuideSectionDef[] = [
     number: '08',
     title: 'Quick Answers & Troubleshooting',
     shortTitle: 'Quick Answers',
-    keywords: 'troubleshooting faq help missing assets filters undo qr sticker hotline dark mode print binder my jobs private',
+    keywords: 'troubleshooting faq help missing assets filters clickable asset code callout history smart merge duplicates floating tab guided tour undo qr sticker hotline dark mode print binder my jobs private',
     icon: HelpCircle,
   },
 ];
@@ -200,7 +204,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
             </div>
             <div className="min-w-0">
               <div className="text-[11px] font-mono text-blue-300 truncate">
-                SOP-EST-2026-V4 · JAM College Estates CAFM
+                SOP-EST-2026-V5 · JAM College Estates CAFM
               </div>
               <h2
                 id="user-guide-title"
@@ -265,7 +269,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search any task (e.g. PPM calendar, Kanban, callout, QR, undo, backup)..."
+                placeholder="Search any task (e.g. Home, Data Hub, smart merge, callout history, QR portal, tour, backup)..."
                 className="w-full pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-600 text-slate-800 dark:text-slate-100 placeholder:text-slate-400"
               />
               {searchQuery && (
@@ -359,7 +363,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                   Section 01 · Getting Oriented
                 </div>
                 <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">
-                  Quick Start &amp; Navigation
+                  Quick Start, Home Command &amp; Navigation
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   Everything you need to know—and explain to a new colleague—in under a minute.
@@ -373,34 +377,48 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                   <span>30-Second Script: How to explain the whole app to a new starter</span>
                 </div>
                 <p className="text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
-                  &ldquo;There are four main tabs at the top. <strong>Register</strong> lists every
-                  machine on site. <strong>PPM Schedule</strong> shows what maintenance is due each
-                  month and lets you sign jobs off. <strong>Callouts</strong> tracks shared
-                  breakdowns, and <strong>My Jobs</strong> is your own private to-do board. Reports,
-                  Contractors, Change Log, and Admin sit neatly under <strong>More</strong>.&rdquo;
+                  &ldquo;There are five main tabs at the top. <strong>Home</strong> is your morning
+                  command dashboard and Daily Work Hub. <strong>Register</strong> lists every
+                  machine on site with its full maintenance &amp; callout history.{' '}
+                  <strong>PPM Schedule</strong> shows what servicing is due each month.{' '}
+                  <strong>Callouts</strong> tracks shared breakdowns linked straight to each asset
+                  card, and <strong>My Jobs</strong> is your private to-do board. Reports,
+                  Contractors, Change Log, and Admin sit under <strong>More</strong>, while all
+                  imports and compliance exports live in the <strong>Data ▾</strong> menu and{' '}
+                  <strong>Data Hub</strong>.&rdquo;
                 </p>
               </div>
 
-              {/* 4 Main Tabs */}
+              {/* 5 Main Tabs */}
               <div className="space-y-2.5">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                  The 4 Main Workspace Tabs
+                  The 5 Main Workspace Tabs
                 </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                  <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
+                    <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                      <LayoutDashboard className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                      <span>1. Home</span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                      Live compliance ring, building health, <strong>Daily Work Hub</strong>, open callouts, and 24/7 hotlines.
+                    </p>
+                  </div>
+
                   <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
                     <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
                       <TableProperties className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                      <span>1. Register</span>
+                      <span>2. Register</span>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      Search, filter, add, bulk-edit, and print QR stickers for every piece of plant.
+                      Search, filter, bulk-edit, print QR stickers, and inspect each asset&apos;s Maintenance History.
                     </p>
                   </div>
 
                   <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
                     <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
                       <CalendarRange className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                      <span>2. PPM Schedule</span>
+                      <span>3. PPM Schedule</span>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400">
                       Visual 12-month bar chart, urgency triage, Contractor Board, Calendar &amp; Matrix.
@@ -410,20 +428,20 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                   <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
                     <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
                       <PhoneCall className="w-4 h-4 text-rose-500" />
-                      <span>3. Callouts</span>
+                      <span>4. Callouts</span>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      Shared breakdown &amp; defect log with a live red counter of open jobs in the header.
+                      Shared breakdown log with clickable asset codes, audit trail links, and QR Portals.
                     </p>
                   </div>
 
                   <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
                     <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
                       <ClipboardList className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                      <span>4. My Jobs</span>
+                      <span>5. My Jobs</span>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      Your private 4-column drag-and-drop Kanban board synced only to your account.
+                      Private 4-column Kanban board &amp; progress analytics synced only to your account.
                     </p>
                   </div>
                 </div>
@@ -438,8 +456,8 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                   <ul className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
                     <li>• <strong>Risk &amp; Compliance:</strong> KPIs, quarterly trends &amp; BSRIA Risk × Building heatmap.</li>
                     <li>• <strong>Contractors:</strong> Approved vendors, 24/7 emergency phone lines &amp; SLAs.</li>
-                    <li>• <strong>Change Log:</strong> Shared audit history of edits and sign-offs.</li>
-                    <li>• <strong>Users / Companies:</strong> Team PINs, roles &amp; JAM College workspace admin.</li>
+                    <li>• <strong>Change Log:</strong> Shared audit history of edits, sign-offs, and imports.</li>
+                    <li>• <strong>Users / Companies:</strong> Team PINs, roles &amp; multi-company workspace admin.</li>
                   </ul>
                 </div>
 
@@ -449,10 +467,23 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                   </h4>
                   <ul className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
                     <li>• <strong>+ New Asset:</strong> Quickly commission a single new piece of equipment.</li>
-                    <li>• <strong>Data ▾:</strong> Import Excel files, export reports, print QR sheets, or open Backups.</li>
-                    <li>• <strong>Standards / SOP / Tour:</strong> Rules guide, this manual, and the 6-step walkthrough.</li>
+                    <li>• <strong>Data ▾ (2-Column Menu &amp; Data Hub):</strong> Smart Data Ingestion (column mapping, merge, templates) on the left; Scoped Exports, Statutory/Overdue Compliance Packs, QR Sheets &amp; Backups on the right.</li>
+                    <li>• <strong>Standards / SOP / Tour:</strong> Rules guide, this manual, and the <strong>8-step interactive Floating Tab Guided Tour</strong>.</li>
                     <li>• <strong>Sun / Moon Icon:</strong> Switch cleanly between Light Mode and Dark Mode anytime.</li>
                   </ul>
+                </div>
+              </div>
+
+              {/* Interactive Floating Tab Guided Tour Callout */}
+              <div className="p-4 rounded-lg border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20 flex items-start gap-3">
+                <Compass className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <div className="text-xs font-bold text-indigo-950 dark:text-indigo-200">
+                    Interactive 8-Step Guided Tour (Floating Tab — Never Covers the Site)
+                  </div>
+                  <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
+                    Click <strong>Tour</strong> in the header (or launch the <strong>JAM College Live Demo</strong> using the full estate dataset) to open a compact bottom-docked <strong>floating tab</strong>. Step forward or back directly from the tab, dock it Left or Right, expand the corner drawer for full tips, or click any <strong>Try It Live</strong> button—the tab automatically minimizes out of your way so you can interact with real screens and modals unobstructed.
+                  </p>
                 </div>
               </div>
             </section>
@@ -468,10 +499,10 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                   Section 02 · Register Tab
                 </div>
                 <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">
-                  Asset Register, Bulk Edits &amp; QR Stickers
+                  Asset Register, Maintenance History &amp; QR Stickers
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Adding plant, filtering in seconds, updating dozens of items at once, and tagging machinery.
+                  Adding plant, filtering in seconds, updating dozens of items at once, and inspecting full per-asset audit trails.
                 </p>
               </div>
 
@@ -552,6 +583,22 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                     </p>
                   </div>
                 </div>
+              </div>
+
+              {/* 2.3 Asset Card & Unified Maintenance History */}
+              <div className="p-4 rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50/40 dark:bg-blue-950/20 space-y-2.5">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-blue-950 dark:text-blue-200 flex items-center gap-1.5">
+                  <History className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                  2.3 Asset Card (Passport) &amp; Maintenance History &amp; Completion Log
+                </h4>
+                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                  Every asset maintains its own unified lifetime audit trail combining planned servicing and reactive callouts:
+                </p>
+                <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+                  <li>• <strong>Register Callout Badges:</strong> Assets with reactive breakdowns show a clickable callout counter right in the table row—click it to jump straight into that asset&apos;s audit log.</li>
+                  <li>• <strong>Asset Card (QR Passport):</strong> Click any Asset Code (or scan its plant-room QR sticker) to inspect live compliance status, contractor details, and the <strong>Reactive Callout Audit Trail</strong>.</li>
+                  <li>• <strong>Asset Maintenance History &amp; Completion Log (Tab 5):</strong> Open an asset&apos;s Maintenance Log tab to view a single chronological timeline of <strong>PPM Sign-Offs</strong> and <strong>Reactive Callouts</strong>, with quick filters for <em>All</em>, <em>Callouts</em>, and <em>PPM</em>.</li>
+                </ul>
               </div>
             </section>
           )}
@@ -686,10 +733,10 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                   Section 04 · Callouts &amp; My Jobs Tabs · Everyday Operations
                 </div>
                 <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">
-                  Reactive Callouts &amp; My Jobs Private Kanban Board
+                  Reactive Callouts, Asset Audit Trail, QR Portals &amp; My Jobs
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Keeping team-wide breakdowns transparent while giving every engineer a clean private workspace.
+                  Every breakdown automatically connects to its asset card and maintenance log, while every engineer keeps a private Kanban board.
                 </p>
               </div>
 
@@ -711,9 +758,9 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                     its status.
                   </p>
                   <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400 pt-1">
-                    <li>• Link the fault directly to the broken Asset and Servicing Company.</li>
-                    <li>• Open callouts show a live red badge count right in the top header.</li>
-                    <li>• Close with resolution notes to build an automatic repair history.</li>
+                    <li>• <strong>Universal Asset Linking:</strong> Every callout in every company is linked by default to a real asset in that workspace&apos;s register.</li>
+                    <li>• <strong>Live Open Counter:</strong> Open callouts show a live red badge count right in the top header and Home Overview.</li>
+                    <li>• <strong>QR Portals &amp; Sticker Studio:</strong> Switch to <em>QR Portals &amp; Stickers</em> inside Callouts to print public fault-reporting stickers whose submissions land in an inbox ready to dispatch as linked callouts.</li>
                   </ul>
                 </div>
 
@@ -733,9 +780,35 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                   </p>
                   <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-400 pt-1">
                     <li>• Strictly private—only your signed-in account can view or edit your board.</li>
-                    <li>• Syncs automatically to the cloud across your desktop and phone/tablet.</li>
-                    <li>• Shows your active open count right on the <strong>My Jobs</strong> tab.</li>
+                    <li>• Includes a visual <strong>My Jobs Progress Breakdown</strong> dashboard and syncs across desktop and mobile.</li>
+                    <li>• Shows your active open count right on the <strong>My Jobs</strong> tab and <strong>Daily Work Hub</strong>.</li>
                   </ul>
+                </div>
+              </div>
+
+              {/* Callout-to-Asset Click-Through Audit Trail */}
+              <div className="p-4 rounded-lg border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20 space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-indigo-950 dark:text-indigo-200">
+                  <Link2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                  <span>Connected Callout &harr; Asset Audit Trail (Default Across All Companies)</span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-700 dark:text-slate-300">
+                  <div className="p-3 rounded-md bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
+                    <div className="font-bold text-slate-900 dark:text-white">
+                      Click any Asset Code &rarr; Opens Asset Card
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                      In the Callout Table, Callout Cards, Callout Detail Slip, Home Overview, or Daily Work Hub, click any blue <strong>Asset Code</strong> pill to immediately open that machine&apos;s <strong>Asset Card (Passport)</strong>.
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-md bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
+                    <div className="font-bold text-slate-900 dark:text-white">
+                      Click Callout Ref / History &rarr; Opens Maintenance Log
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                      Click the <strong>History</strong> button on any callout (or a callout badge in the Register) to jump directly into that asset&apos;s <strong>Asset Maintenance History &amp; Completion Log</strong> with that callout highlighted in context alongside its PPM history.
+                    </p>
+                  </div>
                 </div>
               </div>
 
@@ -823,19 +896,19 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
           )}
 
           {/* ============================================================== */}
-          {/* SECTION 06: IMPORTING DATA, 1-CLICK UNDO & EXPORTS             */}
+          {/* SECTION 06: DATA HUB, SMART INGESTION & COMPLIANCE EXPORTS     */}
           {/* ============================================================== */}
           {shouldShow('ingestion_exports') && (
             <section id="sop-section-6" className="space-y-5 pb-8 border-b border-slate-200 dark:border-slate-800 last:border-b-0">
               <div>
                 <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
-                  Section 06 · Data ▾ Menu · Spreadsheets &amp; Reports
+                  Section 06 · Data ▾ 2-Column Menu &amp; Full Data Hub
                 </div>
                 <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">
-                  Importing Data, 1-Click Undo &amp; Compliance Exports
+                  Data Hub: Smart Ingestion, 1-Click Undo &amp; Compliance Packs
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Bring in Excel files safely, reverse mistakes in one click, and generate audit-ready reports.
+                  Bring in any spreadsheet cleanly with column mapping and smart merge, reverse mistakes in one click, and generate scoped audit-ready exports.
                 </p>
               </div>
 
@@ -843,25 +916,30 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                 <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-2">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
                     <UploadCloud className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                    3 Types of Excel Imports (Data ▾)
+                    Left Column: Data Ingestion (Data ▾ / Data Hub)
                   </h4>
                   <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
-                    <li>• <strong>Import Asset Register (.xlsx):</strong> Replace the whole register or Append new plant rows.</li>
-                    <li>• <strong>Import PPM Schedule (SFG20):</strong> Bulk-update service frequencies and due dates from a schedule sheet.</li>
-                    <li>• <strong>Import Contractors:</strong> Merge, Append, or Replace vendor contacts without duplicates.</li>
+                    <li>• <strong>Interactive Column Mapping:</strong> Upload any Excel (.xlsx) or CSV file and map its columns visually to standard CAFM fields—no rigid template required.</li>
+                    <li>• <strong>Smart Merge by Asset Code:</strong> Choose <em>Smart Merge</em> (updates matching Asset Codes &amp; adds new rows with zero duplicates), <em>Append</em>, or <em>Replace</em>.</li>
+                    <li>• <strong>Row-by-Row Validation Preview:</strong> Review and fix missing codes, dates, or invalid statuses inline before anything is committed.</li>
+                    <li>• <strong>CAFM Templates, PPM &amp; Contractors:</strong> Download clean Excel/CSV starter templates, bulk-update SFG20 PPM schedules, or merge Contractors &amp; Callouts.</li>
                   </ul>
                 </div>
 
-                <div className="p-4 rounded-lg border border-sky-200 dark:border-sky-900/70 bg-sky-50/60 dark:bg-sky-950/30 space-y-2">
+                <div className="p-4 rounded-lg border border-sky-200 dark:border-sky-900/70 bg-sky-50/60 dark:bg-sky-950/30 space-y-2.5">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-sky-900 dark:text-sky-300 flex items-center gap-1.5">
                     <RotateCcw className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                    Safety Net: 1-Click Undo Rollback
+                    Safety Net: 1-Click Undo &amp; Full Data Hub
                   </h4>
                   <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                    Uploaded the wrong spreadsheet? Immediately click the <strong>Undo</strong>{' '}
-                    button on the banner at the top of the screen. The app instantly restores your
-                    exact pre-import data both locally and in the cloud—and logs the rollback in
-                    the Change Log.
+                    Uploaded the wrong spreadsheet? Immediately click <strong>Undo</strong> on the
+                    top notice banner. The app restores your exact pre-import data locally and in
+                    the cloud—and logs the rollback in the Change Log.
+                  </p>
+                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                    Need to run several imports or downloads together? Click{' '}
+                    <strong>Open Full Data Hub</strong> at the bottom of the wide{' '}
+                    <strong>Data ▾</strong> menu for a dedicated full-screen workspace.
                   </p>
                 </div>
               </div>
@@ -869,37 +947,47 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
               {/* Export Cards */}
               <div className="space-y-2.5">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <FileCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  Exports &amp; Reports (Under Data ▾ &rarr; Export &amp; Reports)
+                  <Database className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  Right Column: Export &amp; Reports (Scoped Exports &amp; Compliance Packs)
                 </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                   <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50">
                     <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <CalendarRange className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
-                      52-Week PPM Matrix (.xlsx)
+                      <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      Scoped Asset Exports
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
-                      Full annual week-by-week statutory maintenance plan workbook.
+                      Export <strong>All</strong>, <strong>Filtered</strong>, or <strong>Selected</strong> assets as styled Excel (.xlsx) or raw CSV—plus direct <strong>Contractors</strong> and <strong>Callouts</strong> sheets.
                     </p>
                   </div>
 
                   <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50">
                     <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                      Excel (.xlsx) &amp; Raw CSV
+                      <FileCheck className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                      One-Click Compliance Packs
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
-                      Styled spreadsheet or raw CSV respecting your currently active table filters.
+                      Instantly generate a <strong>Statutory SFG20 Pack</strong> or <strong>Overdue / Due &le;30d Pack</strong> in Excel, CSV, or PDF for audits and governor meetings.
+                    </p>
+                  </div>
+
+                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50">
+                    <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <CalendarRange className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                      52-Week PPM Matrix
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                      Full annual week-by-week statutory maintenance plan workbook formatted for contractors.
                     </p>
                   </div>
 
                   <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50">
                     <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                       <FileText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                      PDF Audit Report &amp; QR Sheet
+                      PDF Report &amp; QR Sheets
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
-                      Formal PDF report for governors/insurers plus printable plant-room QR labels.
+                      Formal PDF compliance report for insurers plus printable A4 plant-room QR label sheets.
                     </p>
                   </div>
                 </div>
@@ -931,9 +1019,9 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                     Shared Change Log &amp; Team Access
                   </h4>
                   <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
-                    <li>• <strong>Change Log (More ▾):</strong> Records who added, edited, signed off, or imported records with exact timestamps.</li>
+                    <li>• <strong>Estate Change Log &amp; Per-Asset History:</strong> Shared Change Log (More ▾) records every edit, sign-off, and import, while each asset&apos;s Maintenance History tab keeps its complete PPM &amp; Callout audit trail.</li>
                     <li>• <strong>Users &amp; 6-Digit PINs (More &rarr; Users):</strong> Company Admins manage team roles and quick plant-room PIN access.</li>
-                    <li>• <strong>Workspaces (JAM College):</strong> Super Admins can manage multiple isolated company workspaces from <strong>More &rarr; Companies</strong>.</li>
+                    <li>• <strong>Multi-Company Workspaces &amp; Live Demo:</strong> Super Admins isolate each company&apos;s register, contractors, and callouts under <strong>More &rarr; Companies</strong>, while the JAM College Interactive Live Demo lets new staff safely explore the full estate dataset.</li>
                   </ul>
                 </div>
 
@@ -1032,12 +1120,39 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                 </div>
 
                 <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
+                  <div className="font-bold text-slate-900 dark:text-white">
+                    How do I jump from a Callout to its Asset Card or full repair history?
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    Click any blue <strong>Asset Code</strong> in Callouts, Home Overview, or Daily Work Hub to open the <strong>Asset Card</strong>. Click the callout&apos;s <strong>History</strong> button (or its badge in the Register) to jump directly into that asset&apos;s <strong>Asset Maintenance History &amp; Completion Log</strong>.
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
+                  <div className="font-bold text-slate-900 dark:text-white">
+                    How do I update an existing register from Excel without creating duplicates?
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    Open <strong>Data &rarr; Data Ingestion</strong> (or <strong>Open Full Data Hub</strong>), map your columns, and select <strong>Smart Merge by Asset Code</strong>. Matching assets update in place while new codes are appended cleanly.
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
+                  <div className="font-bold text-slate-900 dark:text-white">
+                    How do I move or minimize the Guided Tour so it doesn&apos;t get in the way?
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    The Guided Tour opens as a compact bottom <strong>floating tab</strong>. Use the Left/Right dock button to move corners, click the tab to expand or collapse details, or hit any <strong>Try It Live</strong> button—it automatically collapses while you interact with the live screen.
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
                   <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                     <SunMoon className="w-3.5 h-3.5 text-amber-500" />
                     How do I switch between Light and Dark Mode?
                   </div>
                   <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                    Click the Sun / Moon icon in the top-right header. Every screen, filter bar, calendar, and guide remembers your preference.
+                    Click the Sun / Moon icon in the top-right header. Every screen, filter bar, calendar, Data Hub, and guide remembers your preference.
                   </p>
                 </div>
               </div>
@@ -1095,7 +1210,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
             ) : (
               <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-[11px]">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>JAM College Estates SOP · Version 4.0</span>
+                <span>JAM College Estates SOP · Version 5.0</span>
               </div>
             )}
           </div>

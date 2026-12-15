@@ -742,7 +742,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                     Test every section hands-on before you ever talk to anyone.
                   </h2>
                   <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                    Start at Step 01 on the JAM College Home dashboard or jump straight into any of the 8 guided sections below. Try signing off PPMs, moving Kanban jobs, logging callouts, and exporting real compliance reports.
+                    Start at Step 01 on the JAM College Home dashboard or jump straight into any of the 8 guided sections below. Try signing off PPMs, opening callout asset cards and maintenance history logs, moving Kanban jobs, and exporting real compliance reports.
                   </p>
                 </div>
 

@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { AssetItem, SFG20Tier, BSRIARisk, PPMFrequency, AssetStatus, MaintenanceLogEntry, ContractorSupplier } from '../types';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { AssetItem, SFG20Tier, BSRIARisk, PPMFrequency, AssetStatus, MaintenanceLogEntry, ContractorSupplier, CalloutRecord } from '../types';
 import { STANDARD_ASSET_SYSTEMS, toNaturalLanguageSystem, getSystemCoverage, isUnassignedBuilding } from '../utils/assetSystems';
 import { SFG20_CODES, getSFG20Meaning, getSFG20Code, formatSFG20Label, inferSFG20Frequency, getSFG20FrequencyExplanation } from '../utils/sfg20Codes';
 import { ConfirmationDialog } from './ConfirmationDialog';
 import { findMatchingContractor, doesAssetMatchContractor } from '../utils/storage';
+import { getCalloutsForAsset } from '../utils/calloutAssetLink';
 import { 
   X, 
   Calendar, 
@@ -33,8 +34,14 @@ import {
   Copy,
   Building2,
   PhoneCall,
-  Phone
+  Phone,
+  Eye,
+  Edit3,
+  Package,
+  ShieldCheck
 } from 'lucide-react';
+
+export type AssetEditTab = 'details' | 'ppm' | 'compliance' | 'cloc' | 'logs';
 
 interface AssetEditWindowModalProps {
   asset: AssetItem | null;
@@ -49,6 +56,12 @@ interface AssetEditWindowModalProps {
   onCloneAsset?: (asset: AssetItem) => void;
   contractors?: ContractorSupplier[];
   existingAssets?: AssetItem[];
+  callouts?: CalloutRecord[];
+  initialTab?: AssetEditTab;
+  highlightedCalloutId?: string | null;
+  onOpenCalloutDetail?: (callout: CalloutRecord) => void;
+  onOpenUpdateCallout?: (callout: CalloutRecord) => void;
+  onLogNewCallout?: (asset: AssetItem) => void;
 }
 
 const DEFAULT_EMPTY_ASSET: AssetItem = {
@@ -83,9 +96,16 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
   onCloneAsset,
   contractors = [],
   existingAssets = [],
+  callouts = [],
+  initialTab = 'details',
+  highlightedCalloutId = null,
+  onOpenCalloutDetail,
+  onOpenUpdateCallout,
+  onLogNewCallout,
 }) => {
   const [formData, setFormData] = useState<AssetItem>(() => asset ? { ...asset } : { ...DEFAULT_EMPTY_ASSET });
-  const [activeTab, setActiveTab] = useState<'details' | 'ppm' | 'compliance' | 'cloc' | 'logs'>('details');
+  const [activeTab, setActiveTab] = useState<AssetEditTab>(initialTab);
+  const [historyFilter, setHistoryFilter] = useState<'all' | 'callouts' | 'ppm'>('all');
   const [isMaximized, setIsMaximized] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -93,6 +113,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
   const [isCustomBuilding, setIsCustomBuilding] = useState<boolean>(false);
   const [isCustomSystem, setIsCustomSystem] = useState<boolean>(false);
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState<boolean>(false);
+  const highlightedCalloutRef = useRef<HTMLDivElement | null>(null);
 
   // New Maintenance Log Entry Draft State
   const [newLogDate, setNewLogDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
@@ -109,7 +130,8 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
         ...asset,
         assetSystem: toNaturalLanguageSystem(asset.assetSystem),
       });
-      setActiveTab('details');
+      setActiveTab(initialTab || 'details');
+      setHistoryFilter('all');
       setSaveSuccess(false);
       setShowDeleteConfirm(false);
       setDeletingLogId(null);
@@ -123,7 +145,16 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
       setSyncLastCompletedDate(true);
       setLogValidationErr('');
     }
-  }, [asset]);
+  }, [asset, initialTab]);
+
+  useEffect(() => {
+    if (isOpen && activeTab === 'logs' && highlightedCalloutId && highlightedCalloutRef.current) {
+      const timer = setTimeout(() => {
+        highlightedCalloutRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen, activeTab, highlightedCalloutId]);
 
   const handleChange = (field: keyof AssetItem, value: any) => {
     setFormData((prev) => ({
@@ -262,7 +293,54 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
     toNaturalLanguageSystem(formData.assetSystem)
   ].filter(Boolean))).sort();
 
+  const assetCallouts = useMemo(() => {
+    return getCalloutsForAsset(
+      { id: formData.id, assetCode: formData.assetCode },
+      callouts,
+      existingAssets
+    );
+  }, [callouts, formData.id, formData.assetCode, existingAssets]);
+
+  const openCalloutsCount = useMemo(
+    () => assetCallouts.filter((c) => c.status === 'active' || c.status === 'ongoing').length,
+    [assetCallouts]
+  );
+
   const logCount = formData.maintenanceLogs?.length || 0;
+  const totalAuditCount = logCount + assetCallouts.length;
+
+  const unifiedAuditTimeline = useMemo(() => {
+    type AuditTimelineItem =
+      | { kind: 'ppm'; sortTime: number; log: MaintenanceLogEntry; index: number }
+      | { kind: 'callout'; sortTime: number; callout: CalloutRecord };
+
+    const items: AuditTimelineItem[] = [];
+
+    if (historyFilter === 'all' || historyFilter === 'ppm') {
+      (formData.maintenanceLogs || []).forEach((log, index) => {
+        const ts = new Date(log.createdAt || log.completedDate || 0).getTime();
+        items.push({
+          kind: 'ppm',
+          sortTime: Number.isNaN(ts) ? 0 : ts,
+          log,
+          index,
+        });
+      });
+    }
+
+    if (historyFilter === 'all' || historyFilter === 'callouts') {
+      assetCallouts.forEach((callout) => {
+        const ts = new Date(callout.calloutDateTime || callout.updatedAt || callout.createdAt || 0).getTime();
+        items.push({
+          kind: 'callout',
+          sortTime: Number.isNaN(ts) ? 0 : ts,
+          callout,
+        });
+      });
+    }
+
+    return items.sort((a, b) => b.sortTime - a.sortTime);
+  }, [formData.maintenanceLogs, assetCallouts, historyFilter]);
 
   const todayStr = new Date().toISOString().split('T')[0];
   const in30DaysStr = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
@@ -418,12 +496,18 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
             >
               <History className="w-3.5 h-3.5 shrink-0" />
               <span>5. Maintenance Log</span>
-              {logCount > 0 && (
+              {totalAuditCount > 0 && (
                 <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black shrink-0 ${
                   activeTab === 'logs' ? 'bg-blue-700 dark:bg-blue-500 text-white' : 'bg-blue-200 dark:bg-blue-900/70 text-blue-900 dark:text-blue-200'
                 }`}>
-                  {logCount}
+                  {totalAuditCount}
                 </span>
+              )}
+              {openCalloutsCount > 0 && (
+                <span
+                  className="w-2 h-2 rounded-full bg-rose-500 shrink-0"
+                  title={`${openCalloutsCount} active or ongoing callout${openCalloutsCount === 1 ? '' : 's'}`}
+                />
               )}
             </button>
           </div>
@@ -1214,18 +1298,41 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     Asset Maintenance History &amp; Completion Log
                   </h3>
                   <p className="text-[11px] text-slate-400 dark:text-slate-500 font-bold uppercase mt-0.5">
-                    Audit trail of completed PPMs, inspections, statutory sign-offs, and corrective repairs
+                    Full audit trail of completed PPMs, statutory inspections, and reactive contractor callouts
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700">
-                    Total Records: <strong className="text-slate-800 dark:text-slate-200">{logCount}</strong>
+                    Total Audit Records: <strong className="text-slate-800 dark:text-slate-200">{totalAuditCount}</strong>
                   </span>
+                  {assetCallouts.length > 0 && (
+                    <span className={`text-[11px] font-bold px-2.5 py-1 rounded border ${
+                      openCalloutsCount > 0
+                        ? 'text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800'
+                        : 'text-blue-800 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/50 border-blue-200 dark:border-blue-800'
+                    }`}>
+                      Callouts: <strong>{assetCallouts.length}</strong>
+                      {openCalloutsCount > 0 ? ` (${openCalloutsCount} open)` : ''}
+                    </span>
+                  )}
                   {formData.lastCompletedDate && (
                     <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-1 rounded border border-emerald-200 dark:border-emerald-800">
                       Last Serviced: <strong>{formData.lastCompletedDate}</strong>
                     </span>
+                  )}
+                  {onLogNewCallout && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onLogNewCallout(formData);
+                      }}
+                      className="px-2.5 py-1 text-[11px] font-black uppercase tracking-wider text-rose-700 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 rounded transition-colors inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <PhoneCall className="w-3 h-3" />
+                      <span>Log Callout</span>
+                    </button>
                   )}
                 </div>
               </div>
@@ -1361,28 +1468,278 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
 
               </div>
 
-              {/* Historical Logs List */}
+              {/* Unified Audit Trail: Reactive Callouts + Historical PPM / Service Entries */}
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                     <ClipboardList className="w-4 h-4 text-blue-700 dark:text-blue-400" />
-                    Historical Service Entries ({logCount})
+                    Maintenance &amp; Callout Audit Trail ({unifiedAuditTimeline.length})
                   </h4>
+
+                  <div className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 self-start sm:self-auto">
+                    <button
+                      type="button"
+                      onClick={() => setHistoryFilter('all')}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                        historyFilter === 'all'
+                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      All ({totalAuditCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHistoryFilter('callouts')}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                        historyFilter === 'callouts'
+                          ? 'bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-300 shadow-2xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <PhoneCall className="w-3 h-3" />
+                      <span>Callouts ({assetCallouts.length})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHistoryFilter('ppm')}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                        historyFilter === 'ppm'
+                          ? 'bg-white dark:bg-slate-900 text-blue-800 dark:text-blue-300 shadow-2xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      PPM &amp; Service ({logCount})
+                    </button>
+                  </div>
                 </div>
 
-                {logCount === 0 ? (
+                {unifiedAuditTimeline.length === 0 ? (
                   <div className="p-8 text-center bg-slate-50 dark:bg-slate-800/40 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-lg text-slate-500 dark:text-slate-400 space-y-2">
                     <History className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
                     <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                      No Maintenance Logs Recorded Yet
+                      {historyFilter === 'callouts'
+                        ? 'No Reactive Callouts Logged For This Asset'
+                        : historyFilter === 'ppm'
+                        ? 'No PPM / Service Logs Recorded Yet'
+                        : 'No Maintenance Logs or Callouts Recorded Yet'}
                     </p>
                     <p className="text-[11px] text-slate-400 dark:text-slate-500 max-w-md mx-auto">
-                      Use the form above to add completed PPM tasks, statutory inspection certs, or repair records to this asset&apos;s history.
+                      {historyFilter === 'callouts'
+                        ? 'Any reactive contractor callouts raised against this asset will appear here automatically as a full lifecycle audit trail.'
+                        : 'Use the form above to add completed PPM tasks, statutory inspection certs, or log a reactive contractor callout.'}
                     </p>
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    {(formData.maintenanceLogs || []).map((log, index) => {
+                    {unifiedAuditTimeline.map((entry) => {
+                      if (entry.kind === 'callout') {
+                        const callout = entry.callout;
+                        const isHighlighted = Boolean(highlightedCalloutId && highlightedCalloutId === callout.id);
+                        const calloutDate = new Date(callout.calloutDateTime);
+                        const statusStyles =
+                          callout.status === 'active'
+                            ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-200 border-blue-300 dark:border-blue-800'
+                            : callout.status === 'ongoing'
+                            ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-800'
+                            : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-800';
+                        const priorityStyles =
+                          callout.priority === 'Emergency'
+                            ? 'bg-red-100 dark:bg-red-950/70 text-red-800 dark:text-red-200 border-red-300 dark:border-red-800'
+                            : callout.priority === 'Urgent'
+                            ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-800'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600';
+
+                        return (
+                          <div
+                            key={`callout-audit-${callout.id}`}
+                            ref={isHighlighted ? highlightedCalloutRef : undefined}
+                            className={`rounded-lg p-3.5 transition-all shadow-2xs space-y-2.5 border-2 ${
+                              isHighlighted
+                                ? 'bg-orange-50/70 dark:bg-orange-950/25 border-[#EA580C] dark:border-orange-500 ring-2 ring-orange-500/25'
+                                : callout.status === 'active'
+                                ? 'bg-rose-50/35 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/70'
+                                : callout.status === 'ongoing'
+                                ? 'bg-amber-50/35 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/70'
+                                : 'bg-white dark:bg-slate-800/60 border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            {/* Callout Audit Header */}
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 dark:border-slate-700/80 pb-2">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-800">
+                                  <PhoneCall className="w-3 h-3" />
+                                  Reactive Callout
+                                </span>
+
+                                <span className="font-mono text-xs font-black text-blue-950 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800">
+                                  {callout.referenceNumber}
+                                </span>
+
+                                <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded border ${statusStyles}`}>
+                                  {callout.status === 'active' ? 'Active Dispatched' : callout.status === 'ongoing' ? 'Ongoing Defect' : 'Closed & Resolved'}
+                                </span>
+
+                                <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded border ${priorityStyles}`}>
+                                  {callout.priority}
+                                </span>
+
+                                {isHighlighted && (
+                                  <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-[#EA580C] text-white">
+                                    Selected Callout
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1.5">
+                                {onOpenCalloutDetail && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenCalloutDetail(callout)}
+                                    className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                  >
+                                    <Eye className="w-3 h-3" />
+                                    <span>Full Slip</span>
+                                  </button>
+                                )}
+                                {onOpenUpdateCallout && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenUpdateCallout(callout)}
+                                    className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-blue-800 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                    <span>Update</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Callout Metadata & Defect */}
+                            <div className="space-y-2">
+                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-600 dark:text-slate-400">
+                                <span className="inline-flex items-center gap-1 font-semibold">
+                                  <Calendar className="w-3 h-3 text-slate-400" />
+                                  Dispatched:{' '}
+                                  <strong className="font-mono text-slate-800 dark:text-slate-200">
+                                    {calloutDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}{' '}
+                                    {calloutDate.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                                  </strong>
+                                </span>
+                                <span className="inline-flex items-center gap-1 font-semibold">
+                                  <Building2 className="w-3 h-3 text-slate-400" />
+                                  Contractor:{' '}
+                                  <strong className="text-slate-800 dark:text-slate-200">{callout.contractorName}</strong>
+                                </span>
+                                <span className="inline-flex items-center gap-1 font-semibold">
+                                  <User className="w-3 h-3 text-slate-400" />
+                                  Logged by:{' '}
+                                  <strong className="text-slate-800 dark:text-slate-200">{callout.loggedBy}</strong>
+                                </span>
+                              </div>
+
+                              <div className="text-xs text-slate-800 dark:text-slate-200 font-medium leading-relaxed bg-slate-50/90 dark:bg-slate-900/70 p-2.5 rounded border border-slate-200/80 dark:border-slate-700/80">
+                                <span className="font-black uppercase text-[10px] tracking-wider text-rose-700 dark:text-rose-400 mr-1.5">
+                                  Fault Reported:
+                                </span>
+                                {callout.defectDescription}
+                              </div>
+
+                              {/* Lifecycle Audit Steps */}
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px]">
+                                <div className="p-2.5 rounded bg-white/80 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700/80 space-y-1">
+                                  <div className="font-black uppercase text-[10px] tracking-wider text-blue-800 dark:text-blue-300 flex items-center gap-1">
+                                    <Wrench className="w-3 h-3" />
+                                    <span>Site Attendance &amp; Diagnostic</span>
+                                  </div>
+                                  {callout.contractorAttended ? (
+                                    <>
+                                      <p className="text-slate-700 dark:text-slate-300">
+                                        Engineer: <strong>{callout.attendingEngineerName || 'Contractor Engineer'}</strong>
+                                        {callout.attendedDateTime && (
+                                          <span className="text-slate-400 font-mono ml-1.5">
+                                            ({new Date(callout.attendedDateTime).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })})
+                                          </span>
+                                        )}
+                                      </p>
+                                      {callout.engineerNotes && (
+                                        <p className="text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
+                                          {callout.engineerNotes}
+                                        </p>
+                                      )}
+                                    </>
+                                  ) : (
+                                    <p className="text-slate-500 dark:text-slate-400 italic">
+                                      Awaiting contractor attendance on site.
+                                    </p>
+                                  )}
+                                </div>
+
+                                {callout.status === 'closed' ? (
+                                  <div className="p-2.5 rounded bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/80 space-y-1">
+                                    <div className="font-black uppercase text-[10px] tracking-wider text-emerald-800 dark:text-emerald-300 flex items-center gap-1">
+                                      <ShieldCheck className="w-3 h-3" />
+                                      <span>Resolution &amp; Sign-Off</span>
+                                    </div>
+                                    <p className="text-slate-700 dark:text-slate-300">
+                                      Signed off by: <strong>{callout.signedOffBy || 'Estates Staff'}</strong>
+                                      {callout.resolvedDateTime && (
+                                        <span className="text-slate-500 dark:text-slate-400 font-mono ml-1.5">
+                                          ({new Date(callout.resolvedDateTime).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })})
+                                        </span>
+                                      )}
+                                    </p>
+                                    {callout.resolutionNotes && (
+                                      <p className="text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap">
+                                        {callout.resolutionNotes}
+                                      </p>
+                                    )}
+                                  </div>
+                                ) : callout.status === 'ongoing' ? (
+                                  <div className="p-2.5 rounded bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/80 space-y-1">
+                                    <div className="font-black uppercase text-[10px] tracking-wider text-amber-800 dark:text-amber-300 flex items-center gap-1">
+                                      <Package className="w-3 h-3" />
+                                      <span>Ongoing Follow-Up &amp; Parts</span>
+                                    </div>
+                                    {callout.unresolvedReason && (
+                                      <p className="text-slate-700 dark:text-slate-200">
+                                        <strong>Reason:</strong> {callout.unresolvedReason}
+                                      </p>
+                                    )}
+                                    {callout.partsRequired && (
+                                      <p className="text-amber-900 dark:text-amber-200">
+                                        <strong>Parts:</strong> {callout.partsRequired}
+                                      </p>
+                                    )}
+                                    {callout.temporaryMitigations && (
+                                      <p className="text-slate-600 dark:text-slate-300">
+                                        <strong>Mitigation:</strong> {callout.temporaryMitigations}
+                                      </p>
+                                    )}
+                                    {callout.nextScheduledVisit && (
+                                      <p className="text-blue-700 dark:text-blue-300 font-semibold">
+                                        Return ETA: {new Date(callout.nextScheduledVisit).toLocaleDateString('en-GB')}
+                                      </p>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <div className="p-2.5 rounded bg-blue-50/60 dark:bg-blue-950/25 border border-blue-200/80 dark:border-blue-800/70 space-y-1">
+                                    <div className="font-black uppercase text-[10px] tracking-wider text-blue-800 dark:text-blue-300 flex items-center gap-1">
+                                      <Clock className="w-3 h-3" />
+                                      <span>Dispatch Status</span>
+                                    </div>
+                                    <p className="text-slate-700 dark:text-slate-300">
+                                      Dispatched to <strong>{callout.contractorName}</strong> under <strong>{callout.priority}</strong> SLA.
+                                    </p>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      const { log, index } = entry;
                       const isCurrentLastCompleted = formData.lastCompletedDate === log.completedDate;
                       
                       let badgeColor = 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-600';
@@ -1404,6 +1761,11 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                           {/* Log Header */}
                           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-700/80 pb-2">
                             <div className="flex items-center gap-2 flex-wrap">
+                              <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800">
+                                <CalendarCheck2 className="w-3 h-3" />
+                                PPM / Service Log
+                              </span>
+
                               <span className="font-mono text-xs font-black text-blue-950 dark:text-blue-200 flex items-center gap-1.5 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800">
                                 <Calendar className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
                                 {log.completedDate}
@@ -1434,7 +1796,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleSyncExistingLogDate(log.completedDate)}
-                                  className="text-[10px] font-bold text-blue-700 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300 hover:underline uppercase"
+                                  className="text-[10px] font-bold text-blue-700 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300 hover:underline uppercase cursor-pointer"
                                   title="Set this date as the asset's Last Completed Date"
                                 >
                                   Set as Last Completed
@@ -1447,14 +1809,14 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteLogEntry(log.id)}
-                                    className="text-[10px] font-black text-white bg-red-600 hover:bg-red-700 px-1.5 py-0.5 rounded uppercase"
+                                    className="text-[10px] font-black text-white bg-red-600 hover:bg-red-700 px-1.5 py-0.5 rounded uppercase cursor-pointer"
                                   >
                                     Yes
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setDeletingLogId(null)}
-                                    className="text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white px-1 py-0.5 uppercase"
+                                    className="text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white px-1 py-0.5 uppercase cursor-pointer"
                                   >
                                     No
                                   </button>
@@ -1463,7 +1825,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setDeletingLogId(log.id)}
-                                  className="text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-red-400 p-1 rounded transition-colors"
+                                  className="text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-red-400 p-1 rounded transition-colors cursor-pointer"
                                   title="Delete log entry"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />

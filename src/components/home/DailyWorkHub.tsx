@@ -31,6 +31,7 @@ import type {
   PersonalJobStage,
 } from '../../types';
 import { formatDateUk } from '../ppm/ppmScheduleTypes';
+import { buildAssetLookupIndex, findAssetForCallout } from '../../utils/calloutAssetLink';
 
 export interface DailyWorkHubProps {
   assets: AssetItem[];
@@ -178,10 +179,14 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
     const items: UnifiedWorkItem[] = [];
 
     // 1. Open Reactive Callouts (highest urgency)
+    const hubAssetIndex = buildAssetLookupIndex(assets);
     for (const c of callouts) {
       if (c.status === 'closed') continue;
       const bldg = c.building?.trim() || 'General Campus';
       if (selectedBuilding !== 'ALL' && bldg !== selectedBuilding) continue;
+
+      const linkedAsset = findAssetForCallout(c, hubAssetIndex, { allowFallback: true }) || undefined;
+      const displayAssetCode = linkedAsset?.assetCode || c.assetCode || 'Site Fault';
 
       const urgencyScore =
         c.priority === 'Emergency' ? 10 : c.priority === 'Urgent' ? 25 : 55;
@@ -205,13 +210,13 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
       items.push({
         key: `callout:${c.id}`,
         kind: 'callout',
-        title: c.defectDescription || c.assetDescription || 'Reactive Maintenance Callout',
-        subtitle: `${c.referenceNumber} · ${c.assetCode || 'Site Fault'}`,
+        title: c.defectDescription || linkedAsset?.assetDescription || c.assetDescription || 'Reactive Maintenance Callout',
+        subtitle: `${c.referenceNumber} · ${displayAssetCode}`,
         typeLabel: 'Reactive Callout',
         urgencyLabel: `${c.priority} · ${c.status === 'ongoing' ? 'In Progress' : 'Open'}`,
         urgencyTone: tone,
         building: bldg,
-        location: c.location || c.assetDescription || 'See callout details',
+        location: c.location || linkedAsset?.location || c.assetDescription || 'See callout details',
         ownerLabel: c.contractorName || 'In-House Estates',
         ownerPhone:
           c.contractorPhone ||
@@ -234,6 +239,7 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
         stepIndex,
         stepLabels: ['Logged', 'In Progress', 'Resolved'],
         sortScore: urgencyScore,
+        asset: linkedAsset,
         callout: c,
       });
     }
@@ -1086,6 +1092,17 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
                         >
                           <Play className="w-3.5 h-3.5" />
                           <span>Mark In Progress</span>
+                        </button>
+                      )}
+                      {activeItem.asset && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenAssetPassport(activeItem.asset!)}
+                          className="h-10 inline-flex items-center gap-1.5 px-3.5 rounded-lg text-xs font-semibold text-blue-800 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors cursor-pointer whitespace-nowrap"
+                          title={`Open Asset Card for ${activeItem.asset.assetCode}`}
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span className="font-mono">{activeItem.asset.assetCode}</span>
                         </button>
                       )}
                       <button

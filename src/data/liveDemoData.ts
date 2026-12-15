@@ -21,6 +21,7 @@ import {
   loadCachedJamDemoShowcase,
   type JamDemoShowcasePayload,
 } from '../services/jamDemoShowcaseService';
+import { reconcileCalloutsWithAssets } from '../utils/calloutAssetLink';
 
 export const DEMO_USER_ID = 'demo-visitor-jam-college';
 export const DEMO_USER_DISPLAY_NAME = 'Estates Director (JAM College Tour)';
@@ -52,6 +53,7 @@ export interface DemoTourHighlight {
 
 export type DemoTourTryActionId =
   | 'open-sample-passport'
+  | 'open-sample-asset-history'
   | 'open-qr-stickers'
   | 'try-complete-ppm'
   | 'export-ppm-schedule'
@@ -119,10 +121,10 @@ export const DEMO_TOUR_STEPS: DemoTourStep[] = [
     id: 'register',
     stepNumber: '02',
     shortLabel: 'Assets',
-    title: 'Asset Register, QR Passports & Bulk Editing',
+    title: 'Asset Register, QR Passports & Maintenance History',
     targetView: 'table',
     viewLabel: 'Asset Register',
-    goal: 'Maintain one authoritative record of every physical plant asset across JAM College with instant filtering, QR stickers, and bulk updates.',
+    goal: 'Maintain one authoritative record of every physical plant asset across JAM College with instant filtering, QR passports, and complete per-asset maintenance history.',
     highlights: [
       {
         label: 'Instant Multi-Facet Search & Quick Risk Pills',
@@ -133,19 +135,19 @@ export const DEMO_TOUR_STEPS: DemoTourStep[] = [
         detail: 'Try registering a test asset, editing a row, cloning identical plant units, or multi-selecting rows to update contractors in bulk.',
       },
       {
-        label: 'QR Asset Passports & A4 Plant Stickers',
-        detail: 'Inspect any equipment item’s full history passport or generate print-ready A4 QR code sticker sheets for plant rooms.',
+        label: 'Unified Asset Maintenance History & Callout Log',
+        detail: 'Click any asset’s callout badge or open its Asset Maintenance History & Completion Log to inspect PPM completions alongside every linked reactive callout.',
       },
       {
-        label: 'Direct Sign-Off & Filtered Exports',
-        detail: 'Complete PPMs right from the register or export your exact filtered view to Excel, CSV, or PDF anytime.',
+        label: 'QR Asset Passports & A4 Plant Stickers',
+        detail: 'Open any equipment item’s QR Asset Card or generate print-ready A4 QR code sticker sheets for plant rooms.',
       },
     ],
-    outcome: 'Eliminates spreadsheet drift and puts plant-room compliance documentation one scan away.',
-    tryActionLabel: 'Inspect Boiler Asset Passport',
+    outcome: 'Eliminates spreadsheet drift and puts every asset’s PPM history, reactive callouts, and QR documentation one click away.',
+    tryActionLabel: 'Inspect Boiler Asset Card',
     tryActionId: 'open-sample-passport',
-    secondaryTryActionLabel: 'Preview Printable QR Stickers',
-    secondaryTryActionId: 'open-qr-stickers',
+    secondaryTryActionLabel: 'Open Asset Maintenance History',
+    secondaryTryActionId: 'open-sample-asset-history',
   },
   {
     id: 'ppm-schedule',
@@ -243,31 +245,31 @@ export const DEMO_TOUR_STEPS: DemoTourStep[] = [
     id: 'callouts',
     stepNumber: '06',
     shortLabel: 'Callouts',
-    title: 'Reactive Callouts & Shift Handover Log',
+    title: 'Reactive Callouts & Asset Maintenance History',
     targetView: 'callouts',
-    viewLabel: 'Reactive Callouts',
-    goal: 'Track every reactive breakdown, contractor dispatch, parts-on-order status, and shift handover from initial fault to verified closure.',
+    viewLabel: 'Callouts & Asset History',
+    goal: 'Track every reactive breakdown from dispatch to closure—every callout connects directly to its equipment asset code and feeds straight into that asset’s Maintenance History & Completion Log.',
     highlights: [
       {
-        label: 'Log Breakdowns Linked to Plant',
-        detail: 'Try logging a test reactive callout right now—link it to a JAM College building, asset code, priority, and responding supplier.',
+        label: 'Click Any Asset Code to Open Its Card',
+        detail: 'Every callout across all companies links directly to its real plant asset—click any asset code in the log, callout slip, or dashboard to open the Asset Card.',
       },
       {
-        label: 'Live Exposure & Monthly Breakdown Charts',
-        detail: 'Monitor open vs resolved counts, Emergency/Urgent priority mix, and monthly breakdown volume to spot recurring problem assets.',
+        label: 'Callout-to-Asset Maintenance Audit Trail',
+        detail: 'Click any callout reference or History icon to jump straight to that asset’s Maintenance History & Completion Log with the callout highlighted alongside PPM completions.',
       },
       {
-        label: 'Shift Handover & Parts Tracking',
-        detail: 'Record attendance notes, temporary mitigations, and awaiting-parts updates so nothing slips between engineering shifts.',
+        label: 'Shift Handover, Parts & Monthly Trends',
+        detail: 'Record attendance notes, temporary mitigations, and awaiting-parts updates while tracking monthly breakdown volume to spot recurring problem assets.',
       },
       {
-        label: 'Complete Ticket Audit Timeline',
-        detail: 'Inspect any callout’s chronological progress updates, linked asset passport, and closure confirmation in one modal.',
+        label: 'Log Live Test Callouts Linked to Plant',
+        detail: 'Try logging a test reactive callout right now—select a JAM College asset and contractor and see it appear in both the Callout Log and Asset Maintenance History.',
       },
     ],
-    outcome: 'Eliminates lost WhatsApp or email breakdown updates and keeps shifts completely aligned.',
-    tryActionLabel: 'Inspect Active Emergency Callout',
-    tryActionId: 'open-sample-callout',
+    outcome: 'Unifies planned PPM completions and reactive callouts into one unbroken per-asset audit trail with zero shift-handover gaps.',
+    tryActionLabel: 'Open Asset Maintenance History',
+    tryActionId: 'open-sample-asset-history',
     secondaryTryActionLabel: 'Try Logging a Test Callout',
     secondaryTryActionId: 'open-new-callout',
   },
@@ -311,8 +313,8 @@ export const DEMO_TOUR_STEPS: DemoTourStep[] = [
     goal: 'Prove complete operational governance with a live timestamped Change Log, built-in SFG20/BSRIA reference guides, and team SOP documentation.',
     highlights: [
       {
-        label: 'Live Timestamped Change Log',
-        detail: 'Every asset edit, PPM sign-off, and callout update you test in this JAM College demo appears live at the top of this audit stream.',
+        label: 'Estate-Wide & Per-Asset Audit Trails',
+        detail: 'Every asset edit, PPM sign-off, and reactive callout appears both in this global timestamped Change Log and inside each asset’s Maintenance History & Completion Log.',
       },
       {
         label: 'Built-In SFG20 & BSRIA Standards Guide',
@@ -684,9 +686,10 @@ export function buildGoodenoughDemoBundle(
     delete clean.costCentre;
     return clean as unknown as CalloutRecord;
   });
-  const callouts: CalloutRecord[] = chosenCallouts.usedFallback
+  const rawDemoCallouts: CalloutRecord[] = chosenCallouts.usedFallback
     ? migrateCalloutDatesAwayFromNovDec(clonedCallouts).migrated
     : clonedCallouts;
+  const callouts: CalloutRecord[] = reconcileCalloutsWithAssets(rawDemoCallouts, assets);
 
   // 4. Change Logs (sanitized live logs if present, else curated JAM College audit entries)
   const fallbackLogs = buildCuratedJamCollegeChangeLogs(assets);

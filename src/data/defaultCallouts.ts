@@ -1,6 +1,7 @@
-import { CalloutRecord } from '../types';
+import { AssetItem, CalloutRecord } from '../types';
+import { reconcileCalloutsWithAssets } from '../utils/calloutAssetLink';
 
-// Curated templates of realistic estate callout scenarios across Goodenough College
+// Curated templates of realistic estate callout scenarios across JAM College
 interface CalloutTemplate {
   contractorId: string;
   contractorName: string;
@@ -48,32 +49,32 @@ const TEMPLATES: CalloutTemplate[] = [
     contractorName: 'Otis UK Lift Engineers',
     contractorPhone: '+44 800 333 4990',
     tradeCategory: 'Lifts & Escalators',
-    assetId: 'LIFT-LH-01',
-    assetCode: 'GC-LH-LIFT-01',
-    assetDescription: 'Otis 2000 VF 8-Person Passenger Lift - London House Core',
-    building: 'London House',
-    location: 'Main Quadrangle Staircore B',
-    assetSystem: 'Lifts, Escalators & Vertical Transportation',
+    assetId: 'LIFT-WGH-01',
+    assetCode: 'GC-WGH-LIFT-01',
+    assetDescription: 'Otis Gen2 8-Passenger Traction Passenger Lift 01',
+    building: 'JAM College House',
+    location: 'Main Core Shaft Core A',
+    assetSystem: 'Vertical Transportation',
     defectDescription: 'Car doors failed to reopen on obstruction sensor at 2nd floor. Safety edge microswitch intermittent.',
     priority: 'Emergency',
-    engineerNotes: 'Safety edge infra-red multi-beam curtain curtain cable fatigued at door header hinge bracket.',
+    engineerNotes: 'Safety edge infra-red multi-beam curtain cable fatigued at door header hinge bracket.',
     unresolvedReason: 'Optical beam curtain replacement spool required. Van stock spare incompatible with Otis Gen2 controller.',
     partsRequired: 'Formula Systems SafeRay 40-diode infrared light curtain kit',
     temporaryMitigations: 'Lift taken out of passenger service with "Out of Order - Engineer Attending" floor barriers.',
     resolutionNotes: 'Fitted replacement light curtain and rewound trailing flex. Car tested under 15 consecutive floor cycles. Operational signoff complete.',
   },
-  // 3: Water Hygiene Sentinel Cold Water Low Temp Alert
+  // 3: Water Hygiene Sentinel Hot Water Calorifier Return Low Temp Alert
   {
     contractorId: 'CON-003',
     contractorName: 'Aqua Legionella Hygiene Ltd',
     contractorPhone: '+44 800 771 2200',
     tradeCategory: 'Water Hygiene & Legionella',
-    assetId: 'EYE-WGH-002',
-    assetCode: 'GC-WGH-EYE-002',
-    assetDescription: 'Domestic Hot Water Calorifier Sentinel Return - WGH Wing',
+    assetId: 'CAL-WGH-01',
+    assetCode: 'GC-WGH-CAL-01',
+    assetDescription: 'Domestic Hot Water Calorifier Vessel 500L with Destratification Pump',
     building: 'JAM College House',
-    location: 'Mecklenburgh Wing Roof Level 5',
-    assetSystem: 'Water Hygiene & Public Health',
+    location: 'South Plant Room Level -1',
+    assetSystem: 'Water Services & Hygiene',
     defectDescription: 'Hot water return temperature dropped below statutory 50°C (reading 44.2°C at 08:00 log). Potential circulation stall.',
     priority: 'Urgent',
     engineerNotes: 'Checked secondary bronze return pump and balancing valves. Heavy calcification clogging thermal wax regulating cartridge.',
@@ -88,12 +89,12 @@ const TEMPLATES: CalloutTemplate[] = [
     contractorName: 'Chubb Fire & Security',
     contractorPhone: '+44 800 555 1199',
     tradeCategory: 'Fire & Security',
-    assetId: 'FIRE-LH-01',
-    assetCode: 'GC-LH-FIRE-01',
-    assetDescription: 'Chubb ZP3 Addressable 4-Loop Fire Alarm Control Panel',
+    assetId: 'FA-MAIN-LH',
+    assetCode: 'GC-LH-FA-PANEL',
+    assetDescription: 'Advanced Electronics MxPro 5 Addressable Fire Alarm Panel',
     building: 'London House',
-    location: 'Main Porters Lodge & Security Hub',
-    assetSystem: 'Fire Detection & Life Safety',
+    location: 'Porters Lodge / Reception',
+    assetSystem: 'Fire & Life Safety',
     defectDescription: 'Loop 2 Device 48 (3rd floor student kitchen optical detector) reporting dirty chamber fault and intermittent false alarm.',
     priority: 'Urgent',
     engineerNotes: 'Inspected detector head; contaminated with cooking vapor and fine dust from adjacent bathroom re-tiling.',
@@ -102,25 +103,25 @@ const TEMPLATES: CalloutTemplate[] = [
     temporaryMitigations: 'Device temporarily isolated under 4-hour hot-work permit; porters conducting 30-minute physical fire patrols.',
     resolutionNotes: 'Replaced detector head, reset address switch, polled panel Loop 2. Sensitivity verified at 2.4% obs/m. Cleared fire panel.',
   },
-  // 5: Commercial Kitchen Combi Oven Steam Generator Trip
+  // 5: Commercial Kitchen Gas Interlock & Canopy Extract Fault
   {
     contractorId: 'CON-010',
     contractorName: 'Commercial Catering Specialist (Hobart & Rational Care)',
     contractorPhone: '+44 800 221 4400',
     tradeCategory: 'Catering & Kitchen Equipment',
-    assetId: 'KIT-LH-01',
-    assetCode: 'GC-LH-OVEN-01',
-    assetDescription: 'Rational iCombi Pro 20-Grid Commercial Gas Combination Oven',
+    assetId: 'GAS-INTER-KIT',
+    assetCode: 'GC-LH-KIT-GAS01',
+    assetDescription: 'Commercial Kitchen Gas Interlock & Canopy Extract Proving Panel',
     building: 'London House',
-    location: 'Main Production Kitchen',
-    assetSystem: 'Catering Equipment & Commercial Kitchen Gas',
-    defectDescription: 'Steam generator tripping 32A contactor breaker during lunch prep cycle. Error Code 34-1.',
+    location: 'London House Kitchen',
+    assetSystem: 'Commercial Catering & Gas Safety',
+    defectDescription: 'Kitchen gas interlock solenoid tripped during lunch prep cycle. Extract airflow proving pressure switch dropping out intermittently.',
     priority: 'Emergency',
-    engineerNotes: 'Immersion heating element inside steam generator breached insulation resistance (megger test 0.12 MOhm, failed).',
-    unresolvedReason: 'Steam boiler heating element bundle on backorder from Rational Germany warehouse.',
-    partsRequired: 'Rational 18kW Steam Generator Heating Element Bundle & Flange Gasket (Part #8720.1560)',
-    temporaryMitigations: 'Oven operated in dry convection-only mode for dinner service. Secondary 10-grid oven utilised for steamed items.',
-    resolutionNotes: 'Drained boiler, fitted new 18kW element bundle, replaced descaling bypass valve. Conducted full diagnostic self-test pass.',
+    engineerNotes: 'Differential pressure proving switch diaphragm perished, causing false airflow loss shutdown on gas solenoid valve.',
+    unresolvedReason: 'Replacement S&S Northern gas proving differential pressure switch assembly on urgent dispatch.',
+    partsRequired: 'S&S Northern Merlin Air Pressure Proving Switch & Silicone Tubing Kit',
+    temporaryMitigations: 'Canopy extract fan locked at high speed; portable electric induction ranges deployed for dinner service.',
+    resolutionNotes: 'Fitted new pressure proving switch, calibrated airflow threshold, and verified gas shut-off response under simulated fan failure.',
   },
   // 6: Roof Fall Protection Eyebolt Anchor Proof Test Defect
   {
@@ -142,18 +143,18 @@ const TEMPLATES: CalloutTemplate[] = [
     temporaryMitigations: 'Anchor tagged with high-visibility red Lockout warning tag. Window cleaning access redirected.',
     resolutionNotes: 'Substrate repaired with structural mortar, core-drilled new pilot hole, chemically set anchor. Passed 6kN axial load test for 3 mins.',
   },
-  // 7: Main LV Electrical Switchboard Breaker Thermal Trip
+  // 7: Main LV Electrical Distribution Board Breaker Thermal Trip
   {
     contractorId: 'CON-007',
     contractorName: 'NICEIC Approved Electrical Contractor (City Power Ltd)',
     contractorPhone: '+44 800 994 3310',
     tradeCategory: 'Electrical',
-    assetId: 'ELEC-LH-01',
-    assetCode: 'GC-LH-SWBD-01',
-    assetDescription: 'Main 800A Form 4 Low Voltage Switchboard - London House Substation',
+    assetId: 'EICR-EST-5YR',
+    assetCode: 'GC-LH-EICR-MAIN',
+    assetDescription: 'Main Electrical Distribution Board & Fixed Wiring Network (EICR)',
     building: 'London House',
-    location: 'Substation Switchroom Ground Floor',
-    assetSystem: 'Electrical Infrastructure & Statutory Testing',
+    location: 'Basement Main Switchroom',
+    assetSystem: 'Electrical & Power Distribution',
     defectDescription: 'Feeder breaker 4B tripped on over-temperature alert during peak study hall load. Thermal camera showed 78°C on Phase L2 busbar clamp.',
     priority: 'Emergency',
     engineerNotes: 'Loose mechanical lug bolt on L2 outgoing copper busbar connection caused localized resistive heating.',
@@ -168,11 +169,11 @@ const TEMPLATES: CalloutTemplate[] = [
     contractorName: 'Daikin Certified Contractor (Apex HVAC)',
     contractorPhone: '+44 800 442 9911',
     tradeCategory: 'HVAC',
-    assetId: 'CHIL-WGH-01',
-    assetCode: 'GC-WGH-CHIL-01',
-    assetDescription: 'Daikin EWAD-TZ-B Air-Cooled Screw Chiller 240kW',
-    building: 'JAM College House',
-    location: 'Roof Plant Gantry',
+    assetId: 'CHILL-LH-01',
+    assetCode: 'GC-LH-CHILL-01',
+    assetDescription: 'Daikin Air-Cooled Liquid Chiller 120kW R32',
+    building: 'London House',
+    location: 'Roof Enclosure Plant Area',
     assetSystem: 'Heating, Ventilation, Air Conditioning & Mechanical',
     defectDescription: 'Condenser Fan 3 VFD tripped on DC bus over-voltage (Code F002). High head pressure during warm ambient afternoon.',
     priority: 'Urgent',
@@ -188,12 +189,12 @@ const TEMPLATES: CalloutTemplate[] = [
     contractorName: 'Specialist Drainage Services (Metro Flow Ltd)',
     contractorPhone: '+44 800 722 0044',
     tradeCategory: 'Plumbing',
-    assetId: 'PUMP-SUMP-01',
-    assetCode: 'GC-LH-SUMP-01',
-    assetDescription: 'Dual Submersible Foul Sump Pumps - London House Boiler Pit',
+    assetId: 'SEW-PUMP-LH',
+    assetCode: 'GC-LH-SEW-01',
+    assetDescription: 'Duplex Submersible Sewage Ejector & Sump Pump Set (ABS Sulzer)',
     building: 'London House',
-    location: 'Boiler Room Pit Level -2',
-    assetSystem: 'Plumbing, Water Services & Drainage',
+    location: 'Basement Drainage Pit - Level -2',
+    assetSystem: 'Public Health & Drainage',
     defectDescription: 'High water level audible beacon flashing. Duty pump failed to start automatically; water within 150mm of motor casings.',
     priority: 'Emergency',
     engineerNotes: 'Primary mechanical tilt float switch tangled in fibrous rag debris. Standby pump contactor stuck open.',
@@ -208,12 +209,12 @@ const TEMPLATES: CalloutTemplate[] = [
     contractorName: 'Grundfos Authorised Partner (Pumps UK)',
     contractorPhone: '+44 800 488 9012',
     tradeCategory: 'Plumbing',
-    assetId: 'PUMP-WGH-01',
-    assetCode: 'GC-WGH-BOOST-01',
-    assetDescription: 'Grundfos Hydro Multi-E Variable Speed Potable Booster Set',
+    assetId: 'PUMP-CW-WGH',
+    assetCode: 'GC-WGH-PUMP-CW01',
+    assetDescription: 'Cold Water Booster Pump Set Dual Variable Speed (Grundfos Hydro MPC)',
     building: 'JAM College House',
-    location: 'Ground Floor Tank Room',
-    assetSystem: 'Plumbing, Water Services & Drainage',
+    location: 'Basement Water Incomer Room',
+    assetSystem: 'Water Services & Hygiene',
     defectDescription: 'Pump 2 mechanical shaft seal spraying fine water mist across motor terminal enclosure. Pressure dropping in upper residential floors.',
     priority: 'Urgent',
     engineerNotes: 'Silicon carbide mechanical shaft seal worn due to particulate grit. Isolation valves held securely.',
@@ -228,12 +229,12 @@ const TEMPLATES: CalloutTemplate[] = [
     contractorName: 'Fire Damper Compliance UK',
     contractorPhone: '+44 800 338 7210',
     tradeCategory: 'HVAC',
-    assetId: 'DAMP-LH-04',
-    assetCode: 'GC-LH-DAMP-04',
-    assetDescription: 'Actionair Smoke & Fire Damper - Dining Hall Risers Floor 1',
+    assetId: 'FDAMP-LH-GRP',
+    assetCode: 'GC-LH-FDAMP-04',
+    assetDescription: 'Motorised Fire & Smoke Dampers (Floor 1 Riser Core)',
     building: 'London House',
-    location: 'Great Hall Ceiling Void',
-    assetSystem: 'Heating, Ventilation, Air Conditioning & Mechanical',
+    location: 'Floor 1 Main Duct Riser',
+    assetSystem: 'Fire & Life Safety',
     defectDescription: 'Fire damper failed BS 9999 statutory drop test. Spring drive mechanism jammed at 40% closed position.',
     priority: 'Routine',
     engineerNotes: 'Blade pivot pins seized due to grease aerosol accumulation from historic duct run. Internal spring fatigued.',
@@ -248,11 +249,11 @@ const TEMPLATES: CalloutTemplate[] = [
     contractorName: 'Daikin Certified Contractor (Apex HVAC)',
     contractorPhone: '+44 800 442 9911',
     tradeCategory: 'HVAC',
-    assetId: 'AHU-LH-02',
-    assetCode: 'GC-LH-AHU-02',
-    assetDescription: 'FläktGroup Air Handling Unit - Library & Common Rooms',
+    assetId: 'AHU-GH-01',
+    assetCode: 'GC-LH-AHU-GH01',
+    assetDescription: 'Air Handling Unit 01 - Great Hall Supply & Extract System with Heat Wheel',
     building: 'London House',
-    location: 'Roof Plant Room 3',
+    location: 'Upper Attic Plant Room',
     assetSystem: 'Heating, Ventilation, Air Conditioning & Mechanical',
     defectDescription: 'Zero airflow alarm triggered on BMS. Duty engineer reported rubber burn odor in roof plant corridor.',
     priority: 'Urgent',
@@ -288,8 +289,9 @@ const LOGGED_BY_USERS = [
   'Duty Facilities Officer'
 ];
 
-// Helper to generate 75 realistic random records deterministically distributed across all 12 months of 2026
-export function generate75GoodenoughCallouts(): CalloutRecord[] {
+// Helper to generate 75 realistic records deterministically distributed across 2026
+// and optionally reconciled against the active JAM College asset register
+export function generate75GoodenoughCallouts(companyAssets?: AssetItem[]): CalloutRecord[] {
   // Monthly distribution plan totaling exactly 75 records across January to October 2026 (Nov & Dec = 0):
   // Jan: 7, Feb: 7, Mar: 8, Apr: 7, May: 8, Jun: 7, Jul: 8, Aug: 8, Sep: 9, Oct: 11, Nov: 0, Dec: 0 = 75
   const MONTH_CONFIGS = [
@@ -385,6 +387,10 @@ export function generate75GoodenoughCallouts(): CalloutRecord[] {
       seq++;
     }
   });
+
+  if (companyAssets && companyAssets.length > 0) {
+    return reconcileCalloutsWithAssets(callouts, companyAssets);
+  }
 
   return callouts;
 }

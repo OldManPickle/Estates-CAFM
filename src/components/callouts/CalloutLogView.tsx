@@ -30,11 +30,13 @@ import {
   QrCode,
   Inbox,
   Camera,
-  ArrowRight
+  ArrowRight,
+  History
 } from 'lucide-react';
 import { CalloutRecord, CalloutStatus, CalloutPriority, AssetItem, ContractorSupplier } from '../../types';
 import { PublicReactiveReport, TenantBrandingSettings } from '../../types/tenantPortal';
 import { isUnassignedBuilding } from '../../utils/assetSystems';
+import { buildAssetLookupIndex, findAssetForCallout } from '../../utils/calloutAssetLink';
 import { MonthlyCalloutChart } from './MonthlyCalloutChart';
 import { QrPortalStudioView } from './QrPortalStudioView';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
@@ -44,6 +46,8 @@ interface CalloutLogViewProps {
   onOpenNewCallout: () => void;
   onOpenUpdateModal: (callout: CalloutRecord) => void;
   onOpenDetailModal: (callout: CalloutRecord) => void;
+  onOpenAssetCard?: (asset: AssetItem) => void;
+  onOpenAssetMaintenanceLog?: (asset: AssetItem, callout?: CalloutRecord) => void;
   onDeleteCallout: (id: string) => void;
   onResetSampleCallouts?: () => void;
   contractors: ContractorSupplier[];
@@ -77,6 +81,8 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
   onOpenNewCallout,
   onOpenUpdateModal,
   onOpenDetailModal,
+  onOpenAssetCard,
+  onOpenAssetMaintenanceLog,
   onDeleteCallout,
   onResetSampleCallouts,
   contractors,
@@ -134,6 +140,30 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
     () => publicReports.filter((r) => r.status !== 'closed'),
     [publicReports]
   );
+
+  const assetIndex = useMemo(() => buildAssetLookupIndex(assets), [assets]);
+
+  const findLinkedAssetForCallout = (callout: CalloutRecord): AssetItem | null => {
+    return findAssetForCallout(callout, assetIndex, { allowFallback: true });
+  };
+
+  const findLinkedAssetForReport = (report: PublicReactiveReport): AssetItem | null => {
+    return findAssetForCallout(
+      {
+        id: report.id,
+        referenceNumber: report.referenceNumber,
+        assetId: report.assetId,
+        assetCode: report.assetCode,
+        assetDescription: report.assetDescription,
+        building: report.site,
+        location: report.location,
+        tradeCategory: report.category,
+        defectDescription: report.description,
+      },
+      assetIndex,
+      { allowFallback: Boolean(report.assetId || report.assetCode) }
+    );
+  };
 
   // All buildings strictly scoped to the active company's register and callouts
   const availableBuildings = useMemo(() => {
@@ -521,11 +551,31 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                             </span>
                           )}
                         </div>
-                        <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                          {report.assetCode
-                            ? `${report.assetDescription || report.assetCode} (${report.assetCode})`
-                            : `${report.site} • ${report.location}`}
-                        </p>
+                        {(() => {
+                          const linkedReportAsset = findLinkedAssetForReport(report);
+                          if (linkedReportAsset && onOpenAssetCard) {
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => onOpenAssetCard(linkedReportAsset)}
+                                className="text-xs font-bold text-blue-700 dark:text-blue-300 hover:underline truncate inline-flex items-center gap-1 max-w-full cursor-pointer text-left"
+                                title={`Open Asset Card (${linkedReportAsset.assetCode})`}
+                              >
+                                <span className="truncate">
+                                  {`${linkedReportAsset.assetDescription} (${linkedReportAsset.assetCode})`}
+                                </span>
+                                <ExternalLink className="w-3 h-3 shrink-0 opacity-75" />
+                              </button>
+                            );
+                          }
+                          return (
+                            <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              {report.assetCode
+                                ? `${report.assetDescription || report.assetCode} (${report.assetCode})`
+                                : `${report.site} • ${report.location}`}
+                            </p>
+                          );
+                        })()}
                         <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-1">
                           {report.description}
                         </p>
@@ -1000,6 +1050,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {filteredCallouts.map((callout) => {
                   const calloutDate = new Date(callout.calloutDateTime);
+                  const linkedAsset = findLinkedAssetForCallout(callout);
                   return (
                     <tr
                       key={callout.id}
@@ -1013,9 +1064,25 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                     >
                       {/* Ref & Date */}
                       <td className="py-3 px-3.5 whitespace-nowrap">
-                        <span className="font-mono font-bold text-blue-700 dark:text-blue-400 block">
-                          {callout.referenceNumber}
-                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (linkedAsset && onOpenAssetMaintenanceLog) {
+                              onOpenAssetMaintenanceLog(linkedAsset, callout);
+                            } else {
+                              onOpenDetailModal(callout);
+                            }
+                          }}
+                          className="font-mono font-bold text-blue-700 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300 hover:underline inline-flex items-center gap-1 cursor-pointer text-left"
+                          title={
+                            linkedAsset
+                              ? 'Open asset Maintenance History & Completion Log for this callout'
+                              : 'View Full Callout Slip'
+                          }
+                        >
+                          <span>{callout.referenceNumber}</span>
+                          {linkedAsset && <History className="w-3 h-3 opacity-65 shrink-0" />}
+                        </button>
                         <span className="text-[10px] text-slate-400 block mt-0.5">
                           {calloutDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} {calloutDate.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
                         </span>
@@ -1052,14 +1119,38 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
 
                       {/* Asset Code & Description */}
                       <td className="py-3 px-3.5 max-w-[220px]">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono font-bold text-slate-900 dark:text-white truncate">
-                            {callout.assetCode}
-                          </span>
-                        </div>
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate" title={callout.assetDescription}>
-                          {callout.assetDescription}
-                        </span>
+                        {linkedAsset && onOpenAssetCard ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenAssetCard(linkedAsset)}
+                            className="group/asset text-left w-full cursor-pointer rounded-md -m-1 p-1 hover:bg-blue-50/80 dark:hover:bg-blue-950/40 transition-colors"
+                            title={`Open Asset Card for ${linkedAsset.assetCode} (${linkedAsset.assetDescription})`}
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono font-bold text-blue-800 dark:text-blue-300 group-hover/asset:underline truncate">
+                                {linkedAsset.assetCode || callout.assetCode}
+                              </span>
+                              <ExternalLink className="w-3 h-3 text-blue-600 dark:text-blue-400 opacity-70 group-hover/asset:opacity-100 shrink-0" />
+                            </div>
+                            <span
+                              className="text-[11px] text-slate-600 dark:text-slate-300 group-hover/asset:text-slate-900 dark:group-hover/asset:text-white block truncate"
+                              title={linkedAsset.assetDescription || callout.assetDescription}
+                            >
+                              {linkedAsset.assetDescription || callout.assetDescription}
+                            </span>
+                          </button>
+                        ) : (
+                          <>
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono font-bold text-slate-900 dark:text-white truncate">
+                                {callout.assetCode}
+                              </span>
+                            </div>
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate" title={callout.assetDescription}>
+                              {callout.assetDescription}
+                            </span>
+                          </>
+                        )}
                       </td>
 
                       {/* Building & Location */}
@@ -1120,6 +1211,16 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                       {/* Action Buttons */}
                       <td className="py-3 px-3 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1">
+                          {linkedAsset && onOpenAssetMaintenanceLog && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenAssetMaintenanceLog(linkedAsset, callout)}
+                              className="p-1.5 rounded-lg text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-950/50 transition cursor-pointer"
+                              title="Open Asset Maintenance History & Completion Log"
+                            >
+                              <History className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => onOpenDetailModal(callout)}
@@ -1155,7 +1256,9 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3.5">
-          {filteredCallouts.map((callout) => (
+          {filteredCallouts.map((callout) => {
+            const linkedAsset = findLinkedAssetForCallout(callout);
+            return (
             <div
               key={callout.id}
               className={`bg-white dark:bg-slate-900 rounded-2xl border p-4 sm:p-5 transition hover:shadow-md ${
@@ -1170,9 +1273,25 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                 {/* Left Section: Meta, Asset, Defect */}
                 <div className="flex-1 space-y-2.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono font-bold text-xs text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700">
-                      {callout.referenceNumber}
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (linkedAsset && onOpenAssetMaintenanceLog) {
+                          onOpenAssetMaintenanceLog(linkedAsset, callout);
+                        } else {
+                          onOpenDetailModal(callout);
+                        }
+                      }}
+                      className="font-mono font-bold text-xs text-blue-800 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800 inline-flex items-center gap-1 transition cursor-pointer"
+                      title={
+                        linkedAsset
+                          ? 'Open asset Maintenance History & Completion Log for this callout'
+                          : 'View Full Callout Slip'
+                      }
+                    >
+                      <span>{callout.referenceNumber}</span>
+                      {linkedAsset && <History className="w-3 h-3 opacity-75" />}
+                    </button>
 
                     {/* Status Badge */}
                     <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded flex items-center gap-1 ${
@@ -1209,14 +1328,31 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
 
                   {/* Asset Info & Defect */}
                   <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-xs text-blue-700 dark:text-blue-400">
-                        {callout.assetCode}
-                      </span>
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                        {callout.assetDescription}
-                      </h3>
-                    </div>
+                    {linkedAsset && onOpenAssetCard ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenAssetCard(linkedAsset)}
+                        className="group/asset flex items-center gap-2 text-left cursor-pointer rounded-md -ml-1 px-1 py-0.5 hover:bg-blue-50/80 dark:hover:bg-blue-950/40 transition-colors"
+                        title={`Open Asset Card for ${linkedAsset.assetCode}`}
+                      >
+                        <span className="font-mono font-bold text-xs text-blue-700 dark:text-blue-400 group-hover/asset:underline">
+                          {linkedAsset.assetCode || callout.assetCode}
+                        </span>
+                        <h3 className="text-sm font-bold text-slate-900 dark:text-white group-hover/asset:text-blue-800 dark:group-hover/asset:text-blue-300 transition-colors">
+                          {linkedAsset.assetDescription || callout.assetDescription}
+                        </h3>
+                        <ExternalLink className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 opacity-70 group-hover/asset:opacity-100 shrink-0" />
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-bold text-xs text-blue-700 dark:text-blue-400">
+                          {callout.assetCode}
+                        </span>
+                        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                          {callout.assetDescription}
+                        </h3>
+                      </div>
+                    )}
                     <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                       <span className="flex items-center gap-1">
                         <Building2 className="w-3.5 h-3.5 text-slate-400" />
@@ -1359,6 +1495,17 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                     </button>
 
                     <div className="flex items-center gap-1.5">
+                      {linkedAsset && onOpenAssetMaintenanceLog && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenAssetMaintenanceLog(linkedAsset, callout)}
+                          className="flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold text-orange-800 dark:text-orange-200 bg-orange-50 dark:bg-orange-950/50 border border-orange-200 dark:border-orange-800 hover:bg-orange-100 dark:hover:bg-orange-900/60 transition flex items-center justify-center gap-1 cursor-pointer"
+                          title="Open Asset Maintenance History & Completion Log"
+                        >
+                          <History className="w-3.5 h-3.5" />
+                          Asset Log
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => onOpenDetailModal(callout)}
@@ -1380,7 +1527,8 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                 </div>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

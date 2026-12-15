@@ -3,6 +3,7 @@ import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { AssetItem, SFG20Tier, BSRIARisk, PPMFrequency, CalloutRecord } from '../types';
 import { toNaturalLanguageSystem, getSystemCoverage, isUnassignedBuilding } from '../utils/assetSystems';
 import { getSFG20Meaning, getSFG20Code, inferSFG20Frequency, getSFG20FrequencyExplanation } from '../utils/sfg20Codes';
+import { buildAssetLookupIndex, findAssetForCallout } from '../utils/calloutAssetLink';
 import { 
   ArrowUpDown, 
   ArrowUp, 
@@ -29,7 +30,8 @@ import {
   Upload,
   PhoneCall,
   Briefcase,
-  ShieldAlert
+  ShieldAlert,
+  History
 } from 'lucide-react';
 
 interface AssetTableProps {
@@ -37,6 +39,7 @@ interface AssetTableProps {
   selectedIds: string[];
   callouts?: CalloutRecord[];
   onOpenCalloutModal?: (callout: CalloutRecord) => void;
+  onOpenAssetMaintenanceLog?: (asset: AssetItem, callout?: CalloutRecord) => void;
   onToggleSelect: (id: string) => void;
   onToggleSelectAll: () => void;
   onEditAsset: (asset: AssetItem) => void;
@@ -70,6 +73,7 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
   selectedIds,
   callouts,
   onOpenCalloutModal,
+  onOpenAssetMaintenanceLog,
   onToggleSelect,
   onToggleSelectAll,
   onEditAsset,
@@ -262,18 +266,43 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
     return map;
   }, [paginatedAssets]);
 
-  // Fast O(1) Map lookup for active/ongoing callouts by assetId and assetCode
-  const activeCalloutMap = useMemo(() => {
-    const map = new Map<string, CalloutRecord>();
-    if (!callouts || callouts.length === 0) return map;
-    for (const c of callouts) {
+  // Fast O(1) Map lookup for active/ongoing callouts AND total callout audit trail per asset
+  const { activeCalloutMap, assetCalloutHistoryMap } = useMemo(() => {
+    const activeMap = new Map<string, CalloutRecord>();
+    const historyMap = new Map<string, CalloutRecord[]>();
+    if (!callouts || callouts.length === 0) {
+      return { activeCalloutMap: activeMap, assetCalloutHistoryMap: historyMap };
+    }
+    const assetIndex = buildAssetLookupIndex(assets);
+    const sorted = [...callouts].sort(
+      (a, b) => new Date(b.calloutDateTime).getTime() - new Date(a.calloutDateTime).getTime()
+    );
+    for (const c of sorted) {
+      const resolvedAsset = findAssetForCallout(c, assetIndex, { allowFallback: true });
+      const resolvedId = resolvedAsset?.id || c.assetId;
+      const resolvedCodeNorm = (resolvedAsset?.assetCode || c.assetCode || '').trim().toLowerCase();
+
       if (c.status === 'active' || c.status === 'ongoing') {
-        if (c.assetId) map.set(c.assetId, c);
-        if (c.assetCode) map.set(c.assetCode, c);
+        if (resolvedId && !activeMap.has(resolvedId)) activeMap.set(resolvedId, c);
+        if (resolvedCodeNorm && !activeMap.has(resolvedCodeNorm)) activeMap.set(resolvedCodeNorm, c);
+      }
+      if (resolvedId) {
+        const list = historyMap.get(resolvedId) || [];
+        if (!list.some((existing) => existing.id === c.id)) {
+          list.push(c);
+          historyMap.set(resolvedId, list);
+        }
+      }
+      if (resolvedCodeNorm) {
+        const list = historyMap.get(resolvedCodeNorm) || [];
+        if (!list.some((existing) => existing.id === c.id)) {
+          list.push(c);
+          historyMap.set(resolvedCodeNorm, list);
+        }
       }
     }
-    return map;
-  }, [callouts]);
+    return { activeCalloutMap: activeMap, assetCalloutHistoryMap: historyMap };
+  }, [callouts, assets]);
 
   const isAllSelected = paginatedAssets.length > 0 && paginatedAssets.every((a) => selectedIdSet.has(a.id));
 
@@ -792,7 +821,14 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
                 const isSelected = selectedIdSet.has(asset.id);
                 const isNewlyCreated = Boolean(newlyCreatedAssetId && asset.id === newlyCreatedAssetId);
                 const isOddRow = index % 2 === 1;
-                const activeCallout = activeCalloutMap.get(asset.id) || activeCalloutMap.get(asset.assetCode);
+                const normalizedCode = (asset.assetCode || '').trim().toLowerCase();
+                const activeCallout =
+                  activeCalloutMap.get(asset.id) ||
+                  (normalizedCode ? activeCalloutMap.get(normalizedCode) : undefined);
+                const assetCalloutHistory =
+                  assetCalloutHistoryMap.get(asset.id) ||
+                  (normalizedCode ? assetCalloutHistoryMap.get(normalizedCode) : undefined) ||
+                  [];
                 const meta = pageRowMeta.get(asset.id);
                 const naturalSystem = meta?.naturalSystem ?? toNaturalLanguageSystem(asset.assetSystem);
                 const systemCoverage = meta?.systemCoverage ?? getSystemCoverage(asset.assetSystem);
@@ -871,17 +907,42 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              onOpenCalloutModal?.(activeCallout);
+                              if (onOpenAssetMaintenanceLog) {
+                                onOpenAssetMaintenanceLog(asset, activeCallout);
+                              } else {
+                                onOpenCalloutModal?.(activeCallout);
+                              }
                             }}
                             className={`ml-1 px-1.5 py-0.5 rounded font-bold text-[9px] uppercase tracking-wider inline-flex items-center gap-1 shadow-2xs transition cursor-pointer ${
                               activeCallout.status === 'active'
                                 ? 'bg-rose-600 hover:bg-rose-700 text-white'
                                 : 'bg-amber-500 hover:bg-amber-600 text-white'
                             }`}
-                            title={`Reactive Callout ${activeCallout.referenceNumber} (${activeCallout.status}): ${activeCallout.defectDescription}`}
+                            title={`Open Maintenance History & Completion Log for ${activeCallout.referenceNumber} (${activeCallout.status}): ${activeCallout.defectDescription}`}
                           >
                             <PhoneCall className="w-2.5 h-2.5" />
                             <span>{activeCallout.status === 'active' ? 'Callout Active' : 'Defect Ongoing'}</span>
+                          </button>
+                        )}
+
+                        {assetCalloutHistory.length > 0 && !activeCallout && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (onOpenAssetMaintenanceLog) {
+                                onOpenAssetMaintenanceLog(asset, assetCalloutHistory[0]);
+                              } else {
+                                onOpenCalloutModal?.(assetCalloutHistory[0]);
+                              }
+                            }}
+                            className="ml-1 px-1.5 py-0.5 rounded font-bold text-[9px] uppercase tracking-wider inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/60 text-slate-600 dark:text-slate-300 hover:text-blue-800 dark:hover:text-blue-200 border border-slate-200 dark:border-slate-700 transition cursor-pointer"
+                            title={`View ${assetCalloutHistory.length} callout audit ${assetCalloutHistory.length === 1 ? 'record' : 'records'} in Asset Maintenance History & Completion Log`}
+                          >
+                            <History className="w-2.5 h-2.5" />
+                            <span>
+                              {assetCalloutHistory.length} {assetCalloutHistory.length === 1 ? 'Callout' : 'Callouts'}
+                            </span>
                           </button>
                         )}
                       </div>

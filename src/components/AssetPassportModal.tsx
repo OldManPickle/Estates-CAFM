@@ -5,6 +5,7 @@ import { getSFG20Meaning, getSFG20Code, inferSFG20Frequency, getSFG20FrequencyEx
 import { generateQrDataUrl, getAssetScanUrl } from '../utils/qrCodeGenerator';
 import { findMatchingContractor } from '../utils/storage';
 import { BRAND_ICON_SRC, BRAND_NAME } from '../utils/branding';
+import { getCalloutsForAsset } from '../utils/calloutAssetLink';
 import {
   X,
   QrCode,
@@ -31,7 +32,9 @@ import {
   Building2,
   PhoneCall,
   Phone,
-  Mail
+  Mail,
+  History,
+  Eye
 } from 'lucide-react';
 
 interface AssetPassportModalProps {
@@ -40,6 +43,7 @@ interface AssetPassportModalProps {
   onClose: () => void;
   onOpenEdit?: (asset: AssetItem) => void;
   onOpenFullEditor?: (asset: AssetItem) => void;
+  onOpenMaintenanceLog?: (asset: AssetItem, callout?: CalloutRecord) => void;
   onOpenStickerPrint?: (asset: AssetItem) => void;
   contractors?: ContractorSupplier[];
   onOpenContractorPassport?: (contractor: ContractorSupplier) => void;
@@ -55,6 +59,7 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
   onClose,
   onOpenEdit,
   onOpenFullEditor,
+  onOpenMaintenanceLog,
   onOpenStickerPrint,
   contractors = [],
   onOpenContractorPassport,
@@ -86,6 +91,7 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
   const sfgRecFreq = inferSFG20Frequency(asset.assetDescription, asset.assetSystem, asset.assetGroup, asset.sfg20Code, asset.sfg20Tier);
   const sfgFreqExplanation = getSFG20FrequencyExplanation(sfgRecFreq, asset.sfg20Code);
   const scanUrl = getAssetScanUrl(asset.id);
+  const linkedCallouts = getCalloutsForAsset(asset, callouts);
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(scanUrl);
@@ -260,9 +266,6 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
 
           {/* Active Callout Alert Banner */}
           {(() => {
-            const linkedCallouts = callouts.filter(
-              (c) => c.assetId === asset.id || c.assetCode === asset.assetCode
-            );
             const activeCallout = linkedCallouts.find((c) => c.status === 'active');
             const ongoingCallout = linkedCallouts.find((c) => c.status === 'ongoing');
 
@@ -654,20 +657,165 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
             );
           })()}
 
+          {/* Reactive Callout Audit Trail */}
+          <div className="passport-print-section bg-white dark:bg-slate-900 print:bg-white rounded-xl border-2 border-slate-200 dark:border-slate-700 p-4 sm:p-5 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-100 dark:border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <PhoneCall className="w-5 h-5 text-rose-600 dark:text-rose-400" />
+                <div>
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white print:text-slate-900 uppercase tracking-wider">
+                    Reactive Callout Audit Trail
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                    Chronological reactive defect history, contractor attendances, and sign-offs
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
+                  {linkedCallouts.length} {linkedCallouts.length === 1 ? 'Callout' : 'Callouts'}
+                </span>
+                {onOpenMaintenanceLog && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenMaintenanceLog(asset);
+                    }}
+                    className="no-print inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-blue-800 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded-md transition cursor-pointer"
+                  >
+                    <History className="w-3 h-3" />
+                    <span>Open Maintenance Log</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {linkedCallouts.length > 0 ? (
+              <div className="divide-y divide-slate-200 dark:divide-slate-800 border rounded-lg border-slate-200 dark:border-slate-700 overflow-hidden">
+                {linkedCallouts.map((c) => {
+                  const statusClass =
+                    c.status === 'active'
+                      ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-200 border-blue-200 dark:border-blue-800'
+                      : c.status === 'ongoing'
+                      ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-800'
+                      : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800';
+
+                  return (
+                    <div
+                      key={c.id}
+                      className="p-3.5 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition text-xs space-y-1.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono font-black text-blue-800 dark:text-blue-300">
+                            {c.referenceNumber}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border ${statusClass}`}>
+                            {c.status === 'active' ? 'Active' : c.status === 'ongoing' ? 'Ongoing' : 'Closed'}
+                          </span>
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                            {c.priority}
+                          </span>
+                          <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                            {new Date(c.calloutDateTime).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}
+                          </span>
+                        </div>
+                        <div className="no-print flex items-center gap-1.5">
+                          {onOpenMaintenanceLog && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onOpenMaintenanceLog(asset, c);
+                              }}
+                              className="px-2 py-1 text-[10px] font-bold uppercase text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded inline-flex items-center gap-1 cursor-pointer transition"
+                              title="Inspect in Asset Maintenance History & Completion Log"
+                            >
+                              <History className="w-3 h-3" />
+                              <span>In Audit Log</span>
+                            </button>
+                          )}
+                          {onOpenCalloutModal && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onOpenCalloutModal(c);
+                              }}
+                              className="px-2 py-1 text-[10px] font-bold uppercase text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded inline-flex items-center gap-1 cursor-pointer transition"
+                            >
+                              <Eye className="w-3 h-3" />
+                              <span>Slip</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <p className="text-slate-800 dark:text-slate-200 font-medium leading-relaxed">
+                        {c.defectDescription}
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
+                        <span>Contractor: <strong className="text-slate-700 dark:text-slate-200">{c.contractorName}</strong></span>
+                        {c.attendingEngineerName && (
+                          <span>Engineer: <strong className="text-slate-700 dark:text-slate-200">{c.attendingEngineerName}</strong></span>
+                        )}
+                        {c.status === 'closed' && c.resolutionNotes && (
+                          <span className="text-emerald-700 dark:text-emerald-400">
+                            Resolved: {c.resolutionNotes}
+                          </span>
+                        )}
+                        {c.status === 'ongoing' && c.unresolvedReason && (
+                          <span className="text-amber-700 dark:text-amber-400">
+                            Ongoing: {c.unresolvedReason}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="p-5 text-center bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-dashed border-slate-300 dark:border-slate-700">
+                <PhoneCall className="w-6 h-6 text-slate-400 mx-auto mb-1.5 opacity-50" />
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">No reactive callouts recorded for this asset.</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Reactive faults and contractor callouts raised against this asset will appear here automatically.
+                </p>
+              </div>
+            )}
+          </div>
+
           {/* Historical Maintenance Logs & Service Records */}
           <div className="passport-print-section bg-white dark:bg-slate-900 print:bg-white rounded-xl border-2 border-slate-200 dark:border-slate-700 p-4 sm:p-5 shadow-xs space-y-3">
-            <div className="flex items-center justify-between border-b-2 border-slate-100 dark:border-slate-800 pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-2">
                 <FileCheck2 className="w-5 h-5 text-emerald-700 dark:text-emerald-400" />
                 <h3 className="text-sm font-black text-slate-900 dark:text-white print:text-slate-900 uppercase tracking-wider">
-                  Maintenance History &amp; Service Records
+                  Asset Maintenance History &amp; Completion Log
                 </h3>
               </div>
-              <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
-                {asset.maintenanceLogs && asset.maintenanceLogs.length > 0
-                  ? `${asset.maintenanceLogs.length} Logged Record(s)`
-                  : 'Baseline Register'}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
+                  {asset.maintenanceLogs && asset.maintenanceLogs.length > 0
+                    ? `${asset.maintenanceLogs.length} PPM Record(s)`
+                    : 'Baseline Register'}
+                </span>
+                {onOpenMaintenanceLog && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenMaintenanceLog(asset);
+                    }}
+                    className="no-print inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 rounded-md transition cursor-pointer"
+                  >
+                    <Edit3 className="w-3 h-3" />
+                    <span>Manage Log</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {asset.maintenanceLogs && asset.maintenanceLogs.length > 0 ? (
@@ -705,9 +853,9 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
             ) : (
               <div className="p-6 text-center bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-dashed border-slate-300 dark:border-slate-700">
                 <Calendar className="w-8 h-8 text-slate-400 mx-auto mb-2 opacity-50" />
-                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">No prior maintenance logs recorded in this session.</p>
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">No prior PPM maintenance logs recorded yet.</p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  The initial baseline schedule commences in June 2026. Use the CAFM Editor to log completed PPM work orders.
+                  Use the CAFM Editor to log completed PPM work orders and statutory inspection certificates.
                 </p>
               </div>
             )}

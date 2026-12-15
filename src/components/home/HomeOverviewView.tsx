@@ -31,6 +31,7 @@ import {
 } from '../../types';
 import { buildRolling12MonthPpmSchedule } from '../../utils/monthlyPpmSchedule';
 import { toNaturalLanguageSystem } from '../../utils/assetSystems';
+import { buildAssetLookupIndex, findAssetForCallout } from '../../utils/calloutAssetLink';
 import { formatDateUk } from '../ppm/ppmScheduleTypes';
 import {
   ComplianceRing,
@@ -428,6 +429,8 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
         return (b.calloutDateTime || '').localeCompare(a.calloutDateTime || '');
       });
   }, [callouts, selectedBuilding]);
+
+  const homeAssetIndex = useMemo(() => buildAssetLookupIndex(assets), [assets]);
 
   const calloutSeverity = useMemo(() => {
     let emergency = 0;
@@ -1427,11 +1430,20 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
                 </div>
               ) : (
                 <>
-                  {openCallouts.slice(0, 6).map((callout) => (
-                    <button
+                  {openCallouts.slice(0, 6).map((callout) => {
+                    const linkedAsset = findAssetForCallout(callout, homeAssetIndex, { allowFallback: true });
+                    return (
+                    <div
                       key={callout.id}
-                      type="button"
                       onClick={() => onOpenCalloutDetail(callout)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onOpenCalloutDetail(callout);
+                        }
+                      }}
                       className="w-full text-left px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
                     >
                       <div className="min-w-0 space-y-1">
@@ -1439,6 +1451,23 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
                           <span className="font-mono text-xs font-bold text-slate-500 dark:text-slate-400">
                             {callout.referenceNumber}
                           </span>
+                          {linkedAsset ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenAssetPassport(linkedAsset);
+                              }}
+                              className="font-mono text-xs font-bold text-blue-700 dark:text-blue-400 hover:underline px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 cursor-pointer"
+                              title={`Open Asset Card for ${linkedAsset.assetCode} (${linkedAsset.assetDescription})`}
+                            >
+                              {linkedAsset.assetCode || callout.assetCode}
+                            </button>
+                          ) : callout.assetCode ? (
+                            <span className="font-mono text-xs font-bold text-slate-600 dark:text-slate-300">
+                              {callout.assetCode}
+                            </span>
+                          ) : null}
                           <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white truncate">
                             {callout.defectDescription || callout.assetDescription}
                           </span>
@@ -1468,8 +1497,9 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
                         </span>
                         <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       </div>
-                    </button>
-                  ))}
+                    </div>
+                    );
+                  })}
                   <div className="px-5 py-3 bg-slate-50/70 dark:bg-slate-950/50 flex items-center justify-between text-xs">
                     <span className="text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                       {openCallouts.length} active callout{openCallouts.length === 1 ? '' : 's'}

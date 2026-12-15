@@ -21,6 +21,9 @@ import {
   QrCode,
   MessageSquareText,
   Sparkles,
+  LayoutDashboard,
+  Database,
+  Link2,
 } from 'lucide-react';
 import { STANDARD_ASSET_SYSTEMS, SYSTEM_DISCIPLINE_COVERAGE } from '../utils/assetSystems';
 import { SFG20_CODES } from '../utils/sfg20Codes';
@@ -90,11 +93,18 @@ const BSRIA_LEVELS = [
 
 const MODULE_ALIGNMENT_ROWS = [
   {
-    icon: Layers,
-    module: 'Register',
+    icon: LayoutDashboard,
+    module: 'Home & Daily Work Hub',
     location: 'Main Tab',
-    plainRole: 'Master list of every physical asset, its SFG20 tier, BSRIA score, contractor, and QR sticker.',
-    standardEnforced: 'SFG20 Coding · BSRIA 1–5 · Virtual Parent Segregation',
+    plainRole: 'Morning estates command centre with live Statutory Compliance ring, building health, unified Daily Work Hub (PPM, Callouts & My Jobs), clickable open-callout asset codes, and 24/7 hotlines.',
+    standardEnforced: 'CLOC Daily Triage · Executive Visibility',
+  },
+  {
+    icon: Layers,
+    module: 'Register & Maintenance Log',
+    location: 'Main Tab',
+    plainRole: 'Master asset register with SFG20 tier, BSRIA risk, QR Asset Card (Passport), clickable callout badges, and Tab 5 Asset Maintenance History & Completion Log unifying PPM sign-offs and reactive repairs.',
+    standardEnforced: 'SFG20 Coding · BSRIA 1–5 · Per-Asset Golden Thread',
   },
   {
     icon: CalendarRange,
@@ -105,17 +115,24 @@ const MODULE_ALIGNMENT_ROWS = [
   },
   {
     icon: PhoneCall,
-    module: 'Callouts',
+    module: 'Callouts & QR Portals',
     location: 'Main Tab',
-    plainRole: 'Shared reactive fault log with live open counter so urgent breakdowns are linked to plant and tracked to closure.',
-    standardEnforced: 'CLOC Escalation SLAs · Fault History Traceability',
+    plainRole: 'Shared reactive fault log where every callout across every company links by default to a clickable Asset Code (Asset Card) and its Asset Maintenance History, plus QR Portals & Printable Sticker Studio for public fault reporting.',
+    standardEnforced: 'CLOC Escalation SLAs · Universal Asset-Callout Traceability',
   },
   {
     icon: ClipboardList,
     module: 'My Jobs',
     location: 'Main Tab',
-    plainRole: 'Private 4-column drag-and-drop Kanban board (Aware → Started → Ongoing → Completed) scoped strictly to the signed-in user.',
+    plainRole: 'Private 4-column drag-and-drop Kanban board (Aware → Started → Ongoing → Completed) with visual progress analytics scoped strictly to the signed-in user.',
     standardEnforced: 'PLR Personal Workflow · Zero Shared-Register Clutter',
+  },
+  {
+    icon: Database,
+    module: 'Data Hub & Data ▾ Menu',
+    location: 'Top-Right Data ▾',
+    plainRole: 'Wide 2-column Data menu & full Data Hub: interactive CAFM column mapping, Smart Merge by Asset Code, row-by-row validation, starter templates, scoped All/Filtered/Selected exports, and one-click Statutory & Overdue Compliance Packs.',
+    standardEnforced: 'Zero-Duplicate Ingestion · Audit-Ready Reporting · 1-Click Undo',
   },
   {
     icon: Activity,
@@ -135,15 +152,15 @@ const MODULE_ALIGNMENT_ROWS = [
     icon: History,
     module: 'Change Log & Cloud Backups',
     location: 'More ▾ / Data ▾',
-    plainRole: 'Shared audit history of edits plus daily cloud snapshots with section-scoped restore (Assets, PPM, Contractors, Callouts).',
-    standardEnforced: 'Golden Thread Audit Trail · Safe Recovery',
+    plainRole: 'Shared audit history of edits plus daily cloud snapshots with section-scoped restore (Assets, PPM, Contractors, Callouts, My Jobs).',
+    standardEnforced: 'Golden Thread Audit Trail · Safe Disaster Recovery',
   },
   {
     icon: Building2,
-    module: 'Workspaces, Users & PINs',
+    module: 'Workspaces, PINs & Live Tour',
     location: 'Header / More ▾',
-    plainRole: 'Isolated company workspaces (JAM College default), role-based access, 6-digit plant-room PIN login, and full Light/Dark mode.',
-    standardEnforced: 'Multi-Tenant Isolation · Role Accountability',
+    plainRole: 'Isolated company workspaces (JAM College default), role-based access, 6-digit plant-room PIN login, full Light/Dark mode, and an unobtrusive 8-step interactive Floating Tab Guided Tour using live estate data.',
+    standardEnforced: 'Multi-Tenant Isolation · Hands-On Staff Induction',
   },
 ];
 
@@ -309,7 +326,7 @@ export const FrameworkGuideModal: React.FC<FrameworkGuideModalProps> = ({
                       <li className="flex items-start gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
                         <span>
-                          <strong>Callouts &amp; Contractors</strong> keep 24/7 emergency hotlines and SLAs two clicks away.
+                          <strong>Callouts, QR Portals &amp; Asset History</strong> link every breakdown to a clickable Asset Code, its Asset Card, and 24/7 contractor hotlines across every company.
                         </span>
                       </li>
                     </ul>
@@ -347,13 +364,13 @@ export const FrameworkGuideModal: React.FC<FrameworkGuideModalProps> = ({
                       <li className="flex items-start gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                         <span>
-                          <strong>Batch Edit, Bulk Clone &amp; Excel Import</strong> update dozens of assets at once with 1-click Undo.
+                          <strong>Data Hub &amp; Smart Merge</strong> let you map any Excel sheet, merge cleanly by Asset Code, export one-click Compliance Packs, and roll back with 1-Click Undo.
                         </span>
                       </li>
                       <li className="flex items-start gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                         <span>
-                          <strong>My Jobs Kanban &amp; 6-Digit PINs</strong> give engineers fast drag-and-drop personal tracking on site.
+                          <strong>Daily Work Hub, My Jobs Kanban &amp; Floating Tab Tour</strong> keep daily triage, personal tracking, and hands-on training effortless without obstructing the screen.
                         </span>
                       </li>
                     </ul>
@@ -376,7 +393,7 @@ export const FrameworkGuideModal: React.FC<FrameworkGuideModalProps> = ({
                     2. What goes FIRST?
                   </div>
                   <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
-                    Answered by <strong>BSRIA Risk Scores (1–5)</strong> and the visual <strong>Risk &amp; Compliance</strong> heatmap.
+                    Answered by <strong>BSRIA Risk Scores (1–5)</strong>, the <strong>Daily Work Hub</strong>, and the <strong>Risk &amp; Compliance</strong> heatmap.
                   </p>
                 </div>
                 <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50">
@@ -384,7 +401,7 @@ export const FrameworkGuideModal: React.FC<FrameworkGuideModalProps> = ({
                     3. How do we PROVE it?
                   </div>
                   <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
-                    Answered by the <strong>Change Log</strong>, <strong>PDF Audit Reports</strong>, and <strong>Daily Cloud Backups</strong>.
+                    Answered by each asset&apos;s <strong>Maintenance History &amp; Completion Log</strong> (PPM + Callouts), the <strong>Change Log</strong>, <strong>Compliance Packs</strong>, and <strong>Daily Cloud Backups</strong>.
                   </p>
                 </div>
               </div>
@@ -612,10 +629,32 @@ export const FrameworkGuideModal: React.FC<FrameworkGuideModalProps> = ({
                     Standard Codes, Locations &amp; Workspaces
                   </h3>
                   <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
-                    <li>• <strong>Asset Codes:</strong> Automatically formatted uppercase with clean hyphens for reliable QR scanning.</li>
+                    <li>• <strong>Asset Codes:</strong> Automatically formatted uppercase with clean hyphens for reliable QR scanning and duplicate-free matching.</li>
                     <li>• <strong>Blank Locations:</strong> Automatically labelled <em>General Campus</em> so no row goes missing in filters.</li>
                     <li>• <strong>Tenant Isolation:</strong> JAM College data stays strictly separated from any other company workspace.</li>
                   </ul>
+                </div>
+
+                <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <Database className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    CAFM Data Hub &amp; Smart Merge Hygiene
+                  </h3>
+                  <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
+                    <li>• <strong>Interactive Column Mapping:</strong> Standardizes external spreadsheets into CAFM fields with live row-by-row validation before saving.</li>
+                    <li>• <strong>Smart Merge by Asset Code:</strong> Updates matching assets in place and appends new plant cleanly with zero duplicate records.</li>
+                    <li>• <strong>Scoped Exports &amp; Packs:</strong> Export All, Filtered, or Selected assets or generate Statutory/Overdue Compliance Packs in one click.</li>
+                  </ul>
+                </div>
+
+                <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <Link2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                    Universal Callout &harr; Asset Integrity
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <strong>Default across every company:</strong> Every reactive callout resolves to a real asset in that workspace&apos;s register. Clicking any <strong>Asset Code</strong> opens the Asset Card, and every callout automatically feeds into the asset&apos;s chronological <strong>Maintenance History &amp; Completion Log</strong> alongside PPM sign-offs.
+                  </p>
                 </div>
               </div>
 

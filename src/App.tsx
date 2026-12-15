@@ -16,6 +16,7 @@ import {
   doesAssetMatchContractor,
 } from './utils/storage';
 import { loadCalloutsFromStorage, saveCalloutsToStorage, migrateCalloutDatesAwayFromNovDec } from './utils/calloutStorage';
+import { findAssetForCallout, reconcileCalloutsWithAssets } from './utils/calloutAssetLink';
 import type { PublicReactiveReport, TenantBrandingSettings } from './types/tenantPortal';
 import {
   buildDefaultTenantBranding,
@@ -43,7 +44,7 @@ import {
   type ProvisionPinUsersResult,
   type SeedDemoCompaniesResult,
 } from './data/demoCompaniesSeeder';
-import { INITIAL_GOODENOUGH_CALLOUTS } from './data/defaultCallouts';
+import { INITIAL_GOODENOUGH_CALLOUTS, generate75GoodenoughCallouts } from './data/defaultCallouts';
 import {
   checkAndTriggerDailyAutoSnapshot,
   clearAllStoredSnapshots,
@@ -331,6 +332,11 @@ export default function App() {
 
   // Callouts & Breakdown Defect Log Module State
   const [callouts, setCallouts] = useState<CalloutRecord[]>(() => loadCalloutsFromStorage(activeCompanyId));
+  // Always connect every callout to a real asset in the active company's register by default
+  const linkedCallouts = useMemo(
+    () => reconcileCalloutsWithAssets(callouts, assets),
+    [callouts, assets]
+  );
   const [isNewCalloutOpen, setIsNewCalloutOpen] = useState<boolean>(false);
   const [calloutToUpdate, setCalloutToUpdate] = useState<CalloutRecord | null>(null);
   const [tenantBranding, setTenantBranding] = useState<TenantBrandingSettings>(() =>
@@ -353,6 +359,8 @@ export default function App() {
 
   // Modals & Passport / QR State
   const [editingAsset, setEditingAsset] = useState<AssetItem | null>(null);
+  const [editingAssetInitialTab, setEditingAssetInitialTab] = useState<'details' | 'ppm' | 'compliance' | 'cloc' | 'logs'>('details');
+  const [editingAssetHighlightCalloutId, setEditingAssetHighlightCalloutId] = useState<string | null>(null);
   const [isNewAssetOpen, setIsNewAssetOpen] = useState<boolean>(false);
   const [newlyCreatedAssetId, setNewlyCreatedAssetId] = useState<string | null>(null);
   const [createdSuccessNotice, setCreatedSuccessNotice] = useState<{ asset: AssetItem } | null>(null);
@@ -632,7 +640,7 @@ export default function App() {
       publishJamCollegeLiveShowcase({
         assets,
         contractors,
-        callouts,
+        callouts: linkedCallouts,
         changeLogs: sessionChanges,
       })
         .then((didPublish) => {
@@ -658,7 +666,7 @@ export default function App() {
     cloudSyncStatus,
     assets,
     contractors,
-    callouts,
+    linkedCallouts,
     sessionChanges,
   ]);
 
@@ -1243,11 +1251,14 @@ export default function App() {
       isCompanyScopeReady &&
       cloudSyncStatus !== 'quota_exceeded' &&
       (activeView === 'home' ||
+        activeView === 'table' ||
         activeView === 'callouts' ||
         activeView === 'data-hub' ||
         isNewCalloutOpen ||
         Boolean(calloutToUpdate) ||
-        Boolean(viewingCalloutDetail))
+        Boolean(viewingCalloutDetail) ||
+        Boolean(editingAsset) ||
+        Boolean(viewingPassportAsset))
   );
 
   useEffect(() => {
@@ -2079,7 +2090,7 @@ export default function App() {
         seedAssetsToCloud(sanitizedAssets, currentIdentity),
         seedContractorsToCloud(sanitizedContractors, currentIdentity),
         seedPpmSchedulesToCloud(ppmItems),
-        seedCalloutsToCloud(callouts, currentIdentity),
+        seedCalloutsToCloud(linkedCallouts, currentIdentity),
         seedChangeLogsToCloud(sessionChanges),
       ];
 
@@ -2379,8 +2390,8 @@ export default function App() {
     setCloudSyncStatus('syncing');
     setCloudErrorMessage(null);
     try {
-      await seedCalloutsToCloud(callouts, currentIdentity);
-      setCloudCalloutsCount(callouts.length);
+      await seedCalloutsToCloud(linkedCallouts, currentIdentity);
+      setCloudCalloutsCount(linkedCallouts.length);
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
@@ -2816,12 +2827,12 @@ export default function App() {
       checkAndTriggerDailyAutoSnapshot({
         assets,
         contractors,
-        callouts,
+        callouts: linkedCallouts,
         changeLogs: sessionChanges,
         userEmail: user.email,
       });
     }
-  }, [isDemoMode, assets.length, contractors.length, callouts.length, user]);
+  }, [isDemoMode, assets.length, contractors.length, linkedCallouts.length, user]);
 
   // Handle URL deep-linking when QR code is scanned (e.g. ?asset=... or #asset=...)
   useEffect(() => {
@@ -4032,7 +4043,7 @@ export default function App() {
 
   const handleExportCallouts = (format: 'xlsx' | 'csv') => {
     void import('./utils/cafmDataEngine').then(({ exportCalloutsLog }) => {
-      exportCalloutsLog(callouts, format, activeCompanyDisplayName);
+      exportCalloutsLog(linkedCallouts, format, activeCompanyDisplayName);
     });
   };
 
@@ -4309,8 +4320,21 @@ export default function App() {
   };
 
   // Callouts & Breakdown Defect Log Handlers (in-memory interactive in demo sandbox)
-  const handleSaveCallout = (callout: CalloutRecord) => {
+  const handleSaveCallout = (rawCallout: CalloutRecord) => {
     if (!requireAuthOrDemo('save contractor callout record')) return;
+    const matchedAsset = findAssetForCallout(rawCallout, assets, { allowFallback: true });
+    const callout: CalloutRecord = matchedAsset
+      ? {
+          ...rawCallout,
+          assetId: matchedAsset.id,
+          assetCode: matchedAsset.assetCode,
+          assetDescription: matchedAsset.assetDescription || rawCallout.assetDescription,
+          building: matchedAsset.building || rawCallout.building,
+          location: matchedAsset.location || rawCallout.location,
+          assetSystem: matchedAsset.assetSystem || rawCallout.assetSystem,
+        }
+      : rawCallout;
+
     setCallouts((prev) => {
       const exists = prev.some((c) => c.id === callout.id);
       const updated = exists
@@ -4385,9 +4409,21 @@ export default function App() {
   const handleConvertPublicReportToCallout = useCallback(
     (report: PublicReactiveReport) => {
       if (!requireAuthOrDemo('dispatch callout from QR portal report')) return;
-      const linkedAsset = report.assetId
-        ? assets.find((a) => a.id === report.assetId)
-        : undefined;
+      const linkedAsset = findAssetForCallout(
+        {
+          id: report.id,
+          referenceNumber: report.referenceNumber,
+          assetId: report.assetId,
+          assetCode: report.assetCode,
+          assetDescription: report.assetDescription,
+          building: report.site,
+          location: report.location,
+          tradeCategory: report.category,
+          defectDescription: report.description,
+        },
+        assets,
+        { allowFallback: true }
+      );
       const fallbackContractor = contractors[0];
       const nowIso = new Date().toISOString();
       const newCallout: CalloutRecord = {
@@ -4475,10 +4511,11 @@ export default function App() {
     // Strictly prevent JAM College sample callouts from ever being injected into other companies
     if (activeCompanyId !== DEFAULT_COMPANY_ID) return;
     clearPurgedSentinel(activeCompanyId);
-    setCallouts(INITIAL_GOODENOUGH_CALLOUTS);
-    saveCalloutsToStorage(INITIAL_GOODENOUGH_CALLOUTS, activeCompanyId);
+    const freshSampleCallouts = generate75GoodenoughCallouts(assets);
+    setCallouts(freshSampleCallouts);
+    saveCalloutsToStorage(freshSampleCallouts, activeCompanyId);
     if (user) {
-      seedCalloutsToCloud(INITIAL_GOODENOUGH_CALLOUTS, currentIdentity, activeCompanyId).catch((err) => {
+      seedCalloutsToCloud(freshSampleCallouts, currentIdentity, activeCompanyId).catch((err) => {
         console.warn('Reset callouts to cloud error:', err);
       });
     }
@@ -4770,6 +4807,14 @@ export default function App() {
     setIsDemoTourOpen(true);
   }, [isDemoTourOpen, activeView]);
 
+  const handleOpenAssetMaintenanceLog = useCallback((asset: AssetItem, callout?: CalloutRecord) => {
+    setViewingCalloutDetail(null);
+    setViewingPassportAsset(null);
+    setEditingAssetInitialTab('logs');
+    setEditingAssetHighlightCalloutId(callout?.id ?? null);
+    setEditingAsset(asset);
+  }, []);
+
   const handleDemoTourTryAction = useCallback(
     (actionId: DemoTourTryActionId) => {
       if (actionId === 'open-sample-passport') {
@@ -4781,6 +4826,31 @@ export default function App() {
         } else {
           setActiveView('table');
           setIsNewAssetOpen(true);
+        }
+      } else if (actionId === 'open-sample-asset-history') {
+        const boilerAsset = assets.find(
+          (a) => !a.isVirtualParent && a.assetCode.toLowerCase().includes('boil')
+        );
+        const preferredCallout =
+          (boilerAsset &&
+            linkedCallouts.find(
+              (c) =>
+                c.assetId === boilerAsset.id && (c.status === 'active' || c.status === 'ongoing')
+            )) ||
+          (boilerAsset && linkedCallouts.find((c) => c.assetId === boilerAsset.id)) ||
+          linkedCallouts.find((c) => c.status === 'active' && c.priority === 'Emergency') ||
+          linkedCallouts.find((c) => c.status === 'active' || c.status === 'ongoing') ||
+          linkedCallouts[0];
+        const targetAsset =
+          (preferredCallout
+            ? findAssetForCallout(preferredCallout, assets, { allowFallback: true })
+            : null) ||
+          boilerAsset ||
+          assets.find((a) => !a.isVirtualParent);
+        if (targetAsset) {
+          handleOpenAssetMaintenanceLog(targetAsset, preferredCallout);
+        } else {
+          setActiveView('table');
         }
       } else if (actionId === 'open-qr-stickers') {
         const sampleBatch = assets.filter((a) => !a.isVirtualParent).slice(0, 12);
@@ -4802,9 +4872,9 @@ export default function App() {
         setIsEmergencyDirectoryOpen(true);
       } else if (actionId === 'open-sample-callout') {
         const sampleCallout =
-          callouts.find((c) => c.status === 'active' && c.priority === 'Emergency') ||
-          callouts.find((c) => c.status === 'active') ||
-          callouts[0];
+          linkedCallouts.find((c) => c.status === 'active' && c.priority === 'Emergency') ||
+          linkedCallouts.find((c) => c.status === 'active') ||
+          linkedCallouts[0];
         if (sampleCallout) {
           setViewingCalloutDetail(sampleCallout);
         } else {
@@ -4828,7 +4898,8 @@ export default function App() {
     },
     [
       assets,
-      callouts,
+      linkedCallouts,
+      handleOpenAssetMaintenanceLog,
       handleOpenSinglePpmComplete,
       handleExportPpmSchedule,
       handleExportPdf,
@@ -4963,6 +5034,8 @@ export default function App() {
   const handleResetAssetFilters = useCallback(() => setFilters(INITIAL_FILTERS), []);
 
   const handleEditAssetFromTable = useCallback((asset: AssetItem) => {
+    setEditingAssetInitialTab('details');
+    setEditingAssetHighlightCalloutId(null);
     setEditingAsset(asset);
   }, []);
 
@@ -5221,7 +5294,7 @@ export default function App() {
             key={`home-${activeCompanyId}`}
             assets={assets}
             contractors={contractors}
-            callouts={callouts}
+            callouts={linkedCallouts}
             personalJobs={personalJobs}
             stats={summaryStats}
             activeCompanyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
@@ -5330,7 +5403,7 @@ export default function App() {
         ) : activeView === 'callouts' ? (
           <CalloutLogView
             key={`callouts-${activeCompanyId}`}
-            callouts={callouts}
+            callouts={linkedCallouts}
             onOpenNewCallout={() => {
               setPreselectedAssetIdForCallout(undefined);
               setIsNewCalloutOpen(true);
@@ -5339,6 +5412,8 @@ export default function App() {
               setCalloutToUpdate(c);
             }}
             onOpenDetailModal={(c) => setViewingCalloutDetail(c)}
+            onOpenAssetCard={handleOpenAssetPassport}
+            onOpenAssetMaintenanceLog={handleOpenAssetMaintenanceLog}
             onDeleteCallout={handleDeleteCallout}
             onResetSampleCallouts={
               activeCompanyId === DEFAULT_COMPANY_ID ? handleResetCalloutsToSample : undefined
@@ -5384,7 +5459,7 @@ export default function App() {
             filteredAssets={filteredAssets}
             selectedIds={selectedIds}
             contractors={contractors}
-            callouts={callouts}
+            callouts={linkedCallouts}
             isDemoMode={isDemoMode}
             initialTab={dataHubInitialTab}
             onOpenAssetImport={handleOpenUploadModal}
@@ -5741,8 +5816,9 @@ export default function App() {
               onResetToDefault={handleConfirmReset}
               onCloneAssets={handleOpenCloneAssets}
               newlyCreatedAssetId={newlyCreatedAssetId}
-              callouts={callouts}
+              callouts={linkedCallouts}
               onOpenCalloutModal={handleOpenCalloutDetail}
+              onOpenAssetMaintenanceLog={handleOpenAssetMaintenanceLog}
               onCompletePpm={handleOpenSinglePpmComplete}
               onCompleteSelectedPpms={handleCompleteTableSelectedPpms}
             />
@@ -5833,13 +5909,23 @@ export default function App() {
           <AssetEditWindowModal
             asset={editingAsset}
             isOpen={Boolean(editingAsset)}
-            onClose={() => setEditingAsset(null)}
+            onClose={() => {
+              setEditingAsset(null);
+              setEditingAssetInitialTab('details');
+              setEditingAssetHighlightCalloutId(null);
+            }}
             onSave={handleSaveAsset}
             onDelete={handleDeleteAsset}
             availableBuildings={buildings}
             availableSystems={systems}
             contractors={contractors}
             existingAssets={assets}
+            callouts={linkedCallouts}
+            initialTab={editingAssetInitialTab}
+            highlightedCalloutId={editingAssetHighlightCalloutId}
+            onOpenCalloutDetail={(c) => setViewingCalloutDetail(c)}
+            onOpenUpdateCallout={(c) => setCalloutToUpdate(c)}
+            onLogNewCallout={(asset) => handleOpenNewCalloutForAsset(asset.id)}
             onOpenQRSticker={(asset) => setQrStickerAssets([asset])}
             onOpenPassport={(asset) => setViewingPassportAsset(asset)}
             onCloneAsset={(asset) => setAssetsToClone([asset])}
@@ -5853,11 +5939,14 @@ export default function App() {
             isOpen={Boolean(viewingPassportAsset)}
             onClose={handleClosePassport}
             contractors={contractors}
-            callouts={callouts}
+            callouts={linkedCallouts}
             onOpenCalloutModal={(callout) => setViewingCalloutDetail(callout)}
             onLogNewCallout={(asset) => handleOpenNewCalloutForAsset(asset.id)}
+            onOpenMaintenanceLog={handleOpenAssetMaintenanceLog}
             onOpenFullEditor={(asset) => {
               handleClosePassport();
+              setEditingAssetInitialTab('details');
+              setEditingAssetHighlightCalloutId(null);
               setEditingAsset(asset);
             }}
             onOpenStickerPrint={(asset) => {
@@ -5883,7 +5972,7 @@ export default function App() {
             branding={tenantBranding}
             tenantId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
             isDemoMode={isDemoMode}
-            callouts={callouts}
+            callouts={linkedCallouts}
             publicReports={tenantPublicReports}
             onPublicReportSubmitted={handlePublicReportSubmitted}
             onOpenQrStudioForAsset={(asset) => {
@@ -6072,7 +6161,7 @@ export default function App() {
             errorMessage={cloudErrorMessage}
             assets={assets}
             contractors={contractors}
-            callouts={callouts}
+            callouts={linkedCallouts}
             personalJobs={personalJobs}
             changeLogs={sessionChanges}
             teamMembers={teamMembers}
@@ -6110,7 +6199,7 @@ export default function App() {
             onSave={handleSaveCallout}
             contractors={contractors}
             assets={assets}
-            existingCallouts={callouts}
+            existingCallouts={linkedCallouts}
             currentUser={currentIdentity}
             preselectedAssetId={preselectedAssetIdForCallout}
           />
@@ -6131,6 +6220,12 @@ export default function App() {
             isOpen={Boolean(viewingCalloutDetail)}
             onClose={() => setViewingCalloutDetail(null)}
             callout={viewingCalloutDetail}
+            linkedAsset={findAssetForCallout(viewingCalloutDetail, assets, { allowFallback: true })}
+            onOpenAssetCard={(asset) => {
+              setViewingCalloutDetail(null);
+              setViewingPassportAsset(asset);
+            }}
+            onOpenAssetMaintenanceLog={handleOpenAssetMaintenanceLog}
             onOpenUpdateModal={(c) => {
               setViewingCalloutDetail(null);
               setCalloutToUpdate(c);

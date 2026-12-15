@@ -1349,9 +1349,11 @@ function buildRandomizedCompanyDataset(
     const status = statusPattern[idx];
     const matchedContractor =
       contractors.find((c) => c.tradeCategory === tpl.tradeMatch) || pickRandom(contractors);
+    const physicalCompanyAssets = assets.filter((a) => !a.isVirtualParent);
+    const assetPool = physicalCompanyAssets.length > 0 ? physicalCompanyAssets : assets;
     const matchedAsset =
-      assets.find((a) => a.assignedTo === matchedContractor.companyName) ||
-      assets[idx % assets.length];
+      assetPool.find((a) => a.assignedTo === matchedContractor.companyName) ||
+      assetPool[idx % assetPool.length];
 
     const hoursAgo = randInt(8, 220);
     const calloutDateTime = shiftHoursIso(hoursAgo);
