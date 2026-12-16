@@ -836,7 +836,7 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
                               }`}
                               title={`Open ${company.name} workspace`}
                             >
-                              <span>{isCurrent ? 'Open Register' : 'Open Workspace'}</span>
+                              <span>{isCurrent ? 'Open Asset Register' : 'Open Workspace'}</span>
                               <ArrowUpRight className="w-3.5 h-3.5" />
                             </button>
 

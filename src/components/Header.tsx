@@ -234,7 +234,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
       icon: <Activity className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />,
     },
     contractors: {
-      label: 'Contractors',
+      label: 'Contractors & Suppliers',
       icon: <Users className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />,
     },
     changelog: {
@@ -576,7 +576,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 title="Equipment Asset Register & SFG20 Maintenance Tracker"
               >
                 <TableProperties className={`w-3.5 h-3.5 shrink-0 ${activeView === 'table' ? 'text-[#EA580C] dark:text-orange-400' : 'text-slate-500 dark:text-slate-400'}`} />
-                <span>Register</span>
+                <span>Asset Register</span>
                 {activeView === 'table' && (
                   <>
                     <span
@@ -643,7 +643,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                     ? 'header-nav-tab-active bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90 font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-slate-700/50'
                 } ${highlightedTourView === 'reactive' ? 'z-10 text-[#EA580C] dark:text-orange-400' : ''}`}
-                title="Reactive & Breakdown Board (Reported / Ongoing / Completed) & Company QR Page"
+                title="In-House Reactives & Breakdown Board (Reported / Ongoing / Completed) & Company QR Page"
               >
                 <Wrench
                   className={`w-3.5 h-3.5 shrink-0 ${
@@ -652,7 +652,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                       : 'text-teal-600 dark:text-teal-400'
                   }`}
                 />
-                <span>Reactive</span>
+                <span>In-House Reactives</span>
                 {openReactiveCount > 0 && (
                   <span
                     className={`px-1.5 py-0.2 rounded text-[10px] font-bold font-mono tabular-nums ${
@@ -693,10 +693,10 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                     ? 'header-nav-tab-active bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90 font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-slate-700/50'
                 } ${highlightedTourView === 'callouts' ? 'z-10 text-[#EA580C] dark:text-orange-400' : ''}`}
-                title="Reactive Maintenance Callout Log & Ongoing Defect Tracking"
+                title="Contractor Callouts Log & Ongoing Defect Tracking"
               >
                 <PhoneCall className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                <span>Callouts</span>
+                <span>Contractor Callouts</span>
                 {activeCalloutsCount !== undefined && activeCalloutsCount > 0 && (
                   <span
                     className={`px-1.5 py-0.2 rounded text-[10px] font-bold font-mono tabular-nums ${
@@ -788,7 +788,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                       ? 'bg-white/75 dark:bg-slate-900/75 text-slate-900 dark:text-white'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-slate-700/50'
                   } ${isTourHighlightingMore ? 'z-10 text-[#EA580C] dark:text-orange-400' : ''}`}
-                  title="Risk & Compliance, Contractors, Change Log & Administration"
+                  title="Risk & Compliance, Contractors & Suppliers, Change Log & Administration"
                 >
                   {activeSecondaryMeta ? (
                     <>
@@ -876,7 +876,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                           </div>
                           <div className="min-w-0">
                             <div className="font-semibold text-slate-900 dark:text-slate-100 leading-tight">
-                              Contractors
+                              Contractors &amp; Suppliers
                             </div>
                             <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
                               Servicing vendor directory &amp; SLA contacts
@@ -1419,7 +1419,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                               <div className="flex items-center gap-2 min-w-0">
                                 <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                                 <span className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
-                                  Contractors
+                                  Contractors &amp; Suppliers
                                 </span>
                                 <span className="text-[10px] font-mono tabular-nums text-slate-400">
                                   {contractorsCount}
@@ -1455,7 +1455,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                               <div className="flex items-center gap-2 min-w-0">
                                 <PhoneCall className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                                 <span className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
-                                  Reactive Callouts
+                                  Contractor Callouts
                                 </span>
                                 <span className="text-[10px] font-mono tabular-nums text-slate-400">
                                   {calloutsCount}

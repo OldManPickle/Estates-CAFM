@@ -556,19 +556,6 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
         </div>
       </div>
 
-      {/* Visual My Jobs Analytics Dashboard (mirrors Maintenance Completion Rate Breakdown) */}
-      <PersonalJobsDashboard
-        jobs={jobs}
-        stageFilter={stageFilter}
-        priorityFilter={priorityFilter}
-        dueFilter={dueFilter}
-        buildingFilter={buildingFilter}
-        onFilterStage={setStageFilter}
-        onFilterPriority={setPriorityFilter}
-        onFilterDue={setDueFilter}
-        onFilterBuilding={setBuildingFilter}
-      />
-
       {/* Filter Toolbar */}
       {jobs.length > 0 && (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
@@ -834,6 +821,19 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
           })}
         </div>
       )}
+
+      {/* Visual My Jobs Analytics Dashboard (mirrors Maintenance Completion Rate Breakdown) */}
+      <PersonalJobsDashboard
+        jobs={jobs}
+        stageFilter={stageFilter}
+        priorityFilter={priorityFilter}
+        dueFilter={dueFilter}
+        buildingFilter={buildingFilter}
+        onFilterStage={setStageFilter}
+        onFilterPriority={setPriorityFilter}
+        onFilterDue={setDueFilter}
+        onFilterBuilding={setBuildingFilter}
+      />
     </section>
   );
 };

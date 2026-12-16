@@ -762,7 +762,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                Active Reactive Callouts
+                Active Contractor Callouts
               </div>
               <div className="mt-1.5 flex items-baseline gap-2">
                 <span className="text-2xl sm:text-3xl font-bold font-mono tabular-nums leading-none text-slate-900 dark:text-white">
@@ -1223,7 +1223,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                Callouts ({openCallouts.length})
+                Contractor Callouts ({openCallouts.length})
               </button>
             </div>
           </div>
@@ -1433,7 +1433,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
                 <div className="p-8 text-center space-y-2">
                   <CheckCircle2 className="w-7 h-7 text-emerald-600 dark:text-emerald-400 mx-auto" />
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                    Zero open reactive callouts
+                    Zero open contractor callouts
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     All logged breakdowns have been resolved and closed.
@@ -1520,7 +1520,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
                       onClick={() => onNavigateView('callouts')}
                       className="inline-flex items-center gap-1 font-semibold text-slate-900 dark:text-white hover:text-[#EA580C] dark:hover:text-orange-400 transition-colors cursor-pointer"
                     >
-                      <span>Open Callouts Log</span>
+                      <span>Open Contractor Callouts</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -1648,7 +1648,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
               ))}
               {emergencyContractors.length === 0 && (
                 <div className="p-5 text-center text-xs text-slate-500 dark:text-slate-400">
-                  Add contractors under More &rarr; Contractors to display 24/7 hotlines here.
+                  Add contractors under More &rarr; Contractors &amp; Suppliers to display 24/7 hotlines here.
                 </div>
               )}
             </div>
@@ -1700,7 +1700,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
               >
                 <Users className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
                 <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
-                  Contractors
+                  Contractors &amp; Suppliers
                 </span>
               </button>
 

@@ -44,6 +44,7 @@ import {
   fetchTenantBranding,
   loadLocalTenantBranding,
   normalizePortalSlug,
+  registerLocalTenantBranding,
   saveTenantBranding,
 } from '../../services/tenantPortalService';
 import { generateQrDataUrl, renderBrandedPortalStickerPng } from '../../utils/qrCodeGenerator';
@@ -238,7 +239,9 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
     setEmergencyInput(local.emergencyBannerText);
     setColorInput(local.primaryColor);
 
-    fetchTenantBranding(activeCompany.id, activeCompany.name, siteList).then((loaded) => {
+    fetchTenantBranding(activeCompany.id, activeCompany.name, siteList, {
+      autoPublishIfMissing: isAdmin,
+    }).then((loaded) => {
       if (cancelled) return;
       setBranding(loaded);
       setSlugInput(loaded.tenantSlug);
@@ -249,7 +252,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeCompany.id, activeCompany.name, siteList]);
+  }, [activeCompany.id, activeCompany.name, siteList, isAdmin]);
 
   const breakdownPortalUrl = useMemo(
     () => buildCompanyPortalUrl(branding.tenantSlug),
@@ -452,7 +455,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
           }
         }}
         style={{ borderLeftWidth: '4px', borderLeftColor: leftEdgeColor }}
-        className="w-full text-left bg-white border border-[#E2E8F0] hover:border-slate-300 rounded-lg p-3.5 transition cursor-pointer space-y-2.5"
+        className="w-full text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-blue-50/90 dark:hover:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 rounded-lg p-3.5 transition-colors cursor-pointer space-y-2.5"
       >
         {/* Top Metadata Line (Zero-Pill Clean Typographic Separation) */}
         <div className="flex items-center justify-between gap-2">
@@ -590,7 +593,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-lg sm:text-xl font-bold text-slate-950 dark:text-white tracking-tight">
-                Reactive &amp; Breakdown Dispatch
+                In-House Reactives &amp; Breakdown Dispatch
               </h2>
               <span className="text-xs font-mono text-slate-400 dark:text-slate-500">
                 {activeCompany.name}
@@ -742,6 +745,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                   href={breakdownPortalUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => registerLocalTenantBranding(branding)}
                   className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white inline-flex items-center gap-0.5"
                   title="Open standalone customer & staff breakdown page in a new browser tab"
                 >
@@ -924,15 +928,20 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                     </td>
                   </tr>
                 ) : (
-                  filteredJobs.map((job) => {
+                  filteredJobs.map((job, rowIdx) => {
                     const elapsed = computeElapsedWorkSeconds(job, nowMs);
                     const leftEdgeColor = getJobLeftEdgeAccent(job);
+                    const isOddRow = rowIdx % 2 === 1;
                     return (
                       <tr
                         key={job.id}
                         onClick={() => handleOpenJob(job)}
                         style={{ borderLeftWidth: '4px', borderLeftColor: leftEdgeColor }}
-                        className="hover:bg-[#F8FAFC] transition cursor-pointer"
+                        className={`transition-colors duration-100 cursor-pointer ${
+                          isOddRow
+                            ? 'bg-slate-50/75 dark:bg-slate-800/35 hover:bg-blue-50/90 dark:hover:bg-slate-800/80'
+                            : 'bg-white dark:bg-slate-900 hover:bg-blue-50/90 dark:hover:bg-slate-800/80'
+                        }`}
                       >
                         <td className="py-3 px-4 whitespace-nowrap">
                           <div className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
@@ -1066,6 +1075,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                     href={breakdownPortalUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => registerLocalTenantBranding(branding)}
                     className="h-9 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />

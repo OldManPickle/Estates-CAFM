@@ -10,7 +10,7 @@ import {
   Unsubscribe,
   writeBatch,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, isFirestoreQuotaError, OperationType } from '../firebase';
+import { auth, db, handleFirestoreError, isFirestoreQuotaError, OperationType } from '../firebase';
 import { AssetItem, CalloutRecord } from '../types';
 import {
   PortalRouteParams,
@@ -114,9 +114,20 @@ export function parsePortalRouteFromLocation(): PortalRouteParams | null {
 }
 
 export function buildCompanyPortalUrl(tenantSlug: string): string {
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const slug = normalizePortalSlug(tenantSlug) || 'estates-portal';
-  return `${origin}/?portal=${encodeURIComponent(slug)}`;
+  if (typeof window === 'undefined') {
+    return `/?portal=${encodeURIComponent(slug)}`;
+  }
+  try {
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = '';
+    url.searchParams.set('portal', slug);
+    return url.toString();
+  } catch {
+    const origin = window.location.origin || '';
+    return `${origin}/?portal=${encodeURIComponent(slug)}`;
+  }
 }
 
 export function buildLocationPortalUrl(
@@ -212,30 +223,58 @@ export function loadLocalTenantBranding(
 ): TenantBrandingSettings {
   const safeTenantId = sanitizeCompanyId(tenantId);
   const defaults = buildDefaultTenantBranding(safeTenantId, fallbackCompanyName, fallbackSites);
+  let resolved: TenantBrandingSettings = defaults;
   try {
-    if (typeof localStorage === 'undefined') return defaults;
-    const raw = localStorage.getItem(scopedStorageKey(BRANDING_STORAGE_BASE, safeTenantId));
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Partial<TenantBrandingSettings>;
-    const mergedSites =
-      Array.isArray(parsed.sites) && parsed.sites.length > 0
-        ? parsed.sites
-        : defaults.sites;
-    return {
-      ...defaults,
-      ...parsed,
-      tenantId: safeTenantId,
-      companyName: (parsed.companyName || defaults.companyName).trim().slice(0, 128),
-      tenantSlug: isValidPortalSlug(parsed.tenantSlug || '') ? parsed.tenantSlug! : defaults.tenantSlug,
-      logoUrl: isSafeLogoUrl(parsed.logoUrl) ? (parsed.logoUrl || '').trim() : '',
-      primaryColor: isValidHexColor(parsed.primaryColor || '')
-        ? parsed.primaryColor!
-        : defaults.primaryColor,
-      sites: mergedSites.slice(0, 100),
-    };
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(scopedStorageKey(BRANDING_STORAGE_BASE, safeTenantId));
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<TenantBrandingSettings>;
+        const mergedSites =
+          Array.isArray(parsed.sites) && parsed.sites.length > 0
+            ? parsed.sites
+            : defaults.sites;
+        resolved = {
+          ...defaults,
+          ...parsed,
+          tenantId: safeTenantId,
+          companyName: (parsed.companyName || defaults.companyName).trim().slice(0, 128),
+          tenantSlug: isValidPortalSlug(parsed.tenantSlug || '')
+            ? parsed.tenantSlug!
+            : defaults.tenantSlug,
+          logoUrl: isSafeLogoUrl(parsed.logoUrl) ? (parsed.logoUrl || '').trim() : '',
+          primaryColor: isValidHexColor(parsed.primaryColor || '')
+            ? parsed.primaryColor!
+            : defaults.primaryColor,
+          sites: mergedSites.slice(0, 100),
+        };
+      }
+    }
   } catch {
-    return defaults;
+    resolved = defaults;
   }
+
+  // Ensure the active slug is always indexed locally so "Open in New Tab" works immediately
+  if (isValidPortalSlug(resolved.tenantSlug)) {
+    const index = readLocalSlugIndex();
+    const existing = index[resolved.tenantSlug];
+    if (!existing || existing.tenantId === resolved.tenantId) {
+      writeLocalSlugIndex(resolved.tenantSlug, {
+        tenantSlug: resolved.tenantSlug,
+        tenantId: resolved.tenantId,
+        companyName: resolved.companyName,
+        updatedAt: resolved.updatedAt,
+      });
+    }
+  }
+
+  return resolved;
+}
+
+export function registerLocalTenantBranding(
+  settings: TenantBrandingSettings,
+  previousSlug?: string
+): void {
+  saveLocalTenantBranding(settings, previousSlug);
 }
 
 function saveLocalTenantBranding(settings: TenantBrandingSettings, previousSlug?: string): void {
@@ -263,7 +302,8 @@ function saveLocalTenantBranding(settings: TenantBrandingSettings, previousSlug?
 export async function fetchTenantBranding(
   tenantId: string,
   fallbackCompanyName: string,
-  fallbackSites: string[] = []
+  fallbackSites: string[] = [],
+  options?: { autoPublishIfMissing?: boolean }
 ): Promise<TenantBrandingSettings> {
   const safeTenantId = sanitizeCompanyId(tenantId);
   const local = loadLocalTenantBranding(safeTenantId, fallbackCompanyName, fallbackSites);
@@ -284,7 +324,35 @@ export async function fetchTenantBranding(
       saveLocalTenantBranding(merged);
       return merged;
     }
+
+    // Persist locally immediately so same-browser tabs resolve the portal right away
+    saveLocalTenantBranding(local);
+
+    // Best-effort silent publish for admins so QR codes also work on phones/incognito without manual save
+    if (options?.autoPublishIfMissing && isValidPortalSlug(local.tenantSlug)) {
+      try {
+        const slugDocRef = doc(db, 'portal_slugs', local.tenantSlug);
+        const existingSlugSnap = await getDoc(slugDocRef);
+        const existingOwner = existingSlugSnap.exists()
+          ? (existingSlugSnap.data() as PortalSlugLookup).tenantId
+          : null;
+        if (!existingOwner || existingOwner === safeTenantId) {
+          const batch = writeBatch(db);
+          batch.set(doc(db, 'tenants', safeTenantId, 'settings', 'branding'), local);
+          batch.set(slugDocRef, {
+            tenantSlug: local.tenantSlug,
+            tenantId: safeTenantId,
+            companyName: local.companyName,
+            updatedAt: local.updatedAt,
+          } satisfies PortalSlugLookup);
+          await batch.commit();
+        }
+      } catch {
+        // Silent best-effort only — local index already guarantees same-browser access
+      }
+    }
   } catch (err) {
+    saveLocalTenantBranding(local);
     if (!isFirestoreQuotaError(err)) {
       console.warn('[TenantPortal] Could not fetch remote branding, using local settings:', err);
     }
@@ -702,6 +770,7 @@ export async function resolvePublicPortalContext(
   const rawKey = route.portal.trim();
   const normalizedSlug = normalizePortalSlug(rawKey);
   let resolvedTenantId: string | null = null;
+  let resolvedCompanyNameFallback: string | null = null;
   let remoteBranding: TenantBrandingSettings | null = null;
 
   // 1. Resolve via exact /portal_slugs/{tenantSlug} lookup (zero enumeration)
@@ -712,6 +781,7 @@ export async function resolvePublicPortalContext(
         const lookup = slugSnap.data() as PortalSlugLookup;
         if (lookup.tenantId) {
           resolvedTenantId = sanitizeCompanyId(lookup.tenantId);
+          if (lookup.companyName) resolvedCompanyNameFallback = lookup.companyName;
         }
       }
     } catch {
@@ -724,35 +794,91 @@ export async function resolvePublicPortalContext(
     const localSlugIndex = readLocalSlugIndex();
     if (localSlugIndex[normalizedSlug]?.tenantId) {
       resolvedTenantId = sanitizeCompanyId(localSlugIndex[normalizedSlug].tenantId);
+      if (localSlugIndex[normalizedSlug].companyName) {
+        resolvedCompanyNameFallback = localSlugIndex[normalizedSlug].companyName;
+      }
     }
   }
 
-  // 3. Support direct lookup via tenantId (e.g. ?portal=goodenough or ?portal=co-acme-123)
-  if (!resolvedTenantId && /^[a-zA-Z0-9_-]{2,64}$/.test(rawKey)) {
-    const candidateTenantId = sanitizeCompanyId(rawKey);
+  // 2b. Scan locally cached tenant branding entries by matching tenantSlug
+  if (!resolvedTenantId && isValidPortalSlug(normalizedSlug) && typeof localStorage !== 'undefined') {
     try {
-      const directSnap = await getDoc(
-        doc(db, 'tenants', candidateTenantId, 'settings', 'branding')
-      );
-      if (directSnap.exists()) {
-        remoteBranding = directSnap.data() as TenantBrandingSettings;
-        resolvedTenantId = candidateTenantId;
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith(BRANDING_STORAGE_BASE)) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw) as Partial<TenantBrandingSettings>;
+        if (
+          parsed &&
+          typeof parsed.tenantSlug === 'string' &&
+          normalizePortalSlug(parsed.tenantSlug) === normalizedSlug &&
+          parsed.tenantId
+        ) {
+          resolvedTenantId = sanitizeCompanyId(parsed.tenantId);
+          if (parsed.companyName) resolvedCompanyNameFallback = parsed.companyName;
+          break;
+        }
       }
     } catch {
-      // ignore
+      // ignore storage errors
     }
+  }
 
-    // Same-browser fallback if branding was saved locally under this tenantId
-    if (!resolvedTenantId) {
+  // 3. Support direct lookup via tenantId candidates (e.g. ?portal=goodenough, ?portal=co-acme-123, or ?portal=acme-123 -> co-acme-123)
+  if (!resolvedTenantId && /^[a-zA-Z0-9_-]{2,64}$/.test(rawKey)) {
+    const candidateIds = Array.from(
+      new Set(
+        [
+          sanitizeCompanyId(rawKey),
+          normalizedSlug ? sanitizeCompanyId(normalizedSlug) : '',
+          normalizedSlug && !normalizedSlug.startsWith('co-')
+            ? sanitizeCompanyId(`co-${normalizedSlug}`)
+            : '',
+        ].filter(Boolean)
+      )
+    );
+
+    for (const candidateTenantId of candidateIds) {
+      try {
+        const directSnap = await getDoc(
+          doc(db, 'tenants', candidateTenantId, 'settings', 'branding')
+        );
+        if (directSnap.exists()) {
+          remoteBranding = directSnap.data() as TenantBrandingSettings;
+          resolvedTenantId = candidateTenantId;
+          break;
+        }
+      } catch {
+        // ignore
+      }
+
+      // Same-browser fallback if branding was saved locally under this tenantId
       try {
         if (
           typeof localStorage !== 'undefined' &&
           localStorage.getItem(scopedStorageKey(BRANDING_STORAGE_BASE, candidateTenantId))
         ) {
           resolvedTenantId = candidateTenantId;
+          break;
         }
       } catch {
         // ignore
+      }
+
+      // Signed-in same-browser fallback: check /companies/{candidateTenantId}
+      if (auth.currentUser) {
+        try {
+          const companySnap = await getDoc(doc(db, 'companies', candidateTenantId));
+          if (companySnap.exists()) {
+            const cData = companySnap.data() as { name?: string };
+            resolvedTenantId = candidateTenantId;
+            if (cData?.name) resolvedCompanyNameFallback = cData.name;
+            break;
+          }
+        } catch {
+          // ignore
+        }
       }
     }
   }
@@ -804,7 +930,8 @@ export async function resolvePublicPortalContext(
         : [];
     branding = loadLocalTenantBranding(
       resolvedTenantId,
-      resolvedTenantId === DEFAULT_COMPANY_ID ? DEFAULT_COMPANY_NAME : resolvedTenantId,
+      resolvedCompanyNameFallback ||
+        (resolvedTenantId === DEFAULT_COMPANY_ID ? DEFAULT_COMPANY_NAME : resolvedTenantId),
       defaultSites
     );
   }

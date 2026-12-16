@@ -325,7 +325,7 @@ export const SummaryCards: React.FC<SummaryCardsProps> = React.memo(({
                   title="Open full Asset Register data table"
                 >
                   <TableProperties className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
-                  <span>Open Register Table</span>
+                  <span>Open Asset Register</span>
                 </button>
               )}
 

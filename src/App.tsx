@@ -31,6 +31,7 @@ import {
   fetchTenantBranding,
   loadLocalTenantBranding,
   loadLocalTenantPublicReports,
+  registerLocalTenantBranding,
   subscribeTenantPublicReports,
   syncCalloutToPublicAssetAlert,
   updateTenantPublicReportStatus,
@@ -3109,7 +3110,9 @@ export default function App() {
       : activeCompany?.name || DEFAULT_COMPANY_NAME;
 
     if (isDemoMode) {
-      setTenantBranding(buildDefaultTenantBranding(targetTenantId, companyName, buildings));
+      const demoBranding = buildDefaultTenantBranding(targetTenantId, companyName, buildings);
+      registerLocalTenantBranding(demoBranding);
+      setTenantBranding(demoBranding);
       return;
     }
 
@@ -3118,7 +3121,9 @@ export default function App() {
 
     if (!user || !isCompanyScopeReady || cloudSyncStatus === 'quota_exceeded') return;
     let cancelled = false;
-    fetchTenantBranding(targetTenantId, companyName, buildings)
+    fetchTenantBranding(targetTenantId, companyName, buildings, {
+      autoPublishIfMissing: isAdmin,
+    })
       .then((loaded) => {
         if (!cancelled) {
           setTenantBranding(loaded);

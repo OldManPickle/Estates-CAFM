@@ -478,7 +478,7 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
                     className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
                       pauseReason === preset
                         ? 'bg-amber-600 border-amber-600 text-white'
-                        : 'bg-white dark:bg-slate-900 border-amber-200 dark:border-amber-800 text-slate-700 dark:text-slate-200 hover:bg-amber-100/60'
+                        : 'bg-white dark:bg-slate-900 border-amber-200 dark:border-amber-800 text-slate-700 dark:text-slate-200 hover:bg-amber-100/60 dark:hover:bg-amber-950/60'
                     }`}
                   >
                     {preset}
@@ -496,7 +496,7 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowPausePanel(false)}
-                  className="h-9 px-3 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-white/60 cursor-pointer"
+                  className="h-9 px-3 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   Cancel
                 </button>

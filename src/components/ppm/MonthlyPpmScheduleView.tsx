@@ -290,8 +290,8 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
   const companyDropdownRef = useRef<HTMLDivElement>(null);
   const companySearchInputRef = useRef<HTMLInputElement>(null);
 
-  // Collapsible contractor card state & overflow menu state
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  // Collapsible contractor card state (all groups start collapsed by default) & overflow menu state
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const [openGroupMenuKey, setOpenGroupMenuKey] = useState<string | null>(null);
   const [copiedGroupKey, setCopiedGroupKey] = useState<string | null>(null);
 
@@ -464,7 +464,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
   const handleDrillDownMatrixCell = (companyKey: string, monthId: string) => {
     setSelectedCompanyKey(companyKey);
     setSelectedMonthId(monthId);
-    setCollapsedGroups((prev) => ({ ...prev, [companyKey]: false }));
+    setExpandedGroups((prev) => ({ ...prev, [companyKey]: true }));
     handleChangeViewMode('board');
   };
 
@@ -539,25 +539,25 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
   }, [filteredMonths, activeProjection]);
 
   const allGroupsExpanded = useMemo(() => {
-    if (!activeProjection || activeProjection.groups.length === 0) return true;
-    return activeProjection.groups.every((g) => !collapsedGroups[g.key]);
-  }, [activeProjection, collapsedGroups]);
+    if (!activeProjection || activeProjection.groups.length === 0) return false;
+    return activeProjection.groups.every((g) => Boolean(expandedGroups[g.key]));
+  }, [activeProjection, expandedGroups]);
 
   const handleToggleAllGroups = () => {
     if (!activeProjection) return;
     if (allGroupsExpanded) {
+      setExpandedGroups({});
+    } else {
       const next: Record<string, boolean> = {};
       for (const g of activeProjection.groups) {
         next[g.key] = true;
       }
-      setCollapsedGroups(next);
-    } else {
-      setCollapsedGroups({});
+      setExpandedGroups(next);
     }
   };
 
   const handleToggleGroup = (key: string) => {
-    setCollapsedGroups((prev) => ({
+    setExpandedGroups((prev) => ({
       ...prev,
       [key]: !prev[key],
     }));
@@ -654,12 +654,14 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
 
   return (
     <div id="monthly-ppm-schedule-view" className="space-y-4">
-      {/* Top Operational Header */}
+      {/* Top Operational Header — Current Month PPMs */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 text-xs font-medium text-blue-700 dark:text-blue-400 mb-1">
             <CalendarRange className="w-3.5 h-3.5" />
-            <span>Rolling 12-Month Planned Maintenance</span>
+            <span>{bucket.isCurrentMonth ? 'Current Month PPMs' : 'Selected Month PPMs'}</span>
+            <span className="text-slate-300 dark:text-slate-700">·</span>
+            <span className="font-semibold text-slate-700 dark:text-slate-200">{bucket.fullLabel}</span>
             <span className="text-slate-300 dark:text-slate-700">·</span>
             <span className="text-slate-500 dark:text-slate-400">{activeCompanyName}</span>
           </div>
@@ -667,7 +669,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
             Monthly PPM Schedule &amp; Servicing Companies
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Track compliance peaks across 12 months, triage urgent tasks, and coordinate contractor briefs or batch sign-offs.
+            Review {bucket.fullLabel} scheduled PPMs, triage urgent tasks, and coordinate contractor briefs or batch sign-offs.
           </p>
         </div>
 
@@ -915,7 +917,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                 onClick={() => onViewCompanyAssetsInRegister(selectedCompanyOption.label)}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               >
-                <span>View in Register</span>
+                <span>View in Asset Register</span>
                 <ArrowUpRight className="w-3.5 h-3.5 text-slate-400" />
               </button>
             )}
@@ -931,137 +933,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
         </div>
       )}
 
-      {/* 1. Interactive 12-Month Stacked Compliance Bar Chart */}
-      <TwelveMonthWorkloadChart
-        months={filteredMonths}
-        selectedMonthId={selectedMonthId}
-        onSelectMonth={setSelectedMonthId}
-        hasActiveFilters={hasActiveFilters}
-      />
-
-      {/* 2. Flat Single-Elevation Month KPI Strip */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800">
-        <div className="p-3.5 sm:p-4">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Scheduled Assets · {bucket.shortYearLabel}
-          </div>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
-              {activeProjection.uniqueAssetsCount}
-            </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-              {activeProjection.taskCount} {activeProjection.taskCount === 1 ? 'task' : 'tasks'}
-            </span>
-          </div>
-          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {activeProjection.majorAnnualCount} major annual{' '}
-            <span className="text-slate-300 dark:text-slate-700">·</span>{' '}
-            {bucket.isCurrentMonth ? 'Current month' : 'Upcoming month'}
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            if (activeBaseProjection.unassignedCount > 0) {
-              setTriageFilter((curr) => (curr === 'unassigned' ? 'all' : 'unassigned'));
-            }
-          }}
-          className={`p-3.5 sm:p-4 text-left transition-colors ${
-            activeBaseProjection.unassignedCount > 0
-              ? 'hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer'
-              : 'cursor-default'
-          }`}
-        >
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Servicing Companies Attending
-          </div>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
-              {activeProjection.servicingCompaniesCount}
-            </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {activeProjection.servicingCompaniesCount === 1 ? 'company' : 'companies'}
-            </span>
-          </div>
-          <div className="mt-1 text-xs">
-            {activeProjection.unassignedCount > 0 ? (
-              <span className="text-amber-700 dark:text-amber-400 font-medium">
-                {activeProjection.unassignedCount} unassigned{' '}
-                {activeProjection.unassignedCount === 1 ? 'asset needs' : 'assets need'} a contractor
-              </span>
-            ) : (
-              <span className="text-emerald-700 dark:text-emerald-400">
-                All scheduled assets assigned
-              </span>
-            )}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() =>
-            setTriageFilter((curr) =>
-              activeBaseProjection.overdueCount > 0
-                ? curr === 'overdue'
-                  ? 'all'
-                  : 'overdue'
-                : curr === 'statutory'
-                ? 'all'
-                : 'statutory'
-            )
-          }
-          className="p-3.5 sm:p-4 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
-        >
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Statutory &amp; Overdue Exposure
-          </div>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span
-              className={`text-2xl font-bold font-mono tabular-nums ${
-                activeProjection.statutoryCount > 0
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : 'text-slate-900 dark:text-white'
-              }`}
-            >
-              {activeProjection.statutoryCount}
-            </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-              Statutory · {activeProjection.mandatoryCount} Mandatory
-            </span>
-          </div>
-          <div className="mt-1 text-xs">
-            {activeProjection.overdueCount > 0 ? (
-              <span className="inline-flex items-center gap-1 text-red-700 dark:text-red-400 font-semibold font-mono tabular-nums">
-                <AlertTriangle className="w-3 h-3 shrink-0" />
-                <span>{activeProjection.overdueCount} overdue needing attention</span>
-              </span>
-            ) : (
-              <span className="text-slate-500 dark:text-slate-400">
-                No overdue tasks in this view
-              </span>
-            )}
-          </div>
-        </button>
-
-        <div className="p-3.5 sm:p-4">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Estimated Engineer Workload
-          </div>
-          <div className="mt-1 flex items-baseline gap-1.5">
-            <span className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
-              {activeProjection.totalEstimatedHours.toFixed(1)}
-            </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">hrs</span>
-          </div>
-          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Across {activeProjection.groups.length}{' '}
-            {activeProjection.groups.length === 1 ? 'servicing group' : 'servicing groups'}
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Quick Triage Bar + 3-Way View Switcher + Search/Building Controls */}
+      {/* 1. Quick Triage Bar + 3-Way View Switcher + Search/Building Controls */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-3">
         {/* Row 1: Urgency Triage Tabs (left) + View Switcher (right) */}
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 pb-2.5 border-b border-slate-100 dark:border-slate-800">
@@ -1347,7 +1219,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
           ) : (
             <div className="space-y-3">
               {activeProjection.groups.map((group) => {
-                const isCollapsed = Boolean(collapsedGroups[group.key]);
+                const isCollapsed = !expandedGroups[group.key];
                 const isCopied = copiedGroupKey === group.key;
                 const isMenuOpen = openGroupMenuKey === group.key;
                 const mailtoHref = buildMonthlyContractorMailto(
@@ -1370,7 +1242,11 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                     className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl"
                   >
                     {/* Streamlined Contractor Header with Visual Compliance Split */}
-                    <div className="px-4 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-950/40 rounded-t-xl">
+                    <div
+                      className={`px-4 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-950/40 ${
+                        isCollapsed ? 'rounded-xl' : 'rounded-t-xl'
+                      }`}
+                    >
                       <button
                         type="button"
                         onClick={() => handleToggleGroup(group.key)}
@@ -1636,7 +1512,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                                   className="w-full text-left px-3 py-2 flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
                                 >
                                   <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                                  <span>View Assets in Register</span>
+                                  <span>View in Asset Register</span>
                                 </button>
                               )}
                             </div>
@@ -1839,6 +1715,155 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
           )}
         </div>
       )}
+
+      {/* Rolling 12-Month Planned Maintenance Overview (Bottom Section) */}
+      <section
+        id="ppm-rolling-12month-section"
+        aria-label="Rolling 12-Month Planned Maintenance"
+        className="pt-4 mt-2 border-t border-slate-200 dark:border-slate-800 space-y-4"
+      >
+        <div>
+          <div className="flex items-center gap-2 text-xs font-medium text-blue-700 dark:text-blue-400 mb-0.5">
+            <CalendarRange className="w-3.5 h-3.5" />
+            <span>Rolling 12-Month Planned Maintenance</span>
+            <span className="text-slate-300 dark:text-slate-700">·</span>
+            <span className="text-slate-500 dark:text-slate-400">{activeCompanyName}</span>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Track compliance peaks across 12 months and click any month bar to switch the schedule above.
+          </p>
+        </div>
+
+        {/* Interactive 12-Month Stacked Compliance Bar Chart */}
+        <TwelveMonthWorkloadChart
+          months={filteredMonths}
+          selectedMonthId={selectedMonthId}
+          onSelectMonth={setSelectedMonthId}
+          hasActiveFilters={hasActiveFilters}
+        />
+
+        {/* Flat Single-Elevation Month KPI Strip */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800">
+          <div className="p-3.5 sm:p-4">
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Scheduled Assets · {bucket.shortYearLabel}
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
+                {activeProjection.uniqueAssetsCount}
+              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                {activeProjection.taskCount} {activeProjection.taskCount === 1 ? 'task' : 'tasks'}
+              </span>
+            </div>
+            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {activeProjection.majorAnnualCount} major annual{' '}
+              <span className="text-slate-300 dark:text-slate-700">·</span>{' '}
+              {bucket.isCurrentMonth ? 'Current month' : 'Upcoming month'}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (activeBaseProjection.unassignedCount > 0) {
+                setTriageFilter((curr) => (curr === 'unassigned' ? 'all' : 'unassigned'));
+              }
+            }}
+            className={`p-3.5 sm:p-4 text-left transition-colors ${
+              activeBaseProjection.unassignedCount > 0
+                ? 'hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer'
+                : 'cursor-default'
+            }`}
+          >
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Servicing Companies Attending
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
+                {activeProjection.servicingCompaniesCount}
+              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                {activeProjection.servicingCompaniesCount === 1 ? 'company' : 'companies'}
+              </span>
+            </div>
+            <div className="mt-1 text-xs">
+              {activeProjection.unassignedCount > 0 ? (
+                <span className="text-amber-700 dark:text-amber-400 font-medium">
+                  {activeProjection.unassignedCount} unassigned{' '}
+                  {activeProjection.unassignedCount === 1 ? 'asset needs' : 'assets need'} a contractor
+                </span>
+              ) : (
+                <span className="text-emerald-700 dark:text-emerald-400">
+                  All scheduled assets assigned
+                </span>
+              )}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setTriageFilter((curr) =>
+                activeBaseProjection.overdueCount > 0
+                  ? curr === 'overdue'
+                    ? 'all'
+                    : 'overdue'
+                  : curr === 'statutory'
+                  ? 'all'
+                  : 'statutory'
+              )
+            }
+            className="p-3.5 sm:p-4 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+          >
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Statutory &amp; Overdue Exposure
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span
+                className={`text-2xl font-bold font-mono tabular-nums ${
+                  activeProjection.statutoryCount > 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-slate-900 dark:text-white'
+                }`}
+              >
+                {activeProjection.statutoryCount}
+              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                Statutory · {activeProjection.mandatoryCount} Mandatory
+              </span>
+            </div>
+            <div className="mt-1 text-xs">
+              {activeProjection.overdueCount > 0 ? (
+                <span className="inline-flex items-center gap-1 text-red-700 dark:text-red-400 font-semibold font-mono tabular-nums">
+                  <AlertTriangle className="w-3 h-3 shrink-0" />
+                  <span>{activeProjection.overdueCount} overdue needing attention</span>
+                </span>
+              ) : (
+                <span className="text-slate-500 dark:text-slate-400">
+                  No overdue tasks in this view
+                </span>
+              )}
+            </div>
+          </button>
+
+          <div className="p-3.5 sm:p-4">
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Estimated Engineer Workload
+            </div>
+            <div className="mt-1 flex items-baseline gap-1.5">
+              <span className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-white">
+                {activeProjection.totalEstimatedHours.toFixed(1)}
+              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">hrs</span>
+            </div>
+            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Across {activeProjection.groups.length}{' '}
+              {activeProjection.groups.length === 1 ? 'servicing group' : 'servicing groups'}
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 });

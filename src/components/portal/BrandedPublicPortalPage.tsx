@@ -45,6 +45,7 @@ import {
   getContrastingTextColor,
   hexToRgba,
   PUBLIC_FAULT_CATEGORIES,
+  registerLocalTenantBranding,
   resolvePublicPortalContext,
 } from '../../services/tenantPortalService';
 import { createReactiveBreakdownJob } from '../../services/reactiveJobsService';
@@ -471,6 +472,9 @@ export const BrandedPublicPortalPage: React.FC<BrandedPublicPortalPageProps> = (
                   href={standaloneUrl}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => {
+                    if (branding) registerLocalTenantBranding(branding);
+                  }}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-orange-300 hover:text-orange-200 font-semibold transition whitespace-nowrap"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />

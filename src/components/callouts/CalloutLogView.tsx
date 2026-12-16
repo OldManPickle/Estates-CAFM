@@ -358,7 +358,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
           <div>
             <div className="flex items-center gap-2 mb-1">
               <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                Reactive Estates Engineering
+                Contractor Callouts
               </span>
               <span className="text-xs text-slate-400 font-medium">
                 {tenantBranding?.companyName || 'Estates CAFM'}
@@ -372,7 +372,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
               )}
               {subTab === 'qr-studio'
                 ? 'QR Portals & Printable Sticker Studio'
-                : 'Contractor Callout & Defect Log'}
+                : 'Contractor Callouts & Defect Log'}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
               {subTab === 'qr-studio'
@@ -430,7 +430,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                 }`}
               >
                 <PhoneCall className="w-3.5 h-3.5" />
-                <span>Callout &amp; Defect Log</span>
+                <span>Contractor Callouts Log</span>
                 <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                   {allTimeTotal}
                 </span>
@@ -727,18 +727,6 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
           </p>
         </div>
       </div>
-
-      {/* Visual Feature: Annual Monthly Callout Distribution Stacked Bar Chart */}
-      <MonthlyCalloutChart
-        callouts={callouts}
-        selectedYear={selectedYear}
-        onSelectYear={(year) => {
-          setSelectedYear(year);
-          setSelectedMonth(null);
-        }}
-        selectedMonth={selectedMonth}
-        onSelectMonth={(month) => setSelectedMonth(month)}
-      />
 
       {/* Navigation Tabs (All, Active, Ongoing, Closed) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b-2 border-slate-200 dark:border-slate-800 pb-1">
@@ -1580,6 +1568,18 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
           })}
         </div>
       )}
+
+      {/* Visual Feature: Annual Monthly Callout Distribution Stacked Bar Chart (Monthly Callout Trends) */}
+      <MonthlyCalloutChart
+        callouts={callouts}
+        selectedYear={selectedYear}
+        onSelectYear={(year) => {
+          setSelectedYear(year);
+          setSelectedMonth(null);
+        }}
+        selectedMonth={selectedMonth}
+        onSelectMonth={(month) => setSelectedMonth(month)}
+      />
 
       {/* Callout Deletion Confirmation Modal */}
       {calloutToDelete && (
