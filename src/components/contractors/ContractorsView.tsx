@@ -8,29 +8,22 @@ import {
   Phone, 
   Mail, 
   User, 
-  ShieldCheck, 
-  AlertTriangle, 
   Edit3, 
   Trash2, 
   Copy, 
   Check, 
-  ExternalLink, 
   Filter, 
   FileSpreadsheet, 
   FileText, 
   Layers, 
   CheckCircle2, 
-  Clock, 
-  RotateCcw,
   LayoutGrid,
   Table as TableIcon,
-  ShieldAlert,
   ArrowRight,
   Hash,
   UploadCloud,
   Info
 } from 'lucide-react';
-import { STANDARD_TRADES } from './ContractorModal';
 import { SFG20_CODES, getSFG20Code } from '../../utils/sfg20Codes';
 import { doesAssetMatchContractor } from '../../utils/storage';
 import { isAssetPpmDueOrOverdue } from '../../utils/ppmCompletion';

@@ -1,10 +1,8 @@
-import React, { StrictMode, useEffect, useState } from 'react';
+import React, { StrictMode, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { migrateLegacyLocalStorageToJamCollege } from './utils/storageMigration';
-import App from './App.tsx';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
-import { BrandedPublicPortalPage } from './components/portal/BrandedPublicPortalPage.tsx';
-import { EngineerMobilePage } from './components/reactive/EngineerMobilePage.tsx';
 import { parsePortalRouteFromLocation } from './services/tenantPortalService.ts';
 import {
   EngineerRouteParams,
@@ -16,6 +14,27 @@ import type { PortalRouteParams } from './types/tenantPortal.ts';
 import './index.css';
 
 migrateLegacyLocalStorageToJamCollege();
+
+const App = lazyWithRetry(() => import('./App.tsx'));
+const BrandedPublicPortalPage = lazyWithRetry(() =>
+  import('./components/portal/BrandedPublicPortalPage.tsx').then((m) => ({
+    default: m.BrandedPublicPortalPage,
+  }))
+);
+const EngineerMobilePage = lazyWithRetry(() =>
+  import('./components/reactive/EngineerMobilePage.tsx').then((m) => ({
+    default: m.EngineerMobilePage,
+  }))
+);
+
+const RootLoadingFallback: React.FC = () => (
+  <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6">
+    <div className="flex items-center gap-3 text-sm font-semibold text-slate-600 dark:text-slate-300">
+      <span className="w-5 h-5 border-2 border-blue-200 dark:border-blue-900 border-t-blue-700 dark:border-t-blue-400 rounded-full animate-spin" />
+      <span>Loading workspace...</span>
+    </div>
+  </div>
+);
 
 const RootRouter: React.FC = () => {
   const [portalRoute, setPortalRoute] = useState<PortalRouteParams | null>(() =>
@@ -42,23 +61,33 @@ const RootRouter: React.FC = () => {
   // Completely isolated white-labeled public reporting shell:
   // hides the internal CAFM sidebar, engineer login, and all other tenants.
   if (portalRoute) {
-    return <BrandedPublicPortalPage routeParams={portalRoute} />;
+    return (
+      <Suspense fallback={<RootLoadingFallback />}>
+        <BrandedPublicPortalPage routeParams={portalRoute} />
+      </Suspense>
+    );
   }
 
   // Dedicated installable Engineer Mobile App route (/?engineer=1 or /?engineer=<companyCode>)
   if (engineerRoute?.enabled) {
     return (
-      <EngineerMobilePage
-        routeParams={engineerRoute}
-        onSwitchToDesktop={() => {
-          window.history.pushState({}, '', '/');
-          setEngineerRoute(null);
-        }}
-      />
+      <Suspense fallback={<RootLoadingFallback />}>
+        <EngineerMobilePage
+          routeParams={engineerRoute}
+          onSwitchToDesktop={() => {
+            window.history.pushState({}, '', '/');
+            setEngineerRoute(null);
+          }}
+        />
+      </Suspense>
     );
   }
 
-  return <App />;
+  return (
+    <Suspense fallback={<RootLoadingFallback />}>
+      <App />
+    </Suspense>
+  );
 };
 
 createRoot(document.getElementById('root')!).render(

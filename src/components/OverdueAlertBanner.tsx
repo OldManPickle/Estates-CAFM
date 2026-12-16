@@ -1,16 +1,11 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   ShieldAlert, 
-  AlertTriangle, 
-  Bell, 
   BellRing, 
-  ChevronRight, 
   X, 
-  Calendar, 
   CheckCircle2, 
   SlidersHorizontal,
-  Flame,
-  ShieldCheck
+  Flame
 } from 'lucide-react';
 import { AssetItem } from '../types';
 

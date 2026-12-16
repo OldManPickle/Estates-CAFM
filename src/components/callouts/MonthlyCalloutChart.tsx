@@ -7,7 +7,6 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
   Cell,
   LabelList
 } from 'recharts';
@@ -16,14 +15,7 @@ import {
   Calendar, 
   Filter, 
   X, 
-  ArrowUpRight,
-  TrendingUp,
-  AlertTriangle,
-  CheckCircle2,
-  PhoneCall,
-  Clock,
-  Layers,
-  Sparkles
+  ArrowUpRight
 } from 'lucide-react';
 import { CalloutRecord } from '../../types';
 

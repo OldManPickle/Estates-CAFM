@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { SummaryStats, AssetItem, BSRIARisk } from '../types';
 import { 
   Layers, 

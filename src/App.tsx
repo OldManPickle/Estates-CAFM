@@ -43,15 +43,10 @@ import {
   hasSeededPersonalJobExamples,
   markPersonalJobExamplesSeeded,
 } from './utils/personalJobsStorage';
-import { generateRandomExamplePersonalJobs } from './data/examplePersonalJobs';
-import {
-  seedThreeDemoCompanies,
-  hasAutoSeededThreeDemoCompanies,
-  ensureRandomPinUserForEveryCompany,
-  hasAutoProvisionedPinUsers,
-  type ProvisionedCompanyPinUser,
-  type ProvisionPinUsersResult,
-  type SeedDemoCompaniesResult,
+import type {
+  ProvisionedCompanyPinUser,
+  ProvisionPinUsersResult,
+  SeedDemoCompaniesResult,
 } from './data/demoCompaniesSeeder';
 import { INITIAL_GOODENOUGH_CALLOUTS, generate75GoodenoughCallouts } from './data/defaultCallouts';
 import {
@@ -82,14 +77,9 @@ import {
   X, 
   Check, 
   QrCode,
-  CloudDownload,
-  CalendarRange,
-  ArrowRight,
-  PhoneCall
+  CloudDownload
 } from 'lucide-react';
 import { Header } from './components/Header';
-import { FilterToolbar } from './components/FilterToolbar';
-import { AssetTable } from './components/AssetTable';
 import { FooterClock } from './components/FooterClock';
 import type { ImportPpmSummary } from './components/ImportPpmScheduleModal';
 import type { AssetImportCommitMeta } from './components/FileUploadModal';
@@ -103,16 +93,8 @@ import { useTheme } from './hooks/useTheme';
 import { loadSessionChanges, saveSessionChanges, mergeAndSortChangeLogs, recordSessionChange, clearSessionChanges } from './data/appChanges';
 import { SessionChangeLogEntry } from './types';
 import { User } from 'firebase/auth';
-import { GoogleSignInPromptModal } from './components/auth/GoogleSignInPromptModal';
 import { QuotaExceededBanner } from './components/QuotaExceededBanner';
-import { DemoShowcaseBanner } from './components/demo/DemoShowcaseBanner';
-import { DemoGuidedTourCard } from './components/demo/DemoGuidedTourCard';
-import { DemoReadOnlyModal } from './components/demo/DemoReadOnlyModal';
-import { RequestAccessModal } from './components/demo/RequestAccessModal';
-import {
-  EstatesLandingPage,
-  type LandingDemoTargetView,
-} from './components/marketing/EstatesLandingPage';
+import type { LandingDemoTargetView } from './components/marketing/EstatesLandingPage';
 import {
   buildGoodenoughDemoBundle,
   computeDemoPreviewCounts,
@@ -144,9 +126,7 @@ import {
   getFormattedUserIdentity,
   getPortalAccessRole,
   getUserDisplayName,
-  getUserInitials,
   getUserRoleLabel,
-  isAdminUser,
   isManagerOrAdminUser,
   isPinUser,
   isSuperAdminUser,
@@ -258,6 +238,14 @@ import {
 } from './firebase';
 
 // Lazy-loaded secondary views and modals with automatic retry & stale-chunk recovery
+const FilterToolbar = lazyWithRetry(() => import('./components/FilterToolbar').then((m) => ({ default: m.FilterToolbar })));
+const AssetTable = lazyWithRetry(() => import('./components/AssetTable').then((m) => ({ default: m.AssetTable })));
+const EstatesLandingPage = lazyWithRetry(() => import('./components/marketing/EstatesLandingPage').then((m) => ({ default: m.EstatesLandingPage })));
+const GoogleSignInPromptModal = lazyWithRetry(() => import('./components/auth/GoogleSignInPromptModal').then((m) => ({ default: m.GoogleSignInPromptModal })));
+const DemoShowcaseBanner = lazyWithRetry(() => import('./components/demo/DemoShowcaseBanner').then((m) => ({ default: m.DemoShowcaseBanner })));
+const DemoGuidedTourCard = lazyWithRetry(() => import('./components/demo/DemoGuidedTourCard').then((m) => ({ default: m.DemoGuidedTourCard })));
+const DemoReadOnlyModal = lazyWithRetry(() => import('./components/demo/DemoReadOnlyModal').then((m) => ({ default: m.DemoReadOnlyModal })));
+const RequestAccessModal = lazyWithRetry(() => import('./components/demo/RequestAccessModal').then((m) => ({ default: m.RequestAccessModal })));
 const HomeOverviewView = lazyWithRetry(() => import('./components/home/HomeOverviewView').then((m) => ({ default: m.HomeOverviewView })));
 const SummaryCards = lazyWithRetry(() => import('./components/SummaryCards').then((m) => ({ default: m.SummaryCards })));
 const MonthlyPpmScheduleView = lazyWithRetry(() => import('./components/ppm/MonthlyPpmScheduleView').then((m) => ({ default: m.MonthlyPpmScheduleView })));
@@ -294,6 +282,23 @@ const CalloutDetailModal = lazyWithRetry(() => import('./components/callouts/Cal
 const PersonalJobModal = lazyWithRetry(() => import('./components/personal-jobs/PersonalJobModal').then((m) => ({ default: m.PersonalJobModal })));
 const CloudSyncModal = lazyWithRetry(() => import('./components/CloudSyncModal').then((m) => ({ default: m.CloudSyncModal })));
 const RestoreBackupModal = lazyWithRetry(() => import('./components/RestoreBackupModal').then((m) => ({ default: m.RestoreBackupModal })));
+
+const hasLocalFlag = (key: string): boolean => {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(key) === 'true';
+  } catch {
+    return false;
+  }
+};
+
+const FullPageLoadingFallback: React.FC = () => (
+  <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6">
+    <div className="flex items-center gap-3 text-sm font-semibold text-slate-600 dark:text-slate-300">
+      <span className="w-5 h-5 border-2 border-blue-200 dark:border-blue-900 border-t-blue-700 dark:border-t-blue-400 rounded-full animate-spin" />
+      <span>Loading {BRAND_NAME}...</span>
+    </div>
+  </div>
+);
 
 const ViewLoadingFallback: React.FC = () => (
   <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 flex items-center justify-center gap-3 text-sm font-medium text-slate-600 dark:text-slate-300 shadow-2xs">
@@ -938,9 +943,13 @@ export default function App() {
         await migrateLegacyCompanyNamesInCloud();
         if (isUnsubscribed) return;
 
-        if (!hasTriggeredAutoDemoSeedRef.current && !hasAutoSeededThreeDemoCompanies()) {
+        if (
+          !hasTriggeredAutoDemoSeedRef.current &&
+          !hasLocalFlag('estates_cafm_demo_3_companies_seeded_v1')
+        ) {
           hasTriggeredAutoDemoSeedRef.current = true;
           try {
+            const { seedThreeDemoCompanies } = await import('./data/demoCompaniesSeeder');
             await seedThreeDemoCompanies({
               currentUser: user,
               createdByIdentity: currentIdentity,
@@ -959,8 +968,9 @@ export default function App() {
         if (!isUnsubscribed && !hasTriggeredAutoPinSeedRef.current) {
           hasTriggeredAutoPinSeedRef.current = true;
           try {
-            const shouldProvision = !hasAutoProvisionedPinUsers();
+            const shouldProvision = !hasLocalFlag('estates_cafm_pin123456_users_seeded_v1');
             if (shouldProvision) {
+              const { ensureRandomPinUserForEveryCompany } = await import('./data/demoCompaniesSeeder');
               const pinRes = await ensureRandomPinUserForEveryCompany({
                 forceCreateNew: false,
               });
@@ -1591,6 +1601,7 @@ export default function App() {
       return;
     }
 
+    let cancelled = false;
     const targetCompanyId = activeCompanyId;
     const cached = loadPersonalJobsForUser(ownerUid, targetCompanyId);
     if (cached.some((j) => j.id.startsWith('JOB-EX-'))) {
@@ -1598,19 +1609,26 @@ export default function App() {
       setPersonalJobs(cached);
     } else if (targetCompanyId === DEFAULT_COMPANY_ID && !hasSeededPersonalJobExamples(ownerUid, targetCompanyId)) {
       markPersonalJobExamplesSeeded(ownerUid, targetCompanyId);
-      const examples = generateRandomExamplePersonalJobs({
-        ownerUid,
-        ownerName: currentUserDisplayNameRef.current,
-        assets: assetsRef.current,
-        perStageCount: 2,
-        excludeTitles: cached.map((j) => j.title),
+      setPersonalJobs(cached);
+      void import('./data/examplePersonalJobs').then(({ generateRandomExamplePersonalJobs }) => {
+        if (cancelled) return;
+        const examples = generateRandomExamplePersonalJobs({
+          ownerUid,
+          ownerName: currentUserDisplayNameRef.current,
+          assets: assetsRef.current,
+          perStageCount: 2,
+          excludeTitles: cached.map((j) => j.title),
+        });
+        const sorted = sortPersonalJobs([...cached, ...examples]);
+        setPersonalJobs(sorted);
+        savePersonalJobsForUser(ownerUid, sorted, targetCompanyId);
       });
-      const sorted = sortPersonalJobs([...cached, ...examples]);
-      setPersonalJobs(sorted);
-      savePersonalJobsForUser(ownerUid, sorted, targetCompanyId);
     } else {
       setPersonalJobs(cached);
     }
+    return () => {
+      cancelled = true;
+    };
   }, [user?.uid, activeCompanyId]);
 
   // 7. On-demand ownerUid-isolated subscription for Personal Job Tracker (scoped to activeCompanyId)
@@ -2109,6 +2127,9 @@ export default function App() {
     if (!user || !isSuperAdmin) {
       throw new Error('Only the Platform Super Admin can generate sample companies.');
     }
+    const { seedThreeDemoCompanies, ensureRandomPinUserForEveryCompany } = await import(
+      './data/demoCompaniesSeeder'
+    );
     const result = await seedThreeDemoCompanies({
       currentUser: user,
       createdByIdentity: currentIdentity,
@@ -2136,6 +2157,7 @@ export default function App() {
     if (!user || !isSuperAdmin) {
       throw new Error('Only the Platform Super Admin can provision company PIN users.');
     }
+    const { ensureRandomPinUserForEveryCompany } = await import('./data/demoCompaniesSeeder');
     const result = await ensureRandomPinUserForEveryCompany({
       companies,
       forceCreateNew,
@@ -5257,7 +5279,7 @@ export default function App() {
     }
   };
 
-  const handleAddExamplePersonalJobs = () => {
+  const handleAddExamplePersonalJobs = async () => {
     if (!requireAuthOrDemo('add example personal jobs')) return;
     const ownerUid = isDemoMode ? DEMO_USER_ID : user?.uid;
     if (!ownerUid) return;
@@ -5265,6 +5287,7 @@ export default function App() {
       markPersonalJobExamplesSeeded(ownerUid);
     }
 
+    const { generateRandomExamplePersonalJobs } = await import('./data/examplePersonalJobs');
     const examples = generateRandomExamplePersonalJobs({
       ownerUid,
       ownerName: currentUserDisplayName,
@@ -5742,7 +5765,7 @@ export default function App() {
   if (!user && !isDemoMode) {
     if (preAuthView === 'landing' && !accessRevokedMessage) {
       return (
-        <>
+        <Suspense fallback={<FullPageLoadingFallback />}>
           <EstatesLandingPage
             onLaunchGuidedTour={(initialView) => handleEnterDemoMode(initialView)}
             onOpenSignIn={() => {
@@ -5757,35 +5780,41 @@ export default function App() {
             demoBundle={liveDemoBundle}
             demoPreviewCounts={liveDemoPreviewCounts}
           />
-          <RequestAccessModal
-            isOpen={isRequestAccessOpen}
-            onClose={() => setIsRequestAccessOpen(false)}
-          />
-        </>
+          {isRequestAccessOpen && (
+            <Suspense fallback={null}>
+              <RequestAccessModal
+                isOpen={isRequestAccessOpen}
+                onClose={() => setIsRequestAccessOpen(false)}
+              />
+            </Suspense>
+          )}
+        </Suspense>
       );
     }
 
     return (
-      <GoogleSignInPromptModal
-        isOpen={true}
-        isFullPage={true}
-        onClose={() => {}}
-        onSignIn={handleSignInWithGoogle}
-        onSignInWithPin={handleSignInWithPin}
-        onCreatePin={handleCreatePinWithUser}
-        actionDescription="access the Estates CAFM portal"
-        teamMembers={teamMembers}
-        accessRevokedMessage={accessRevokedMessage}
-        onEnterDemoMode={() => handleEnterDemoMode('home')}
-        onBackToOverview={() => {
-          setAccessRevokedMessage(null);
-          setPreAuthView('landing');
-          if (typeof window !== 'undefined') {
-            window.scrollTo({ top: 0, behavior: 'auto' });
-          }
-        }}
-        demoPreviewCounts={liveDemoPreviewCounts}
-      />
+      <Suspense fallback={<FullPageLoadingFallback />}>
+        <GoogleSignInPromptModal
+          isOpen={true}
+          isFullPage={true}
+          onClose={() => {}}
+          onSignIn={handleSignInWithGoogle}
+          onSignInWithPin={handleSignInWithPin}
+          onCreatePin={handleCreatePinWithUser}
+          actionDescription="access the Estates CAFM portal"
+          teamMembers={teamMembers}
+          accessRevokedMessage={accessRevokedMessage}
+          onEnterDemoMode={() => handleEnterDemoMode('home')}
+          onBackToOverview={() => {
+            setAccessRevokedMessage(null);
+            setPreAuthView('landing');
+            if (typeof window !== 'undefined') {
+              window.scrollTo({ top: 0, behavior: 'auto' });
+            }
+          }}
+          demoPreviewCounts={liveDemoPreviewCounts}
+        />
+      </Suspense>
     );
   }
 
@@ -5793,15 +5822,17 @@ export default function App() {
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col antialiased transition-colors duration-150">
       {/* Live Demo Banner (top bar when exploring the interactive sandbox) */}
       {isDemoMode && (
-        <DemoShowcaseBanner
-          currentTourStepIndex={demoTourStepIndex}
-          totalTourSteps={DEMO_TOUR_STEPS.length}
-          isTourOpen={isDemoTourOpen}
-          onToggleTour={handleToggleGuidedTour}
-          onResetDemo={handleResetDemoSandbox}
-          onOpenRequestAccess={() => setIsRequestAccessOpen(true)}
-          onExitDemo={handleExitDemoMode}
-        />
+        <Suspense fallback={null}>
+          <DemoShowcaseBanner
+            currentTourStepIndex={demoTourStepIndex}
+            totalTourSteps={DEMO_TOUR_STEPS.length}
+            isTourOpen={isDemoTourOpen}
+            onToggleTour={handleToggleGuidedTour}
+            onResetDemo={handleResetDemoSandbox}
+            onOpenRequestAccess={() => setIsRequestAccessOpen(true)}
+            onExitDemo={handleExitDemoMode}
+          />
+        </Suspense>
       )}
 
       {/* Classic Top Navigation Header */}
@@ -6879,47 +6910,59 @@ export default function App() {
       )}
 
       {/* Dual Sign-In Prompt Modal when attempting edits or clicking sign-in */}
-      <GoogleSignInPromptModal
-        isOpen={isSignInPromptOpen}
-        onClose={() => setIsSignInPromptOpen(false)}
-        onSignIn={handleSignInWithGoogle}
-        onSignInWithPin={handleSignInWithPin}
-        onCreatePin={handleCreatePinWithUser}
-        actionDescription={signInPromptAction}
-        teamMembers={teamMembers}
-        accessRevokedMessage={accessRevokedMessage}
-      />
+      {isSignInPromptOpen && (
+        <Suspense fallback={null}>
+          <GoogleSignInPromptModal
+            isOpen={isSignInPromptOpen}
+            onClose={() => setIsSignInPromptOpen(false)}
+            onSignIn={handleSignInWithGoogle}
+            onSignInWithPin={handleSignInWithPin}
+            onCreatePin={handleCreatePinWithUser}
+            actionDescription={signInPromptAction}
+            teamMembers={teamMembers}
+            accessRevokedMessage={accessRevokedMessage}
+          />
+        </Suspense>
+      )}
 
       {/* Interactive Guided Walkthrough (available in Live Demo and signed-in Help toolbar) */}
-      <DemoGuidedTourCard
-        isOpen={isDemoTourOpen}
-        steps={DEMO_TOUR_STEPS}
-        currentStepIndex={demoTourStepIndex}
-        onSelectStep={handleSelectDemoTourStep}
-        onNext={() => handleSelectDemoTourStep(demoTourStepIndex + 1)}
-        onPrev={() => handleSelectDemoTourStep(demoTourStepIndex - 1)}
-        onClose={() => setIsDemoTourOpen(false)}
-        onTryAction={handleDemoTourTryAction}
-        onOpenRequestAccess={() => setIsRequestAccessOpen(true)}
-        isDemoMode={isDemoMode}
-        companyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
-      />
+      {isDemoTourOpen && (
+        <Suspense fallback={null}>
+          <DemoGuidedTourCard
+            isOpen={isDemoTourOpen}
+            steps={DEMO_TOUR_STEPS}
+            currentStepIndex={demoTourStepIndex}
+            onSelectStep={handleSelectDemoTourStep}
+            onNext={() => handleSelectDemoTourStep(demoTourStepIndex + 1)}
+            onPrev={() => handleSelectDemoTourStep(demoTourStepIndex - 1)}
+            onClose={() => setIsDemoTourOpen(false)}
+            onTryAction={handleDemoTourTryAction}
+            onOpenRequestAccess={() => setIsRequestAccessOpen(true)}
+            isDemoMode={isDemoMode}
+            companyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
+          />
+        </Suspense>
+      )}
 
       {/* Interactive Live Demo Conversion & Read-Only Modals */}
-      {isDemoMode && (
-        <>
+      {isDemoMode && Boolean(demoReadOnlyAction) && (
+        <Suspense fallback={null}>
           <DemoReadOnlyModal
             isOpen={Boolean(demoReadOnlyAction)}
             attemptedAction={demoReadOnlyAction || 'modify JAM College demo data'}
             onClose={() => setDemoReadOnlyAction(null)}
             onRequestAccess={() => setIsRequestAccessOpen(true)}
           />
+        </Suspense>
+      )}
 
+      {isDemoMode && isRequestAccessOpen && (
+        <Suspense fallback={null}>
           <RequestAccessModal
             isOpen={isRequestAccessOpen}
             onClose={() => setIsRequestAccessOpen(false)}
           />
-        </>
+        </Suspense>
       )}
 
       {/* Embedded Engineer Mobile Workbench Overlay */}

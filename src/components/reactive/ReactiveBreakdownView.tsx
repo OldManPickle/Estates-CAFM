@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { Suspense, useState, useEffect, useMemo } from 'react';
 import {
   Wrench,
   QrCode,
@@ -6,7 +6,6 @@ import {
   Plus,
   Search,
   Play,
-  Pause,
   CheckCircle2,
   Clock,
   MapPin,
@@ -48,9 +47,15 @@ import {
   saveTenantBranding,
 } from '../../services/tenantPortalService';
 import { generateQrDataUrl, renderBrandedPortalStickerPng } from '../../utils/qrCodeGenerator';
-import { BrandedPublicPortalPage } from '../portal/BrandedPublicPortalPage';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { NewReactiveJobModal } from './NewReactiveJobModal';
 import { ReactiveJobDetailModal } from './ReactiveJobDetailModal';
+
+const BrandedPublicPortalPage = lazyWithRetry(() =>
+  import('../portal/BrandedPublicPortalPage').then((m) => ({
+    default: m.BrandedPublicPortalPage,
+  }))
+);
 
 interface ReactiveBreakdownViewProps {
   activeCompany: CompanyRecord;
@@ -1344,24 +1349,32 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
       {/* Fullscreen Pop-Out Customer & Staff Reactive Breakdown Intake Page */}
       {isPreviewPortalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-50 overflow-y-auto">
-          <BrandedPublicPortalPage
-            routeParams={{ portal: branding.tenantSlug }}
-            isPopoutMode={true}
-            standaloneUrl={breakdownPortalUrl}
-            exitLabel="Back to Reactive Board"
-            syncToCloud={!isDemoMode}
-            previewBrandingOverride={{
-              ...branding,
-              primaryColor: colorInput || branding.primaryColor,
-              welcomeMessage: welcomeInput || branding.welcomeMessage,
-              emergencyBannerText: emergencyInput || branding.emergencyBannerText,
-              sites: siteList.length > 0 ? siteList : branding.sites,
-            }}
-            onExitPreview={() => setIsPreviewPortalOpen(false)}
-            onJobSubmitted={(createdJob) => {
-              if (onQrJobSubmitted) onQrJobSubmitted(createdJob);
-            }}
-          />
+          <Suspense
+            fallback={
+              <div className="min-h-screen flex items-center justify-center text-sm font-semibold text-slate-600">
+                Loading preview portal...
+              </div>
+            }
+          >
+            <BrandedPublicPortalPage
+              routeParams={{ portal: branding.tenantSlug }}
+              isPopoutMode={true}
+              standaloneUrl={breakdownPortalUrl}
+              exitLabel="Back to Reactive Board"
+              syncToCloud={!isDemoMode}
+              previewBrandingOverride={{
+                ...branding,
+                primaryColor: colorInput || branding.primaryColor,
+                welcomeMessage: welcomeInput || branding.welcomeMessage,
+                emergencyBannerText: emergencyInput || branding.emergencyBannerText,
+                sites: siteList.length > 0 ? siteList : branding.sites,
+              }}
+              onExitPreview={() => setIsPreviewPortalOpen(false)}
+              onJobSubmitted={(createdJob) => {
+                if (onQrJobSubmitted) onQrJobSubmitted(createdJob);
+              }}
+            />
+          </Suspense>
         </div>
       )}
     </div>

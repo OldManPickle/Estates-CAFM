@@ -39,7 +39,6 @@ import {
   claimAndStartReactiveJob,
   completeReactiveJob,
   computeElapsedWorkSeconds,
-  createSeedReactiveJobsForCompany,
   doesJobBelongToEngineer,
   EngineerRouteParams,
   formatWorkDurationClock,
@@ -88,7 +87,6 @@ import {
   extractPinCompanyId,
   extractPinUsername,
   getUserDisplayName,
-  isPinUser,
   loadStoredTeamMembers,
 } from '../../utils/userAuth';
 import { usePWAInstall } from '../../hooks/usePWAInstall';

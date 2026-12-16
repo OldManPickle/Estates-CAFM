@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
   PhoneCall, 
-  Wrench, 
   AlertTriangle, 
   CheckCircle2, 
   Clock, 
@@ -9,7 +8,6 @@ import {
   Plus, 
   Download, 
   Building2, 
-  Filter, 
   MapPin, 
   Calendar, 
   User, 
@@ -17,11 +15,7 @@ import {
   Edit3, 
   Trash2, 
   Package, 
-  ShieldAlert, 
   ExternalLink,
-  ChevronRight,
-  Flame,
-  ArrowUpRight,
   X,
   Layers,
   RotateCcw,
@@ -33,7 +27,7 @@ import {
   ArrowRight,
   History
 } from 'lucide-react';
-import { CalloutRecord, CalloutStatus, CalloutPriority, AssetItem, ContractorSupplier } from '../../types';
+import { CalloutRecord, CalloutStatus, AssetItem, ContractorSupplier } from '../../types';
 import { PublicReactiveReport, TenantBrandingSettings } from '../../types/tenantPortal';
 import { isUnassignedBuilding } from '../../utils/assetSystems';
 import { buildAssetLookupIndex, findAssetForCallout } from '../../utils/calloutAssetLink';
