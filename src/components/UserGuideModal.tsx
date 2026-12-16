@@ -786,6 +786,24 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                 </div>
               </div>
 
+              {/* Reactive Breakdown Dispatch, Company QR Page & Engineer Mobile App */}
+              <div className="p-4 rounded-lg border border-teal-200 dark:border-teal-900/60 bg-teal-50/40 dark:bg-teal-950/20 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="text-xs font-bold uppercase tracking-wider text-teal-950 dark:text-teal-200">
+                    Reactive Breakdown Board, Company QR Page &amp; Engineer Mobile App
+                  </div>
+                  <span className="text-[11px] font-semibold text-teal-700 dark:text-teal-400">
+                    Reported &rarr; Ongoing &rarr; Completed
+                  </span>
+                </div>
+                <ul className="space-y-1 text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
+                  <li>• <strong>Dedicated Company Breakdown QR Page:</strong> Open <em>Reactive &rarr; Company QR &amp; Mobile</em> to print or download your company&apos;s scannable QR poster. Any scan logs directly into your company&apos;s <strong>Reported</strong> breakdown queue with a <span className="font-mono">BRK-XXXX</span> reference.</li>
+                  <li>• <strong>Assign or Self-Claim:</strong> Managers can assign/reassign engineers from the Reactive board, or engineers can tap <strong>Claim &amp; Start</strong> on any unassigned Reported job.</li>
+                  <li>• <strong>Live Timer, Pause Reasons &amp; Field Notes:</strong> Engineers can Start, Pause (with preset or custom pause reason), Resume, add timestamped notes, and mark jobs Completed with a resolution summary.</li>
+                  <li>• <strong>Saveable Engineer Mobile App:</strong> Click <strong>Engineer Mobile</strong> in the top bar (or scan the Engineer QR on a phone and sign in with Company Code + 6-digit PIN), then tap <strong>Save App</strong> to add it to your mobile Home Screen.</li>
+                </ul>
+              </div>
+
               {/* Callout-to-Asset Click-Through Audit Trail */}
               <div className="p-4 rounded-lg border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20 space-y-2.5">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-indigo-950 dark:text-indigo-200">

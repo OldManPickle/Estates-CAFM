@@ -11,6 +11,7 @@ import {
   CheckCircle2, 
   Printer, 
   User, 
+  Users,
   ShieldCheck, 
   Package, 
   ShieldAlert, 
@@ -19,6 +20,7 @@ import {
   History
 } from 'lucide-react';
 import { AssetItem, CalloutRecord } from '../../types';
+import { isInHouseCallout } from '../../utils/calloutStorage';
 
 interface CalloutDetailModalProps {
   isOpen: boolean;
@@ -40,6 +42,8 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
   onOpenAssetMaintenanceLog,
 }) => {
   if (!isOpen || !callout) return null;
+
+  const inHouse = isInHouseCallout(callout);
 
   const handlePrint = () => {
     window.print();
@@ -223,28 +227,48 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
               )}
             </div>
 
-            {/* Linked Contractor */}
+            {/* Linked Contractor or In-House Team */}
             <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 mb-2">
-                <PhoneCall className="w-3.5 h-3.5" />
-                Called Out Contractor
+              <span
+                className={`text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 mb-2 ${
+                  inHouse
+                    ? 'text-teal-700 dark:text-teal-400'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {inHouse ? (
+                  <>
+                    <Users className="w-3.5 h-3.5" />
+                    In-House Engineer Team
+                  </>
+                ) : (
+                  <>
+                    <PhoneCall className="w-3.5 h-3.5" />
+                    Called Out Contractor
+                  </>
+                )}
               </span>
               <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">
                 {callout.contractorName}
               </h4>
               <div className="mt-2 text-[11px] text-slate-500 space-y-1">
-                {callout.contractorPhone && (
+                {inHouse && callout.assignedEngineerName && (
+                  <p className="text-slate-700 dark:text-slate-300">
+                    Assigned Engineer: <strong>{callout.assignedEngineerName}</strong>
+                  </p>
+                )}
+                {!inHouse && callout.contractorPhone && (
                   <p className="font-bold text-blue-600 dark:text-blue-400">
                     Telephone: {callout.contractorPhone}
                   </p>
                 )}
                 {callout.tradeCategory && (
                   <p className="text-slate-600 dark:text-slate-400">
-                    Trade: <strong>{callout.tradeCategory}</strong>
+                    {inHouse ? 'Discipline' : 'Trade'}: <strong>{callout.tradeCategory}</strong>
                   </p>
                 )}
                 <p className="text-[10px] text-slate-400 pt-1">
-                  Contractor ID: {callout.contractorId}
+                  {inHouse ? 'Dispatch Type: Internal Estates Team' : `Contractor ID: ${callout.contractorId}`}
                 </p>
               </div>
             </div>
@@ -261,12 +285,14 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
             </p>
           </div>
 
-          {/* Section: Contractor Engineer Attendance & Notes */}
+          {/* Section: Engineer Attendance & Notes */}
           <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 dark:text-blue-400 flex items-center gap-1.5">
                 <User className="w-3.5 h-3.5" />
-                Contractor Engineer Attendance & Arrival Diagnostic
+                {inHouse
+                  ? 'In-House Engineer Attendance & Arrival Diagnostic'
+                  : 'Contractor Engineer Attendance & Arrival Diagnostic'}
               </span>
               <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
                 callout.contractorAttended
@@ -298,7 +324,9 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
               </>
             ) : (
               <p className="text-xs text-slate-500 italic py-2">
-                Contractor engineer has not yet arrived on site. Dispatched with priority SLA ({callout.priority}).
+                {inHouse
+                  ? `In-house engineer${callout.assignedEngineerName ? ` (${callout.assignedEngineerName})` : ''} has not yet recorded site attendance. Dispatched with priority SLA (${callout.priority}).`
+                  : `Contractor engineer has not yet arrived on site. Dispatched with priority SLA (${callout.priority}).`}
               </p>
             )}
           </div>

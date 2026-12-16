@@ -38,6 +38,29 @@
   }
 }
 
+/* Unlayered high-contrast text selection across light & dark modes */
+::selection {
+  background-color: #bfdbfe;
+  color: #0f172a;
+  -webkit-text-fill-color: #0f172a;
+}
+
+::-moz-selection {
+  background-color: #bfdbfe;
+  color: #0f172a;
+}
+
+.dark ::selection {
+  background-color: #2563eb;
+  color: #f8fafc;
+  -webkit-text-fill-color: #f8fafc;
+}
+
+.dark ::-moz-selection {
+  background-color: #2563eb;
+  color: #f8fafc;
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;

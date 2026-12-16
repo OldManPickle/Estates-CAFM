@@ -10,6 +10,7 @@ import {
   KanbanSquare,
   LayoutDashboard,
   History,
+  Wrench,
 } from 'lucide-react';
 import { GoodenoughDemoBundle } from '../../data/liveDemoData';
 
@@ -19,6 +20,7 @@ type DemoTargetView =
   | 'ppm-schedule'
   | 'risk-intelligence'
   | 'contractors'
+  | 'reactive'
   | 'callouts'
   | 'my-jobs'
   | 'changelog';
@@ -132,28 +134,46 @@ const MODULE_SPECS: ModuleSpec[] = [
     icon: Users,
   },
   {
-    id: 'callouts',
+    id: 'reactive',
     number: '06',
-    shortLabel: 'Callouts',
-    title: '06. Reactive Callouts & Shift Handover Tracking',
+    shortLabel: 'Reactive & QR',
+    title: '06. Reactive Breakdowns, Pop-Out Reporting & Engineer Mobile',
     summary:
-      'Log Emergency, Urgent, and Routine breakdowns tied directly to buildings, physical assets, and responding contractors—from first call through verified sign-off.',
+      'Give every company a branded QR code and standalone pop-out breakdown page where customers and staff pick Type of Breakdown and Priority—feeding straight into a Reported → Ongoing → Completed dispatch board.',
+    whyEasier:
+      'Customers and staff log faults in seconds with zero login, managers assign jobs to themselves or any engineer, and engineers run live work timers, pause reasons, and timestamped notes from their phone.',
+    capabilities: [
+      'Customer & Staff Pop-Out Breakdown Page & printable company QR posters with Type of Breakdown and P1/P2/P3 Priority',
+      'Live 3-stage Reported → Ongoing → Completed dispatch board plus filterable table view',
+      'Manager assignment (assign to self or any company engineer) alongside 1-tap engineer self-claim',
+      'Installable Engineer Mobile App (Company Code + PIN) with live work stopwatch, pause reasons, and completion notes',
+    ],
+    ctaLabel: 'Open Reactive & Breakdowns in Live Demo',
+    icon: Wrench,
+  },
+  {
+    id: 'callouts',
+    number: '07',
+    shortLabel: 'Callouts',
+    title: '07. Contractor Callouts & Asset Maintenance History',
+    summary:
+      'Log Emergency, Urgent, and Routine specialist contractor callouts tied directly to buildings, physical assets, and responding suppliers—from first call through verified sign-off.',
     whyEasier:
       'Shift engineers see attendance timestamps, parts-on-order status, temporary mitigations, and monthly breakdown patterns in one place so defects never fall through handover gaps.',
     capabilities: [
-      'Fast reactive logging linked directly to buildings, physical plant assets, contractors, and job refs',
+      'Fast contractor callout logging linked directly to buildings, physical plant assets, contractors, and job refs',
       'Live open vs resolved monitoring, priority filters, and monthly callout trend charts',
       'Engineer attendance logs, parts tracking, and ongoing shift handover updates',
-      'Complete ticket audit trail with resolution notes and completion verification',
+      'Complete ticket audit trail wired straight into each asset’s Maintenance History & Completion Log',
     ],
-    ctaLabel: 'Open Reactive Callouts in Live Demo',
+    ctaLabel: 'Open Contractor Callouts in Live Demo',
     icon: PhoneCall,
   },
   {
     id: 'my-jobs',
-    number: '07',
+    number: '08',
     shortLabel: 'My Jobs',
-    title: '07. My Jobs 4-Stage Visual Kanban Board',
+    title: '08. My Jobs 4-Stage Visual Kanban Board',
     summary:
       'Give every estates engineer and manager a calm, visual 4-stage Kanban board to create, run, and complete daily tasks without drowning in tables.',
     whyEasier:
@@ -169,9 +189,9 @@ const MODULE_SPECS: ModuleSpec[] = [
   },
   {
     id: 'changelog',
-    number: '08',
+    number: '09',
     shortLabel: 'Audit & Standards',
-    title: '08. Audit Change Log, Standards & Cloud Governance',
+    title: '09. Audit Change Log, Standards & Cloud Governance',
     summary:
       'Maintain complete statutory accountability with an immutable company-scoped Change Log, built-in SFG20 & BSRIA guides, team SOPs, and cloud backup snapshots.',
     whyEasier:
@@ -179,7 +199,7 @@ const MODULE_SPECS: ModuleSpec[] = [
     capabilities: [
       'Real-time timestamped Change Log capturing creations, edits, PPM completions, and exports',
       'Built-in SFG20 & BSRIA Risk Standards guide plus interactive Estates SOP user handbook',
-      'Company-isolated workspaces with Google Sign-In or fast Company Code + 6-digit staff PINs',
+      'Company-isolated workspaces with Admin, Manager, Engineer & Standard roles plus 6-digit staff PINs',
       'Point-in-time cloud backup snapshots with section-level or full-estate recovery',
     ],
     ctaLabel: 'Inspect Audit Log in Live Tour',
@@ -260,6 +280,10 @@ export const ModulesShowcase: React.FC<ModulesShowcaseProps> = ({
       .sort((a, b) => b[1] - a[1])
       .slice(0, 4);
 
+    const reactiveReported = demoBundle.reactiveJobs.filter((j) => j.status === 'reported');
+    const reactiveOngoing = demoBundle.reactiveJobs.filter((j) => j.status === 'ongoing');
+    const reactiveCompleted = demoBundle.reactiveJobs.filter((j) => j.status === 'completed');
+
     return {
       physicalAssets,
       statutoryCount,
@@ -274,6 +298,9 @@ export const ModulesShowcase: React.FC<ModulesShowcaseProps> = ({
       jobsByStage,
       openJobsCount,
       topPpmGroups,
+      reactiveReported,
+      reactiveOngoing,
+      reactiveCompleted,
     };
   }, [demoBundle]);
 
@@ -536,6 +563,82 @@ export const ModulesShowcase: React.FC<ModulesShowcaseProps> = ({
           </div>
         );
 
+      case 'reactive':
+        return (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <span className="font-semibold text-slate-900 dark:text-white">
+                Reactive Dispatch · QR &amp; Pop-Out Breakdown Board
+              </span>
+              <span className="font-mono tabular-nums text-[#EA580C] dark:text-orange-400 font-semibold">
+                {demoBundle.reactiveJobs.length} live jobs
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5 text-center">
+              <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800">
+                <div className="text-lg font-bold font-mono tabular-nums text-amber-700 dark:text-amber-400">
+                  {stats.reactiveReported.length}
+                </div>
+                <div className="text-[11px] text-slate-600 dark:text-slate-400">Reported</div>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800">
+                <div className="text-lg font-bold font-mono tabular-nums text-teal-700 dark:text-teal-400">
+                  {stats.reactiveOngoing.length}
+                </div>
+                <div className="text-[11px] text-slate-600 dark:text-slate-400">Ongoing</div>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800">
+                <div className="text-lg font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                  {stats.reactiveCompleted.length}
+                </div>
+                <div className="text-[11px] text-slate-600 dark:text-slate-400">Completed</div>
+              </div>
+            </div>
+
+            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              {demoBundle.reactiveJobs.slice(0, 4).map((job) => {
+                const statusLabel =
+                  job.status === 'completed'
+                    ? 'Completed'
+                    : job.status === 'ongoing'
+                    ? job.isPaused
+                      ? `Paused (${job.pauseReason || 'Hold'})`
+                      : 'Active Timer'
+                    : 'Reported';
+                return (
+                  <div key={job.id} className="py-2.5 flex items-start justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900 dark:text-white truncate">
+                        <span className="font-mono">{job.referenceNumber}</span> · {job.description}
+                      </div>
+                      <div className="text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                        {job.category} · {job.urgency} · {job.site}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div
+                        className={`font-semibold ${
+                          job.status === 'completed'
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : job.status === 'ongoing' && !job.isPaused
+                            ? 'text-teal-700 dark:text-teal-400'
+                            : 'text-amber-700 dark:text-amber-400'
+                        }`}
+                      >
+                        {statusLabel}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {job.assignedEngineerName || 'Open Queue'}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+
       case 'callouts':
         return (
           <div className="space-y-4">
@@ -682,13 +785,13 @@ export const ModulesShowcase: React.FC<ModulesShowcaseProps> = ({
         {/* Heading */}
         <div className="max-w-3xl space-y-3">
           <p className="text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
-            Complete Platform · All 8 JAM College Sections
+            Complete Platform · All 9 JAM College Sections
           </p>
           <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
             Everything your estates team runs daily—from one calm vantage point.
           </h2>
           <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-            Preview all 8 modules below using real JAM College assets, schedules, callouts, jobs, and audit logs—then click any section to launch the interactive Guided Walkthrough right there.
+            Preview all 9 modules below using real JAM College assets, schedules, reactive breakdowns, callouts, jobs, and audit logs—then click any section to launch the interactive Guided Walkthrough right there.
           </p>
         </div>
 
@@ -788,8 +891,8 @@ export const ModulesShowcase: React.FC<ModulesShowcaseProps> = ({
           </div>
         </div>
 
-        {/* All Modules Quick Index Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
+        {/* All Modules Quick Index Grid (Balanced 3x3 for 9 Modules) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
           {MODULE_SPECS.map((mod) => {
             const isSelected = mod.id === activeId;
             return (

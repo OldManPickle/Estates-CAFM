@@ -1,0 +1,1823 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  limit,
+  onSnapshot,
+  query,
+  setDoc,
+  Unsubscribe,
+  writeBatch,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, isFirestoreQuotaError, OperationType } from '../firebase';
+import { AssetItem } from '../types';
+import {
+  CreateReactiveJobInput,
+  EngineerActor,
+  ReactiveBreakdownJob,
+  ReactiveJobNote,
+  ReactiveJobNoteType,
+  ReactiveJobUrgency,
+} from '../types/reactiveJob';
+import { PublicAssetActiveTicketAlert, PublicFaultCategory } from '../types/tenantPortal';
+import {
+  DEFAULT_COMPANY_ID,
+  normalizeCompanyCode,
+  sanitizeCompanyId,
+  scopedStorageKey,
+} from '../utils/companyContext';
+import { sanitizeDocId } from '../utils/storage';
+import {
+  isValidPortalSlug,
+  normalizePortalSlug,
+  syncPublicAssetTicketAlert,
+} from './tenantPortalService';
+
+const REACTIVE_JOBS_STORAGE_BASE = 'estates_cafm_reactive_breakdown_jobs_v1';
+const ENGINEER_LAUNCH_PREF_KEY = 'estates_cafm_prefer_engineer_mobile_v1';
+
+// =============================================================================
+// Route Parsing & Mobile Launch Preferences
+// =============================================================================
+
+export interface EngineerRouteParams {
+  enabled: boolean;
+  companyCode?: string;
+}
+
+export function parseEngineerRouteFromLocation(): EngineerRouteParams | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get('engineer');
+    if (raw === null) return null;
+    const trimmed = raw.trim();
+    if (trimmed === '0' || trimmed.toLowerCase() === 'false') return null;
+    const companyCode =
+      trimmed && trimmed !== '1' && trimmed.toLowerCase() !== 'true'
+        ? normalizeCompanyCode(trimmed)
+        : undefined;
+    return {
+      enabled: true,
+      ...(companyCode ? { companyCode } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function buildEngineerMobileUrl(companyCode?: string): string {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const code = companyCode ? normalizeCompanyCode(companyCode) : '';
+  if (code) {
+    return `${origin}/?engineer=${encodeURIComponent(code)}`;
+  }
+  return `${origin}/?engineer=1`;
+}
+
+export function getEngineerLaunchPreference(): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    return localStorage.getItem(ENGINEER_LAUNCH_PREF_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setEngineerLaunchPreference(enabled: boolean): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (enabled) {
+      localStorage.setItem(ENGINEER_LAUNCH_PREF_KEY, 'true');
+    } else {
+      localStorage.removeItem(ENGINEER_LAUNCH_PREF_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function isRunningAsStandalonePwa(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    (window.navigator as unknown as { standalone?: boolean }).standalone === true
+  );
+}
+
+// =============================================================================
+// Deterministic Live Work Timer Math
+// =============================================================================
+
+const MAX_ACCUMULATED_WORK_SECONDS = 31536000;
+
+export function computeElapsedWorkSeconds(
+  job: Pick<ReactiveBreakdownJob, 'status' | 'isPaused' | 'accumulatedWorkSeconds' | 'activeTimerStartedAt'>,
+  nowMs: number = Date.now()
+): number {
+  const rawBase = Number(job.accumulatedWorkSeconds);
+  const base = Number.isFinite(rawBase)
+    ? Math.min(MAX_ACCUMULATED_WORK_SECONDS, Math.max(0, Math.floor(rawBase)))
+    : 0;
+  if (job.status === 'ongoing' && !job.isPaused && job.activeTimerStartedAt) {
+    const startedMs = Date.parse(job.activeTimerStartedAt);
+    if (!Number.isNaN(startedMs) && nowMs > startedMs) {
+      return Math.min(
+        MAX_ACCUMULATED_WORK_SECONDS,
+        base + Math.floor((nowMs - startedMs) / 1000)
+      );
+    }
+  }
+  return base;
+}
+
+export function formatWorkDurationClock(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function formatWorkDurationShort(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  if (safe < 60) return `${safe}s`;
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  if (hrs === 0) return `${mins}m`;
+  return `${hrs}h ${mins}m`;
+}
+
+// =============================================================================
+// Engineer Identity Matching Helper
+// =============================================================================
+
+function normalizeEngineerLabel(value?: string | null): string {
+  if (!value) return '';
+  return value
+    .replace(/\s*\([^)]*\)\s*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+export function doesJobBelongToEngineer(
+  job: ReactiveBreakdownJob,
+  actor?: EngineerActor | null
+): boolean {
+  if (!actor) return false;
+  const actorUser = (actor.username || '').trim().toLowerCase();
+  const actorId = (actor.id || '').trim().toLowerCase();
+  const actorName = normalizeEngineerLabel(actor.name);
+
+  const jobUser = (job.assignedEngineerUsername || '').trim().toLowerCase();
+  const jobId = (job.assignedEngineerId || '').trim().toLowerCase();
+  const jobName = normalizeEngineerLabel(job.assignedEngineerName);
+
+  if (actorUser && jobUser && actorUser === jobUser) return true;
+  if (actorId && jobId && actorId === jobId) return true;
+  if (actorName && jobName && actorName === jobName) return true;
+  if (actorUser && jobName && actorUser.replace(/[._-]+/g, ' ') === jobName) return true;
+  if (actorName && jobUser && actorName === jobUser.replace(/[._-]+/g, ' ')) return true;
+  return false;
+}
+
+// =============================================================================
+// Reference Number & Note Builders
+// =============================================================================
+
+function generateBrkReferenceNumber(): string {
+  let num = 1000 + Math.floor(Math.random() * 8999);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const arr = new Uint16Array(1);
+    crypto.getRandomValues(arr);
+    num = 1000 + (arr[0] % 9000);
+  }
+  return `BRK-${num}`;
+}
+
+function buildNote(
+  type: ReactiveJobNoteType,
+  text: string,
+  authorName: string,
+  authorUid?: string,
+  createdAt?: string
+): ReactiveJobNote {
+  const id = sanitizeDocId(`nt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`);
+  return {
+    id,
+    type,
+    text: text.trim().slice(0, 1000),
+    authorName: (authorName || 'Estates Team').trim().slice(0, 128),
+    ...(authorUid ? { authorUid: authorUid.trim().slice(0, 128) } : {}),
+    createdAt: createdAt || new Date().toISOString(),
+  };
+}
+
+function appendBoundedNotes(
+  existing: ReactiveJobNote[] | undefined,
+  nextNote: ReactiveJobNote
+): ReactiveJobNote[] {
+  const list = Array.isArray(existing) ? existing : [];
+  return [...list, nextNote].slice(-50);
+}
+
+/**
+ * Strips undefined and null keys so Firestore setDoc never rejects optional fields.
+ */
+function stripUndefined<T extends Record<string, unknown>>(obj: T): T {
+  const out: Record<string, unknown> = {};
+  Object.entries(obj).forEach(([k, v]) => {
+    if (v !== undefined && v !== null) {
+      out[k] = v;
+    }
+  });
+  return out as T;
+}
+
+const VALID_FAULT_CATEGORIES: PublicFaultCategory[] = [
+  'HVAC',
+  'Plumbing',
+  'Electrical',
+  'Fabric',
+  'Fire/Safety',
+  'Other',
+];
+
+const PHOTO_DATA_URL_REGEX = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
+function cleanOptionalString(val: unknown, maxLen: number): string | undefined {
+  if (typeof val !== 'string') return undefined;
+  const trimmed = val.trim();
+  if (!trimmed) return undefined;
+  return trimmed.slice(0, maxLen);
+}
+
+/**
+ * Normalizes a ReactiveBreakdownJob to strictly satisfy firestore.rules `isValidReactiveJob(data)`
+ * (exact 35-key allowlist, non-null optional fields, valid slug, bounded timer & notes).
+ */
+function sanitizeReactiveJobForFirestore(job: ReactiveBreakdownJob): ReactiveBreakdownJob {
+  const nowIso = new Date().toISOString();
+  const safeId = sanitizeDocId(job.id || `BRK-${Date.now().toString(36)}`);
+  const safeTenantId = sanitizeCompanyId(job.tenantId || DEFAULT_COMPANY_ID);
+  const rawSlug = normalizePortalSlug(job.tenantSlug || '');
+  const safeSlug = isValidPortalSlug(rawSlug) ? rawSlug : 'estates-portal';
+
+  const rawRef = typeof job.referenceNumber === 'string' ? job.referenceNumber.trim() : '';
+  const safeRef = (rawRef.length >= 3 ? rawRef : `BRK-${safeId.slice(-4)}`).slice(0, 32);
+
+  const safeSite =
+    (typeof job.site === 'string' ? job.site.trim() : '').slice(0, 128) || 'General Site';
+  const safeLocation =
+    (typeof job.location === 'string' ? job.location.trim() : '').slice(0, 256) || 'General Area';
+
+  const rawDesc = typeof job.description === 'string' ? job.description.trim() : '';
+  const safeDesc = (rawDesc.length >= 3 ? rawDesc : 'Reactive breakdown job').slice(0, 2000);
+
+  const safeSource: ReactiveBreakdownJob['source'] =
+    job.source === 'qr_portal' ? 'qr_portal' : 'manual';
+
+  const safeCategory: PublicFaultCategory = VALID_FAULT_CATEGORIES.includes(job.category)
+    ? job.category
+    : 'Other';
+
+  const safeUrgency: ReactiveJobUrgency =
+    job.urgency === 'Emergency' || job.urgency === 'Urgent' || job.urgency === 'Routine'
+      ? job.urgency
+      : 'Routine';
+
+  const safeStatus: ReactiveBreakdownJob['status'] =
+    job.status === 'reported' || job.status === 'ongoing' || job.status === 'completed'
+      ? job.status
+      : 'reported';
+
+  const rawSeconds = Number(job.accumulatedWorkSeconds);
+  const safeSeconds = Number.isFinite(rawSeconds)
+    ? Math.min(MAX_ACCUMULATED_WORK_SECONDS, Math.max(0, Math.floor(rawSeconds)))
+    : 0;
+
+  const safeNotes: ReactiveJobNote[] = Array.isArray(job.notes)
+    ? job.notes
+        .filter((n): n is ReactiveJobNote => Boolean(n && typeof n === 'object'))
+        .slice(-50)
+        .map((n, idx) =>
+          stripUndefined({
+            id: sanitizeDocId(
+              typeof n.id === 'string' && n.id.trim() ? n.id : `nt-${idx}-${Date.now().toString(36)}`
+            ),
+            type: (
+              ['note', 'started', 'paused', 'resumed', 'completed', 'assigned', 'reopened'] as ReactiveJobNoteType[]
+            ).includes(n.type)
+              ? n.type
+              : 'note',
+            text: (typeof n.text === 'string' ? n.text.trim() : 'Update logged.').slice(0, 1000) || 'Update logged.',
+            authorName:
+              (typeof n.authorName === 'string' ? n.authorName.trim() : 'Estates Team').slice(0, 128) ||
+              'Estates Team',
+            authorUid: cleanOptionalString(n.authorUid, 128),
+            createdAt: cleanOptionalString(n.createdAt, 64) || nowIso,
+          }) as ReactiveJobNote
+        )
+    : [];
+
+  const safeCreatedAt = cleanOptionalString(job.createdAt, 64) || nowIso;
+  const safeUpdatedAt = cleanOptionalString(job.updatedAt, 64) || nowIso;
+
+  const rawPhoto = typeof job.photoThumbnail === 'string' ? job.photoThumbnail.trim() : '';
+  const safePhoto =
+    rawPhoto && rawPhoto.length <= 90000 && PHOTO_DATA_URL_REGEX.test(rawPhoto)
+      ? rawPhoto
+      : undefined;
+
+  const rawEscalatedId = cleanOptionalString(job.escalatedCalloutId, 128);
+  const safeEscalatedCalloutId =
+    rawEscalatedId ||
+    (safeId.startsWith('callout-') ? safeId.slice('callout-'.length).slice(0, 128) : undefined);
+
+  return stripUndefined({
+    id: safeId,
+    referenceNumber: safeRef,
+    tenantId: safeTenantId,
+    tenantSlug: safeSlug,
+    source: safeSource,
+    site: safeSite,
+    location: safeLocation,
+    assetId: cleanOptionalString(job.assetId, 128),
+    assetCode: cleanOptionalString(job.assetCode, 64),
+    assetDescription: cleanOptionalString(job.assetDescription, 300),
+    category: safeCategory,
+    urgency: safeUrgency,
+    description: safeDesc,
+    reporterName: cleanOptionalString(job.reporterName, 120),
+    reporterEmail: cleanOptionalString(job.reporterEmail, 200),
+    photoThumbnail: safePhoto,
+    status: safeStatus,
+    assignedEngineerId: cleanOptionalString(job.assignedEngineerId, 128),
+    assignedEngineerUsername: cleanOptionalString(job.assignedEngineerUsername, 64)?.toLowerCase(),
+    assignedEngineerName: cleanOptionalString(job.assignedEngineerName, 128),
+    assignedAt: cleanOptionalString(job.assignedAt, 64),
+    assignedBy: cleanOptionalString(job.assignedBy, 128),
+    isPaused: Boolean(job.isPaused),
+    pauseReason: cleanOptionalString(job.pauseReason, 128),
+    accumulatedWorkSeconds: safeSeconds,
+    activeTimerStartedAt: cleanOptionalString(job.activeTimerStartedAt, 64),
+    startedAt: cleanOptionalString(job.startedAt, 64),
+    pausedAt: cleanOptionalString(job.pausedAt, 64),
+    completedAt: cleanOptionalString(job.completedAt, 64),
+    completionSummary: cleanOptionalString(job.completionSummary, 1500),
+    escalatedCalloutId: safeEscalatedCalloutId,
+    notes: safeNotes,
+    createdAt: safeCreatedAt,
+    updatedAt: safeUpdatedAt,
+    updatedBy: cleanOptionalString(job.updatedBy, 128),
+  }) as ReactiveBreakdownJob;
+}
+
+// =============================================================================
+// 12 Varied Reactive Breakdown Jobs for Created Random Engineers
+// =============================================================================
+
+export const SEED_REACTIVE_JOB_COUNT = 12;
+
+export function createSeedReactiveJobsForCompany(
+  tenantId: string,
+  tenantSlug: string,
+  sites: string[] = [],
+  assets: AssetItem[] = []
+): ReactiveBreakdownJob[] {
+  const now = Date.now();
+  const isoAgo = (minutes: number) => new Date(now - minutes * 60 * 1000).toISOString();
+  const safeTenantId = sanitizeCompanyId(tenantId);
+  const safeSlug = normalizePortalSlug(tenantSlug) || 'jam-college';
+  const suffix = safeTenantId.slice(0, 8);
+
+  const primarySite = sites[0] || 'London House';
+  const secondSite = sites[1] || 'JAM College House';
+  const thirdSite = sites[2] || 'Great Hall';
+  const fourthSite = sites[3] || primarySite;
+
+  const findAssetByKeyword = (keywords: string[], fallbackIndex: number) => {
+    const physical = assets.filter((a) => !a.isVirtualParent);
+    if (physical.length === 0) return undefined;
+    const match = physical.find((a) => {
+      const hay = `${a.assetCode} ${a.assetDescription} ${a.assetSystem}`.toLowerCase();
+      return keywords.some((kw) => hay.includes(kw));
+    });
+    return match || physical[fallbackIndex % physical.length];
+  };
+
+  const boilerAsset = findAssetByKeyword(['boiler', 'lthw', 'heating', 'blr'], 0);
+  const ahuAsset = findAssetByKeyword(['ahu', 'air handling', 'ventilation', 'fan'], 1);
+  const chillerAsset = findAssetByKeyword(['chiller', 'bms', 'electrical', 'panel', 'db'], 2);
+  const pumpAsset = findAssetByKeyword(['pump', 'booster', 'water', 'calorifier'], 3);
+  const fireAsset = findAssetByKeyword(['fire', 'smoke', 'alarm', 'door'], 4);
+  const valveAsset = findAssetByKeyword(['valve', 'tmv', 'mixing', 'actuator'], 5);
+
+  const assetFields = (asset: AssetItem | undefined, fallbackCode?: string, fallbackDesc?: string) => {
+    if (asset) {
+      return {
+        assetId: sanitizeDocId(asset.id),
+        assetCode: asset.assetCode.slice(0, 64),
+        assetDescription: asset.assetDescription.slice(0, 300),
+      };
+    }
+    if (safeTenantId === DEFAULT_COMPANY_ID && fallbackCode) {
+      return {
+        assetCode: fallbackCode,
+        assetDescription: fallbackDesc,
+      };
+    }
+    return {};
+  };
+
+  const rawJobs: ReactiveBreakdownJob[] = [
+    // --- 3 REPORTED JOBS (2 unassigned for self-claim, 1 assigned waiting to start) ---
+    {
+      id: sanitizeDocId(`BRK-3101-${suffix}`),
+      referenceNumber: 'BRK-3101',
+      tenantId: safeTenantId,
+      tenantSlug: safeSlug,
+      source: 'qr_portal',
+      site: primarySite,
+      location: 'Basement Plant Room — Calorifier Bay',
+      ...assetFields(pumpAsset, 'CAL-LH-01', 'Domestic Hot Water Calorifier #1'),
+      category: 'Plumbing',
+      urgency: 'Emergency',
+      description: 'Hot water isolating valve weeping steadily under primary calorifier; water pooling near floor gully.',
+      reporterName: 'Duty Porter',
+      status: 'reported',
+      isPaused: false,
+      accumulatedWorkSeconds: 0,
+      notes: [],
+      createdAt: isoAgo(18),
+      updatedAt: isoAgo(18),
+      updatedBy: 'QR Breakdown Portal',
+    },
+    {
+      id: sanitizeDocId(`BRK-3102-${suffix}`),
+      referenceNumber: 'BRK-3102',
+      tenantId: safeTenantId,
+      tenantSlug: safeSlug,
+      source: 'manual',
+      site: primarySite,
+      location: 'Basement Plant Room — Boiler Header',
+      ...assetFields(boilerAsset, 'BLR-LH-01', 'Primary LTHW Heating Boiler #1'),
+      category: 'HVAC',
+      urgency: 'Urgent',
+      description: 'Low system pressure warning on LTHW heating loop and intermittent burner lockout fault F22.',
+      reporterName: 'Marcus Bennett',
+      status: 'reported',
+      assignedEngineerId: 'liam-oconnor',
+      assignedEngineerUsername: 'liam.oconnor',
+      assignedEngineerName: "Liam O'Connor",
+      assignedAt: isoAgo(34),
+      assignedBy: 'Marcus Bennett',
+      isPaused: false,
+      accumulatedWorkSeconds: 0,
+      notes: [
+        {
+          id: 'nt-s3102-1',
+          type: 'assigned',
+          text: "Assigned to Liam O'Connor upon logging — check expansion vessel pre-charge and bleed header.",
+          authorName: 'Marcus Bennett',
+          createdAt: isoAgo(34),
+        },
+      ],
+      createdAt: isoAgo(36),
+      updatedAt: isoAgo(34),
+      updatedBy: 'Marcus Bennett',
+    },
+    {
+      id: sanitizeDocId(`BRK-3103-${suffix}`),
+      referenceNumber: 'BRK-3103',
+      tenantId: safeTenantId,
+      tenantSlug: safeSlug,
+      source: 'qr_portal',
+      site: secondSite,
+      location: 'Main Entrance Lobby — Double Doors',
+      category: 'Fabric',
+      urgency: 'Routine',
+      description: 'Overhead hydraulic door closer leaking oil on right-hand leaf; door slamming shut loudly.',
+      reporterName: 'Reception Desk',
+      status: 'reported',
+      isPaused: false,
+      accumulatedWorkSeconds: 0,
+      notes: [],
+      createdAt: isoAgo(52),
+      updatedAt: isoAgo(52),
+      updatedBy: 'QR Breakdown Portal',
+    },
+
+    // --- 3 ONGOING JOBS (ACTIVE LIVE WORK TIMERS) ---
+    {
+      id: sanitizeDocId(`BRK-3104-${suffix}`),
+      referenceNumber: 'BRK-3104',
+      tenantId: safeTenantId,
+      tenantSlug: safeSlug,
+      source: 'qr_portal',
+      site: primarySite,
+      location: 'Level 2 North Corridor — AHU Plant',
+      ...assetFields(ahuAsset, 'AHU-LH-02', 'Supply Air Handling Unit #2'),
+      category: 'HVAC',
+      urgency: 'Urgent',
+      description: 'Loud drive belt squeal and 35% drop in supply airflow serving Level 2 study rooms.',
+      reporterName: 'Facilities Helpdesk',
+      status: 'ongoing',
+      assignedEngineerId: 'liam-oconnor',
+      assignedEngineerUsername: 'liam.oconnor',
+      assignedEngineerName: "Liam O'Connor",
+      assignedAt: isoAgo(95),
+      assignedBy: 'Marcus Bennett',
+      isPaused: false,
+      accumulatedWorkSeconds: 1620,
+      activeTimerStartedAt: isoAgo(16),
+      startedAt: isoAgo(88),
+      notes: [
+        {
+          id: 'nt-s3104-1',
+          type: 'assigned',
+          text: "Assigned to Liam O'Connor for immediate HVAC attendance.",
+          authorName: 'Marcus Bennett',
+          createdAt: isoAgo(95),
+        },
+        {
+          id: 'nt-s3104-2',
+          type: 'started',
+          text: 'Isolated AHU-02 rotary isolator and verified pulley alignment.',
+          authorName: "Liam O'Connor",
+          createdAt: isoAgo(88),
+        },
+        {
+          id: 'nt-s3104-3',
+          type: 'note',
+          text: 'Tensioned A-section V-belt and currently monitoring bearing temperature under full load.',
+          authorName: "Liam O'Connor",
+          createdAt: isoAgo(16),
+        },
+      ],
+      createdAt: isoAgo(118),
+      updatedAt: isoAgo(16),
+      updatedBy: "Liam O'Connor",
+    },
+    {
+      id: sanitizeDocId(`BRK-3105-${suffix}`),
+      referenceNumber: 'BRK-3105',
+      tenantId: safeTenantId,
+      tenantSlug: safeSlug,
+      source: 'manual',
+      site: thirdSite,
+      location: 'Roof Plant Deck — Chiller MCC-01',
+      ...assetFields(chillerAsset, 'MCC-GH-01', 'Chiller Motor Control Centre #1'),
+      category: 'Electrical',
+      urgency: 'Emergency',
+      description: 'BMS raised phase-imbalance alarm on Chiller MCC-01; duty compressor locked out on thermal relay.',
+      reporterName: 'Marcus Bennett',
+      status: 'ongoing',
+      assignedEngineerId: 'priya-patel',
+      assignedEngineerUsername: 'priya.patel',
+      assignedEngineerName: 'Priya Patel',
+      assignedAt: isoAgo(74),
+      assignedBy: 'Marcus Bennett',
+      isPaused: false,
+      accumulatedWorkSeconds: 2100,
+      activeTimerStartedAt: isoAgo(21),
+      startedAt: isoAgo(69),
+      notes: [
+        {
+          id: 'nt-s3105-1',
+          type: 'assigned',
+          text: 'Assigned to Priya Patel — priority electrical diagnostics.',
+          authorName: 'Marcus Bennett',
+          createdAt: isoAgo(74),
+        },
+        {
+          id: 'nt-s3105-2',
+          type: 'started',
+          text: 'On site at MCC-01; checking L1/L2/L3 phase voltages and contactor terminations.',
+          authorName: 'Priya Patel',
+          createdAt: isoAgo(69),
+        },
+        {
+          id: 'nt-s3105-3',
+          type: 'note',
+          text: 'Found loose neutral lug on L2 contactor coil; tightening and performing thermal imaging scan.',
+          authorName: 'Priya Patel',
+          createdAt: isoAgo(21),
+        },
+      ],
+      createdAt: isoAgo(80),
+      updatedAt: isoAgo(21),
+      updatedBy: 'Priya Patel',
+    },
+    {
+      id: sanitizeDocId(`BRK-3106-${suffix}`),
+      referenceNumber: 'BRK-3106',
+      tenantId: safeTenantId,
+      tenantSlug: safeSlug,
+      source: 'qr_portal',
+      site: secondSite,
+      location: 'Sub-Basement Booster Pump Room',
+      ...assetFields(pumpAsset, 'BCW-JC-02', 'Boosted Cold Water Set Pump #2'),
+      category: 'Plumbing',
+      urgency: 'Urgent',
+      description: 'Boosted cold-water pump #2 pressure transducer hunting rapidly; upper floor taps pulsing.',
+      reporterName: 'Housekeeping Supervisor',
+      status: 'ongoing',
+      assignedEngineerId: 'callum-davies',
+      assignedEngineerUsername: 'callum.davies',
+      assignedEngineerName: 'Callum Davies',
+      assignedAt: isoAgo(64),
+      assignedBy: 'Callum Davies',
+      isPaused: false,
+      accumulatedWorkSeconds: 1140,
+      activeTimerStartedAt: isoAgo(11),
+      startedAt: isoAgo(64),
+      notes: [
+        {
+          id: 'nt-s3106-1',
+          type: 'started',
+          text: 'Claimed and started work on BRK-3106.',
+          authorName: 'Callum Davies',
+          createdAt: isoAgo(64),
+        },
+        {
+          id: 'nt-s3106-2',
+          type: 'note',
+          text: 'Switched set to Pump #1 duty; testing 4-20mA transducer output and air-charging accumulator vessel.',
+          authorName: 'Callum Davies',
+          createdAt: isoAgo(11),
+        },
+      ],
+      createdAt: isoAgo(92),
+      updatedAt: isoAgo(11),
+      updatedBy: 'Callum Davies',
+    },
+
+    // --- 3 ONGOING JOBS (PAUSED WITH DISTINCT REASONS) ---
+    {
+      id: sanitizeDocId(`BRK-3107-${suffix}`),
+      referenceNumber: 'BRK-3107',
+      tenantId: safeTenantId,
+      tenantSlug: safeSlug,
+      source: 'qr_portal',
+      site: thirdSite,
+      location: 'Main Hall Distribution Board DB-04',
+      category: 'Electrical',
+      urgency: 'Urgent',
+      description: 'Circuit 6 stage dimmer pack tripping 20A RCBO whenever hall spotlights exceed 70% load.',
+      reporterName: 'Events Coordinator',
+      status: 'ongoing',
+      assignedEngineerId: 'priya-patel',
+      assignedEngineerUsername: 'priya.patel',
+      assignedEngineerName: 'Priya Patel',
+      assignedAt: isoAgo(265),
+      assignedBy: 'Marcus Bennett',
+      isPaused: true,
+      pauseReason: 'Awaiting Parts',
+      accumulatedWorkSeconds: 2940,
+      startedAt: isoAgo(255),
+      pausedAt: isoAgo(115),
+      notes: [
+        {
+          id: 'nt-s3107-1',
+          type: 'started',
+          text: 'Ran insulation resistance and ramp tests on Circuit 6.',
+          authorName: 'Priya Patel',
+          createdAt: isoAgo(255),
+        },
+        {
+          id: 'nt-s3107-2',
+          type: 'paused',
+          text: 'Paused (Awaiting Parts) — Replacement 20A Type-A RCBO ordered for morning delivery; circuit locked off safely.',
+          authorName: 'Priya Patel',
+          createdAt: isoAgo(115),
+        },
+      ],
+      createdAt: isoAgo(305),
+      updatedAt: isoAgo(115),
+      updatedBy: 'Priya Patel',
+    },
+    {
+      id: sanitizeDocId(`BRK-3108-${suffix}`),
+      referenceNumber: 'BRK-3108',
+      tenantId: safeTenantId,
+      tenantSlug: safeSlug,
+      source: 'manual',
+      site: thirdSite,
+      location: 'Great Hall Mezzanine — Loop 2 Zone 14',
+      ...assetFields(fireAsset, 'FA-GH-14', 'Optical Smoke Detector L2-Z14'),
+      category: 'Fire/Safety',
+      urgency: 'Routine',
+      description: 'Fire alarm panel reporting intermittent dirty-chamber fault on high-level optical detector L2-Z14.',
+      reporterName: 'Security Control',
+      status: 'ongoing',
+      assignedEngineerId: 'hannah-brooks',
+      assignedEngineerUsername: 'hannah.brooks',
+      assignedEngineerName: 'Hannah Brooks',
+      assignedAt: isoAgo(340),
+      assignedBy: 'Marcus Bennett',
+      isPaused: true,
+      pauseReason: 'Access / Permit Required',
+      accumulatedWorkSeconds: 1500,
+      startedAt: isoAgo(325),
+      pausedAt: isoAgo(210),
+      notes: [
+        {
+          id: 'nt-s3108-1',
+          type: 'started',
+          text: 'Verified fault address on main Gent panel; detector sits at 6.2m ceiling height.',
+          authorName: 'Hannah Brooks',
+          createdAt: isoAgo(325),
+        },
+        {
+          id: 'nt-s3108-2',
+          type: 'paused',
+          text: 'Paused (Access / Permit Required) — Awaiting PASMA mobile tower booking after evening hall event concludes.',
+          authorName: 'Hannah Brooks',
+          createdAt: isoAgo(210),
+        },
+      ],
+      createdAt: isoAgo(365),
+      updatedAt: isoAgo(210),
+      updatedBy: 'Hannah Brooks',
+    },
+    {
+      id: sanitizeDocId(`BRK-3109-${suffix}`),
+      referenceNumber: 'BRK-3109',
+      tenantId: safeTenantId,
+      tenantSlug: safeSlug,
+      source: 'qr_portal',
+      site: fourthSite,
+      location: 'North Wing Plant — VT Heating Circuit',
+      ...assetFields(valveAsset, 'MV-NW-03', '3-Port Motorised Mixing Valve #3'),
+      category: 'HVAC',
+      urgency: 'Urgent',
+      description: '3-port motorised mixing valve actuator jammed at 40% open; North Wing radiators under-heating.',
+      reporterName: 'Resident Tutor',
+      status: 'ongoing',
+      assignedEngineerId: 'gemma-walsh',
+      assignedEngineerUsername: 'gemma.walsh',
+      assignedEngineerName: 'Gemma Walsh',
+      assignedAt: isoAgo(420),
+      assignedBy: 'Marcus Bennett',
+      isPaused: true,
+      pauseReason: 'Awaiting Specialist Support',
+      accumulatedWorkSeconds: 2340,
+      startedAt: isoAgo(405),
+      pausedAt: isoAgo(280),
+      notes: [
+        {
+          id: 'nt-s3109-1',
+          type: 'started',
+          text: 'Manually stroked valve spindle — mechanical body moves freely; Belimo 0-10V actuator not responding to BMS command.',
+          authorName: 'Gemma Walsh',
+          createdAt: isoAgo(405),
+        },
+        {
+          id: 'nt-s3109-2',
+          type: 'paused',
+          text: 'Paused (Awaiting Specialist Support) — Valve set to 75% manual override; awaiting BMS controls engineer to recalibrate Trend outstation output.',
+          authorName: 'Gemma Walsh',
+          createdAt: isoAgo(280),
+        },
+      ],
+      createdAt: isoAgo(455),
+      updatedAt: isoAgo(280),
+      updatedBy: 'Gemma Walsh',
+    },
+
+    // --- 3 COMPLETED JOBS (WITH COMPLETION SUMMARIES & FULL AUDIT TRAILS) ---
+    {
+      id: sanitizeDocId(`BRK-3110-${suffix}`),
+      referenceNumber: 'BRK-3110',
+      tenantId: safeTenantId,
+      tenantSlug: safeSlug,
+      source: 'qr_portal',
+      site: secondSite,
+      location: 'Level 1 West Wing — Fire Door FD-14',
+      ...assetFields(fireAsset, 'FD-JC-14', 'Magnetic Hold-Open Fire Door FD-14'),
+      category: 'Fire/Safety',
+      urgency: 'Routine',
+      description: 'Magnetic hold-open closer failing to latch cleanly into strike plate during weekly release test.',
+      reporterName: 'Housekeeping Lead',
+      status: 'completed',
+      assignedEngineerId: 'hannah-brooks',
+      assignedEngineerUsername: 'hannah.brooks',
+      assignedEngineerName: 'Hannah Brooks',
+      assignedAt: isoAgo(720),
+      assignedBy: 'Marcus Bennett',
+      isPaused: false,
+      accumulatedWorkSeconds: 2160,
+      startedAt: isoAgo(700),
+      completedAt: isoAgo(664),
+      completionSummary: 'Adjusted overhead closer sweep and latch valves, realigned strike plate, and passed three consecutive fire-alarm release latch tests.',
+      notes: [
+        {
+          id: 'nt-s3110-1',
+          type: 'started',
+          text: 'Attended FD-14 with closer calibration kit and intumescent gauge.',
+          authorName: 'Hannah Brooks',
+          createdAt: isoAgo(700),
+        },
+        {
+          id: 'nt-s3110-2',
+          type: 'completed',
+          text: 'Completed (36m) — Adjusted overhead closer sweep and latch valves, realigned strike plate, and passed three consecutive fire-alarm release latch tests.',
+          authorName: 'Hannah Brooks',
+          createdAt: isoAgo(664),
+        },
+      ],
+      createdAt: isoAgo(780),
+      updatedAt: isoAgo(664),
+      updatedBy: 'Hannah Brooks',
+    },
+    {
+      id: sanitizeDocId(`BRK-3111-${suffix}`),
+      referenceNumber: 'BRK-3111',
+      tenantId: safeTenantId,
+      tenantSlug: safeSlug,
+      source: 'qr_portal',
+      site: secondSite,
+      location: 'Ground Floor Commercial Kitchen — Walk-in Chiller',
+      category: 'Fabric',
+      urgency: 'Urgent',
+      description: 'Torn magnetic perimeter seal on walk-in chiller door causing condensation build-up and temperature drift.',
+      reporterName: 'Head Chef',
+      status: 'completed',
+      assignedEngineerId: 'tariq-hassan',
+      assignedEngineerUsername: 'tariq.hassan',
+      assignedEngineerName: 'Tariq Hassan',
+      assignedAt: isoAgo(980),
+      assignedBy: 'Marcus Bennett',
+      isPaused: false,
+      accumulatedWorkSeconds: 3180,
+      startedAt: isoAgo(950),
+      completedAt: isoAgo(897),
+      completionSummary: 'Removed perished perimeter gasket, cleaned stainless channel, fitted new OEM magnetic seal, and confirmed chiller holding 3.2°C.',
+      notes: [
+        {
+          id: 'nt-s3111-1',
+          type: 'started',
+          text: 'Inspected door hinge sag and measured gasket profile.',
+          authorName: 'Tariq Hassan',
+          createdAt: isoAgo(950),
+        },
+        {
+          id: 'nt-s3111-2',
+          type: 'note',
+          text: 'Re-shimmed lower rising butt hinge to square door frame before fitting new seal.',
+          authorName: 'Tariq Hassan',
+          createdAt: isoAgo(920),
+        },
+        {
+          id: 'nt-s3111-3',
+          type: 'completed',
+          text: 'Completed (53m) — Removed perished perimeter gasket, cleaned stainless channel, fitted new OEM magnetic seal, and confirmed chiller holding 3.2°C.',
+          authorName: 'Tariq Hassan',
+          createdAt: isoAgo(897),
+        },
+      ],
+      createdAt: isoAgo(1020),
+      updatedAt: isoAgo(897),
+      updatedBy: 'Tariq Hassan',
+    },
+    {
+      id: sanitizeDocId(`BRK-3112-${suffix}`),
+      referenceNumber: 'BRK-3112',
+      tenantId: safeTenantId,
+      tenantSlug: safeSlug,
+      source: 'manual',
+      site: primarySite,
+      location: 'Level 3 Student Washroom — Basin Row B',
+      ...assetFields(valveAsset, 'TMV-LH-3B', 'TMV3 Thermostatic Mixing Valve 3B'),
+      category: 'Plumbing',
+      urgency: 'Routine',
+      description: 'Basin taps running tepid (29°C) on Level 3 washroom; suspected scaled TMV3 blending cartridge.',
+      reporterName: 'Marcus Bennett',
+      status: 'completed',
+      assignedEngineerId: 'callum-davies',
+      assignedEngineerUsername: 'callum.davies',
+      assignedEngineerName: 'Callum Davies',
+      assignedAt: isoAgo(1320),
+      assignedBy: 'Marcus Bennett',
+      isPaused: false,
+      accumulatedWorkSeconds: 1860,
+      startedAt: isoAgo(1290),
+      completedAt: isoAgo(1259),
+      completionSummary: 'Isolated hot/cold feeds, descaled strainers and TMV3 thermostatic cartridge, recalibrated mixed outlet to 41°C, and verified cold-isolation fail-safe.',
+      notes: [
+        {
+          id: 'nt-s3112-1',
+          type: 'started',
+          text: 'Isolated supplies and stripped TMV3 strainer baskets — heavy limescale on hot inlet.',
+          authorName: 'Callum Davies',
+          createdAt: isoAgo(1290),
+        },
+        {
+          id: 'nt-s3112-2',
+          type: 'completed',
+          text: 'Completed (31m) — Isolated hot/cold feeds, descaled strainers and TMV3 thermostatic cartridge, recalibrated mixed outlet to 41°C, and verified cold-isolation fail-safe.',
+          authorName: 'Callum Davies',
+          createdAt: isoAgo(1259),
+        },
+      ],
+      createdAt: isoAgo(1380),
+      updatedAt: isoAgo(1259),
+      updatedBy: 'Callum Davies',
+    },
+  ];
+
+  return rawJobs.map((j) =>
+    stripUndefined(j as unknown as Record<string, unknown>) as unknown as ReactiveBreakdownJob
+  );
+}
+
+export async function seedReactiveJobsBatchToCloud(
+  tenantId: string,
+  jobs: ReactiveBreakdownJob[]
+): Promise<boolean> {
+  if (jobs.length === 0) return true;
+  const safeTenantId = sanitizeCompanyId(tenantId);
+  try {
+    const batch = writeBatch(db);
+    for (const job of jobs) {
+      const clean = stripUndefined({
+        ...job,
+        tenantId: safeTenantId,
+      } as unknown as Record<string, unknown>);
+      batch.set(doc(db, 'tenants', safeTenantId, 'reactive_jobs', job.id), clean);
+    }
+    await batch.commit();
+    return true;
+  } catch (err) {
+    if (!isFirestoreQuotaError(err)) {
+      console.warn('[ReactiveJobs] Batch seed to cloud deferred:', err);
+    }
+    return false;
+  }
+}
+
+// =============================================================================
+// LocalStorage Cache (Scoped per Company)
+// =============================================================================
+
+const LEGACY_5_SEED_REFS = new Set(['BRK-2041', 'BRK-2039', 'BRK-2034', 'BRK-2028', 'BRK-2019']);
+
+export function loadLocalReactiveJobs(
+  tenantId: string,
+  options?: { seedIfEmpty?: boolean; tenantSlug?: string; sites?: string[]; assets?: AssetItem[] }
+): ReactiveBreakdownJob[] {
+  const safeTenantId = sanitizeCompanyId(tenantId);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(scopedStorageKey(REACTIVE_JOBS_STORAGE_BASE, safeTenantId));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const items = parsed as ReactiveBreakdownJob[];
+          // Auto-upgrade the old 5-item default seed to the new 12-job engineer dataset
+          const isOnlyLegacy5Seed =
+            options?.seedIfEmpty &&
+            items.length > 0 &&
+            items.length <= 5 &&
+            items.every((j) => LEGACY_5_SEED_REFS.has(j.referenceNumber));
+          if (!isOnlyLegacy5Seed) {
+            return items;
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore storage parse error
+  }
+
+  if (options?.seedIfEmpty) {
+    const seeded = createSeedReactiveJobsForCompany(
+      safeTenantId,
+      options.tenantSlug || 'jam-college',
+      options.sites || [],
+      options.assets || []
+    );
+    saveLocalReactiveJobs(safeTenantId, seeded);
+    return seeded;
+  }
+
+  return [];
+}
+
+export function saveLocalReactiveJobs(tenantId: string, jobs: ReactiveBreakdownJob[]): void {
+  const safeTenantId = sanitizeCompanyId(tenantId);
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(
+      scopedStorageKey(REACTIVE_JOBS_STORAGE_BASE, safeTenantId),
+      JSON.stringify(jobs.slice(0, 200))
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function upsertLocalReactiveJob(tenantId: string, job: ReactiveBreakdownJob): ReactiveBreakdownJob[] {
+  const existing = loadLocalReactiveJobs(tenantId);
+  const idx = existing.findIndex((j) => j.id === job.id);
+  const next = idx >= 0 ? existing.map((j) => (j.id === job.id ? job : j)) : [job, ...existing];
+  next.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  saveLocalReactiveJobs(tenantId, next);
+  return next;
+}
+
+// =============================================================================
+// Real-Time Firestore Subscription
+// =============================================================================
+
+export function subscribeTenantReactiveJobs(
+  tenantId: string,
+  onData: (jobs: ReactiveBreakdownJob[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const safeTenantId = sanitizeCompanyId(tenantId);
+  const q = query(
+    collection(db, 'tenants', safeTenantId, 'reactive_jobs'),
+    limit(150)
+  );
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const cloudList: ReactiveBreakdownJob[] = snapshot.docs.map(
+        (d) => d.data() as ReactiveBreakdownJob
+      );
+      cloudList.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+      if (cloudList.length > 0) {
+        saveLocalReactiveJobs(safeTenantId, cloudList);
+      }
+      onData(cloudList);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
+// =============================================================================
+// Create & Action Mutations
+// =============================================================================
+
+export async function createReactiveBreakdownJob(
+  input: CreateReactiveJobInput,
+  options?: { syncToCloud?: boolean }
+): Promise<{ job: ReactiveBreakdownJob; syncedToCloud: boolean }> {
+  const safeTenantId = sanitizeCompanyId(input.tenantId);
+  const safeSlug = normalizePortalSlug(input.tenantSlug) || 'estates-portal';
+  const refNum = generateBrkReferenceNumber();
+  const jobId = sanitizeDocId(`${refNum}-${Date.now().toString(36)}`);
+  const nowIso = new Date().toISOString();
+
+  const cleanSite = input.site.trim().slice(0, 128) || 'General Site';
+  const cleanLocation = input.location.trim().slice(0, 256) || 'General Area';
+  const cleanDesc = input.description.trim().slice(0, 2000);
+  if (cleanDesc.length < 3) {
+    throw new Error('Please describe the breakdown issue (at least 3 characters).');
+  }
+
+  const validUrgency: ReactiveJobUrgency =
+    input.urgency === 'Emergency' || input.urgency === 'Urgent' || input.urgency === 'Routine'
+      ? input.urgency
+      : 'Routine';
+
+  const validCategory: PublicFaultCategory = (
+    ['HVAC', 'Plumbing', 'Electrical', 'Fabric', 'Fire/Safety', 'Other'] as PublicFaultCategory[]
+  ).includes(input.category)
+    ? input.category
+    : 'Other';
+
+  const cleanPhoto =
+    input.photoThumbnail &&
+    input.photoThumbnail.length <= 90000 &&
+    /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(input.photoThumbnail)
+      ? input.photoThumbnail
+      : undefined;
+
+  const initialNotes: ReactiveJobNote[] = [];
+  if (input.source === 'manual' && input.assignedEngineer?.name) {
+    initialNotes.push(
+      buildNote(
+        'assigned',
+        `Assigned to ${input.assignedEngineer.name} upon logging.`,
+        input.createdBy || 'Estates Manager',
+        undefined,
+        nowIso
+      )
+    );
+  }
+
+  const job: ReactiveBreakdownJob = stripUndefined({
+    id: jobId,
+    referenceNumber: refNum,
+    tenantId: safeTenantId,
+    tenantSlug: safeSlug,
+    source: input.source,
+    site: cleanSite,
+    location: cleanLocation,
+    assetId: input.assetId ? sanitizeDocId(input.assetId) : undefined,
+    assetCode: input.assetCode ? input.assetCode.trim().slice(0, 64) : undefined,
+    assetDescription: input.assetDescription ? input.assetDescription.trim().slice(0, 300) : undefined,
+    category: validCategory,
+    urgency: validUrgency,
+    description: cleanDesc,
+    reporterName: input.reporterName?.trim().slice(0, 120) || undefined,
+    reporterEmail: input.reporterEmail?.trim().slice(0, 200) || undefined,
+    photoThumbnail: cleanPhoto,
+    status: 'reported' as const,
+    assignedEngineerId:
+      input.source === 'manual' && input.assignedEngineer?.id
+        ? sanitizeDocId(input.assignedEngineer.id)
+        : undefined,
+    assignedEngineerUsername:
+      input.source === 'manual' && input.assignedEngineer?.username
+        ? input.assignedEngineer.username.trim().toLowerCase().slice(0, 64)
+        : undefined,
+    assignedEngineerName:
+      input.source === 'manual' && input.assignedEngineer?.name
+        ? input.assignedEngineer.name.trim().slice(0, 128)
+        : undefined,
+    assignedAt: input.source === 'manual' && input.assignedEngineer?.name ? nowIso : undefined,
+    assignedBy:
+      input.source === 'manual' && input.assignedEngineer?.name
+        ? (input.createdBy || 'Estates Manager').trim().slice(0, 128)
+        : undefined,
+    isPaused: false,
+    accumulatedWorkSeconds: 0,
+    notes: initialNotes,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    updatedBy: (input.createdBy || input.reporterName || 'QR Breakdown Portal').trim().slice(0, 128),
+  });
+
+  upsertLocalReactiveJob(safeTenantId, job);
+
+  let syncedToCloud = false;
+  if (options?.syncToCloud !== false) {
+    try {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'tenants', safeTenantId, 'reactive_jobs', job.id), job);
+      if (job.assetId) {
+        const alertPayload: PublicAssetActiveTicketAlert = {
+          assetId: job.assetId,
+          tenantId: safeTenantId,
+          referenceNumber: job.referenceNumber,
+          status: 'active',
+          category: job.category,
+          summary: job.description.slice(0, 240),
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        batch.set(
+          doc(db, 'tenants', safeTenantId, 'public_asset_alerts', job.assetId),
+          alertPayload
+        );
+      }
+      await batch.commit();
+      syncedToCloud = true;
+    } catch (err) {
+      if (!isFirestoreQuotaError(err)) {
+        console.warn('[ReactiveJobs] Cloud create deferred (saved locally):', err);
+      }
+    }
+  }
+
+  return { job, syncedToCloud };
+}
+
+async function persistReactiveJobUpdate(
+  updated: ReactiveBreakdownJob,
+  options?: { syncToCloud?: boolean }
+): Promise<ReactiveBreakdownJob> {
+  let clean = sanitizeReactiveJobForFirestore(updated);
+  upsertLocalReactiveJob(clean.tenantId, clean);
+
+  if (options?.syncToCloud !== false) {
+    const docRef = doc(db, 'tenants', clean.tenantId, 'reactive_jobs', clean.id);
+    try {
+      // Preserve immutable Firestore fields (id, tenantId, createdAt) if the document already exists
+      // so projected callout jobs never fail the createdAt immutability rule on update.
+      try {
+        const existingSnap = await getDoc(docRef);
+        if (existingSnap.exists()) {
+          const existingData = existingSnap.data() as Partial<ReactiveBreakdownJob>;
+          const preservedCreatedAt =
+            typeof existingData.createdAt === 'string' && existingData.createdAt.trim()
+              ? existingData.createdAt.trim().slice(0, 64)
+              : clean.createdAt;
+          if (preservedCreatedAt !== clean.createdAt) {
+            clean = sanitizeReactiveJobForFirestore({
+              ...clean,
+              createdAt: preservedCreatedAt,
+            });
+            upsertLocalReactiveJob(clean.tenantId, clean);
+          }
+        }
+      } catch {
+        // Proceed with write if pre-read fails (e.g., offline cache); setDoc will enforce rules
+      }
+
+      await setDoc(docRef, clean);
+    } catch (err) {
+      if (!isFirestoreQuotaError(err)) {
+        handleFirestoreError(
+          err,
+          OperationType.UPDATE,
+          `tenants/${clean.tenantId}/reactive_jobs/${clean.id}`
+        );
+      }
+    }
+  }
+
+  return clean;
+}
+
+export async function assignReactiveJob(
+  job: ReactiveBreakdownJob,
+  engineer: { id?: string; username?: string; name: string } | null,
+  actor: EngineerActor,
+  options?: { syncToCloud?: boolean }
+): Promise<ReactiveBreakdownJob> {
+  const nowIso = new Date().toISOString();
+  const noteText = engineer
+    ? `Assigned to ${engineer.name}.`
+    : 'Job unassigned and returned to open company queue.';
+
+  const updated: ReactiveBreakdownJob = {
+    ...job,
+    assignedEngineerId: engineer?.id ? sanitizeDocId(engineer.id) : undefined,
+    assignedEngineerUsername: engineer?.username
+      ? engineer.username.trim().toLowerCase().slice(0, 64)
+      : undefined,
+    assignedEngineerName: engineer?.name ? engineer.name.trim().slice(0, 128) : undefined,
+    assignedAt: engineer ? nowIso : undefined,
+    assignedBy: engineer ? actor.name.trim().slice(0, 128) : undefined,
+    notes: appendBoundedNotes(job.notes, buildNote('assigned', noteText, actor.name, actor.uid, nowIso)),
+    updatedAt: nowIso,
+    updatedBy: actor.name.trim().slice(0, 128),
+  };
+
+  return persistReactiveJobUpdate(updated, options);
+}
+
+export async function claimAndStartReactiveJob(
+  job: ReactiveBreakdownJob,
+  engineer: EngineerActor,
+  options?: { syncToCloud?: boolean }
+): Promise<ReactiveBreakdownJob> {
+  const nowIso = new Date().toISOString();
+  const note = buildNote(
+    'started',
+    `Claimed and started work on ${job.referenceNumber}.`,
+    engineer.name,
+    engineer.uid,
+    nowIso
+  );
+
+  const updated: ReactiveBreakdownJob = {
+    ...job,
+    status: 'ongoing',
+    assignedEngineerId: engineer.id ? sanitizeDocId(engineer.id) : job.assignedEngineerId,
+    assignedEngineerUsername: engineer.username
+      ? engineer.username.trim().toLowerCase().slice(0, 64)
+      : job.assignedEngineerUsername,
+    assignedEngineerName: engineer.name.trim().slice(0, 128),
+    assignedAt: job.assignedAt || nowIso,
+    assignedBy: job.assignedBy || engineer.name.trim().slice(0, 128),
+    isPaused: false,
+    pauseReason: undefined,
+    activeTimerStartedAt: nowIso,
+    startedAt: job.startedAt || nowIso,
+    notes: appendBoundedNotes(job.notes, note),
+    updatedAt: nowIso,
+    updatedBy: engineer.name.trim().slice(0, 128),
+  };
+
+  if (updated.assetId) {
+    void syncPublicAssetTicketAlert(
+      updated.tenantId,
+      updated.assetId,
+      {
+        assetId: updated.assetId,
+        tenantId: updated.tenantId,
+        referenceNumber: updated.referenceNumber,
+        status: 'ongoing',
+        category: updated.category,
+        summary: updated.description.slice(0, 240),
+        createdAt: updated.createdAt,
+        updatedAt: nowIso,
+      },
+      options?.syncToCloud !== false
+    );
+  }
+
+  return persistReactiveJobUpdate(updated, options);
+}
+
+export async function startReactiveJob(
+  job: ReactiveBreakdownJob,
+  actor: EngineerActor,
+  options?: { syncToCloud?: boolean }
+): Promise<ReactiveBreakdownJob> {
+  const nowIso = new Date().toISOString();
+  const note = buildNote('started', 'Work started on site.', actor.name, actor.uid, nowIso);
+
+  const updated: ReactiveBreakdownJob = {
+    ...job,
+    status: 'ongoing',
+    assignedEngineerId: job.assignedEngineerId || (actor.id ? sanitizeDocId(actor.id) : undefined),
+    assignedEngineerUsername:
+      job.assignedEngineerUsername ||
+      (actor.username ? actor.username.trim().toLowerCase().slice(0, 64) : undefined),
+    assignedEngineerName: job.assignedEngineerName || actor.name.trim().slice(0, 128),
+    assignedAt: job.assignedAt || nowIso,
+    assignedBy: job.assignedBy || actor.name.trim().slice(0, 128),
+    isPaused: false,
+    pauseReason: undefined,
+    activeTimerStartedAt: nowIso,
+    startedAt: job.startedAt || nowIso,
+    notes: appendBoundedNotes(job.notes, note),
+    updatedAt: nowIso,
+    updatedBy: actor.name.trim().slice(0, 128),
+  };
+
+  if (updated.assetId) {
+    void syncPublicAssetTicketAlert(
+      updated.tenantId,
+      updated.assetId,
+      {
+        assetId: updated.assetId,
+        tenantId: updated.tenantId,
+        referenceNumber: updated.referenceNumber,
+        status: 'ongoing',
+        category: updated.category,
+        summary: updated.description.slice(0, 240),
+        createdAt: updated.createdAt,
+        updatedAt: nowIso,
+      },
+      options?.syncToCloud !== false
+    );
+  }
+
+  return persistReactiveJobUpdate(updated, options);
+}
+
+export async function pauseReactiveJob(
+  job: ReactiveBreakdownJob,
+  pauseReason: string,
+  extraDetail: string,
+  actor: EngineerActor,
+  options?: { syncToCloud?: boolean }
+): Promise<ReactiveBreakdownJob> {
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const elapsed = computeElapsedWorkSeconds(job, nowMs);
+  const cleanReason = (pauseReason || 'Paused').trim().slice(0, 128);
+  const cleanExtra = (extraDetail || '').trim().slice(0, 800);
+  const noteText = cleanExtra
+    ? `Paused (${cleanReason}) — ${cleanExtra}`
+    : `Paused (${cleanReason}).`;
+
+  const updated: ReactiveBreakdownJob = {
+    ...job,
+    status: 'ongoing',
+    isPaused: true,
+    pauseReason: cleanReason,
+    accumulatedWorkSeconds: elapsed,
+    activeTimerStartedAt: undefined,
+    pausedAt: nowIso,
+    notes: appendBoundedNotes(job.notes, buildNote('paused', noteText, actor.name, actor.uid, nowIso)),
+    updatedAt: nowIso,
+    updatedBy: actor.name.trim().slice(0, 128),
+  };
+
+  return persistReactiveJobUpdate(updated, options);
+}
+
+export async function resumeReactiveJob(
+  job: ReactiveBreakdownJob,
+  actor: EngineerActor,
+  options?: { syncToCloud?: boolean }
+): Promise<ReactiveBreakdownJob> {
+  const nowIso = new Date().toISOString();
+  const note = buildNote('resumed', 'Work resumed — timer restarted.', actor.name, actor.uid, nowIso);
+
+  const updated: ReactiveBreakdownJob = {
+    ...job,
+    status: 'ongoing',
+    isPaused: false,
+    pauseReason: undefined,
+    activeTimerStartedAt: nowIso,
+    notes: appendBoundedNotes(job.notes, note),
+    updatedAt: nowIso,
+    updatedBy: actor.name.trim().slice(0, 128),
+  };
+
+  return persistReactiveJobUpdate(updated, options);
+}
+
+export async function addReactiveJobNote(
+  job: ReactiveBreakdownJob,
+  noteText: string,
+  actor: EngineerActor,
+  options?: { syncToCloud?: boolean }
+): Promise<ReactiveBreakdownJob> {
+  const trimmed = noteText.trim();
+  if (!trimmed) {
+    throw new Error('Please enter a note before saving.');
+  }
+  const nowIso = new Date().toISOString();
+  const updated: ReactiveBreakdownJob = {
+    ...job,
+    notes: appendBoundedNotes(job.notes, buildNote('note', trimmed, actor.name, actor.uid, nowIso)),
+    updatedAt: nowIso,
+    updatedBy: actor.name.trim().slice(0, 128),
+  };
+  return persistReactiveJobUpdate(updated, options);
+}
+
+export async function completeReactiveJob(
+  job: ReactiveBreakdownJob,
+  completionSummary: string,
+  actor: EngineerActor,
+  options?: { syncToCloud?: boolean }
+): Promise<ReactiveBreakdownJob> {
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const finalSeconds = computeElapsedWorkSeconds(job, nowMs);
+  const cleanSummary =
+    completionSummary.trim().slice(0, 1500) || 'Breakdown resolved and equipment returned to service.';
+
+  const updated: ReactiveBreakdownJob = {
+    ...job,
+    status: 'completed',
+    isPaused: false,
+    pauseReason: undefined,
+    accumulatedWorkSeconds: finalSeconds,
+    activeTimerStartedAt: undefined,
+    completedAt: nowIso,
+    completionSummary: cleanSummary,
+    notes: appendBoundedNotes(
+      job.notes,
+      buildNote(
+        'completed',
+        `Completed (${formatWorkDurationShort(finalSeconds)}) — ${cleanSummary}`,
+        actor.name,
+        actor.uid,
+        nowIso
+      )
+    ),
+    updatedAt: nowIso,
+    updatedBy: actor.name.trim().slice(0, 128),
+  };
+
+  if (updated.assetId) {
+    void syncPublicAssetTicketAlert(
+      updated.tenantId,
+      updated.assetId,
+      null,
+      options?.syncToCloud !== false
+    );
+  }
+
+  return persistReactiveJobUpdate(updated, options);
+}
+
+export async function reopenReactiveJob(
+  job: ReactiveBreakdownJob,
+  reason: string,
+  actor: EngineerActor,
+  options?: { syncToCloud?: boolean }
+): Promise<ReactiveBreakdownJob> {
+  const nowIso = new Date().toISOString();
+  const cleanReason = reason.trim().slice(0, 500) || 'Job reopened by supervisor.';
+
+  const updated: ReactiveBreakdownJob = {
+    ...job,
+    status: 'ongoing',
+    isPaused: true,
+    pauseReason: 'Reopened for follow-up',
+    activeTimerStartedAt: undefined,
+    completedAt: undefined,
+    notes: appendBoundedNotes(
+      job.notes,
+      buildNote('reopened', `Reopened — ${cleanReason}`, actor.name, actor.uid, nowIso)
+    ),
+    updatedAt: nowIso,
+    updatedBy: actor.name.trim().slice(0, 128),
+  };
+
+  return persistReactiveJobUpdate(updated, options);
+}
+
+export async function linkAssetToReactiveJob(
+  job: ReactiveBreakdownJob,
+  asset: Pick<AssetItem, 'id' | 'assetCode' | 'assetDescription'>,
+  actor: EngineerActor,
+  options?: { syncToCloud?: boolean }
+): Promise<ReactiveBreakdownJob> {
+  const nowIso = new Date().toISOString();
+  const updated: ReactiveBreakdownJob = {
+    ...job,
+    assetId: sanitizeDocId(asset.id),
+    assetCode: asset.assetCode.trim().slice(0, 64),
+    assetDescription: asset.assetDescription.trim().slice(0, 300),
+    notes: appendBoundedNotes(
+      job.notes,
+      buildNote('note', `Linked to asset ${asset.assetCode} (${asset.assetDescription}).`, actor.name, actor.uid, nowIso)
+    ),
+    updatedAt: nowIso,
+    updatedBy: actor.name.trim().slice(0, 128),
+  };
+  return persistReactiveJobUpdate(updated, options);
+}
+
+export async function markReactiveJobEscalated(
+  job: ReactiveBreakdownJob,
+  calloutId: string,
+  calloutRef: string,
+  actor: EngineerActor,
+  options?: { syncToCloud?: boolean }
+): Promise<ReactiveBreakdownJob> {
+  const nowIso = new Date().toISOString();
+  const updated: ReactiveBreakdownJob = {
+    ...job,
+    escalatedCalloutId: calloutId.trim().slice(0, 128),
+    notes: appendBoundedNotes(
+      job.notes,
+      buildNote('note', `Escalated to external Contractor Callout ${calloutRef}.`, actor.name, actor.uid, nowIso)
+    ),
+    updatedAt: nowIso,
+    updatedBy: actor.name.trim().slice(0, 128),
+  };
+  return persistReactiveJobUpdate(updated, options);
+}
+
+export async function deleteReactiveJob(
+  tenantId: string,
+  jobId: string,
+  options?: { syncToCloud?: boolean }
+): Promise<void> {
+  const safeTenantId = sanitizeCompanyId(tenantId);
+  const existing = loadLocalReactiveJobs(safeTenantId);
+  saveLocalReactiveJobs(
+    safeTenantId,
+    existing.filter((j) => j.id !== jobId)
+  );
+
+  if (options?.syncToCloud !== false) {
+    try {
+      await deleteDoc(doc(db, 'tenants', safeTenantId, 'reactive_jobs', jobId));
+    } catch (err) {
+      if (!isFirestoreQuotaError(err)) {
+        handleFirestoreError(
+          err,
+          OperationType.DELETE,
+          `tenants/${safeTenantId}/reactive_jobs/${jobId}`
+        );
+      }
+    }
+  }
+}
+
+// =============================================================================
+// Callout <-> Reactive Breakdown Job Synchronization Helpers
+// =============================================================================
+
+function mapTradeToFaultCategory(tradeCategory?: string): PublicFaultCategory {
+  const t = (tradeCategory || '').toLowerCase();
+  if (/(hvac|heat|boiler|chill|air con|vent|ahu|bms|mech)/.test(t)) return 'HVAC';
+  if (/(plumb|water|drain|pipe|pump|legionella|sanit|tmv)/.test(t)) return 'Plumbing';
+  if (/(elec|power|light|switch|ups|generator|lv|hv|cctv|access|lift)/.test(t)) return 'Electrical';
+  if (/(fire|alarm|sprinkler|safety|extinguisher|smoke|emergency)/.test(t)) return 'Fire/Safety';
+  if (/(fabric|door|window|roof|build|glaz|joiner|carpentr|floor)/.test(t)) return 'Fabric';
+  return 'Other';
+}
+
+export function getSyncedReactiveJobIdForCallout(calloutId: string): string {
+  return sanitizeDocId(`callout-${calloutId}`);
+}
+
+export function buildReactiveJobFromCallout(
+  callout: {
+    id: string;
+    referenceNumber: string;
+    building?: string;
+    location?: string;
+    assetId?: string;
+    assetCode?: string;
+    assetDescription?: string;
+    tradeCategory?: string;
+    priority?: 'Emergency' | 'Urgent' | 'Routine';
+    defectDescription?: string;
+    loggedBy?: string;
+    status: 'active' | 'ongoing' | 'closed';
+    isResolved?: boolean;
+    contractorAttended?: boolean;
+    attendedDateTime?: string;
+    resolvedDateTime?: string;
+    resolutionNotes?: string;
+    engineerNotes?: string;
+    assignedEngineerId?: string;
+    assignedEngineerName?: string;
+    attendingEngineerName?: string;
+    calloutDateTime?: string;
+    createdAt?: string;
+    updatedAt?: string;
+    updatedBy?: string;
+  },
+  tenantId: string,
+  tenantSlug: string,
+  options?: {
+    existingJob?: ReactiveBreakdownJob;
+    teamMembers?: Array<{ id: string; username: string; name: string }>;
+  }
+): ReactiveBreakdownJob {
+  const safeTenantId = sanitizeCompanyId(tenantId);
+  const safeSlug = normalizePortalSlug(tenantSlug) || 'estates-portal';
+  const nowIso = new Date().toISOString();
+  const createdIso =
+    options?.existingJob?.createdAt ||
+    callout.createdAt ||
+    callout.calloutDateTime ||
+    callout.updatedAt ||
+    nowIso;
+  const updatedIso = callout.updatedAt || callout.calloutDateTime || nowIso;
+
+  const engineerName = (
+    callout.assignedEngineerName ||
+    callout.attendingEngineerName ||
+    options?.existingJob?.assignedEngineerName ||
+    ''
+  ).trim();
+
+  const matchedMember = options?.teamMembers?.find(
+    (m) =>
+      (callout.assignedEngineerId && m.id === callout.assignedEngineerId) ||
+      (engineerName && m.name.trim().toLowerCase() === engineerName.toLowerCase())
+  );
+
+  const status: ReactiveBreakdownJob['status'] =
+    callout.status === 'closed' || callout.isResolved
+      ? 'completed'
+      : callout.status === 'ongoing' || callout.contractorAttended
+      ? 'ongoing'
+      : 'reported';
+
+  const urgency: ReactiveJobUrgency =
+    callout.priority === 'Emergency' || callout.priority === 'Urgent' || callout.priority === 'Routine'
+      ? callout.priority
+      : 'Routine';
+
+  const description = (callout.defectDescription || callout.assetDescription || 'Reactive breakdown job')
+    .trim()
+    .slice(0, 2000);
+  const safeDescription = description.length >= 3 ? description : 'Reactive breakdown job';
+
+  const existingNotes = options?.existingJob?.notes || [];
+  let notes = existingNotes;
+  if (notes.length === 0) {
+    const initialNoteText = engineerName
+      ? `Logged via Callout ${callout.referenceNumber} and assigned to ${engineerName}.`
+      : `Logged via Callout ${callout.referenceNumber}.`;
+    notes = [
+      buildNote(
+        engineerName ? 'assigned' : 'note',
+        initialNoteText,
+        callout.loggedBy || callout.updatedBy || 'Estates Team',
+        undefined,
+        createdIso
+      ),
+    ];
+  }
+
+  const prevStatus = options?.existingJob?.status;
+  if (status === 'ongoing' && prevStatus !== 'ongoing') {
+    notes = appendBoundedNotes(
+      notes,
+      buildNote(
+        'started',
+        `Marked in progress (${callout.referenceNumber}).`,
+        callout.updatedBy || engineerName || 'Estates Team',
+        undefined,
+        updatedIso
+      )
+    );
+  } else if (status === 'completed' && prevStatus !== 'completed') {
+    notes = appendBoundedNotes(
+      notes,
+      buildNote(
+        'completed',
+        callout.resolutionNotes?.trim() || `Resolved and closed (${callout.referenceNumber}).`,
+        callout.updatedBy || engineerName || 'Estates Team',
+        undefined,
+        callout.resolvedDateTime || updatedIso
+      )
+    );
+  }
+
+  const finalSeconds =
+    status === 'completed' && options?.existingJob
+      ? computeElapsedWorkSeconds(options.existingJob, Date.now())
+      : options?.existingJob?.accumulatedWorkSeconds ?? 0;
+
+  return stripUndefined({
+    id: options?.existingJob?.id || getSyncedReactiveJobIdForCallout(callout.id),
+    referenceNumber: (callout.referenceNumber || `BRK-${callout.id.slice(-4)}`).trim().slice(0, 32),
+    tenantId: safeTenantId,
+    tenantSlug: safeSlug,
+    source: 'manual' as const,
+    site: (callout.building || 'General Campus').trim().slice(0, 128) || 'General Campus',
+    location: (callout.location || callout.assetDescription || 'General Area').trim().slice(0, 256) || 'General Area',
+    assetId: callout.assetId ? sanitizeDocId(callout.assetId) : options?.existingJob?.assetId,
+    assetCode: callout.assetCode ? callout.assetCode.trim().slice(0, 64) : options?.existingJob?.assetCode,
+    assetDescription: callout.assetDescription
+      ? callout.assetDescription.trim().slice(0, 300)
+      : options?.existingJob?.assetDescription,
+    category: options?.existingJob?.category || mapTradeToFaultCategory(callout.tradeCategory),
+    urgency,
+    description: safeDescription,
+    reporterName: (callout.loggedBy || options?.existingJob?.reporterName || '').trim().slice(0, 120) || undefined,
+    status,
+    assignedEngineerId:
+      matchedMember?.id ||
+      (callout.assignedEngineerId ? sanitizeDocId(callout.assignedEngineerId) : options?.existingJob?.assignedEngineerId),
+    assignedEngineerUsername:
+      matchedMember?.username?.trim().toLowerCase().slice(0, 64) ||
+      options?.existingJob?.assignedEngineerUsername,
+    assignedEngineerName: engineerName ? engineerName.slice(0, 128) : undefined,
+    assignedAt: engineerName ? options?.existingJob?.assignedAt || createdIso : undefined,
+    assignedBy: engineerName
+      ? options?.existingJob?.assignedBy || (callout.loggedBy || 'Estates Team').trim().slice(0, 128)
+      : undefined,
+    isPaused: status === 'ongoing' ? Boolean(options?.existingJob?.isPaused) : false,
+    pauseReason: status === 'ongoing' ? options?.existingJob?.pauseReason : undefined,
+    accumulatedWorkSeconds: finalSeconds,
+    activeTimerStartedAt:
+      status === 'ongoing' && !options?.existingJob?.isPaused
+        ? options?.existingJob?.activeTimerStartedAt || callout.attendedDateTime || updatedIso
+        : undefined,
+    startedAt:
+      status === 'ongoing' || status === 'completed'
+        ? options?.existingJob?.startedAt || callout.attendedDateTime || updatedIso
+        : undefined,
+    pausedAt: status === 'ongoing' && options?.existingJob?.isPaused ? options?.existingJob?.pausedAt : undefined,
+    completedAt: status === 'completed' ? callout.resolvedDateTime || options?.existingJob?.completedAt || updatedIso : undefined,
+    completionSummary:
+      status === 'completed'
+        ? (callout.resolutionNotes || options?.existingJob?.completionSummary || 'Resolved and closed.').trim().slice(0, 1500)
+        : undefined,
+    escalatedCalloutId: callout.id.trim().slice(0, 128),
+    notes,
+    createdAt: createdIso,
+    updatedAt: updatedIso,
+    updatedBy: (callout.updatedBy || callout.loggedBy || engineerName || 'Estates Team').trim().slice(0, 128),
+  }) as ReactiveBreakdownJob;
+}
+
+export async function upsertReactiveJobFromCallout(
+  job: ReactiveBreakdownJob,
+  options?: { syncToCloud?: boolean }
+): Promise<ReactiveBreakdownJob> {
+  let clean = sanitizeReactiveJobForFirestore(job);
+  upsertLocalReactiveJob(clean.tenantId, clean);
+
+  if (options?.syncToCloud !== false) {
+    const docRef = doc(db, 'tenants', clean.tenantId, 'reactive_jobs', clean.id);
+    try {
+      try {
+        const existingSnap = await getDoc(docRef);
+        if (existingSnap.exists()) {
+          const existingData = existingSnap.data() as Partial<ReactiveBreakdownJob>;
+          const preservedCreatedAt =
+            typeof existingData.createdAt === 'string' && existingData.createdAt.trim()
+              ? existingData.createdAt.trim().slice(0, 64)
+              : clean.createdAt;
+          if (preservedCreatedAt !== clean.createdAt) {
+            clean = sanitizeReactiveJobForFirestore({
+              ...clean,
+              createdAt: preservedCreatedAt,
+            });
+            upsertLocalReactiveJob(clean.tenantId, clean);
+          }
+        }
+      } catch {
+        // Proceed with write
+      }
+      await setDoc(docRef, clean);
+    } catch (err) {
+      if (!isFirestoreQuotaError(err)) {
+        console.warn('[ReactiveJobs] Cloud callout-sync deferred (saved locally):', err);
+      }
+    }
+  }
+
+  return clean;
+}

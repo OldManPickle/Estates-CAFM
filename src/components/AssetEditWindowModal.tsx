@@ -5,6 +5,7 @@ import { SFG20_CODES, getSFG20Meaning, getSFG20Code, formatSFG20Label, inferSFG2
 import { ConfirmationDialog } from './ConfirmationDialog';
 import { findMatchingContractor, doesAssetMatchContractor } from '../utils/storage';
 import { getCalloutsForAsset } from '../utils/calloutAssetLink';
+import { isInHouseCallout } from '../utils/calloutStorage';
 import { 
   X, 
   Calendar, 
@@ -1628,8 +1629,13 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                                 </span>
                                 <span className="inline-flex items-center gap-1 font-semibold">
                                   <Building2 className="w-3 h-3 text-slate-400" />
-                                  Contractor:{' '}
-                                  <strong className="text-slate-800 dark:text-slate-200">{callout.contractorName}</strong>
+                                  {isInHouseCallout(callout) ? 'Assigned Team:' : 'Contractor:'}{' '}
+                                  <strong className="text-slate-800 dark:text-slate-200">
+                                    {callout.contractorName}
+                                    {isInHouseCallout(callout) && callout.assignedEngineerName
+                                      ? ` (${callout.assignedEngineerName})`
+                                      : ''}
+                                  </strong>
                                 </span>
                                 <span className="inline-flex items-center gap-1 font-semibold">
                                   <User className="w-3 h-3 text-slate-400" />

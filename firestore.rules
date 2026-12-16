@@ -72,12 +72,20 @@ service cloud.firestore {
       return isMemberOf(cid) && myMembership().role == 'company_admin';
     }
 
+    function isManagerOf(cid) {
+      return isMemberOf(cid) && myMembership().role == 'manager';
+    }
+
     function canAccessCompany(cid) {
       return isSuperAdmin() || isMemberOf(cid);
     }
 
     function canAdminCompany(cid) {
       return isSuperAdmin() || isCompanyAdminOf(cid);
+    }
+
+    function canManageCompanyJobs(cid) {
+      return canAdminCompany(cid) || isManagerOf(cid);
     }
 
     function expectedPinEmail(username, cid) {
@@ -162,7 +170,7 @@ service cloud.firestore {
         && data.username is string && data.username.size() >= 2 && data.username.size() <= 64
         && data.username.matches('^[a-z0-9._\\-]+$')
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 128
-        && data.role in ['standard', 'company_admin']
+        && data.role in ['company_admin', 'manager', 'engineer', 'standard']
         && data.status in ['active', 'revoked']
         && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
         && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
@@ -425,7 +433,7 @@ service cloud.firestore {
         && data.username is string && data.username.size() >= 2 && data.username.size() <= 64
         && data.username.matches('^[a-z0-9._\\-]+$')
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 128
-        && data.role in ['standard', 'company_admin']
+        && data.role in ['company_admin', 'manager', 'engineer', 'standard']
         && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
         && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
         && (!('companyId' in data) || isValidCompanyId(data.companyId))
@@ -608,6 +616,60 @@ service cloud.firestore {
         && (!('reporterEmail' in data) || (data.reporterEmail is string && data.reporterEmail.size() <= 200))
         && (!('photoThumbnail' in data) || (data.photoThumbnail is string && data.photoThumbnail.size() <= 90000 && data.photoThumbnail.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')))
         && (!('convertedCalloutId' in data) || (data.convertedCalloutId is string && data.convertedCalloutId.size() <= 128));
+    }
+
+    function isValidReactiveJob(data) {
+      return data.keys().hasAll([
+          'id', 'referenceNumber', 'tenantId', 'tenantSlug', 'source', 'site', 'location',
+          'category', 'urgency', 'description', 'status', 'isPaused',
+          'accumulatedWorkSeconds', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'referenceNumber', 'tenantId', 'tenantSlug', 'source', 'site', 'location',
+          'assetId', 'assetCode', 'assetDescription', 'category', 'urgency', 'description',
+          'reporterName', 'reporterEmail', 'photoThumbnail', 'status',
+          'assignedEngineerId', 'assignedEngineerUsername', 'assignedEngineerName',
+          'assignedAt', 'assignedBy', 'isPaused', 'pauseReason',
+          'accumulatedWorkSeconds', 'activeTimerStartedAt', 'startedAt', 'pausedAt',
+          'completedAt', 'completionSummary', 'escalatedCalloutId', 'notes',
+          'createdAt', 'updatedAt', 'updatedBy'
+        ])
+        && isValidId(data.id)
+        && data.referenceNumber is string && data.referenceNumber.size() >= 3 && data.referenceNumber.size() <= 32
+        && isValidCompanyId(data.tenantId)
+        && isValidPortalSlug(data.tenantSlug)
+        && data.source in ['qr_portal', 'manual']
+        && data.site is string && data.site.size() >= 1 && data.site.size() <= 128
+        && data.location is string && data.location.size() >= 1 && data.location.size() <= 256
+        && data.category in ['HVAC', 'Plumbing', 'Electrical', 'Fabric', 'Fire/Safety', 'Other']
+        && data.urgency in ['Routine', 'Urgent', 'Emergency']
+        && data.description is string && data.description.size() >= 3 && data.description.size() <= 2000
+        && data.status in ['reported', 'ongoing', 'completed']
+        && data.isPaused is bool
+        && data.accumulatedWorkSeconds is number && data.accumulatedWorkSeconds >= 0 && data.accumulatedWorkSeconds <= 31536000
+        && data.notes is list && data.notes.size() <= 50
+        && (data.notes.size() == 0 || data.notes[0] is map)
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+        && (!('assetId' in data) || (data.assetId is string && data.assetId.size() <= 128))
+        && (!('assetCode' in data) || (data.assetCode is string && data.assetCode.size() <= 64))
+        && (!('assetDescription' in data) || (data.assetDescription is string && data.assetDescription.size() <= 300))
+        && (!('reporterName' in data) || (data.reporterName is string && data.reporterName.size() <= 120))
+        && (!('reporterEmail' in data) || (data.reporterEmail is string && data.reporterEmail.size() <= 200))
+        && (!('photoThumbnail' in data) || (data.photoThumbnail is string && data.photoThumbnail.size() <= 90000 && data.photoThumbnail.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')))
+        && (!('assignedEngineerId' in data) || (data.assignedEngineerId is string && data.assignedEngineerId.size() <= 128))
+        && (!('assignedEngineerUsername' in data) || (data.assignedEngineerUsername is string && data.assignedEngineerUsername.size() <= 64))
+        && (!('assignedEngineerName' in data) || (data.assignedEngineerName is string && data.assignedEngineerName.size() <= 128))
+        && (!('assignedAt' in data) || (data.assignedAt is string && data.assignedAt.size() <= 64))
+        && (!('assignedBy' in data) || (data.assignedBy is string && data.assignedBy.size() <= 128))
+        && (!('pauseReason' in data) || (data.pauseReason is string && data.pauseReason.size() <= 128))
+        && (!('activeTimerStartedAt' in data) || (data.activeTimerStartedAt is string && data.activeTimerStartedAt.size() <= 64))
+        && (!('startedAt' in data) || (data.startedAt is string && data.startedAt.size() <= 64))
+        && (!('pausedAt' in data) || (data.pausedAt is string && data.pausedAt.size() <= 64))
+        && (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() <= 64))
+        && (!('completionSummary' in data) || (data.completionSummary is string && data.completionSummary.size() <= 1500))
+        && (!('escalatedCalloutId' in data) || (data.escalatedCalloutId is string && data.escalatedCalloutId.size() <= 128))
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128));
     }
 
     // =========================================================================
@@ -1141,6 +1203,47 @@ service cloud.firestore {
         allow delete: if isValidCompanyId(tenantId)
           && isValidId(reportId)
           && canAccessCompany(tenantId);
+      }
+
+      // Per-company Reactive / Breakdown Jobs (public QR create in reported state; managers/admins assign & manage; engineers work & self-claim)
+      match /reactive_jobs/{jobId} {
+        allow get: if isValidCompanyId(tenantId)
+          && isValidId(jobId)
+          && canAccessCompany(tenantId);
+        allow list: if isValidCompanyId(tenantId)
+          && canAccessCompany(tenantId);
+        allow create: if isValidCompanyId(tenantId)
+          && isValidId(jobId)
+          && isValidReactiveJob(incoming())
+          && incoming().id == jobId
+          && incoming().tenantId == tenantId
+          && (
+            canAccessCompany(tenantId)
+            || (
+              isActiveCompany(tenantId)
+              && incoming().source == 'qr_portal'
+              && incoming().status == 'reported'
+              && incoming().isPaused == false
+              && incoming().accumulatedWorkSeconds == 0
+              && !('assignedEngineerName' in incoming())
+              && !('assignedEngineerUsername' in incoming())
+              && !('assignedEngineerId' in incoming())
+            )
+          );
+        allow update: if isValidCompanyId(tenantId)
+          && isValidId(jobId)
+          && canAccessCompany(tenantId)
+          && isValidReactiveJob(incoming())
+          && incoming().id == existing().id
+          && incoming().tenantId == existing().tenantId
+          && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+          && (existing().status != 'completed' || canManageCompanyJobs(tenantId));
+        allow delete: if isValidCompanyId(tenantId)
+          && isValidId(jobId)
+          && (
+            canManageCompanyJobs(tenantId)
+            || (canAccessCompany(tenantId) && jobId.matches('^callout-.*$'))
+          );
       }
     }
 

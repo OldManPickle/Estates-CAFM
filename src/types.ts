@@ -20,6 +20,7 @@ export type AssetStatus = 'Active' | 'Under Repair' | 'Decommissioned' | 'Redund
 export interface MaintenanceLogEntry {
   id: string;
   completedDate: string; // YYYY-MM-DD
+  scheduledMonth?: string; // YYYY-MM scheduled PPM bucket this completion satisfies
   notes: string;
   performedBy?: string; // Technician or Contractor name
   workOrderNumber?: string; // CAFM / WO Ref
@@ -311,14 +312,18 @@ export interface PPMTaskRecord {
 
 export type CalloutPriority = 'Emergency' | 'Urgent' | 'Routine';
 export type CalloutStatus = 'active' | 'ongoing' | 'closed';
+export type CalloutAssignmentType = 'contractor' | 'in_house';
 
 export interface CalloutRecord {
   id: string; // e.g. CAL-2026-0042
   referenceNumber: string;
   calloutDateTime: string; // ISO date-time string when callout was made
+  assignmentType?: CalloutAssignmentType;
   contractorId: string;
   contractorName: string;
   contractorPhone?: string;
+  assignedEngineerId?: string;
+  assignedEngineerName?: string;
   tradeCategory?: string;
   assetId: string;
   assetCode: string;
@@ -371,9 +376,9 @@ export interface PersonalJob {
 
 export type CompanyStatus = 'active' | 'suspended';
 
-export type CompanyMemberRole = 'standard' | 'company_admin';
+export type CompanyMemberRole = 'standard' | 'company_admin' | 'manager' | 'engineer';
 
-export type PortalAccessRole = 'super_admin' | 'company_admin' | 'standard' | 'guest';
+export type PortalAccessRole = 'super_admin' | 'company_admin' | 'manager' | 'engineer' | 'standard' | 'guest';
 
 export interface CompanyRecord {
   id: string; // 'goodenough' for primary default company, or 'co-<slug>-<rand>'

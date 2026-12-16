@@ -40,7 +40,8 @@ import {
   LayoutDashboard,
   Smartphone,
   AlertTriangle,
-  ArrowRight
+  ArrowRight,
+  Wrench,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { PWAInstallButton } from './pwa/PWAInstallButton';
@@ -80,8 +81,8 @@ interface HeaderProps {
   onCloneSelected?: () => void;
   onCompleteSelectedPpms?: () => void;
   selectedCount: number;
-  activeView: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies';
-  setActiveView: (view: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies') => void;
+  activeView: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies';
+  setActiveView: (view: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies') => void;
   lastSaved?: Date;
   saveStatus?: 'saved' | 'saving';
   currentMonthPpmCount?: number;
@@ -92,6 +93,7 @@ interface HeaderProps {
   filteredAssetsCount?: number;
   totalAssetsCount?: number;
   activeCalloutsCount?: number;
+  openReactiveCount?: number;
   personalJobsOpenCount?: number;
   isAdmin?: boolean;
   isSuperAdmin?: boolean;
@@ -111,8 +113,9 @@ interface HeaderProps {
   onRetryCloudSync?: () => void;
   isDemoMode?: boolean;
   onExitDemo?: () => void;
-  highlightedTourView?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'changelog' | null;
+  highlightedTourView?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'my-jobs' | 'changelog' | null;
   onOpenOccupantPortal?: (mode?: 'report' | 'track') => void;
+  onOpenEngineerMobile?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = React.memo(({
@@ -152,6 +155,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   filteredAssetsCount = 0,
   totalAssetsCount = 0,
   activeCalloutsCount = 0,
+  openReactiveCount = 0,
   personalJobsOpenCount = 0,
   isAdmin = false,
   isSuperAdmin = false,
@@ -173,6 +177,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   onExitDemo,
   highlightedTourView = null,
   onOpenOccupantPortal,
+  onOpenEngineerMobile,
 }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCompanySwitcherOpen, setIsCompanySwitcherOpen] = useState(false);
@@ -626,6 +631,56 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               </button>
 
               <button
+                id="view-reactive-btn"
+                type="button"
+                aria-current={activeView === 'reactive' ? 'page' : undefined}
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  setActiveView('reactive');
+                }}
+                className={`header-nav-tab relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md cursor-pointer whitespace-nowrap shrink-0 ${
+                  activeView === 'reactive'
+                    ? 'header-nav-tab-active bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90 font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-slate-700/50'
+                } ${highlightedTourView === 'reactive' ? 'z-10 text-[#EA580C] dark:text-orange-400' : ''}`}
+                title="Reactive & Breakdown Board (Reported / Ongoing / Completed) & Company QR Page"
+              >
+                <Wrench
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    activeView === 'reactive'
+                      ? 'text-teal-700 dark:text-teal-400'
+                      : 'text-teal-600 dark:text-teal-400'
+                  }`}
+                />
+                <span>Reactive</span>
+                {openReactiveCount > 0 && (
+                  <span
+                    className={`px-1.5 py-0.2 rounded text-[10px] font-bold font-mono tabular-nums ${
+                      activeView === 'reactive'
+                        ? 'bg-teal-700 text-white'
+                        : 'bg-teal-100 dark:bg-teal-950 text-teal-800 dark:text-teal-300'
+                    }`}
+                  >
+                    {openReactiveCount}
+                  </span>
+                )}
+                {activeView === 'reactive' && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="header-nav-active-badge inline-flex items-center justify-center w-2.5 h-2.5 rounded-full bg-teal-600/15 dark:bg-teal-400/20 shrink-0"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-teal-700 dark:bg-teal-400" />
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="header-nav-active-bar pointer-events-none absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full bg-teal-700 dark:bg-teal-400"
+                    />
+                  </>
+                )}
+              </button>
+
+              <button
                 id="view-callouts-btn"
                 type="button"
                 aria-current={activeView === 'callouts' ? 'page' : undefined}
@@ -1028,6 +1083,21 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   <span>Batch Edit ({selectedCount})</span>
                 </button>
               </div>
+            )}
+
+            {/* Engineer Mobile App Header Toggle */}
+            {onOpenEngineerMobile && (
+              <button
+                id="header-engineer-mobile-btn"
+                type="button"
+                onClick={onOpenEngineerMobile}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 hover:bg-teal-100 dark:hover:bg-teal-900/60 border border-teal-200 dark:border-teal-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                title="Open mobile-friendly Engineer Breakdown Console (saveable to phone)"
+              >
+                <Smartphone className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                <span className="hidden xl:inline">Engineer Mobile</span>
+                <span className="xl:hidden">Mobile</span>
+              </button>
             )}
 
             {/* Primary Action: New Asset */}

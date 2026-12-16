@@ -1,6 +1,6 @@
 import { MonthlyContractorGroup, RollingMonthBucket } from '../../utils/monthlyPpmSchedule';
 
-export type PpmScheduleViewMode = 'board' | 'calendar' | 'matrix';
+export type PpmScheduleViewMode = 'matrix52' | 'board' | 'calendar' | 'matrix';
 
 export type PpmTriageFilter =
   | 'all'
@@ -14,6 +14,8 @@ export interface FilteredMonthProjection {
   groups: MonthlyContractorGroup[];
   taskCount: number;
   uniqueAssetsCount: number;
+  completedAssetsCount: number;
+  remainingAssetsCount: number;
   servicingCompaniesCount: number;
   unassignedCount: number;
   statutoryCount: number;

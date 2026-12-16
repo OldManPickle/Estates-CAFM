@@ -15,7 +15,15 @@ import {
   clearPurgedSentinel,
   doesAssetMatchContractor,
 } from './utils/storage';
-import { loadCalloutsFromStorage, saveCalloutsToStorage, migrateCalloutDatesAwayFromNovDec } from './utils/calloutStorage';
+import {
+  loadCalloutsFromStorage,
+  saveCalloutsToStorage,
+  migrateCalloutDatesAwayFromNovDec,
+  IN_HOUSE_CONTRACTOR_ID,
+  IN_HOUSE_CONTRACTOR_NAME,
+  isInHouseAssigneeText,
+  isInHouseCallout,
+} from './utils/calloutStorage';
 import { findAssetForCallout, reconcileCalloutsWithAssets } from './utils/calloutAssetLink';
 import type { PublicReactiveReport, TenantBrandingSettings } from './types/tenantPortal';
 import {
@@ -62,6 +70,7 @@ import {
 import {
   applyPpmCompletionToAsset,
   formatShortUkDate,
+  getAssetPpmCompletionForMonth,
   type CompletePpmPayload,
   type PpmCompletionTarget,
 } from './utils/ppmCompletion';
@@ -81,6 +90,34 @@ import { Header } from './components/Header';
 import { FilterToolbar } from './components/FilterToolbar';
 import { AssetTable } from './components/AssetTable';
 import { FooterClock } from './components/FooterClock';
+import { WorkspaceShell, type WorkspaceNavSection } from './components/workspace/WorkspaceShell';
+import {
+  PulseExceptionStrip,
+  type PulseFilterKey,
+  type PulseExceptionCounts,
+} from './components/workspace/PulseExceptionStrip';
+import { TriageQueueView } from './components/workspace/TriageQueueView';
+import { PoTrackerView } from './components/workspace/PoTrackerView';
+import {
+  WorkspaceSettingsView,
+  type SettingsSubTab,
+} from './components/workspace/WorkspaceSettingsView';
+import {
+  MasterDetailDrawer,
+  type DrawerSelection,
+} from './components/workspace/MasterDetailDrawer';
+import { NewReactiveJobModal } from './components/reactive/NewReactiveJobModal';
+import type {
+  CreatePurchaseOrderInput,
+  PurchaseOrderRecord,
+  PurchaseOrderStatus,
+} from './types/purchaseOrder';
+import {
+  createPurchaseOrderRecord,
+  loadPurchaseOrders,
+  savePurchaseOrders,
+  transitionPurchaseOrderStatus,
+} from './services/purchaseOrdersService';
 import type { ImportPpmSummary } from './components/ImportPpmScheduleModal';
 import type { AssetImportCommitMeta } from './components/FileUploadModal';
 import type { DataHubTab } from './components/DataHubView';
@@ -137,6 +174,7 @@ import {
   getUserInitials,
   getUserRoleLabel,
   isAdminUser,
+  isManagerOrAdminUser,
   isPinUser,
   isSuperAdminUser,
   isTeamMembersRosterCleared,
@@ -146,6 +184,32 @@ import {
   sortTeamMembers,
   teamMemberDocIdFromUsername,
 } from './utils/userAuth';
+import {
+  CreateReactiveJobInput,
+  EngineerActor,
+  ReactiveBreakdownJob,
+} from './types/reactiveJob';
+import {
+  addReactiveJobNote,
+  assignReactiveJob,
+  buildReactiveJobFromCallout,
+  claimAndStartReactiveJob,
+  completeReactiveJob,
+  createReactiveBreakdownJob,
+  createSeedReactiveJobsForCompany,
+  deleteReactiveJob,
+  getSyncedReactiveJobIdForCallout,
+  linkAssetToReactiveJob,
+  loadLocalReactiveJobs,
+  pauseReactiveJob,
+  reopenReactiveJob,
+  resumeReactiveJob,
+  saveLocalReactiveJobs,
+  seedReactiveJobsBatchToCloud,
+  startReactiveJob,
+  subscribeTenantReactiveJobs,
+  upsertReactiveJobFromCallout,
+} from './services/reactiveJobsService';
 import {
   auth,
   testConnection,
@@ -225,6 +289,8 @@ const HomeOverviewView = lazyWithRetry(() => import('./components/home/HomeOverv
 const SummaryCards = lazyWithRetry(() => import('./components/SummaryCards').then((m) => ({ default: m.SummaryCards })));
 const MonthlyPpmScheduleView = lazyWithRetry(() => import('./components/ppm/MonthlyPpmScheduleView').then((m) => ({ default: m.MonthlyPpmScheduleView })));
 const ContractorsView = lazyWithRetry(() => import('./components/contractors/ContractorsView').then((m) => ({ default: m.ContractorsView })));
+const ReactiveBreakdownView = lazyWithRetry(() => import('./components/reactive/ReactiveBreakdownView').then((m) => ({ default: m.ReactiveBreakdownView })));
+const EngineerMobilePage = lazyWithRetry(() => import('./components/reactive/EngineerMobilePage').then((m) => ({ default: m.EngineerMobilePage })));
 const CalloutLogView = lazyWithRetry(() => import('./components/callouts/CalloutLogView').then((m) => ({ default: m.CalloutLogView })));
 const PersonalJobTrackerView = lazyWithRetry(() => import('./components/personal-jobs/PersonalJobTrackerView').then((m) => ({ default: m.PersonalJobTrackerView })));
 const ChangeLogView = lazyWithRetry(() => import('./components/changelog/ChangeLogView').then((m) => ({ default: m.ChangeLogView })));
@@ -313,7 +379,31 @@ export default function App() {
   const [assets, setAssets] = useState<AssetItem[]>(() => loadStoredAssets(activeCompanyId));
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
-  const [activeView, setActiveView] = useState<'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies'>('home');
+  const [activeView, setActiveView] = useState<
+    | 'home'
+    | 'table'
+    | 'ppm-schedule'
+    | 'po-tracker'
+    | 'qr-portals'
+    | 'settings'
+    | 'risk-intelligence'
+    | 'contractors'
+    | 'reactive'
+    | 'callouts'
+    | 'my-jobs'
+    | 'data-hub'
+    | 'changelog'
+    | 'users'
+    | 'companies'
+  >('home');
+  const [globalSearchQuery, setGlobalSearchQuery] = useState<string>('');
+  const [activeSiteFilter, setActiveSiteFilter] = useState<string>('All');
+  const [pulseFilter, setPulseFilter] = useState<PulseFilterKey>(null);
+  const [drawerSelection, setDrawerSelection] = useState<DrawerSelection | null>(null);
+  const [isQuickLogBreakdownOpen, setIsQuickLogBreakdownOpen] = useState<boolean>(false);
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrderRecord[]>(() =>
+    loadPurchaseOrders(activeCompanyId)
+  );
   const [dataHubInitialTab, setDataHubInitialTab] = useState<DataHubTab>('exports');
   const [teamMembers, setTeamMembers] = useState<ManagedTeamMember[]>(() => loadStoredTeamMembers(activeCompanyId));
   const [hasLoadedTeamMembersFromCloud, setHasLoadedTeamMembersFromCloud] = useState<boolean>(false);
@@ -345,6 +435,13 @@ export default function App() {
   const [tenantPublicReports, setTenantPublicReports] = useState<PublicReactiveReport[]>(() =>
     loadLocalTenantPublicReports(activeCompanyId)
   );
+  const [reactiveJobs, setReactiveJobs] = useState<ReactiveBreakdownJob[]>(() =>
+    loadLocalReactiveJobs(activeCompanyId, {
+      seedIfEmpty: activeCompanyId === DEFAULT_COMPANY_ID,
+    })
+  );
+  const [isEngineerMobileOpen, setIsEngineerMobileOpen] = useState<boolean>(false);
+  const [reactivePopoutTrigger, setReactivePopoutTrigger] = useState<number>(0);
   const [calloutInitialSubTab, setCalloutInitialSubTab] = useState<'log' | 'qr-studio'>('log');
   const [calloutInitialQrAssetId, setCalloutInitialQrAssetId] = useState<string | null>(null);
   const [viewingCalloutDetail, setViewingCalloutDetail] = useState<CalloutRecord | null>(null);
@@ -517,6 +614,7 @@ export default function App() {
       isCloudSyncModalOpen ||
       isSignInPromptOpen ||
       isPersonalJobModalOpen ||
+      isEngineerMobileOpen ||
       Boolean(demoReadOnlyAction) ||
       isRequestAccessOpen
     )
@@ -527,6 +625,7 @@ export default function App() {
   const isSuperAdmin = !isDemoMode && isSuperAdminUser(user);
   const portalRole = isDemoMode ? 'guest' : getPortalAccessRole(user, userMembership);
   const isAdmin = !isDemoMode && (portalRole === 'super_admin' || portalRole === 'company_admin');
+  const canManageJobs = isDemoMode || isManagerOrAdminUser(user, userMembership);
   const userRoleLabel = isDemoMode ? 'Live Sandbox' : getUserRoleLabel(user, userMembership);
   const currentIdentity = isDemoMode
     ? DEMO_USER_DISPLAY_NAME
@@ -538,6 +637,67 @@ export default function App() {
     : user
     ? getUserDisplayName(user)
     : 'Estates Staff';
+  const currentEngineerActor = useMemo<EngineerActor>(() => {
+    const pinUsername = !isDemoMode && user && isPinUser(user) ? extractPinUsername(user) : null;
+    const matchedMember = teamMembers.find(
+      (m) =>
+        (pinUsername && m.username.toLowerCase().trim() === pinUsername) ||
+        m.name.toLowerCase().trim() === currentUserDisplayName.toLowerCase().trim()
+    );
+    return {
+      uid: !isDemoMode ? user?.uid : undefined,
+      id: matchedMember?.id,
+      username: matchedMember?.username || pinUsername || undefined,
+      name: currentUserDisplayName,
+    };
+  }, [isDemoMode, user, teamMembers, currentUserDisplayName]);
+
+  // Merge stored/cloud reactive jobs with any in-house-assigned maintenance callouts so
+  // every breakdown assigned to an in-house engineer automatically appears in Reactive & Engineer Mobile.
+  const effectiveReactiveJobs = useMemo<ReactiveBreakdownJob[]>(() => {
+    const targetTenantId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+    const existingById = new Map<string, ReactiveBreakdownJob>();
+    const existingByCalloutId = new Map<string, ReactiveBreakdownJob>();
+    for (const job of reactiveJobs) {
+      existingById.set(job.id, job);
+      if (job.escalatedCalloutId) {
+        existingByCalloutId.set(job.escalatedCalloutId, job);
+      }
+    }
+
+    const projectedFromCallouts: ReactiveBreakdownJob[] = [];
+    for (const c of linkedCallouts) {
+      const isInHouse =
+        isInHouseCallout(c) ||
+        Boolean(c.assignedEngineerId?.trim()) ||
+        Boolean(c.assignedEngineerName?.trim()) ||
+        Boolean(c.attendingEngineerName?.trim());
+      // Include every in-house callout (any status) AND every currently open reactive callout
+      // so every reactive item visible on Home also appears in Reactive & Engineer Mobile.
+      if (!isInHouse && c.status === 'closed') continue;
+
+      const syncedId = getSyncedReactiveJobIdForCallout(c.id);
+      if (existingById.has(syncedId) || existingByCalloutId.has(c.id)) {
+        continue;
+      }
+
+      projectedFromCallouts.push(
+        buildReactiveJobFromCallout(c, targetTenantId, tenantBranding.tenantSlug, {
+          teamMembers,
+        })
+      );
+    }
+
+    const merged = [...reactiveJobs, ...projectedFromCallouts];
+    merged.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    return merged;
+  }, [reactiveJobs, linkedCallouts, isDemoMode, activeCompanyId, tenantBranding.tenantSlug, teamMembers]);
+
+  const openReactiveCount = useMemo(
+    () => effectiveReactiveJobs.reduce((count, j) => count + (j.status !== 'completed' ? 1 : 0), 0),
+    [effectiveReactiveJobs]
+  );
+
   const assetsRef = useRef<AssetItem[]>(assets);
   assetsRef.current = assets;
   const contractorsRef = useRef<ContractorSupplier[]>(contractors);
@@ -619,6 +779,7 @@ export default function App() {
     setAssets(bundle.assets);
     setContractors(bundle.contractors);
     setCallouts(bundle.callouts);
+    setReactiveJobs(bundle.reactiveJobs);
     setPersonalJobs(bundle.personalJobs);
     setSessionChanges(bundle.changeLogs);
   }, [isDemoMode, jamDemoShowcase]);
@@ -698,6 +859,12 @@ export default function App() {
     setTeamMembers(loadStoredTeamMembers(targetCompanyId));
     setPersonalJobs(uid ? loadPersonalJobsForUser(uid, targetCompanyId) : []);
     setTenantPublicReports(loadLocalTenantPublicReports(targetCompanyId));
+    setReactiveJobs(
+      loadLocalReactiveJobs(targetCompanyId, {
+        seedIfEmpty: targetCompanyId === DEFAULT_COMPANY_ID,
+      })
+    );
+    setIsEngineerMobileOpen(false);
     setCalloutInitialSubTab('log');
     setCalloutInitialQrAssetId(null);
 
@@ -1001,7 +1168,17 @@ export default function App() {
   const shouldSyncTeamMembers = Boolean(
     user?.uid &&
       cloudSyncStatus !== 'quota_exceeded' &&
-      (activeView === 'users' || isPinUser(user))
+      (activeView === 'home' ||
+        activeView === 'users' ||
+        activeView === 'settings' ||
+        activeView === 'reactive' ||
+        activeView === 'qr-portals' ||
+        activeView === 'po-tracker' ||
+        isEngineerMobileOpen ||
+        isQuickLogBreakdownOpen ||
+        isNewCalloutOpen ||
+        Boolean(calloutToUpdate) ||
+        isPinUser(user))
   );
 
   useEffect(() => {
@@ -1252,8 +1429,10 @@ export default function App() {
       cloudSyncStatus !== 'quota_exceeded' &&
       (activeView === 'home' ||
         activeView === 'table' ||
+        activeView === 'reactive' ||
         activeView === 'callouts' ||
         activeView === 'data-hub' ||
+        isEngineerMobileOpen ||
         isNewCalloutOpen ||
         Boolean(calloutToUpdate) ||
         Boolean(viewingCalloutDetail) ||
@@ -1305,12 +1484,66 @@ export default function App() {
     };
   }, [shouldSyncCallouts, activeCompanyId]);
 
+  // 3b. On-demand Reactive / Breakdown Jobs listener (scoped to activeCompanyId)
+  const shouldSyncReactiveJobs = Boolean(
+    user?.uid &&
+      isCompanyScopeReady &&
+      !isDemoMode &&
+      cloudSyncStatus !== 'quota_exceeded' &&
+      (activeView === 'home' ||
+        activeView === 'reactive' ||
+        activeView === 'callouts' ||
+        activeView === 'qr-portals' ||
+        activeView === 'po-tracker' ||
+        activeView === 'ppm-schedule' ||
+        activeView === 'table' ||
+        isEngineerMobileOpen)
+  );
+
+  useEffect(() => {
+    if (!shouldSyncReactiveJobs) return;
+    let isUnsubscribed = false;
+    const targetCompanyId = activeCompanyId;
+
+    const unsubReactive = subscribeTenantReactiveJobs(
+      targetCompanyId,
+      (cloudJobs) => {
+        if (isUnsubscribed) return;
+        if (isCloudPurgeInProgress()) return;
+        if (cloudJobs.length > 0) {
+          setReactiveJobs(cloudJobs);
+        } else if (targetCompanyId === DEFAULT_COMPANY_ID) {
+          setReactiveJobs((prev) =>
+            prev.length > 0
+              ? prev
+              : loadLocalReactiveJobs(targetCompanyId, { seedIfEmpty: true })
+          );
+        } else {
+          setReactiveJobs((prev) => (prev.length > 0 ? prev : []));
+        }
+      },
+      (err) => {
+        if (isUnsubscribed) return;
+        if (isFirestoreQuotaError(err)) {
+          setCloudSyncStatus('quota_exceeded');
+          return;
+        }
+        console.warn('Firestore reactive_jobs subscription error:', err);
+      }
+    );
+
+    return () => {
+      isUnsubscribed = true;
+      unsubReactive();
+    };
+  }, [shouldSyncReactiveJobs, activeCompanyId]);
+
   // 4. On-demand Change Log listener (scoped to activeCompanyId)
   const shouldSyncChangeLogs = Boolean(
     user?.uid &&
       isCompanyScopeReady &&
       cloudSyncStatus !== 'quota_exceeded' &&
-      activeView === 'changelog'
+      (activeView === 'changelog' || activeView === 'settings')
   );
 
   useEffect(() => {
@@ -2000,6 +2233,8 @@ export default function App() {
       setIsNewCalloutOpen(false);
       setPersonalJobs([]);
       setTenantPublicReports([]);
+      setReactiveJobs([]);
+      setIsEngineerMobileOpen(false);
       setCalloutInitialSubTab('log');
       setCalloutInitialQrAssetId(null);
       setIsPersonalJobModalOpen(false);
@@ -3467,13 +3702,20 @@ export default function App() {
 
   // Open single-asset Mark PPM Done modal (enabled live in JAM College sandbox)
   const handleOpenSinglePpmComplete = useCallback(
-    (asset: AssetItem, defaultPerformedBy?: string) => {
+    (
+      asset: AssetItem,
+      defaultPerformedBy?: string,
+      scheduledMonth?: string,
+      groupLabel?: string
+    ) => {
       setPpmCompletionTarget({
         mode: 'single',
         assets: [asset],
         title: `Mark PPM Done · ${asset.assetCode}`,
         subtitle: asset.assetDescription || asset.assetSystem,
         defaultPerformedBy: defaultPerformedBy || asset.assignedTo || currentIdentity,
+        scheduledMonth,
+        groupLabel,
       });
     },
     [currentIdentity]
@@ -3490,25 +3732,36 @@ export default function App() {
 
   // Open grouped Mark PPM Done from a Monthly PPM Schedule servicing company group
   const handleCompletePpmGroup = useCallback(
-    (group: MonthlyContractorGroup, monthLabel: string) => {
+    (group: MonthlyContractorGroup, monthLabel: string, monthId?: string) => {
       const seen = new Set<string>();
       const uniqueAssets: AssetItem[] = [];
+      const remainingIds: string[] = [];
       for (const entry of group.entries) {
         if (!seen.has(entry.asset.id)) {
           seen.add(entry.asset.id);
           uniqueAssets.push(entry.asset);
+          if (!entry.isCompletedForMonth) {
+            remainingIds.push(entry.asset.id);
+          }
         }
       }
       if (uniqueAssets.length === 0) return;
+      const preselectedIds =
+        remainingIds.length > 0 ? remainingIds : uniqueAssets.map((a) => a.id);
       handleOpenBulkPpmComplete(
         {
           mode: 'bulk',
           assets: uniqueAssets,
           title: `Complete ${group.displayName} PPMs · ${monthLabel}`,
-          subtitle: `${uniqueAssets.length} scheduled asset${uniqueAssets.length === 1 ? '' : 's'} in ${monthLabel}`,
+          subtitle:
+            remainingIds.length > 0 && remainingIds.length < uniqueAssets.length
+              ? `${remainingIds.length} remaining of ${uniqueAssets.length} scheduled assets in ${monthLabel}`
+              : `${uniqueAssets.length} scheduled asset${uniqueAssets.length === 1 ? '' : 's'} in ${monthLabel}`,
           defaultPerformedBy:
             group.kind === 'unassigned' ? currentIdentity : group.displayName,
-          initialSelectedAssetIds: uniqueAssets.map((a) => a.id),
+          initialSelectedAssetIds: preselectedIds,
+          scheduledMonth: monthId,
+          groupLabel: `${group.displayName} · ${monthLabel}`,
         },
         `mark ${group.displayName} PPMs as done`
       );
@@ -3516,9 +3769,9 @@ export default function App() {
     [currentIdentity, handleOpenBulkPpmComplete]
   );
 
-  // Open grouped Mark PPM Done from a Monthly PPM Schedule full-month batch
+  // Open grouped Mark PPM Done from a Monthly PPM Schedule full-month or day batch
   const handleCompletePpmMonthBatch = useCallback(
-    (monthAssets: AssetItem[], monthLabel: string) => {
+    (monthAssets: AssetItem[], monthLabel: string, monthId?: string) => {
       const seen = new Set<string>();
       const uniqueAssets = monthAssets.filter((a) => {
         if (seen.has(a.id)) return false;
@@ -3526,14 +3779,26 @@ export default function App() {
         return true;
       });
       if (uniqueAssets.length === 0) return;
+      const remainingIds = monthId
+        ? uniqueAssets
+            .filter((a) => !getAssetPpmCompletionForMonth(a, monthId).isCompleted)
+            .map((a) => a.id)
+        : uniqueAssets.map((a) => a.id);
+      const preselectedIds =
+        remainingIds.length > 0 ? remainingIds : uniqueAssets.map((a) => a.id);
       handleOpenBulkPpmComplete(
         {
           mode: 'bulk',
           assets: uniqueAssets,
           title: `Complete ${monthLabel} PPM Batch`,
-          subtitle: `${uniqueAssets.length} asset${uniqueAssets.length === 1 ? '' : 's'} scheduled for ${monthLabel}`,
+          subtitle:
+            remainingIds.length > 0 && remainingIds.length < uniqueAssets.length
+              ? `${remainingIds.length} remaining of ${uniqueAssets.length} assets scheduled for ${monthLabel}`
+              : `${uniqueAssets.length} asset${uniqueAssets.length === 1 ? '' : 's'} scheduled for ${monthLabel}`,
           defaultPerformedBy: currentIdentity,
-          initialSelectedAssetIds: uniqueAssets.map((a) => a.id),
+          initialSelectedAssetIds: preselectedIds,
+          scheduledMonth: monthId,
+          groupLabel: monthLabel,
         },
         `mark ${monthLabel} PPM batch as done`
       );
@@ -3602,13 +3867,19 @@ export default function App() {
         payload.scheduleMode === 'fixed_schedule' ? 'Fixed Schedule' : 'From Completion';
       const completedLabel = formatShortUkDate(payload.completedDate);
 
+      const notesSnippet = payload.notes.trim()
+        ? ` • Notes: ${payload.notes.trim().slice(0, 180)}`
+        : '';
+
       if (changedItems.length === 1) {
         const single = changedItems[0];
         const nextDueLabel = formatShortUkDate(single.nextDueDate);
+        const title = `PPM Completed: ${single.assetCode}${payload.groupLabel ? ` (${payload.groupLabel})` : ''}`.slice(0, 290);
+        const details = `${single.assetDescription ? `${single.assetDescription} • ` : ''}Marked done on ${completedLabel} by ${payload.performedBy} (${payload.conditionFound}) • Next Due moved to ${nextDueLabel} (${modeLabel})${payload.workOrderNumber ? ` • WO: ${payload.workOrderNumber}` : ''}${notesSnippet}`.slice(0, 3800);
         const logged = recordSessionChange(
           'update',
-          `PPM Completed: ${single.assetCode}`,
-          `Marked done on ${completedLabel} by ${payload.performedBy} (${payload.conditionFound}) • Next Due moved to ${nextDueLabel} (${modeLabel})${payload.workOrderNumber ? ` • WO: ${payload.workOrderNumber}` : ''}`,
+          title,
+          details,
           { assetCode: single.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
         );
         setSessionChanges((prev) => [logged, ...prev]);
@@ -3618,10 +3889,18 @@ export default function App() {
           detail: `Logged ${completedLabel} by ${payload.performedBy} (${payload.conditionFound}) — Next Due moved to ${nextDueLabel}.`,
         });
       } else {
+        const allCodes = changedItems.map((item) => item.assetCode).filter(Boolean);
+        const maxInlineCodes = 30;
+        const codesPreview =
+          allCodes.length > maxInlineCodes
+            ? `${allCodes.slice(0, maxInlineCodes).join(', ')} (+${allCodes.length - maxInlineCodes} more)`
+            : allCodes.join(', ');
+        const title = `Group PPM Completed${payload.groupLabel ? ` · ${payload.groupLabel}` : ''} (${changedItems.length} Assets)`.slice(0, 290);
+        const details = `Marked ${changedItems.length} assets done on ${completedLabel} by ${payload.performedBy} (${payload.conditionFound}) • Next Due Dates advanced (${modeLabel})${payload.workOrderNumber ? ` • WO: ${payload.workOrderNumber}` : ''}${codesPreview ? ` • Assets: ${codesPreview}` : ''}${notesSnippet}`.slice(0, 3800);
         const logged = recordSessionChange(
           'batch_edit',
-          `Grouped PPM Completed (${changedItems.length} Assets)`,
-          `Marked ${changedItems.length} assets done on ${completedLabel} by ${payload.performedBy} (${payload.conditionFound}) • Next Due Dates advanced (${modeLabel})${payload.workOrderNumber ? ` • WO: ${payload.workOrderNumber}` : ''}`,
+          title,
+          details,
           { count: changedItems.length, userName: currentIdentity, skipPersistence: isDemoMode }
         );
         setSessionChanges((prev) => [logged, ...prev]);
@@ -4360,17 +4639,349 @@ export default function App() {
       // Non-blocking public alert sync
     });
 
+    // Bi-directional sync: whenever a callout is assigned to the in-house engineering team
+    // (or already linked to a Reactive Breakdown job), automatically create/update its
+    // corresponding Reactive Breakdown Job so it appears immediately in the Reactive section & Engineer Mobile.
+    const syncedReactiveId = getSyncedReactiveJobIdForCallout(callout.id);
+    const existingLinkedReactive = reactiveJobs.find(
+      (j) => j.id === syncedReactiveId || j.escalatedCalloutId === callout.id
+    );
+    const isInHouseAssigned =
+      isInHouseCallout(callout) ||
+      Boolean(callout.assignedEngineerId?.trim()) ||
+      Boolean(callout.assignedEngineerName?.trim()) ||
+      Boolean(callout.attendingEngineerName?.trim());
+
+    if (isInHouseAssigned || callout.status !== 'closed' || existingLinkedReactive) {
+      const syncedJob = buildReactiveJobFromCallout(
+        callout,
+        targetTenantId,
+        tenantBranding.tenantSlug,
+        {
+          existingJob: existingLinkedReactive,
+          teamMembers,
+        }
+      );
+      setReactiveJobs((prev) => {
+        const exists = prev.some((j) => j.id === syncedJob.id);
+        const next = exists
+          ? prev.map((j) => (j.id === syncedJob.id ? syncedJob : j))
+          : [syncedJob, ...prev];
+        next.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+        if (!isDemoMode) {
+          saveLocalReactiveJobs(targetTenantId, next);
+        }
+        return next;
+      });
+      if (!isDemoMode) {
+        upsertReactiveJobFromCallout(syncedJob, {
+          syncToCloud: Boolean(user) && cloudSyncStatus !== 'quota_exceeded',
+        }).catch((err) => {
+          console.warn('Could not sync in-house callout to reactive_jobs:', err);
+        });
+      }
+    }
+
     setIsNewCalloutOpen(false);
     setCalloutToUpdate(null);
 
     const logged = recordSessionChange(
       'update',
       `Callout ${callout.referenceNumber} ${callout.status === 'closed' ? 'Closed' : callout.status === 'ongoing' ? 'Ongoing Defect' : 'Dispatched'}`,
-      `${callout.assetCode} • ${callout.contractorName} • ${callout.defectDescription}`,
+      `${callout.assetCode} • ${callout.assignedEngineerName || callout.contractorName} • ${callout.defectDescription}`,
       { userName: currentIdentity, skipPersistence: isDemoMode }
     );
     setSessionChanges((prev) => [logged, ...prev]);
   };
+
+  // Helper: mirror reactive breakdown job updates back to any linked Callout record
+  const mirrorReactiveJobToLinkedCallout = useCallback(
+    (updatedJob: ReactiveBreakdownJob) => {
+      const targetCallout = callouts.find(
+        (c) =>
+          c.id === updatedJob.escalatedCalloutId ||
+          getSyncedReactiveJobIdForCallout(c.id) === updatedJob.id
+      );
+      if (!targetCallout) return;
+
+      const nextStatus: CalloutRecord['status'] =
+        updatedJob.status === 'completed'
+          ? 'closed'
+          : updatedJob.status === 'ongoing'
+          ? 'ongoing'
+          : 'active';
+
+      const mirroredCallout: CalloutRecord = {
+        ...targetCallout,
+        status: nextStatus,
+        contractorAttended: updatedJob.status !== 'reported' || targetCallout.contractorAttended,
+        isResolved: updatedJob.status === 'completed',
+        resolvedDateTime:
+          updatedJob.status === 'completed'
+            ? updatedJob.completedAt || new Date().toISOString()
+            : undefined,
+        resolutionNotes:
+          updatedJob.status === 'completed'
+            ? updatedJob.completionSummary || targetCallout.resolutionNotes || 'Resolved via Reactive Board.'
+            : targetCallout.resolutionNotes,
+        assignedEngineerId: updatedJob.assignedEngineerId ?? targetCallout.assignedEngineerId,
+        assignedEngineerName: updatedJob.assignedEngineerName ?? targetCallout.assignedEngineerName,
+        attendingEngineerName:
+          updatedJob.assignedEngineerName || targetCallout.attendingEngineerName,
+        updatedAt: updatedJob.updatedAt || new Date().toISOString(),
+        updatedBy: currentIdentity,
+      };
+
+      setCallouts((prev) => {
+        const next = prev.map((c) => (c.id === mirroredCallout.id ? mirroredCallout : c));
+        if (!isDemoMode) {
+          saveCalloutsToStorage(next);
+        }
+        return next;
+      });
+
+      if (!isDemoMode && user && cloudSyncStatus !== 'quota_exceeded') {
+        saveCalloutToCloud(mirroredCallout, currentIdentity).catch((err) => {
+          console.warn('Could not mirror reactive job status back to callout:', err);
+        });
+      }
+    },
+    [callouts, currentIdentity, isDemoMode, user, cloudSyncStatus]
+  );
+
+  // Reactive / Breakdown Jobs CRUD & Timer Action Handlers
+  const applyLocalReactiveJobUpdate = useCallback(
+    (updated: ReactiveBreakdownJob) => {
+      const targetTenantId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      setReactiveJobs((prev) => {
+        const exists = prev.some((j) => j.id === updated.id);
+        const next = exists
+          ? prev.map((j) => (j.id === updated.id ? updated : j))
+          : [updated, ...prev];
+        next.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+        if (!isDemoMode) {
+          saveLocalReactiveJobs(targetTenantId, next);
+        }
+        return next;
+      });
+      mirrorReactiveJobToLinkedCallout(updated);
+    },
+    [isDemoMode, activeCompanyId, mirrorReactiveJobToLinkedCallout]
+  );
+
+  const shouldCloudSyncReactive = !isDemoMode && Boolean(user) && cloudSyncStatus !== 'quota_exceeded';
+
+  const handleCreateReactiveJob = useCallback(
+    async (input: CreateReactiveJobInput) => {
+      if (!requireAuthOrDemo('log a reactive breakdown job')) return;
+      const { job } = await createReactiveBreakdownJob(input, {
+        syncToCloud: shouldCloudSyncReactive,
+      });
+      applyLocalReactiveJobUpdate(job);
+      const logged = recordSessionChange(
+        'create',
+        `Reactive Job ${job.referenceNumber} Logged`,
+        `${job.site} — ${job.location} • ${job.category} (${job.urgency})${job.assignedEngineerName ? ` • Assigned to ${job.assignedEngineerName}` : ''}`,
+        { userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [requireAuthOrDemo, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, currentIdentity, isDemoMode]
+  );
+
+  const handleAssignReactiveJob = useCallback(
+    async (
+      job: ReactiveBreakdownJob,
+      engineer: { id?: string; username?: string; name: string } | null
+    ) => {
+      if (!requireAuthOrDemo('assign reactive breakdown job')) return;
+      const updated = await assignReactiveJob(job, engineer, currentEngineerActor, {
+        syncToCloud: shouldCloudSyncReactive,
+      });
+      applyLocalReactiveJobUpdate(updated);
+    },
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+  );
+
+  const handleClaimAndStartReactiveJob = useCallback(
+    async (job: ReactiveBreakdownJob) => {
+      if (!requireAuthOrDemo('claim and start reactive job')) return;
+      const updated = await claimAndStartReactiveJob(job, currentEngineerActor, {
+        syncToCloud: shouldCloudSyncReactive,
+      });
+      applyLocalReactiveJobUpdate(updated);
+    },
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+  );
+
+  const handleStartReactiveJob = useCallback(
+    async (job: ReactiveBreakdownJob) => {
+      if (!requireAuthOrDemo('start reactive job')) return;
+      const updated = await startReactiveJob(job, currentEngineerActor, {
+        syncToCloud: shouldCloudSyncReactive,
+      });
+      applyLocalReactiveJobUpdate(updated);
+      const logged = recordSessionChange(
+        'update',
+        `Reactive Job ${updated.referenceNumber} In Progress`,
+        `${updated.site} — ${updated.location} • Started by ${currentEngineerActor.name}`,
+        { userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, currentIdentity, isDemoMode]
+  );
+
+  const handlePauseReactiveJob = useCallback(
+    async (job: ReactiveBreakdownJob, reason: string, detail: string) => {
+      if (!requireAuthOrDemo('pause reactive job')) return;
+      const updated = await pauseReactiveJob(job, reason, detail, currentEngineerActor, {
+        syncToCloud: shouldCloudSyncReactive,
+      });
+      applyLocalReactiveJobUpdate(updated);
+    },
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+  );
+
+  const handleResumeReactiveJob = useCallback(
+    async (job: ReactiveBreakdownJob) => {
+      if (!requireAuthOrDemo('resume reactive job')) return;
+      const updated = await resumeReactiveJob(job, currentEngineerActor, {
+        syncToCloud: shouldCloudSyncReactive,
+      });
+      applyLocalReactiveJobUpdate(updated);
+    },
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+  );
+
+  const handleAddReactiveJobNote = useCallback(
+    async (job: ReactiveBreakdownJob, text: string) => {
+      if (!requireAuthOrDemo('add reactive job note')) return;
+      const updated = await addReactiveJobNote(job, text, currentEngineerActor, {
+        syncToCloud: shouldCloudSyncReactive,
+      });
+      applyLocalReactiveJobUpdate(updated);
+    },
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+  );
+
+  const handleCompleteReactiveJob = useCallback(
+    async (job: ReactiveBreakdownJob, summary: string) => {
+      if (!requireAuthOrDemo('complete reactive job')) return;
+      const updated = await completeReactiveJob(job, summary, currentEngineerActor, {
+        syncToCloud: shouldCloudSyncReactive,
+      });
+      applyLocalReactiveJobUpdate(updated);
+      const logged = recordSessionChange(
+        'update',
+        `Reactive Job ${updated.referenceNumber} Completed`,
+        `${updated.site} — ${updated.location} • ${updated.completionSummary || 'Resolved'}`,
+        { userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, currentIdentity, isDemoMode]
+  );
+
+  const handleReopenReactiveJob = useCallback(
+    async (job: ReactiveBreakdownJob, reason: string) => {
+      if (!requireAuthOrDemo('reopen reactive job')) return;
+      const updated = await reopenReactiveJob(job, reason, currentEngineerActor, {
+        syncToCloud: shouldCloudSyncReactive,
+      });
+      applyLocalReactiveJobUpdate(updated);
+    },
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+  );
+
+  const handleLinkAssetToReactiveJob = useCallback(
+    async (job: ReactiveBreakdownJob, asset: AssetItem) => {
+      if (!requireAuthOrDemo('link asset to reactive job')) return;
+      const updated = await linkAssetToReactiveJob(job, asset, currentEngineerActor, {
+        syncToCloud: shouldCloudSyncReactive,
+      });
+      applyLocalReactiveJobUpdate(updated);
+    },
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+  );
+
+  const handleDeleteReactiveJob = useCallback(
+    async (job: ReactiveBreakdownJob) => {
+      if (!requireAuthOrDemo('delete reactive job')) return;
+      const targetTenantId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      await deleteReactiveJob(targetTenantId, job.id, {
+        syncToCloud: shouldCloudSyncReactive,
+      });
+      setReactiveJobs((prev) => {
+        const next = prev.filter((j) => j.id !== job.id);
+        if (!isDemoMode) {
+          saveLocalReactiveJobs(targetTenantId, next);
+        }
+        return next;
+      });
+      const logged = recordSessionChange(
+        'delete',
+        `Reactive Job ${job.referenceNumber} Deleted`,
+        `Removed breakdown ticket for ${job.site} — ${job.location}`,
+        { userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [requireAuthOrDemo, isDemoMode, activeCompanyId, shouldCloudSyncReactive, currentIdentity]
+  );
+
+  const handleSeedRandomEngineersAndJobs = useCallback(async () => {
+    const targetTenantId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+    let addedEngineers = 0;
+    const existingHandles = new Set(teamMembers.map((m) => m.username.toLowerCase().trim()));
+    const missingMembers = DEFAULT_MANAGED_TEAM_MEMBERS.filter(
+      (m) => !existingHandles.has(m.username.toLowerCase().trim())
+    ).map((m) => ({ ...m, companyId: targetTenantId }));
+
+    if (missingMembers.length > 0) {
+      addedEngineers = missingMembers.length;
+      const mergedMembers = sortTeamMembers([...teamMembers, ...missingMembers]);
+      setTeamMembers(mergedMembers);
+      if (!isDemoMode) {
+        saveTeamMembersToStorage(mergedMembers, targetTenantId);
+        if (user && cloudSyncStatus !== 'quota_exceeded') {
+          await seedTeamMembersToCloud(missingMembers, targetTenantId).catch(() => {});
+        }
+      }
+    }
+
+    const seededJobs = createSeedReactiveJobsForCompany(
+      targetTenantId,
+      tenantBranding.tenantSlug || 'estates-portal',
+      buildings,
+      assets
+    );
+    const existingIds = new Set(reactiveJobs.map((j) => j.id));
+    const newJobs = seededJobs.filter((j) => !existingIds.has(j.id));
+    if (newJobs.length > 0) {
+      const mergedJobs = [...newJobs, ...reactiveJobs].sort(
+        (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+      );
+      setReactiveJobs(mergedJobs);
+      if (!isDemoMode) {
+        saveLocalReactiveJobs(targetTenantId, mergedJobs);
+        if (user && cloudSyncStatus !== 'quota_exceeded') {
+          await seedReactiveJobsBatchToCloud(targetTenantId, newJobs).catch(() => {});
+        }
+      }
+    }
+    return { addedEngineers, addedJobs: newJobs.length };
+  }, [
+    isDemoMode,
+    activeCompanyId,
+    teamMembers,
+    user,
+    cloudSyncStatus,
+    tenantBranding.tenantSlug,
+    buildings,
+    assets,
+    reactiveJobs,
+  ]);
 
   const handlePublicReportSubmitted = useCallback((report: PublicReactiveReport) => {
     setTenantPublicReports((prev) => {
@@ -4424,7 +5035,9 @@ export default function App() {
         assets,
         { allowFallback: true }
       );
-      const fallbackContractor = contractors[0];
+      const assignInHouse =
+        isInHouseAssigneeText(linkedAsset?.assignedTo) || contractors.length === 0;
+      const fallbackContractor = !assignInHouse ? contractors[0] : undefined;
       const nowIso = new Date().toISOString();
       const newCallout: CalloutRecord = {
         id: `callout-qr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -4437,9 +5050,16 @@ export default function App() {
           `${report.category} Fault — ${report.location}`,
         building: linkedAsset?.building || report.site || buildings[0] || 'Main Site',
         location: linkedAsset?.location || report.location || '',
-        contractorId: fallbackContractor?.id || 'estates-direct',
-        contractorName: fallbackContractor?.companyName || 'Estates Direct Response',
-        contractorPhone: fallbackContractor?.emergencyPhone || fallbackContractor?.phone || '',
+        assignmentType: assignInHouse ? 'in_house' : 'contractor',
+        contractorId: assignInHouse
+          ? IN_HOUSE_CONTRACTOR_ID
+          : fallbackContractor!.id,
+        contractorName: assignInHouse
+          ? IN_HOUSE_CONTRACTOR_NAME
+          : fallbackContractor!.companyName,
+        contractorPhone: assignInHouse
+          ? 'Internal Estates Team'
+          : fallbackContractor?.emergencyPhone || fallbackContractor?.officePhone || '',
         tradeCategory: report.category,
         calloutDateTime: report.createdAt || nowIso,
         loggedBy: report.reporterName
@@ -4493,6 +5113,22 @@ export default function App() {
         setCloudSyncStatus('error');
         setCloudErrorMessage(err instanceof Error ? err.message : String(err));
       });
+    }
+
+    // Also clean up any auto-synced reactive job for this deleted callout
+    const syncedReactiveId = getSyncedReactiveJobIdForCallout(id);
+    if (reactiveJobs.some((j) => j.id === syncedReactiveId || j.escalatedCalloutId === id)) {
+      const targetTenantId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      setReactiveJobs((prev) => {
+        const next = prev.filter((j) => j.id !== syncedReactiveId && j.escalatedCalloutId !== id);
+        if (!isDemoMode) {
+          saveLocalReactiveJobs(targetTenantId, next);
+        }
+        return next;
+      });
+      if (!isDemoMode && user && cloudSyncStatus !== 'quota_exceeded') {
+        deleteReactiveJob(targetTenantId, syncedReactiveId, { syncToCloud: true }).catch(() => {});
+      }
     }
 
     if (target) {
@@ -4716,6 +5352,7 @@ export default function App() {
       setAssets(bundle.assets);
       setContractors(bundle.contractors);
       setCallouts(bundle.callouts);
+      setReactiveJobs(bundle.reactiveJobs);
       setPersonalJobs(bundle.personalJobs);
       setSessionChanges(bundle.changeLogs);
       setSelectedIds([]);
@@ -4746,6 +5383,7 @@ export default function App() {
     setAssets(bundle.assets);
     setContractors(bundle.contractors);
     setCallouts(bundle.callouts);
+    setReactiveJobs(bundle.reactiveJobs);
     setPersonalJobs(bundle.personalJobs);
     setSessionChanges(bundle.changeLogs);
     setSelectedIds([]);
@@ -4768,6 +5406,7 @@ export default function App() {
     setViewingContractorPassport(null);
     setViewingCalloutDetail(null);
     setIsEmergencyDirectoryOpen(false);
+    setIsEngineerMobileOpen(false);
     setQrStickerAssets(null);
     setIsFrameworkGuideOpen(false);
     setIsUserGuideOpen(false);
@@ -4778,6 +5417,11 @@ export default function App() {
     setAssets(loadStoredAssets(activeCompanyId));
     setContractors(loadStoredContractors(activeCompanyId));
     setCallouts(loadCalloutsFromStorage(activeCompanyId));
+    setReactiveJobs(
+      loadLocalReactiveJobs(activeCompanyId, {
+        seedIfEmpty: activeCompanyId === DEFAULT_COMPANY_ID,
+      })
+    );
     setPersonalJobs(user ? loadPersonalJobsForUser(user.uid, activeCompanyId) : []);
     setSessionChanges(loadSessionChanges(activeCompanyId));
   }, [activeCompanyId, user]);
@@ -4870,6 +5514,11 @@ export default function App() {
         void handleExportPpmSchedule();
       } else if (actionId === 'open-emergency-directory') {
         setIsEmergencyDirectoryOpen(true);
+      } else if (actionId === 'open-reactive-popout') {
+        setActiveView('reactive');
+        setReactivePopoutTrigger((n) => n + 1);
+      } else if (actionId === 'open-engineer-mobile') {
+        setIsEngineerMobileOpen(true);
       } else if (actionId === 'open-sample-callout') {
         const sampleCallout =
           linkedCallouts.find((c) => c.status === 'active' && c.priority === 'Emergency') ||
@@ -5101,6 +5750,163 @@ export default function App() {
 
   const handleNavigateToRegister = useCallback(() => setActiveView('table'), []);
 
+  // Load / seed company-scoped Purchase Orders whenever company or live data becomes available
+  useEffect(() => {
+    const cid = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+    const loaded = loadPurchaseOrders(cid, {
+      assets,
+      contractors,
+      callouts: linkedCallouts,
+      reactiveJobs: effectiveReactiveJobs,
+    });
+    setPurchaseOrders(loaded);
+  }, [activeCompanyId, isDemoMode, assets.length, contractors.length]);
+
+  const handleCreatePurchaseOrder = useCallback(
+    (input: CreatePurchaseOrderInput) => {
+      const cid = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const created = createPurchaseOrderRecord({ ...input, companyId: cid });
+      setPurchaseOrders((prev) => {
+        const next = [created, ...prev];
+        savePurchaseOrders(cid, next);
+        return next;
+      });
+      setDrawerSelection({ kind: 'po', poId: created.id });
+    },
+    [activeCompanyId, isDemoMode]
+  );
+
+  const handleTransitionPurchaseOrder = useCallback(
+    (po: PurchaseOrderRecord, nextStatus: PurchaseOrderStatus, note?: string) => {
+      const cid = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const updated = transitionPurchaseOrderStatus(
+        po,
+        nextStatus,
+        currentUserDisplayName || 'Estates Manager',
+        note
+      );
+      setPurchaseOrders((prev) => {
+        const next = prev.map((item) => (item.id === po.id ? updated : item));
+        savePurchaseOrders(cid, next);
+        return next;
+      });
+    },
+    [activeCompanyId, isDemoMode, currentUserDisplayName]
+  );
+
+  // Live SLA Exception Pulse Counts (strictly scoped to active company & site filter)
+  const pulseExceptionCounts = useMemo<PulseExceptionCounts>(() => {
+    const todayIso = new Date().toISOString().split('T')[0];
+    const nowMs = Date.now();
+
+    let statutoryOverdue = 0;
+    for (const a of assets) {
+      if (a.isVirtualParent) continue;
+      if (a.assetStatus === 'Decommissioned' || a.assetStatus === 'Redundant' || a.assetStatus === 'Inactive') continue;
+      if (activeSiteFilter !== 'All' && (a.building || '') !== activeSiteFilter) continue;
+      if (a.sfg20Tier === 'Statutory' && a.nextDueDate && a.nextDueDate !== 'Unscheduled') {
+        const norm = a.nextDueDate.slice(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(norm) && norm < todayIso) {
+          statutoryOverdue += 1;
+        }
+      }
+    }
+
+    let awaitingPo = 0;
+    for (const po of purchaseOrders) {
+      if (activeSiteFilter !== 'All' && (po.building || '') !== activeSiteFilter) continue;
+      if (po.status === 'awaiting_approval' || po.status === 'on_hold') {
+        awaitingPo += 1;
+      }
+    }
+
+    let unassignedUrgent = 0;
+    let slaBreach = 0;
+    for (const job of effectiveReactiveJobs) {
+      if (job.status === 'completed') continue;
+      if (activeSiteFilter !== 'All' && (job.site || '') !== activeSiteFilter) continue;
+      if (
+        !job.assignedEngineerId &&
+        !job.assignedEngineerName &&
+        (job.urgency === 'Emergency' || job.urgency === 'Urgent')
+      ) {
+        unassignedUrgent += 1;
+      }
+      const createdMs = Date.parse(job.createdAt);
+      const targetHours = job.urgency === 'Emergency' ? 4 : job.urgency === 'Urgent' ? 24 : 72;
+      const breached = !Number.isNaN(createdMs) && nowMs > createdMs + targetHours * 3600 * 1000;
+      if (job.urgency === 'Emergency' || breached) {
+        slaBreach += 1;
+      }
+    }
+
+    return { statutoryOverdue, awaitingPo, unassignedUrgent, slaBreach };
+  }, [assets, purchaseOrders, effectiveReactiveJobs, activeSiteFilter]);
+
+  const handleTogglePulseFilter = useCallback(
+    (filter: Exclude<PulseFilterKey, null>) => {
+      setPulseFilter((prev) => {
+        if (prev === filter) return null;
+        // Route smoothly if current view cannot display that exception type
+        if (filter === 'awaiting_po' && activeView !== 'home' && activeView !== 'po-tracker') {
+          setActiveView('po-tracker');
+        } else if (
+          filter === 'statutory_overdue' &&
+          activeView !== 'home' &&
+          activeView !== 'ppm-schedule'
+        ) {
+          setActiveView('ppm-schedule');
+        } else if (
+          (filter === 'unassigned_urgent' || filter === 'sla_breach') &&
+          activeView !== 'home' &&
+          activeView !== 'reactive'
+        ) {
+          setActiveView('reactive');
+        }
+        return filter;
+      });
+    },
+    [activeView]
+  );
+
+  const handleWorkspaceSiteFilterChange = useCallback((site: string) => {
+    setActiveSiteFilter(site);
+    setFilters((prev) => ({ ...prev, building: site === 'All' ? '' : site }));
+  }, []);
+
+  const handleGlobalSearchChange = useCallback((q: string) => {
+    setGlobalSearchQuery(q);
+    setFilters((prev) => ({ ...prev, searchQuery: q }));
+  }, []);
+
+  const handleOpenAssetInDrawer = useCallback((asset: AssetItem) => {
+    setDrawerSelection({ kind: 'asset', assetId: asset.id });
+  }, []);
+
+  const activeNavSection: WorkspaceNavSection = useMemo(() => {
+    if (activeView === 'home') return 'home';
+    if (activeView === 'reactive') return 'reactive';
+    if (activeView === 'ppm-schedule') return 'ppm-schedule';
+    if (activeView === 'po-tracker') return 'po-tracker';
+    if (activeView === 'table') return 'table';
+    if (activeView === 'qr-portals' || activeView === 'callouts') return 'qr-portals';
+    if (activeView === 'contractors') return 'contractors';
+    return 'settings';
+  }, [activeView]);
+
+  const settingsInitialSubTab: SettingsSubTab = useMemo(() => {
+    if (activeView === 'companies') return 'companies';
+    if (activeView === 'changelog') return 'changelog';
+    if (activeView === 'risk-intelligence') return 'risk-intelligence';
+    if (activeView === 'my-jobs') return 'my-jobs';
+    if (activeView === 'data-hub') return 'data-hub';
+    if (activeView === 'users') return 'users';
+    return isAdmin ? 'users' : 'changelog';
+  }, [activeView, isAdmin]);
+
+  const triageActionableCount =
+    openReactiveCount + pulseExceptionCounts.statutoryOverdue + pulseExceptionCounts.awaitingPo;
+
   if (isAuthChecking) {
     return (
       <div className="min-h-screen bg-slate-100 dark:bg-slate-950 flex flex-col items-center justify-center p-6 text-slate-800 dark:text-slate-100 antialiased">
@@ -5172,712 +5978,717 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col antialiased transition-colors duration-150">
-
-      {/* Interactive Live Demo Top Banner */}
-      {isDemoMode && (
-        <DemoShowcaseBanner
-          currentTourStepIndex={demoTourStepIndex}
-          totalTourSteps={DEMO_TOUR_STEPS.length}
-          isTourOpen={isDemoTourOpen}
-          onToggleTour={handleToggleGuidedTour}
-          onResetDemo={handleResetDemoSandbox}
-          onOpenRequestAccess={() => setIsRequestAccessOpen(true)}
-          onExitDemo={handleExitDemoMode}
-        />
-      )}
-      
-      {/* Header */}
-      <Header
-        onOpenNewAsset={handleOpenNewAssetModal}
-        onOpenUpload={handleOpenUploadModal}
-        onOpenPpmScheduleImport={handleOpenPpmScheduleImportModal}
-        onOpenContractorImport={handleOpenContractorImportModal}
-        onExport={handleExport}
-        onExportCsv={handleExportCsv}
-        onExportPdf={handleExportPdf}
-        onExportPpmSchedule={handleExportPpmSchedule}
-        onExportStatutoryPack={() => void handleExportCompliancePack('statutory', 'xlsx')}
-        onExportOverduePack={() => void handleExportCompliancePack('overdue-30d', 'xlsx')}
-        onExportContractors={handleExportContractors}
-        onExportCallouts={handleExportCallouts}
-        onDownloadAssetTemplate={handleDownloadAssetTemplate}
-        onOpenDataHub={handleOpenDataHub}
-        onOpenQRStickerSheet={handleOpenQRStickerSheet}
-        onReset={handleOpenReset}
-        onOpenFrameworkGuide={handleOpenFrameworkGuideModal}
-        onOpenUserGuide={handleOpenUserGuideModal}
-        onOpenGuidedTour={handleToggleGuidedTour}
-        isGuidedTourOpen={isDemoTourOpen}
-        onOpenBatchEdit={handleOpenBatchEditModal}
-        onCompleteSelectedPpms={handleCompleteHeaderSelectedPpms}
-        onCloneSelected={handleCloneSelectedAssets}
-        selectedCount={selectedIds.length}
-        activeView={activeView}
-        setActiveView={handleHeaderSetActiveView}
-        lastSaved={lastSaved}
-        saveStatus={saveStatus}
-        currentMonthPpmCount={currentMonthPpmCount}
-        contractorsCount={contractors.length}
-        calloutsCount={callouts.length}
-        statutoryAssetsCount={summaryStats.statutoryAssets}
-        overdueAndSoonCount={summaryStats.overduePPMs + summaryStats.dueSoonPPMs}
-        filteredAssetsCount={filteredAssets.length}
-        totalAssetsCount={assets.length}
-        activeCalloutsCount={activeCalloutsCount}
-        personalJobsOpenCount={personalJobsOpenCount}
-        isAdmin={isAdmin}
-        isSuperAdmin={Boolean(user && isSuperAdmin)}
-        userRoleLabel={userRoleLabel}
-        teamMembersCount={teamMembers.length}
-        activeCompany={activeCompany}
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 antialiased">
+      <WorkspaceShell
+        activeSection={activeNavSection}
+        onNavigate={(section) => {
+          setPulseFilter(null);
+          handleHeaderSetActiveView(section);
+        }}
+        onLogBreakdown={() => setIsQuickLogBreakdownOpen(true)}
+        globalSearchQuery={globalSearchQuery}
+        onGlobalSearchChange={handleGlobalSearchChange}
+        assets={assets}
+        reactiveJobs={effectiveReactiveJobs}
+        callouts={linkedCallouts}
+        purchaseOrders={purchaseOrders}
+        onSelectSearchResult={(sel) => setDrawerSelection(sel)}
         companies={headerCompanies}
-        onSwitchCompany={handleHeaderSwitchCompany}
-        user={isDemoMode ? null : user}
-        cloudSyncStatus={cloudSyncStatus}
-        onOpenCloudSync={handleOpenCloudSyncModal}
-        onSignIn={handleHeaderSignIn}
-        onSignOut={handleSignOutUser}
-        changeCount={sessionChanges.length}
-        theme={theme}
-        onThemeChange={setTheme}
-        onRetryCloudSync={handleRetryCloudSync}
-        isDemoMode={isDemoMode}
-        onExitDemo={handleExitDemoMode}
-        highlightedTourView={highlightedTourView}
-      />
-
-      {/* Main Workspace - Modern Expansive CAFM Workspace */}
-      <main className="flex-1 max-w-[1920px] w-full mx-auto px-3 sm:px-5 lg:px-8 py-5">
-
-        {/* Quota Exceeded Friendly Banner (never shown in pure client-side Demo Mode) */}
-        {!isDemoMode && cloudSyncStatus === 'quota_exceeded' && (
-          <QuotaExceededBanner
-            onDismiss={() => setCloudErrorMessage(null)}
-            onRetry={handleRetryCloudSync}
+        activeCompany={activeCompany}
+        isSuperAdmin={Boolean(!isDemoMode && user && isSuperAdmin)}
+        onSelectCompany={handleHeaderSwitchCompany}
+        buildings={buildings}
+        activeSiteFilter={activeSiteFilter}
+        onSiteFilterChange={handleWorkspaceSiteFilterChange}
+        openWorkOrdersCount={openReactiveCount}
+        triageActionableCount={triageActionableCount}
+        pendingPoCount={pulseExceptionCounts.awaitingPo}
+        userDisplayName={currentUserDisplayName}
+        userRoleLabel={userRoleLabel}
+        userInitials={getUserInitials(isDemoMode ? null : user)}
+        isLiveDemo={isDemoMode}
+        onSignOut={isDemoMode ? handleExitDemoMode : handleSignOutUser}
+        onOpenSyncModal={handleOpenCloudSyncModal}
+        onOpenUserGuide={handleOpenUserGuideModal}
+        onOpenFrameworkGuide={handleOpenFrameworkGuideModal}
+        onOpenEngineerMobile={() => setIsEngineerMobileOpen(true)}
+        onStartGuidedTour={isDemoMode ? handleToggleGuidedTour : undefined}
+        topBanner={
+          isDemoMode ? (
+            <DemoShowcaseBanner
+              currentTourStepIndex={demoTourStepIndex}
+              totalTourSteps={DEMO_TOUR_STEPS.length}
+              isTourOpen={isDemoTourOpen}
+              onToggleTour={handleToggleGuidedTour}
+              onResetDemo={handleResetDemoSandbox}
+              onOpenRequestAccess={() => setIsRequestAccessOpen(true)}
+              onExitDemo={handleExitDemoMode}
+            />
+          ) : undefined
+        }
+        pulseStrip={
+          <PulseExceptionStrip
+            counts={pulseExceptionCounts}
+            activeFilter={pulseFilter}
+            onToggleFilter={handleTogglePulseFilter}
+            onClearFilter={() => setPulseFilter(null)}
           />
+        }
+      >
+        {/* Quota Exceeded Friendly Banner */}
+        {!isDemoMode && cloudSyncStatus === 'quota_exceeded' && (
+          <div className="mb-4">
+            <QuotaExceededBanner
+              onDismiss={() => setCloudErrorMessage(null)}
+              onRetry={handleRetryCloudSync}
+            />
+          </div>
         )}
 
         {/* PPM Completion Success Toast / Banner */}
         {ppmCompletionNotice && (
           <div
             id="ppm-completion-success-notice"
-            className="mb-4 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800 rounded-lg px-4 py-3 flex items-center justify-between gap-3 animate-fadeIn"
+            className="mb-4 bg-white border border-[#E2E8F0] border-l-4 border-l-[#059669] rounded-lg px-4 py-3 flex items-center justify-between gap-3"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="p-1.5 rounded-md bg-emerald-600 text-white shrink-0">
+              <div className="p-1.5 rounded-md bg-[#059669] text-white shrink-0">
                 <Check className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-bold text-emerald-950 dark:text-emerald-100 tracking-tight truncate">
+                <p className="text-xs font-bold text-slate-900 tracking-tight truncate">
                   {ppmCompletionNotice.headline}
                 </p>
-                <p className="text-xs text-emerald-800 dark:text-emerald-300 font-medium truncate">
+                <p className="text-xs text-slate-600 truncate">
                   {ppmCompletionNotice.detail}
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setPpmCompletionNotice(null)}
-              className="text-emerald-700 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white p-1 rounded hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer shrink-0"
-              title="Dismiss notice"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setPpmCompletionNotice(null);
+                  setActiveView('changelog');
+                }}
+                className="px-2.5 py-1 text-xs font-semibold text-[#0F766E] bg-[#F0FDFA] hover:bg-[#CCFBF1] border border-[#99F6E4] rounded-md transition-colors cursor-pointer whitespace-nowrap"
+              >
+                View Audit Trail
+              </button>
+              <button
+                type="button"
+                onClick={() => setPpmCompletionNotice(null)}
+                className="text-slate-400 hover:text-slate-700 p-1 rounded transition-colors cursor-pointer"
+                title="Dismiss notice"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         )}
 
         <Suspense fallback={<ViewLoadingFallback />}>
-        {activeView === 'home' ? (
-          <HomeOverviewView
-            key={`home-${activeCompanyId}`}
-            assets={assets}
-            contractors={contractors}
-            callouts={linkedCallouts}
-            personalJobs={personalJobs}
-            stats={summaryStats}
-            activeCompanyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
-            userDisplayName={currentUserDisplayName}
-            onNavigateView={handleHeaderSetActiveView}
-            onFilterOverdueInRegister={handleFilterOverdueFromBanner}
-            onFilterBuildingInRegister={handleFilterBuildingFromSummary}
-            onFilterBSRIAInRegister={handleFilterBSRIAFromSummary}
-            onFilterSFGInRegister={handleFilterSFGFromSummary}
-            onFilterSystemInRegister={(assetSystem) => {
-              setFilters((prev) => ({ ...prev, assetSystem }));
-              setActiveView('table');
-            }}
-            onOpenNewAsset={handleOpenNewAssetModal}
-            onOpenNewCallout={() => {
-              setPreselectedAssetIdForCallout(undefined);
-              setIsNewCalloutOpen(true);
-            }}
-            onOpenNewPersonalJob={() => handleOpenNewPersonalJob('aware')}
-            onOpenAssetPassport={handleOpenAssetPassport}
-            onCompletePpmAsset={handleOpenSinglePpmComplete}
-            onOpenCalloutDetail={handleOpenCalloutDetail}
-            onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
-            onExportPdf={handleExportPdf}
-            onOpenFrameworkGuide={handleOpenFrameworkGuideModal}
-            onOpenUserGuide={handleOpenUserGuideModal}
-          />
-        ) : activeView === 'ppm-schedule' ? (
-          <MonthlyPpmScheduleView
-            key={`ppm-${activeCompanyId}`}
-            assets={assets}
-            contractors={contractors}
-            buildings={buildings}
-            activeCompanyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
-            onOpenAssetPassport={handleOpenAssetPassport}
-            onOpenContractorPassport={handleOpenContractorPassport}
-            onViewCompanyAssetsInRegister={handleViewContractorAssets}
-            onExportPpmSchedule={handleExportPpmSchedule}
-            onCompletePpmAsset={handleOpenSinglePpmComplete}
-            onCompletePpmGroup={handleCompletePpmGroup}
-            onCompletePpmMonthBatch={handleCompletePpmMonthBatch}
-          />
-        ) : activeView === 'contractors' ? (
-          <>
-            {/* Contractor Import Success Banner */}
-            {contractorImportNotice && (
-              <div
-                id="contractor-import-success-notice"
-                className="mb-4 bg-emerald-50 dark:bg-emerald-950/50 border-2 border-emerald-400 dark:border-emerald-700 rounded-lg p-3.5 flex items-center justify-between gap-3 shadow-xs animate-fadeIn"
-              >
-                <div className="flex items-center gap-2.5">
-                  <div className="p-1.5 rounded-full bg-emerald-600 text-white font-bold">
-                    <Check className="w-4 h-4" />
+          {activeView === 'home' ? (
+            <TriageQueueView
+              key={`triage-${activeCompanyId}`}
+              reactiveJobs={effectiveReactiveJobs}
+              callouts={linkedCallouts}
+              assets={assets}
+              purchaseOrders={purchaseOrders}
+              teamMembers={teamMembers}
+              activeCompanyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
+              canManageJobs={canManageJobs}
+              globalSearchQuery={globalSearchQuery}
+              activeSiteFilter={activeSiteFilter}
+              pulseFilter={pulseFilter}
+              onClearPulseFilter={() => setPulseFilter(null)}
+              onOpenDrawer={(sel) => setDrawerSelection(sel)}
+              onLogBreakdown={() => setIsQuickLogBreakdownOpen(true)}
+              onAssignJob={handleAssignReactiveJob}
+              onStartJob={handleStartReactiveJob}
+              onResumeJob={handleResumeReactiveJob}
+              onCompleteJob={handleCompleteReactiveJob}
+              onCompletePpmAsset={(asset) => handleOpenSinglePpmComplete(asset)}
+              onTransitionPo={handleTransitionPurchaseOrder}
+            />
+          ) : activeView === 'ppm-schedule' ? (
+            <MonthlyPpmScheduleView
+              key={`ppm-${activeCompanyId}`}
+              assets={assets}
+              contractors={contractors}
+              buildings={buildings}
+              activeCompanyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
+              onOpenAssetPassport={handleOpenAssetInDrawer}
+              onOpenContractorPassport={handleOpenContractorPassport}
+              onViewCompanyAssetsInRegister={handleViewContractorAssets}
+              onExportPpmSchedule={handleExportPpmSchedule}
+              onSelectPpmWeekPack={(pack) => setDrawerSelection({ kind: 'ppm_week', pack })}
+              globalSearchQuery={globalSearchQuery}
+              onlyStatutoryOverdue={pulseFilter === 'statutory_overdue'}
+              onClearPulseFilter={() => setPulseFilter(null)}
+              onCompletePpmAsset={handleOpenSinglePpmComplete}
+              onCompletePpmGroup={handleCompletePpmGroup}
+              onCompletePpmMonthBatch={handleCompletePpmMonthBatch}
+            />
+          ) : activeView === 'po-tracker' ? (
+            <PoTrackerView
+              key={`po-${activeCompanyId}`}
+              companyId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
+              purchaseOrders={purchaseOrders}
+              contractors={contractors}
+              assets={assets}
+              buildings={buildings}
+              currentUserName={currentUserDisplayName}
+              canApprove={canManageJobs || isAdmin || isDemoMode}
+              globalSearchQuery={globalSearchQuery}
+              pulseFilter={pulseFilter === 'awaiting_po' ? 'awaiting_po' : null}
+              onSelectPo={(po) => setDrawerSelection({ kind: 'po', poId: po.id })}
+              onCreatePo={handleCreatePurchaseOrder}
+              onTransitionPo={handleTransitionPurchaseOrder}
+            />
+          ) : activeView === 'reactive' ? (
+            <ReactiveBreakdownView
+              key={`reactive-${activeCompanyId}`}
+              activeCompany={
+                activeCompany || {
+                  id: activeCompanyId,
+                  name: DEFAULT_COMPANY_NAME,
+                  code: DEFAULT_COMPANY_CODE,
+                  status: 'active',
+                  createdAt: new Date(0).toISOString(),
+                  createdBy: 'System',
+                  updatedAt: new Date(0).toISOString(),
+                }
+              }
+              jobs={effectiveReactiveJobs}
+              assets={assets}
+              teamMembers={teamMembers}
+              currentActor={currentEngineerActor}
+              isAdmin={isAdmin || isDemoMode}
+              canManageJobs={canManageJobs}
+              isDemoMode={isDemoMode}
+              onCreateJob={handleCreateReactiveJob}
+              onAssignJob={handleAssignReactiveJob}
+              onClaimAndStart={handleClaimAndStartReactiveJob}
+              onStartJob={handleStartReactiveJob}
+              onPauseJob={handlePauseReactiveJob}
+              onResumeJob={handleResumeReactiveJob}
+              onAddNote={handleAddReactiveJobNote}
+              onCompleteJob={handleCompleteReactiveJob}
+              onReopenJob={handleReopenReactiveJob}
+              onLinkAsset={handleLinkAssetToReactiveJob}
+              onDeleteJob={canManageJobs || isAdmin ? handleDeleteReactiveJob : undefined}
+              onOpenAsset={(assetCodeOrId) => {
+                const matched = assets.find(
+                  (a) =>
+                    a.id === assetCodeOrId ||
+                    a.assetCode.toLowerCase() === assetCodeOrId.toLowerCase()
+                );
+                if (matched) setDrawerSelection({ kind: 'asset', assetId: matched.id });
+              }}
+              onEscalateToCallout={(job) => {
+                setPreselectedAssetIdForCallout(job.assetId);
+                setIsNewCalloutOpen(true);
+              }}
+              onOpenEngineerMobile={() => setIsEngineerMobileOpen(true)}
+              onQrJobSubmitted={(job) => {
+                applyLocalReactiveJobUpdate(job);
+              }}
+              onSeedRandomEngineersAndJobs={handleSeedRandomEngineersAndJobs}
+              openPopoutTrigger={reactivePopoutTrigger}
+              onSelectJobForDrawer={(job) =>
+                setDrawerSelection({ kind: 'work_order', jobId: job.id })
+              }
+              globalSearchQuery={globalSearchQuery}
+              pulseFilter={
+                pulseFilter === 'unassigned_urgent' || pulseFilter === 'sla_breach'
+                  ? pulseFilter
+                  : null
+              }
+            />
+          ) : activeView === 'qr-portals' || activeView === 'callouts' ? (
+            <CalloutLogView
+              key={`callouts-${activeCompanyId}-${activeView}`}
+              callouts={linkedCallouts}
+              onOpenNewCallout={() => {
+                setPreselectedAssetIdForCallout(undefined);
+                setIsNewCalloutOpen(true);
+              }}
+              onOpenUpdateModal={(c) => {
+                setCalloutToUpdate(c);
+              }}
+              onOpenDetailModal={(c) => setDrawerSelection({ kind: 'callout', calloutId: c.id })}
+              onOpenAssetCard={handleOpenAssetInDrawer}
+              onOpenAssetMaintenanceLog={handleOpenAssetMaintenanceLog}
+              onDeleteCallout={handleDeleteCallout}
+              onResetSampleCallouts={
+                activeCompanyId === DEFAULT_COMPANY_ID ? handleResetCalloutsToSample : undefined
+              }
+              contractors={contractors}
+              assets={assets}
+              buildings={buildings}
+              tenantId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
+              tenantBranding={tenantBranding}
+              onTenantBrandingSaved={setTenantBranding}
+              publicReports={tenantPublicReports}
+              onUpdatePublicReportStatus={handleUpdatePublicReportStatus}
+              onConvertPublicReportToCallout={handleConvertPublicReportToCallout}
+              onPublicReportSubmitted={handlePublicReportSubmitted}
+              isAdmin={isAdmin || isDemoMode}
+              isDemoMode={isDemoMode}
+              currentUserLabel={currentIdentity}
+              initialSubTab={activeView === 'qr-portals' ? 'qr-studio' : calloutInitialSubTab}
+              initialQrAssetId={calloutInitialQrAssetId}
+              onConsumeInitialSubTab={() => {
+                setCalloutInitialSubTab('log');
+                setCalloutInitialQrAssetId(null);
+              }}
+            />
+          ) : activeView === 'contractors' ? (
+            <>
+              {contractorImportNotice && (
+                <div
+                  id="contractor-import-success-notice"
+                  className="mb-4 bg-white border border-[#E2E8F0] border-l-4 border-l-[#059669] rounded-lg p-3.5 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-1.5 rounded-full bg-[#059669] text-white">
+                      <Check className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-slate-900">
+                        Contractor Directory Ingested Successfully
+                      </p>
+                      <p className="text-[11px] text-slate-600">
+                        Processed {contractorImportNotice.count} contractor records ({contractorImportNotice.mode} mode).
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-xs font-black text-emerald-950 dark:text-emerald-200 uppercase tracking-wider">
-                      Contractor Directory Ingested Successfully
-                    </p>
-                    <p className="text-[11px] text-emerald-800 dark:text-emerald-300/90 font-medium">
-                      Processed {contractorImportNotice.count} contractor records ({contractorImportNotice.mode} mode). Live directory and local storage updated.
-                    </p>
+                  <div className="flex items-center gap-2">
+                    {undoImportState && undoImportState.type === 'contractors' && (
+                      <button
+                        type="button"
+                        id="btn-undo-contractor-import"
+                        onClick={handleUndoImport}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg transition-colors cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5 text-[#0F766E]" />
+                        <span>Undo</span>
+                      </button>
+                    )}
+                    <button
+                      onClick={() => {
+                        setContractorImportNotice(null);
+                        setUndoImportState(null);
+                      }}
+                      className="text-slate-400 hover:text-slate-700 p-1 rounded cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  {undoImportState && undoImportState.type === 'contractors' && (
+              )}
+
+              <ContractorsView
+                key={`contractors-${activeCompanyId}`}
+                contractors={contractors}
+                assets={assets}
+                onOpenNewContractor={handleOpenNewContractorModal}
+                onOpenImportContractors={handleOpenContractorImportModal}
+                onViewContractorDetails={handleOpenContractorPassport}
+                onEditContractor={handleEditContractorFromView}
+                onDeleteContractor={handleDeleteContractorFromView}
+                onStatusChange={handleContractorStatusChange}
+                onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
+                onViewContractorAssets={handleViewContractorAssets}
+                onCompleteContractorPpms={handleCompleteContractorPpms}
+              />
+            </>
+          ) : activeView === 'table' ? (
+            <div className="space-y-4">
+              {createdSuccessNotice && (
+                <div
+                  id="asset-created-success-banner"
+                  className="bg-white border border-[#E2E8F0] border-l-4 border-l-[#059669] rounded-lg p-4 flex items-center justify-between gap-4"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-[#059669]">Asset Registered</span>
+                      <span className="font-mono text-xs font-semibold text-slate-900">
+                        {createdSuccessNotice.asset.assetCode}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 mt-0.5 truncate">
+                      {createdSuccessNotice.asset.assetDescription} · {createdSuccessNotice.asset.building}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      id="btn-undo-contractor-import"
-                      onClick={handleUndoImport}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-black tracking-wider text-emerald-950 dark:text-emerald-200 bg-white dark:bg-slate-900 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border-2 border-emerald-400 dark:border-emerald-700 rounded-lg shadow-2xs transition-all uppercase cursor-pointer"
-                      title="Undo contractor directory import"
+                      onClick={() =>
+                        setDrawerSelection({ kind: 'asset', assetId: createdSuccessNotice.asset.id })
+                      }
+                      className="px-3 py-1.5 text-xs font-semibold text-[#0F766E] bg-[#F0FDFA] border border-[#99F6E4] rounded-lg cursor-pointer"
                     >
-                      <RotateCcw className="w-3.5 h-3.5 text-emerald-800 dark:text-emerald-400" />
-                      <span>Undo</span>
+                      Inspect
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      onClick={() => setQrStickerAssets([createdSuccessNotice.asset])}
+                      className="px-3 py-1.5 text-xs font-semibold text-white bg-[#0F766E] rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <QrCode className="w-3.5 h-3.5" />
+                      <span>QR</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCreatedSuccessNotice(null)}
+                      className="text-slate-400 hover:text-slate-700 p-1 rounded cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {cloneSuccessNotice && (
+                <div
+                  id="clone-success-alert"
+                  className="bg-white border border-[#E2E8F0] border-l-4 border-l-[#059669] rounded-lg px-4 py-3 flex items-center justify-between gap-3"
+                >
+                  <span className="text-xs text-slate-700">
+                    Cloned <strong className="font-mono">{cloneSuccessNotice.count}</strong> asset(s) starting at{' '}
+                    <strong className="font-mono">{cloneSuccessNotice.firstCode}</strong>.
+                  </span>
                   <button
-                    onClick={() => {
-                      setContractorImportNotice(null);
-                      setUndoImportState(null);
-                    }}
-                    className="text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-200 p-1 rounded hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
-                    title="Dismiss notice"
+                    type="button"
+                    onClick={() => setCloneSuccessNotice(null)}
+                    className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-              </div>
-            )}
+              )}
 
-            <ContractorsView
-              key={`contractors-${activeCompanyId}`}
-              contractors={contractors}
-              assets={assets}
-              onOpenNewContractor={handleOpenNewContractorModal}
-              onOpenImportContractors={handleOpenContractorImportModal}
-              onViewContractorDetails={handleOpenContractorPassport}
-              onEditContractor={handleEditContractorFromView}
-              onDeleteContractor={handleDeleteContractorFromView}
-              onStatusChange={handleContractorStatusChange}
-              onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
-              onViewContractorAssets={handleViewContractorAssets}
-              onCompleteContractorPpms={handleCompleteContractorPpms}
-            />
-          </>
-        ) : activeView === 'callouts' ? (
-          <CalloutLogView
-            key={`callouts-${activeCompanyId}`}
-            callouts={linkedCallouts}
-            onOpenNewCallout={() => {
-              setPreselectedAssetIdForCallout(undefined);
-              setIsNewCalloutOpen(true);
-            }}
-            onOpenUpdateModal={(c) => {
-              setCalloutToUpdate(c);
-            }}
-            onOpenDetailModal={(c) => setViewingCalloutDetail(c)}
-            onOpenAssetCard={handleOpenAssetPassport}
-            onOpenAssetMaintenanceLog={handleOpenAssetMaintenanceLog}
-            onDeleteCallout={handleDeleteCallout}
-            onResetSampleCallouts={
-              activeCompanyId === DEFAULT_COMPANY_ID ? handleResetCalloutsToSample : undefined
-            }
-            contractors={contractors}
-            assets={assets}
-            buildings={buildings}
-            tenantId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
-            tenantBranding={tenantBranding}
-            onTenantBrandingSaved={setTenantBranding}
-            publicReports={tenantPublicReports}
-            onUpdatePublicReportStatus={handleUpdatePublicReportStatus}
-            onConvertPublicReportToCallout={handleConvertPublicReportToCallout}
-            onPublicReportSubmitted={handlePublicReportSubmitted}
-            isAdmin={isAdmin || isDemoMode}
-            isDemoMode={isDemoMode}
-            currentUserLabel={currentIdentity}
-            initialSubTab={calloutInitialSubTab}
-            initialQrAssetId={calloutInitialQrAssetId}
-            onConsumeInitialSubTab={() => {
-              setCalloutInitialSubTab('log');
-              setCalloutInitialQrAssetId(null);
-            }}
-          />
-        ) : activeView === 'my-jobs' ? (
-          <PersonalJobTrackerView
-            key={`my-jobs-${activeCompanyId}`}
-            jobs={personalJobs}
-            assets={assets}
-            currentUserDisplayName={currentUserDisplayName}
-            onOpenNewJob={handleOpenNewPersonalJob}
-            onOpenEditJob={handleOpenEditPersonalJob}
-            onMoveJobStage={handleMovePersonalJobStage}
-            onDeleteJob={handleDeletePersonalJob}
-            onOpenLinkedAsset={handleOpenPersonalJobLinkedAsset}
-            onAddExampleJobs={handleAddExamplePersonalJobs}
-          />
-        ) : activeView === 'data-hub' ? (
-          <DataHubView
-            key={`data-hub-${activeCompanyId}-${dataHubInitialTab}`}
-            activeCompanyName={activeCompanyDisplayName}
-            assets={assets}
-            filteredAssets={filteredAssets}
-            selectedIds={selectedIds}
-            contractors={contractors}
-            callouts={linkedCallouts}
-            isDemoMode={isDemoMode}
-            initialTab={dataHubInitialTab}
-            onOpenAssetImport={handleOpenUploadModal}
-            onOpenPpmScheduleImport={handleOpenPpmScheduleImportModal}
-            onOpenContractorImport={handleOpenContractorImportModal}
-            onExportAssetsScoped={handleExportAssetsScoped}
-            onExportCompliancePack={handleExportCompliancePack}
-            onExportContractors={handleExportContractors}
-            onExportCallouts={handleExportCallouts}
-            onOpenQRStickerSheet={handleOpenQRStickerSheet}
-            onOpenCloudSync={handleOpenCloudSyncModal}
-            onNavigateToRegister={handleNavigateToRegister}
-          />
-        ) : activeView === 'changelog' ? (
-          <ChangeLogView
-            sessionChanges={sessionChanges}
-            onClearLog={() => {
-              if (!requireAuth('clear the shared Estates CAFM Change Log')) return;
-              clearSessionChanges();
-              setSessionChanges([]);
-              clearChangeLogsFromCloud()
-                .then(() => setCloudChangeLogsCount(0))
-                .catch((err) => console.warn('Could not clear cloud change logs:', err));
-            }}
-            onViewAsset={(assetCode) => {
-              const matched = assets.find((a) => a.assetCode.toLowerCase() === assetCode.toLowerCase());
-              if (matched) {
-                setViewingPassportAsset(matched);
-              } else {
-                setFilters({
-                  ...INITIAL_FILTERS,
-                  searchQuery: assetCode,
-                });
-                setActiveView('table');
-              }
-            }}
-            currentUser={currentIdentity}
-            teamMembers={teamMembers}
-          />
-        ) : activeView === 'users' && isAdmin ? (
-          <UserManagementView
-            currentUser={user}
-            isAdmin={isAdmin}
-            isSuperAdmin={isSuperAdmin}
-            activeCompany={activeCompany}
-            teamMembers={teamMembers}
-            onAddUser={handleAddTeamMember}
-            onRemoveUser={handleRemoveTeamMember}
-            onUpdateUserRole={handleUpdateTeamMemberRole}
-            onRestoreDefaults={
-              activeCompanyId === DEFAULT_COMPANY_ID ? handleRestoreDefaultTeamMembers : undefined
-            }
-          />
-        ) : activeView === 'companies' && Boolean(user) && isSuperAdmin ? (
-          <CompaniesManagementView
-            isSuperAdmin={Boolean(user && isSuperAdmin)}
-            companies={companies}
-            activeCompanyId={activeCompanyId}
-            onSwitchCompany={(companyId) => handleSwitchCompany(companyId, true)}
-            onCreateCompany={handleCreateCompany}
-            onUpdateCompany={handleUpdateCompany}
-            onDeleteCompany={handleDeleteCompany}
-            onSeedDemoCompanies={handleSeedDemoCompanies}
-            onProvisionPinUsers={handleProvisionPinUsers}
-            provisionedPinUsers={provisionedPinUsers}
-          />
-        ) : (
-          <>
-            {/* Newly Created Asset Confirmation & Merge Banner */}
-        {createdSuccessNotice && (
-          <div 
-            id="asset-created-success-banner"
-            className="mb-5 bg-emerald-50/95 dark:bg-emerald-950/50 border-2 border-emerald-500 dark:border-emerald-700 rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-lg animate-fadeIn ring-1 ring-emerald-400/30 dark:ring-emerald-600/30"
-          >
-            <div className="flex items-start gap-4">
-              <div className="p-3 sm:p-3.5 rounded-xl bg-emerald-600 text-white font-bold shrink-0 mt-0.5 shadow-sm">
-                <Check className="w-6 h-6 sm:w-7 sm:h-7 stroke-[3]" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <span className="text-sm sm:text-base font-black text-emerald-950 dark:text-emerald-200 uppercase tracking-wide">
-                    Asset Registered &amp; Merged into CAFM Database
-                  </span>
-                  <span className="font-mono font-black text-sm sm:text-base text-emerald-950 dark:text-emerald-200 bg-emerald-100 dark:bg-emerald-900/70 px-3 py-1 rounded-md border-2 border-emerald-300 dark:border-emerald-700 shadow-2xs">
-                    {createdSuccessNotice.asset.assetCode}
-                  </span>
+              {restoreSuccessNotice && (
+                <div
+                  id="restore-success-alert"
+                  className="bg-white border border-[#E2E8F0] border-l-4 border-l-[#0F766E] rounded-lg px-4 py-3 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-2 text-xs text-slate-700">
+                    <CloudDownload className="w-4 h-4 text-[#0F766E]" />
+                    <span>
+                      <strong>{restoreSuccessNotice.title}</strong> ({restoreSuccessNotice.assetsCount} assets · {restoreSuccessNotice.contractorsCount} contractors)
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {restoreSuccessNotice.canUndo && undoImportState && (
+                      <button
+                        type="button"
+                        onClick={handleUndoImport}
+                        className="px-2.5 py-1 text-xs font-semibold text-[#0F766E] border border-[#E2E8F0] rounded-lg cursor-pointer"
+                      >
+                        Undo
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRestoreSuccessNotice(null);
+                        setUndoImportState(null);
+                      }}
+                      className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-                <p className="text-sm sm:text-base text-emerald-900 dark:text-emerald-200 font-bold mt-1 leading-snug">
-                  {createdSuccessNotice.asset.assetDescription} • {createdSuccessNotice.asset.building} ({createdSuccessNotice.asset.location})
-                </p>
-                <p className="text-xs sm:text-sm text-emerald-800 dark:text-emerald-300/90 font-semibold mt-1 leading-relaxed">
-                  Register refreshed: Active filters cleared and new record displayed &amp; highlighted at the top of the table below.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
-              <button
-                type="button"
-                id="banner-btn-view-passport"
-                onClick={() => setViewingPassportAsset(createdSuccessNotice.asset)}
-                className="px-4 py-2.5 text-xs sm:text-sm font-black text-emerald-950 dark:text-emerald-200 bg-emerald-100 dark:bg-emerald-900/70 hover:bg-emerald-200 dark:hover:bg-emerald-800/70 rounded-lg border-2 border-emerald-300 dark:border-emerald-700 uppercase tracking-wider transition-colors cursor-pointer shadow-xs"
-              >
-                Passport
-              </button>
-              <button
-                type="button"
-                id="banner-btn-print-qr"
-                onClick={() => setQrStickerAssets([createdSuccessNotice.asset])}
-                className="px-4 py-2.5 text-xs sm:text-sm font-black text-white bg-blue-900 hover:bg-blue-800 dark:bg-blue-700 dark:hover:bg-blue-600 rounded-lg uppercase tracking-wider transition-colors flex items-center gap-2 shadow-xs cursor-pointer"
-              >
-                <QrCode className="w-4 h-4" />
-                <span>Print QR</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCreatedSuccessNotice(null)}
-                className="text-emerald-700 dark:text-emerald-400 hover:text-emerald-950 dark:hover:text-emerald-200 p-2 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer ml-1"
-                title="Dismiss notice"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Cloned Notification Banner */}
-        {cloneSuccessNotice && (
-          <div 
-            id="clone-success-alert"
-            className="mb-5 bg-emerald-50/95 dark:bg-emerald-950/50 border-2 border-emerald-400 dark:border-emerald-700 rounded-xl p-4 sm:p-5 flex items-center justify-between gap-4 shadow-md animate-fadeIn"
-          >
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-emerald-600 text-white font-bold shadow-2xs">
-                <Check className="w-5 h-5 stroke-[2.5]" />
-              </div>
-              <div>
-                <p className="text-sm sm:text-base font-black text-emerald-950 dark:text-emerald-200 uppercase tracking-wide">
-                  Cloned {cloneSuccessNotice.count} {cloneSuccessNotice.count === 1 ? 'Asset' : 'Assets'} Successfully
-                </p>
-                <p className="text-xs sm:text-sm text-emerald-800 dark:text-emerald-300/90 font-semibold mt-0.5">
-                  {cloneSuccessNotice.count === 1
-                    ? `New record ${cloneSuccessNotice.firstCode} merged into the register and highlighted below.`
-                    : `${cloneSuccessNotice.count} new records merged into the register and highlighted below.`}
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={() => setCloneSuccessNotice(null)}
-              className="text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-200 p-2 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors cursor-pointer"
-              title="Dismiss notice"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        )}
-
-        {/* Database Restore Success Banner */}
-        {restoreSuccessNotice && (
-          <div 
-            id="restore-success-alert"
-            className="mb-5 bg-sky-50/95 dark:bg-sky-950/50 border-2 border-sky-400 dark:border-sky-700 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-md animate-fadeIn"
-          >
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-sky-700 text-white font-bold shadow-2xs shrink-0">
-                <CloudDownload className="w-5 h-5 stroke-[2.5]" />
-              </div>
-              <div>
-                <p className="text-sm sm:text-base font-black text-sky-950 dark:text-sky-200 uppercase tracking-wide">
-                  {restoreSuccessNotice.title}
-                </p>
-                <p className="text-xs sm:text-sm text-sky-900 dark:text-sky-300 font-semibold mt-0.5">
-                  Source: <span className="font-mono font-bold text-sky-950 dark:text-sky-100">{restoreSuccessNotice.source}</span> &bull; {restoreSuccessNotice.assetsCount} Assets &bull; {restoreSuccessNotice.contractorsCount} Contractors
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-              {restoreSuccessNotice.canUndo && undoImportState && (
-                <button
-                  type="button"
-                  id="btn-undo-import"
-                  onClick={handleUndoImport}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-black tracking-wider text-sky-950 dark:text-sky-200 bg-white dark:bg-slate-900 hover:bg-sky-100 dark:hover:bg-sky-900/60 border-2 border-sky-400 dark:border-sky-700 hover:border-sky-500 rounded-lg shadow-xs transition-all uppercase cursor-pointer"
-                  title="Undo this import and revert to previous register state"
-                >
-                  <RotateCcw className="w-4 h-4 text-sky-800 dark:text-sky-400" />
-                  <span>Undo</span>
-                </button>
               )}
 
-              <button
-                type="button"
-                id="btn-dismiss-restore-notice"
-                onClick={() => {
-                  setRestoreSuccessNotice(null);
-                  setUndoImportState(null);
-                }}
-                className="text-sky-700 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-200 p-2 rounded-lg hover:bg-sky-100 dark:hover:bg-sky-900/60 transition-colors cursor-pointer"
-                title="Dismiss notice"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* PPM Schedule Deletion Success Banner */}
-        {ppmDeleteSuccessNotice && (
-          <div 
-            id="ppm-delete-success-alert"
-            className="mb-5 bg-rose-50/95 dark:bg-rose-950/50 border-2 border-rose-400 dark:border-rose-700 rounded-xl p-4 sm:p-5 flex items-center justify-between gap-4 shadow-md animate-fadeIn"
-          >
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-rose-700 text-white font-bold shadow-2xs">
-                <Trash2 className="w-5 h-5 stroke-[2.5]" />
-              </div>
-              <div>
-                <p className="text-sm sm:text-base font-black text-rose-950 dark:text-rose-200 uppercase tracking-wide">
-                  Existing PPM Schedule Cleared Successfully
-                </p>
-                <p className="text-xs sm:text-sm text-rose-900 dark:text-rose-300 font-semibold mt-0.5">
-                  Cleared Next Service Dates for <span className="font-mono font-bold text-rose-950 dark:text-rose-100">{ppmDeleteSuccessNotice.count}</span> Assets ({ppmDeleteSuccessNotice.scope} scope{ppmDeleteSuccessNotice.resetFrequency ? ' • Frequencies reset to None' : ''}). Scheduled maintenance dates have been reset.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => {
-                  setActiveView('table');
-                  setPpmDeleteSuccessNotice(null);
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-rose-800 hover:bg-rose-900 dark:bg-rose-700 dark:hover:bg-rose-600 rounded-lg shadow-2xs transition cursor-pointer"
-              >
-                <span>View Asset Register</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={() => setPpmDeleteSuccessNotice(null)}
-                className="text-rose-700 dark:text-rose-400 hover:text-rose-900 dark:hover:text-rose-200 p-2 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-900/60 transition-colors cursor-pointer"
-                title="Dismiss notice"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* PPM Schedule Import Success Banner */}
-        {ppmImportSuccessNotice && (
-          <div 
-            id="ppm-import-success-alert"
-            className="mb-5 bg-rose-50/95 dark:bg-rose-950/50 border-2 border-rose-400 dark:border-rose-700 rounded-xl p-4 sm:p-5 flex items-center justify-between gap-4 shadow-md animate-fadeIn"
-          >
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-rose-800 text-white font-bold shadow-2xs">
-                <CalendarRange className="w-5 h-5 stroke-[2.5]" />
-              </div>
-              <div>
-                <p className="text-sm sm:text-base font-black text-rose-950 dark:text-rose-200 uppercase tracking-wide">
-                  PPM Schedule Ingested Successfully
-                </p>
-                <p className="text-xs sm:text-sm text-rose-900 dark:text-rose-300 font-semibold mt-0.5">
-                  File: <span className="font-mono font-bold text-rose-950 dark:text-rose-100">{ppmImportSuccessNotice.fileName}</span> &bull; {ppmImportSuccessNotice.updatedCount} Schedules Updated &bull; {ppmImportSuccessNotice.matchedCount} Matched Assets{ppmImportSuccessNotice.createdCount > 0 ? ` &bull; ${ppmImportSuccessNotice.createdCount} New Assets Created` : ''}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {undoImportState && undoImportState.type === 'ppm' && (
-                <button
-                  type="button"
-                  id="btn-undo-ppm-import"
-                  onClick={handleUndoImport}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-black tracking-wider text-rose-950 dark:text-rose-200 bg-white dark:bg-slate-900 hover:bg-rose-100 dark:hover:bg-rose-900/60 border-2 border-rose-400 dark:border-rose-700 rounded-lg shadow-2xs transition-all uppercase cursor-pointer"
-                  title="Undo PPM schedule import"
+              {ppmDeleteSuccessNotice && (
+                <div
+                  id="ppm-delete-success-alert"
+                  className="bg-white border border-[#E2E8F0] border-l-4 border-l-[#D97706] rounded-lg px-4 py-3 flex items-center justify-between gap-3"
                 >
-                  <RotateCcw className="w-3.5 h-3.5 text-rose-800 dark:text-rose-400" />
-                  <span>Undo</span>
-                </button>
+                  <span className="text-xs text-slate-700">
+                    Cleared PPM schedules for <strong className="font-mono">{ppmDeleteSuccessNotice.count}</strong> assets ({ppmDeleteSuccessNotice.scope}).
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPpmDeleteSuccessNotice(null)}
+                    className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               )}
-              <button
-                onClick={() => {
-                  setActiveView('table');
-                  setPpmImportSuccessNotice(null);
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-rose-800 hover:bg-rose-900 dark:bg-rose-700 dark:hover:bg-rose-600 rounded-lg shadow-2xs transition cursor-pointer"
-              >
-                <span>View Asset Register</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={() => {
-                  setPpmImportSuccessNotice(null);
-                  setUndoImportState(null);
-                }}
-                className="text-rose-700 dark:text-rose-400 hover:text-rose-900 dark:hover:text-rose-200 p-2 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-900/60 transition-colors cursor-pointer"
-                title="Dismiss notice"
-              >
-                <X className="w-5 h-5" />
-              </button>
+
+              {ppmImportSuccessNotice && (
+                <div
+                  id="ppm-import-success-alert"
+                  className="bg-white border border-[#E2E8F0] border-l-4 border-l-[#059669] rounded-lg px-4 py-3 flex items-center justify-between gap-3"
+                >
+                  <span className="text-xs text-slate-700">
+                    Imported <strong className="font-mono">{ppmImportSuccessNotice.fileName}</strong> — {ppmImportSuccessNotice.updatedCount} updated, {ppmImportSuccessNotice.matchedCount} matched.
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {undoImportState && undoImportState.type === 'ppm' && (
+                      <button
+                        type="button"
+                        onClick={handleUndoImport}
+                        className="px-2.5 py-1 text-xs font-semibold text-slate-700 border border-[#E2E8F0] rounded-lg cursor-pointer"
+                      >
+                        Undo
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPpmImportSuccessNotice(null);
+                        setUndoImportState(null);
+                      }}
+                      className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <OverdueAlertBanner
+                overdueAssets={overdueAssets}
+                onFilterOverdue={handleFilterOverdueFromBanner}
+                onViewSchedule={handleViewScheduleFromBanner}
+              />
+
+              <FilterToolbar
+                key={`filter-toolbar-${activeCompanyId}`}
+                filters={filters}
+                onFilterChange={setFilters}
+                onResetFilters={handleResetAssetFilters}
+                buildings={buildings}
+                systems={systems}
+                totalFiltered={filteredAssets.length}
+                totalAssets={assets.length}
+                unassignedCount={unassignedCount}
+                onOpenNewAsset={handleOpenNewAssetModal}
+                contractors={contractors}
+                assets={assets}
+              />
+
+              <AssetTable
+                key={`asset-table-${activeCompanyId}`}
+                assets={filteredAssets}
+                selectedIds={selectedIds}
+                totalAssetsCount={assets.length}
+                onToggleSelect={handleToggleSelect}
+                onToggleSelectAll={handleToggleSelectAll}
+                onEditAsset={handleEditAssetFromTable}
+                onQuickUpdatePPM={handleQuickUpdatePPM}
+                onDeleteAsset={handleDeleteAsset}
+                onOpenBatchEdit={handleOpenBatchEditModal}
+                onBatchDelete={handleOpenBatchDeleteModal}
+                onClearSelection={handleClearAssetSelection}
+                onAutoAssignSFG20={handleAutoAssignSFG20}
+                onOpenQRSticker={handleOpenSingleQrSticker}
+                onOpenBatchQRStickers={handleOpenBatchQrStickers}
+                onOpenPassport={handleOpenAssetInDrawer}
+                onOpenNewAsset={handleOpenNewAssetModal}
+                onOpenUpload={handleOpenUploadModal}
+                onResetToDefault={handleConfirmReset}
+                onCloneAssets={handleOpenCloneAssets}
+                newlyCreatedAssetId={newlyCreatedAssetId}
+                callouts={linkedCallouts}
+                onOpenCalloutModal={(c) => setDrawerSelection({ kind: 'callout', calloutId: c.id })}
+                onOpenAssetMaintenanceLog={handleOpenAssetMaintenanceLog}
+                onCompletePpm={handleOpenSinglePpmComplete}
+                onCompleteSelectedPpms={handleCompleteTableSelectedPpms}
+              />
             </div>
-          </div>
-        )}
-        
-        {/* Overdue Compliance Alert Banner (>5 Overdue Assets) */}
-        <OverdueAlertBanner
-          overdueAssets={overdueAssets}
-          onFilterOverdue={handleFilterOverdueFromBanner}
-          onViewSchedule={handleViewScheduleFromBanner}
-        />
-
-        {/* View Switcher: Register Table vs Estate Compliance & Risk Intelligence */}
-        {activeView === 'table' ? (
-          <>
-            {/* Filter Toolbar */}
-            <FilterToolbar
-              key={`filter-toolbar-${activeCompanyId}`}
-              filters={filters}
-              onFilterChange={setFilters}
-              onResetFilters={handleResetAssetFilters}
-              buildings={buildings}
-              systems={systems}
-              totalFiltered={filteredAssets.length}
-              totalAssets={assets.length}
-              unassignedCount={unassignedCount}
-              onOpenNewAsset={handleOpenNewAssetModal}
-              contractors={contractors}
-              assets={assets}
+          ) : (
+            <WorkspaceSettingsView
+              key={`settings-${activeCompanyId}-${settingsInitialSubTab}`}
+              initialTab={settingsInitialSubTab}
+              isSuperAdmin={Boolean(!isDemoMode && user && isSuperAdmin)}
+              activeCompanyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
+              onOpenSyncModal={handleOpenCloudSyncModal}
+              onOpenEngineerMobile={() => setIsEngineerMobileOpen(true)}
+              onOpenUserGuide={handleOpenUserGuideModal}
+              onOpenFrameworkGuide={handleOpenFrameworkGuideModal}
+              onResetDemoWorkspace={isDemoMode ? handleResetDemoSandbox : undefined}
+              renderUsersView={() => (
+                <UserManagementView
+                  currentUser={user}
+                  isAdmin={isAdmin || isDemoMode}
+                  isSuperAdmin={Boolean(!isDemoMode && isSuperAdmin)}
+                  activeCompany={activeCompany}
+                  teamMembers={teamMembers}
+                  onAddUser={handleAddTeamMember}
+                  onRemoveUser={handleRemoveTeamMember}
+                  onUpdateUserRole={handleUpdateTeamMemberRole}
+                  onRestoreDefaults={
+                    activeCompanyId === DEFAULT_COMPANY_ID ? handleRestoreDefaultTeamMembers : undefined
+                  }
+                />
+              )}
+              renderCompaniesView={() => (
+                <CompaniesManagementView
+                  isSuperAdmin={Boolean(user && isSuperAdmin)}
+                  companies={companies}
+                  activeCompanyId={activeCompanyId}
+                  onSwitchCompany={(companyId) => handleSwitchCompany(companyId, true)}
+                  onCreateCompany={handleCreateCompany}
+                  onUpdateCompany={handleUpdateCompany}
+                  onDeleteCompany={handleDeleteCompany}
+                  onSeedDemoCompanies={handleSeedDemoCompanies}
+                  onProvisionPinUsers={handleProvisionPinUsers}
+                  provisionedPinUsers={provisionedPinUsers}
+                />
+              )}
+              renderChangeLogView={() => (
+                <ChangeLogView
+                  sessionChanges={sessionChanges}
+                  assets={assets}
+                  onClearLog={() => {
+                    if (!requireAuth('clear the shared Estates CAFM Change Log')) return;
+                    clearSessionChanges();
+                    setSessionChanges([]);
+                    clearChangeLogsFromCloud()
+                      .then(() => setCloudChangeLogsCount(0))
+                      .catch((err) => console.warn('Could not clear cloud change logs:', err));
+                  }}
+                  onViewAsset={(assetCode) => {
+                    const matched = assets.find(
+                      (a) => a.assetCode.toLowerCase() === assetCode.toLowerCase()
+                    );
+                    if (matched) {
+                      setDrawerSelection({ kind: 'asset', assetId: matched.id });
+                    } else {
+                      setFilters({ ...INITIAL_FILTERS, searchQuery: assetCode });
+                      setActiveView('table');
+                    }
+                  }}
+                  currentUser={currentIdentity}
+                  teamMembers={teamMembers}
+                />
+              )}
+              renderRiskView={() => (
+                <SummaryCards
+                  key={`summary-${activeCompanyId}`}
+                  stats={summaryStats}
+                  assets={assets}
+                  buildings={buildings}
+                  currentSFGFilter={filters.sfg20Tier}
+                  onFilterSFG={handleFilterSFGFromSummary}
+                  currentGroupFilter={filters.assetGroupFilter}
+                  onFilterGroup={handleFilterGroupFromSummary}
+                  currentDueFilter={filters.ppmDueStatus}
+                  onFilterDue={handleFilterDueFromSummary}
+                  currentBuildingFilter={filters.building}
+                  currentBSRIAFilter={filters.bsriaRisk}
+                  onFilterBuilding={handleFilterBuildingFromSummary}
+                  onFilterBSRIA={handleFilterBSRIAFromSummary}
+                  onFilterBuildingAndRisk={handleFilterBuildingAndRiskFromSummary}
+                  activeView="risk-intelligence"
+                  onNavigateToRegister={handleNavigateToRegister}
+                />
+              )}
+              renderMyJobsView={() => (
+                <PersonalJobTrackerView
+                  key={`my-jobs-${activeCompanyId}`}
+                  jobs={personalJobs}
+                  assets={assets}
+                  currentUserDisplayName={currentUserDisplayName}
+                  onOpenNewJob={handleOpenNewPersonalJob}
+                  onOpenEditJob={handleOpenEditPersonalJob}
+                  onMoveJobStage={handleMovePersonalJobStage}
+                  onDeleteJob={handleDeletePersonalJob}
+                  onOpenLinkedAsset={handleOpenPersonalJobLinkedAsset}
+                  onAddExampleJobs={handleAddExamplePersonalJobs}
+                />
+              )}
+              renderDataHubView={() => (
+                <DataHubView
+                  key={`data-hub-${activeCompanyId}-${dataHubInitialTab}`}
+                  activeCompanyName={activeCompanyDisplayName}
+                  assets={assets}
+                  filteredAssets={filteredAssets}
+                  selectedIds={selectedIds}
+                  contractors={contractors}
+                  callouts={linkedCallouts}
+                  isDemoMode={isDemoMode}
+                  initialTab={dataHubInitialTab}
+                  onOpenAssetImport={handleOpenUploadModal}
+                  onOpenPpmScheduleImport={handleOpenPpmScheduleImportModal}
+                  onOpenContractorImport={handleOpenContractorImportModal}
+                  onExportAssetsScoped={handleExportAssetsScoped}
+                  onExportCompliancePack={handleExportCompliancePack}
+                  onExportContractors={handleExportContractors}
+                  onExportCallouts={handleExportCallouts}
+                  onOpenQRStickerSheet={handleOpenQRStickerSheet}
+                  onOpenCloudSync={handleOpenCloudSyncModal}
+                  onNavigateToRegister={handleNavigateToRegister}
+                />
+              )}
             />
-
-            {/* Interactive Data Table */}
-            <AssetTable
-              key={`asset-table-${activeCompanyId}`}
-              assets={filteredAssets}
-              selectedIds={selectedIds}
-              totalAssetsCount={assets.length}
-              onToggleSelect={handleToggleSelect}
-              onToggleSelectAll={handleToggleSelectAll}
-              onEditAsset={handleEditAssetFromTable}
-              onQuickUpdatePPM={handleQuickUpdatePPM}
-              onDeleteAsset={handleDeleteAsset}
-              onOpenBatchEdit={handleOpenBatchEditModal}
-              onBatchDelete={handleOpenBatchDeleteModal}
-              onClearSelection={handleClearAssetSelection}
-              onAutoAssignSFG20={handleAutoAssignSFG20}
-              onOpenQRSticker={handleOpenSingleQrSticker}
-              onOpenBatchQRStickers={handleOpenBatchQrStickers}
-              onOpenPassport={handleOpenAssetPassport}
-              onOpenNewAsset={handleOpenNewAssetModal}
-              onOpenUpload={handleOpenUploadModal}
-              onResetToDefault={handleConfirmReset}
-              onCloneAssets={handleOpenCloneAssets}
-              newlyCreatedAssetId={newlyCreatedAssetId}
-              callouts={linkedCallouts}
-              onOpenCalloutModal={handleOpenCalloutDetail}
-              onOpenAssetMaintenanceLog={handleOpenAssetMaintenanceLog}
-              onCompletePpm={handleOpenSinglePpmComplete}
-              onCompleteSelectedPpms={handleCompleteTableSelectedPpms}
-            />
-          </>
-        ) : (
-          <>
-            <SummaryCards
-              key={`summary-${activeCompanyId}`}
-              stats={summaryStats}
-              assets={assets}
-              buildings={buildings}
-              currentSFGFilter={filters.sfg20Tier}
-              onFilterSFG={handleFilterSFGFromSummary}
-              currentGroupFilter={filters.assetGroupFilter}
-              onFilterGroup={handleFilterGroupFromSummary}
-              currentDueFilter={filters.ppmDueStatus}
-              onFilterDue={handleFilterDueFromSummary}
-              currentBuildingFilter={filters.building}
-              currentBSRIAFilter={filters.bsriaRisk}
-              onFilterBuilding={handleFilterBuildingFromSummary}
-              onFilterBSRIA={handleFilterBSRIAFromSummary}
-              onFilterBuildingAndRisk={handleFilterBuildingAndRiskFromSummary}
-              activeView={activeView}
-              onNavigateToRegister={handleNavigateToRegister}
-            />
-          </>
-        )}
-    </>
-  )}
+          )}
         </Suspense>
+      </WorkspaceShell>
 
-      </main>
+      {/* Master-Detail Slide-Over Drawer (520px Desktop, 100% Mobile) */}
+      <MasterDetailDrawer
+        selection={drawerSelection}
+        onClose={() => setDrawerSelection(null)}
+        reactiveJobs={effectiveReactiveJobs}
+        callouts={linkedCallouts}
+        assets={assets}
+        contractors={contractors}
+        purchaseOrders={purchaseOrders}
+        teamMembers={teamMembers}
+        currentActor={currentEngineerActor}
+        canManageJobs={canManageJobs}
+        onAssignJob={handleAssignReactiveJob}
+        onStartJob={handleStartReactiveJob}
+        onPauseJob={handlePauseReactiveJob}
+        onResumeJob={handleResumeReactiveJob}
+        onAddJobNote={handleAddReactiveJobNote}
+        onCompleteJob={handleCompleteReactiveJob}
+        onReopenJob={handleReopenReactiveJob}
+        onDeleteJob={canManageJobs || isAdmin ? handleDeleteReactiveJob : undefined}
+        onOpenUpdateCallout={(c) => setCalloutToUpdate(c)}
+        onEditAsset={handleEditAssetFromTable}
+        onCompletePpmAsset={(asset, defaultPerformedBy, scheduledMonth) =>
+          handleOpenSinglePpmComplete(asset, defaultPerformedBy, scheduledMonth)
+        }
+        onOpenQRSticker={handleOpenSingleQrSticker}
+        onLogBreakdownForAsset={() => setIsQuickLogBreakdownOpen(true)}
+        onSelectAsset={(assetId) => setDrawerSelection({ kind: 'asset', assetId })}
+        onTransitionPo={handleTransitionPurchaseOrder}
+        onRaisePoForWorkOrder={() => {
+          setDrawerSelection(null);
+          setActiveView('po-tracker');
+        }}
+      />
 
-      {/* Footer - Enterprise CAFM Alignment */}
-      <footer className="bg-slate-900 text-white py-3.5 mt-auto text-xs font-medium border-t border-slate-800">
-        <div className="max-w-[1920px] w-full mx-auto px-3 sm:px-5 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] sm:text-xs">
-          <div className="flex items-center gap-2 flex-wrap">
-            <img
-              src={BRAND_ICON_SRC}
-              alt={BRAND_NAME}
-              className="w-5 h-5 rounded-sm object-contain bg-white p-0.5 shrink-0"
-            />
-            <span className="font-semibold text-white">
-              {isDemoMode
-                ? `${BRAND_NAME} · JAM College Sample Estate`
-                : `${BRAND_NAME} · ${activeCompany?.name || 'Estates Department'}`}
-            </span>
-          </div>
-          <div className="flex items-center gap-3 text-[11px] text-slate-300 font-medium">
-            <span>SFG20 &amp; BSRIA Aligned</span>
-            <span className="text-slate-600">·</span>
-            <FooterClock />
-            <span className="text-slate-600">·</span>
-            <span className={isDemoMode ? 'text-orange-300' : 'text-emerald-300'}>
-              {isDemoMode ? 'Interactive JAM College Sandbox · Resets on Exit' : 'Storage Synced'}
-            </span>
-          </div>
-        </div>
-      </footer>
+      {/* Global + Log Breakdown Modal triggered from Left Rail or Mobile FAB */}
+      {isQuickLogBreakdownOpen && (
+        <NewReactiveJobModal
+          isOpen={isQuickLogBreakdownOpen}
+          onClose={() => setIsQuickLogBreakdownOpen(false)}
+          tenantId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
+          tenantSlug={tenantBranding.tenantSlug}
+          sites={buildings}
+          assets={assets}
+          teamMembers={teamMembers}
+          currentActor={currentEngineerActor}
+          canAssignOthers={canManageJobs}
+          createdByName={currentUserDisplayName}
+          onCreateJob={async (input) => {
+            await handleCreateReactiveJob(input);
+            setIsQuickLogBreakdownOpen(false);
+          }}
+        />
+      )}
 
       {/* Modals (lazy-loaded on demand so inactive modal code never delays startup) */}
       <Suspense fallback={null}>
@@ -6200,6 +7011,7 @@ export default function App() {
             contractors={contractors}
             assets={assets}
             existingCallouts={linkedCallouts}
+            teamMembers={teamMembers}
             currentUser={currentIdentity}
             preselectedAssetId={preselectedAssetIdForCallout}
           />
@@ -6211,6 +7023,7 @@ export default function App() {
             onClose={() => setCalloutToUpdate(null)}
             callout={calloutToUpdate}
             onSave={handleSaveCallout}
+            teamMembers={teamMembers}
             currentUser={currentIdentity}
           />
         )}
@@ -6342,6 +7155,47 @@ export default function App() {
             onClose={() => setIsRequestAccessOpen(false)}
           />
         </>
+      )}
+
+      {/* Embedded Engineer Mobile Workbench Overlay */}
+      {isEngineerMobileOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950 overflow-y-auto">
+          <Suspense fallback={<ViewLoadingFallback />}>
+            <EngineerMobilePage
+              embeddedContext={{
+                activeCompany: activeCompany || {
+                  id: activeCompanyId,
+                  name: DEFAULT_COMPANY_NAME,
+                  code: DEFAULT_COMPANY_CODE,
+                  status: 'active',
+                  createdAt: new Date(0).toISOString(),
+                  createdBy: 'System',
+                },
+                currentActor: currentEngineerActor,
+                jobs: effectiveReactiveJobs,
+                isDemoMode,
+                onClaimAndStart: handleClaimAndStartReactiveJob,
+                onStartJob: handleStartReactiveJob,
+                onPauseJob: handlePauseReactiveJob,
+                onResumeJob: handleResumeReactiveJob,
+                onAddNote: handleAddReactiveJobNote,
+                onCompleteJob: handleCompleteReactiveJob,
+                onOpenAsset: (assetCodeOrId) => {
+                  const matched = assets.find(
+                    (a) =>
+                      a.id === assetCodeOrId ||
+                      a.assetCode.toLowerCase() === assetCodeOrId.toLowerCase()
+                  );
+                  if (matched) {
+                    setIsEngineerMobileOpen(false);
+                    setViewingPassportAsset(matched);
+                  }
+                },
+                onExitMobileMode: () => setIsEngineerMobileOpen(false),
+              }}
+            />
+          </Suspense>
+        </div>
       )}
 
     </div>

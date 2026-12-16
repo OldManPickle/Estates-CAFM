@@ -37,6 +37,11 @@ import { CalloutRecord, CalloutStatus, CalloutPriority, AssetItem, ContractorSup
 import { PublicReactiveReport, TenantBrandingSettings } from '../../types/tenantPortal';
 import { isUnassignedBuilding } from '../../utils/assetSystems';
 import { buildAssetLookupIndex, findAssetForCallout } from '../../utils/calloutAssetLink';
+import {
+  IN_HOUSE_CONTRACTOR_ID,
+  IN_HOUSE_CONTRACTOR_NAME,
+  isInHouseCallout,
+} from '../../utils/calloutStorage';
 import { MonthlyCalloutChart } from './MonthlyCalloutChart';
 import { QrPortalStudioView } from './QrPortalStudioView';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
@@ -246,7 +251,13 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
           }
         }
         if (selectedPriority !== 'all' && c.priority !== selectedPriority) return false;
-        if (selectedContractor !== 'all' && c.contractorId !== selectedContractor) return false;
+        if (selectedContractor !== 'all') {
+          if (selectedContractor === IN_HOUSE_CONTRACTOR_ID) {
+            if (!isInHouseCallout(c)) return false;
+          } else if (c.contractorId !== selectedContractor) {
+            return false;
+          }
+        }
 
         // Text search (early return if empty, otherwise search string fields)
         if (q) {
@@ -256,6 +267,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
             c.assetDescription.toLowerCase().includes(q) ||
             c.contractorName.toLowerCase().includes(q) ||
             c.defectDescription.toLowerCase().includes(q) ||
+            Boolean(c.assignedEngineerName?.toLowerCase().includes(q)) ||
             Boolean(c.attendingEngineerName?.toLowerCase().includes(q)) ||
             Boolean(c.location?.toLowerCase().includes(q)) ||
             Boolean(c.unresolvedReason?.toLowerCase().includes(q))
@@ -277,7 +289,9 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
       'Asset Description',
       'Building',
       'Location',
-      'Contractor',
+      'Assignment Type',
+      'Contractor / Team',
+      'Assigned Engineer',
       'Trade',
       'Contractor Phone',
       'Defect Description',
@@ -304,7 +318,9 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
       `"${c.assetDescription.replace(/"/g, '""')}"`,
       `"${c.building}"`,
       `"${(c.location || '').replace(/"/g, '""')}"`,
+      `"${isInHouseCallout(c) ? 'In-House Engineer Team' : 'External Contractor'}"`,
       `"${c.contractorName.replace(/"/g, '""')}"`,
+      `"${(c.assignedEngineerName || '').replace(/"/g, '""')}"`,
       `"${c.tradeCategory || ''}"`,
       `"${c.contractorPhone || ''}"`,
       `"${c.defectDescription.replace(/"/g, '""')}"`,
@@ -361,7 +377,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
               {subTab === 'qr-studio'
                 ? 'Customize your white-labeled public fault reporting page, copy company portal links, and print scannable location or asset QR stickers.'
-                : 'Track reactive contractor dispatch, on-site engineer attendance, diagnostic findings, ongoing unresolved parts orders, and job completion sign-offs.'}
+                : 'Track reactive contractor and in-house engineer dispatch, site attendance, diagnostic findings, ongoing parts orders, and completion sign-offs.'}
             </p>
           </div>
 
@@ -887,13 +903,14 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
             <option value="Routine">Routine</option>
           </select>
 
-          {/* Contractor Filter */}
+          {/* Contractor / Team Filter */}
           <select
             value={selectedContractor}
             onChange={(e) => setSelectedContractor(e.target.value)}
-            className="px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200 font-medium focus:ring-2 focus:ring-blue-500 focus:outline-hidden max-w-[160px]"
+            className="px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200 font-medium focus:ring-2 focus:ring-blue-500 focus:outline-hidden max-w-[180px]"
           >
-            <option value="all">All Contractors</option>
+            <option value="all">All Assignees</option>
+            <option value={IN_HOUSE_CONTRACTOR_ID}>{IN_HOUSE_CONTRACTOR_NAME}</option>
             {contractors.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.companyName}
@@ -1041,7 +1058,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                   <th className="py-3 px-3">Priority</th>
                   <th className="py-3 px-3.5">Asset Code & Description</th>
                   <th className="py-3 px-3">Building & Location</th>
-                  <th className="py-3 px-3.5">Contractor</th>
+                  <th className="py-3 px-3.5">Contractor / Team</th>
                   <th className="py-3 px-3.5">Defect Summary</th>
                   <th className="py-3 px-3">Status Notes / Progress</th>
                   <th className="py-3 px-3 text-right">Actions</th>
@@ -1163,15 +1180,33 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                         </span>
                       </td>
 
-                      {/* Contractor & Trade */}
+                      {/* Contractor / In-House Team & Trade */}
                       <td className="py-3 px-3.5 whitespace-nowrap">
-                        <span className="text-slate-900 dark:text-white font-semibold block truncate max-w-[170px]" title={callout.contractorName}>
-                          {callout.contractorName}
-                        </span>
-                        {callout.tradeCategory && (
-                          <span className="text-[10px] text-slate-500 font-mono">
-                            {callout.tradeCategory}
-                          </span>
+                        {isInHouseCallout(callout) ? (
+                          <>
+                            <span
+                              className="text-teal-700 dark:text-teal-300 font-bold block truncate max-w-[180px]"
+                              title={callout.contractorName}
+                            >
+                              {callout.contractorName}
+                            </span>
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate max-w-[180px]">
+                              {callout.assignedEngineerName
+                                ? `Eng: ${callout.assignedEngineerName}`
+                                : callout.tradeCategory || 'Internal Estates Team'}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="text-slate-900 dark:text-white font-semibold block truncate max-w-[170px]" title={callout.contractorName}>
+                              {callout.contractorName}
+                            </span>
+                            {callout.tradeCategory && (
+                              <span className="text-[10px] text-slate-500 font-mono">
+                                {callout.tradeCategory}
+                              </span>
+                            )}
+                          </>
                         )}
                       </td>
 
@@ -1434,16 +1469,30 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                 {/* Right Section: Contractor Details & Action Buttons */}
                 <div className="lg:w-72 shrink-0 bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 flex flex-col justify-between space-y-3">
                   <div>
-                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
-                      Assigned Contractor
+                    <span
+                      className={`text-[10px] font-black uppercase tracking-wider block mb-1 ${
+                        isInHouseCallout(callout)
+                          ? 'text-teal-700 dark:text-teal-400'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {isInHouseCallout(callout) ? 'In-House Engineer Team' : 'Assigned Contractor'}
                     </span>
                     <h4 className="text-xs font-bold text-slate-900 dark:text-white">
                       {callout.contractorName}
                     </h4>
-                    {callout.contractorPhone && (
-                      <p className="text-xs font-bold text-blue-600 dark:text-blue-400 mt-0.5">
-                        Tel: {callout.contractorPhone}
-                      </p>
+                    {isInHouseCallout(callout) ? (
+                      callout.assignedEngineerName && (
+                        <p className="text-xs font-semibold text-teal-700 dark:text-teal-300 mt-0.5">
+                          Assigned: {callout.assignedEngineerName}
+                        </p>
+                      )
+                    ) : (
+                      callout.contractorPhone && (
+                        <p className="text-xs font-bold text-blue-600 dark:text-blue-400 mt-0.5">
+                          Tel: {callout.contractorPhone}
+                        </p>
+                      )
                     )}
                     {callout.tradeCategory && (
                       <span className="inline-block mt-1 text-[10px] font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-700 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-600">
@@ -1571,8 +1620,13 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                   <span className="text-slate-900 dark:text-slate-100 text-right">{calloutToDelete.assetCode} — {calloutToDelete.assetDescription}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-500 dark:text-slate-400 uppercase text-[10px]">Contractor:</span>
-                  <span className="text-slate-700 dark:text-slate-300">{calloutToDelete.contractorName}</span>
+                  <span className="text-slate-500 dark:text-slate-400 uppercase text-[10px]">
+                    {isInHouseCallout(calloutToDelete) ? 'Assigned Team:' : 'Contractor:'}
+                  </span>
+                  <span className="text-slate-700 dark:text-slate-300">
+                    {calloutToDelete.contractorName}
+                    {calloutToDelete.assignedEngineerName ? ` (${calloutToDelete.assignedEngineerName})` : ''}
+                  </span>
                 </div>
               </div>
 

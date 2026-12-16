@@ -22,6 +22,8 @@ import {
   type JamDemoShowcasePayload,
 } from '../services/jamDemoShowcaseService';
 import { reconcileCalloutsWithAssets } from '../utils/calloutAssetLink';
+import { ReactiveBreakdownJob } from '../types/reactiveJob';
+import { createSeedReactiveJobsForCompany } from '../services/reactiveJobsService';
 
 export const DEMO_USER_ID = 'demo-visitor-jam-college';
 export const DEMO_USER_DISPLAY_NAME = 'Estates Director (JAM College Tour)';
@@ -42,6 +44,7 @@ export type DemoTourTargetView =
   | 'ppm-schedule'
   | 'risk-intelligence'
   | 'contractors'
+  | 'reactive'
   | 'callouts'
   | 'my-jobs'
   | 'changelog';
@@ -59,6 +62,8 @@ export type DemoTourTryActionId =
   | 'export-ppm-schedule'
   | 'download-compliance-pdf'
   | 'open-emergency-directory'
+  | 'open-reactive-popout'
+  | 'open-engineer-mobile'
   | 'open-sample-callout'
   | 'open-new-callout'
   | 'open-new-personal-job'
@@ -242,13 +247,45 @@ export const DEMO_TOUR_STEPS: DemoTourStep[] = [
     tryActionId: 'open-emergency-directory',
   },
   {
-    id: 'callouts',
+    id: 'reactive',
     stepNumber: '06',
+    shortLabel: 'Reactive',
+    title: 'Reactive Breakdowns, Pop-Out Reporting & Engineer Mobile',
+    targetView: 'reactive',
+    viewLabel: 'Reactive & Breakdowns',
+    goal: 'Let customers and staff log breakdowns from a branded pop-out form or QR sticker—choosing Type of Breakdown and Priority—then manage every job through Reported → Ongoing → Completed with live engineer timers.',
+    highlights: [
+      {
+        label: 'Pop-Out Customer & Staff Breakdown Page',
+        detail: 'Open the dedicated pop-out reporting page or scan a company QR code to choose Customer/Staff role, Type of Breakdown, and Priority (P1 Emergency, P2 Urgent, P3 Routine)—new jobs land straight in Reported.',
+      },
+      {
+        label: 'Reported → Ongoing → Completed Board',
+        detail: 'Inspect 12 live JAM College breakdowns across Reported, Ongoing (active & paused), and Completed, filtering instantly by urgency or assigned engineer.',
+      },
+      {
+        label: 'Manager Dispatch & Engineer Self-Claim',
+        detail: 'Managers can assign reactive jobs to themselves or any company engineer, while field engineers can claim open queue jobs in one tap.',
+      },
+      {
+        label: 'Installable Engineer Mobile App & Live Timers',
+        detail: 'Engineers save their mobile view to their phone home screen to start jobs with a live stopwatch, pause with a reason, log timestamped notes, and complete repairs on site.',
+      },
+    ],
+    outcome: 'Turns ad-hoc breakdown emails and phone calls into a tracked Reported → Ongoing → Completed dispatch workflow with full labour timing.',
+    tryActionLabel: 'Open Pop-Out Breakdown Page',
+    tryActionId: 'open-reactive-popout',
+    secondaryTryActionLabel: 'Launch Engineer Mobile App',
+    secondaryTryActionId: 'open-engineer-mobile',
+  },
+  {
+    id: 'callouts',
+    stepNumber: '07',
     shortLabel: 'Callouts',
-    title: 'Reactive Callouts & Asset Maintenance History',
+    title: 'Contractor Callouts & Asset Maintenance History',
     targetView: 'callouts',
     viewLabel: 'Callouts & Asset History',
-    goal: 'Track every reactive breakdown from dispatch to closure—every callout connects directly to its equipment asset code and feeds straight into that asset’s Maintenance History & Completion Log.',
+    goal: 'Track every specialist contractor callout from dispatch to closure—every callout connects directly to its equipment asset code and feeds straight into that asset’s Maintenance History & Completion Log.',
     highlights: [
       {
         label: 'Click Any Asset Code to Open Its Card',
@@ -264,10 +301,10 @@ export const DEMO_TOUR_STEPS: DemoTourStep[] = [
       },
       {
         label: 'Log Live Test Callouts Linked to Plant',
-        detail: 'Try logging a test reactive callout right now—select a JAM College asset and contractor and see it appear in both the Callout Log and Asset Maintenance History.',
+        detail: 'Try logging a test contractor callout right now—select a JAM College asset and contractor and see it appear in both the Callout Log and Asset Maintenance History.',
       },
     ],
-    outcome: 'Unifies planned PPM completions and reactive callouts into one unbroken per-asset audit trail with zero shift-handover gaps.',
+    outcome: 'Unifies planned PPM completions and specialist callouts into one unbroken per-asset audit trail with zero shift-handover gaps.',
     tryActionLabel: 'Open Asset Maintenance History',
     tryActionId: 'open-sample-asset-history',
     secondaryTryActionLabel: 'Try Logging a Test Callout',
@@ -275,7 +312,7 @@ export const DEMO_TOUR_STEPS: DemoTourStep[] = [
   },
   {
     id: 'my-jobs',
-    stepNumber: '07',
+    stepNumber: '08',
     shortLabel: 'My Jobs',
     title: 'My Jobs 4-Stage Visual Kanban Board',
     targetView: 'my-jobs',
@@ -305,7 +342,7 @@ export const DEMO_TOUR_STEPS: DemoTourStep[] = [
   },
   {
     id: 'changelog',
-    stepNumber: '08',
+    stepNumber: '09',
     shortLabel: 'Audit',
     title: 'Audit Trail, SFG20 Standards & SOP Governance',
     targetView: 'changelog',
@@ -322,11 +359,11 @@ export const DEMO_TOUR_STEPS: DemoTourStep[] = [
       },
       {
         label: 'Interactive Estates SOP User Guide',
-        detail: 'Onboard new engineers in minutes with structured workflows covering registers, PPM sign-off, callouts, and exports.',
+        detail: 'Onboard new engineers in minutes with structured workflows covering registers, PPM sign-off, reactive dispatch, callouts, and exports.',
       },
       {
         label: 'Multi-Company Isolation, PIN Login & Backups',
-        detail: 'Production workspaces include isolated company databases, Google + 6-digit staff PIN sign-in, role permissions, and point-in-time cloud backups.',
+        detail: 'Production workspaces include isolated company databases, Google + 6-digit staff PIN sign-in, Admin/Manager/Engineer/Standard roles, and point-in-time cloud backups.',
       },
     ],
     outcome: 'Everything required to run an audit-proof estates department in one unified platform.',
@@ -341,6 +378,7 @@ export interface GoodenoughDemoBundle {
   assets: AssetItem[];
   contractors: ContractorSupplier[];
   callouts: CalloutRecord[];
+  reactiveJobs: ReactiveBreakdownJob[];
   personalJobs: PersonalJob[];
   changeLogs: SessionChangeLogEntry[];
 }
@@ -567,6 +605,8 @@ export interface DemoPreviewCounts {
   contractors: number;
   callouts: number;
   activeCallouts: number;
+  reactiveJobs: number;
+  openReactiveJobs: number;
   personalJobs: number;
 }
 
@@ -586,6 +626,8 @@ export function computeDemoPreviewCounts(bundle: GoodenoughDemoBundle): DemoPrev
     contractors: bundle.contractors.length,
     callouts: bundle.callouts.length,
     activeCallouts: bundle.callouts.filter((c) => c.status === 'active').length,
+    reactiveJobs: bundle.reactiveJobs.length,
+    openReactiveJobs: bundle.reactiveJobs.filter((j) => j.status !== 'completed').length,
     personalJobs: bundle.personalJobs.length,
   };
 }
@@ -705,10 +747,27 @@ export function buildGoodenoughDemoBundle(
   // private staff My Jobs are never exposed in public demo mode)
   const personalJobs = buildCuratedGoodenoughDemoJobs(assets);
 
+  // 6. Reactive Breakdown Jobs (12 varied jobs across Reported, Ongoing active/paused, Completed)
+  const demoSites = Array.from(
+    new Set(
+      assets
+        .filter((a) => !a.isVirtualParent)
+        .map((a) => (a.building || '').trim())
+        .filter((b) => Boolean(b) && b.toLowerCase() !== 'unassigned')
+    )
+  );
+  const reactiveJobs = createSeedReactiveJobsForCompany(
+    DEMO_COMPANY_RECORD.id,
+    'jam-college',
+    demoSites,
+    assets
+  );
+
   return {
     assets,
     contractors,
     callouts,
+    reactiveJobs,
     personalJobs,
     changeLogs,
   };

@@ -22,7 +22,7 @@ import {
   fetchTeamMembersFromCloud,
 } from '../../firebase';
 import { CompanyCodeLookup, ManagedTeamMember } from '../../types';
-import { DEFAULT_MANAGED_TEAM_MEMBERS } from '../../utils/userAuth';
+import { DEFAULT_MANAGED_TEAM_MEMBERS, formatCompanyMemberRoleLabel } from '../../utils/userAuth';
 import {
   DEFAULT_COMPANY_ID,
   DEFAULT_COMPANY_CODE,
@@ -745,14 +745,16 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
                       ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800'
                       : selectedMember?.role === 'company_admin'
                       ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
+                      : selectedMember?.role === 'manager'
+                      ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border-indigo-300 dark:border-indigo-800'
+                      : selectedMember?.role === 'engineer'
+                      ? 'bg-teal-100 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border-teal-300 dark:border-teal-800'
                       : 'bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800'
                   }`}
                 >
                   {isFirstTime
                     ? 'First-Time Setup'
-                    : selectedMember?.role === 'company_admin'
-                    ? 'Company Admin'
-                    : 'Standard User'}
+                    : formatCompanyMemberRoleLabel(selectedMember?.role || 'standard')}
                 </span>
               </div>
 
@@ -790,8 +792,7 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
                     >
                       {activeMembers.map((member) => (
                         <option key={member.username} value={member.username}>
-                          {member.name}
-                          {member.role === 'company_admin' ? ' (Company Admin)' : ''}
+                          {member.name} ({formatCompanyMemberRoleLabel(member.role)})
                           {member.jobTitle ? ` — ${member.jobTitle}` : ''}
                         </option>
                       ))}

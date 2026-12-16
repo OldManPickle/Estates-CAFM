@@ -46,6 +46,7 @@ import {
   UserMembershipRecord,
 } from './types';
 import { sanitizeDocId } from './utils/storage';
+import { normalizeCompanyMemberRole } from './utils/userAuth';
 import {
   DEFAULT_COMPANY_CODE,
   DEFAULT_COMPANY_ID,
@@ -884,6 +885,7 @@ export async function deleteCompanyInCloud(company: CompanyRecord): Promise<void
 function normalizeUserMembershipRecord(data: UserMembershipRecord): UserMembershipRecord {
   return {
     ...data,
+    role: normalizeCompanyMemberRole(data.role),
     displayName: normalizeLegacyBrandText(data.displayName),
     email: data.email ? normalizeLegacyBrandText(data.email) : data.email,
   };
@@ -933,7 +935,7 @@ export async function upsertUserMembership(record: UserMembershipRecord): Promis
     memberId: sanitizeDocId(record.memberId),
     username: record.username.trim().toLowerCase().slice(0, 64),
     displayName: normalizeLegacyBrandText(record.displayName).trim().slice(0, 128),
-    role: record.role === 'company_admin' ? 'company_admin' : 'standard',
+    role: normalizeCompanyMemberRole(record.role),
     status: record.status === 'revoked' ? 'revoked' : 'active',
     email: record.email
       ? normalizeLegacyBrandText(record.email).trim().toLowerCase().slice(0, 200)
@@ -979,7 +981,7 @@ export async function ensurePinUserMembership(
     memberId: sanitizeDocId(member.id),
     username: member.username.trim().toLowerCase(),
     displayName: member.name.trim(),
-    role: member.role === 'company_admin' ? 'company_admin' : 'standard',
+    role: normalizeCompanyMemberRole(member.role),
     status: 'active',
     email: user.email || buildPinSyntheticEmail(member.username, cid),
     createdAt: existing?.createdAt || nowIso,
@@ -2459,7 +2461,7 @@ function buildTeamMemberPayload(
     id: safeId,
     username: cleanUsername,
     name: cleanName,
-    role: member.role === 'company_admin' ? 'company_admin' : 'standard',
+    role: normalizeCompanyMemberRole(member.role),
     companyId,
     authUid: cleanAuthUid ? cleanAuthUid.slice(0, 128) : undefined,
     email: cleanEmail ? cleanEmail.slice(0, 200) : undefined,
@@ -2492,7 +2494,7 @@ export function subscribeToTeamMembers(
             name: normalizeLegacyBrandText(data.name),
             jobTitle: data.jobTitle ? normalizeLegacyBrandText(data.jobTitle) : data.jobTitle,
             email: data.email ? normalizeLegacyBrandText(data.email) : data.email,
-            role: data.role === 'company_admin' ? 'company_admin' : 'standard',
+            role: normalizeCompanyMemberRole(data.role),
             companyId: data.companyId || cid,
           });
         }
@@ -2575,7 +2577,7 @@ export async function fetchTeamMembersFromCloud(companyId?: string): Promise<Man
           name: normalizeLegacyBrandText(data.name),
           jobTitle: data.jobTitle ? normalizeLegacyBrandText(data.jobTitle) : data.jobTitle,
           email: data.email ? normalizeLegacyBrandText(data.email) : data.email,
-          role: data.role === 'company_admin' ? 'company_admin' : 'standard',
+          role: normalizeCompanyMemberRole(data.role),
           companyId: data.companyId || cid,
         });
       }

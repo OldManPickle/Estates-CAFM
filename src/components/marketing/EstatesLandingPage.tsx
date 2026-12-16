@@ -8,14 +8,12 @@ import {
   Menu,
   X,
   Building2,
-  LayoutDashboard,
   Smartphone,
   QrCode,
   FileSpreadsheet,
   BookOpen,
   PhoneCall,
   KeyRound,
-  CloudCog,
   Compass,
 } from 'lucide-react';
 import {
@@ -41,6 +39,7 @@ export type LandingDemoTargetView =
   | 'ppm-schedule'
   | 'risk-intelligence'
   | 'contractors'
+  | 'reactive'
   | 'callouts'
   | 'my-jobs'
   | 'changelog';
@@ -99,6 +98,13 @@ const COMPARISON_ROWS: ComparisonRow[] = [
       'Print A4 QR asset stickers directly from the register linking straight to each live Asset Passport.',
   },
   {
+    area: 'Reactive Breakdowns & Mobile Dispatch',
+    legacyCafm:
+      'Breakdowns arrive via scattered emails, phone calls, and paper job dockets with no live work timers or clear queue ownership.',
+    estatesCafm:
+      'Company QR code & pop-out breakdown page let customers and staff pick Type of Breakdown and Priority—feeding Reported → Ongoing → Completed plus an installable Engineer Mobile app.',
+  },
+  {
     area: '24/7 Emergency Escalation',
     legacyCafm:
       'Contact lists trapped in shared drives and email threads with no link to which contractor owns which plant.',
@@ -115,6 +121,14 @@ const COMPARISON_ROWS: ComparisonRow[] = [
 ];
 
 const INCLUDED_CAPABILITIES = [
+  {
+    icon: Smartphone,
+    title: 'Pop-Out Breakdown Intake, Company QR & Engineer Mobile',
+    detail:
+      'Share a branded pop-out breakdown page or QR poster so customers and staff log Type of Breakdown and Priority straight into Reported. Managers dispatch or engineers self-claim and run live timers, pause reasons, and notes from their phone.',
+    targetView: 'reactive' as LandingDemoTargetView,
+    actionLabel: 'Explore Reactive & Pop-Out Form',
+  },
   {
     icon: QrCode,
     title: 'Printable A4 QR Plant Stickers & Digital Passports',
@@ -141,7 +155,7 @@ const INCLUDED_CAPABILITIES = [
   },
   {
     icon: PhoneCall,
-    title: '24/7 Emergency Escalation & Reactive Handover',
+    title: '24/7 Emergency Escalation & Contractor Handover',
     detail:
       'Filter approved servicing contractors by trade for instant out-of-hours dispatch, then log attendance updates, parts-on-order notes, and verified resolution straight onto the asset.',
     targetView: 'contractors' as LandingDemoTargetView,
@@ -149,19 +163,11 @@ const INCLUDED_CAPABILITIES = [
   },
   {
     icon: KeyRound,
-    title: 'Multi-Company Isolation & Fast Staff PIN Sign-In',
+    title: 'Multi-Company Isolation, Roles & Staff PIN Sign-In',
     detail:
-      'Manage multiple campuses or client portfolios in isolated workspaces. Directors sign in with Google while on-site engineers log in quickly using Company Code + 6-digit PIN.',
+      'Manage multiple campuses or client portfolios in isolated workspaces with Admin, Manager, Engineer, and Standard roles—using Google Sign-In or fast Company Code + 6-digit PINs.',
     targetView: 'my-jobs' as LandingDemoTargetView,
     actionLabel: 'See Personal Job Boards',
-  },
-  {
-    icon: CloudCog,
-    title: 'Real-Time Cloud Sync, Audit Trail & Snapshots',
-    detail:
-      'Every asset edit, PPM sign-off, and callout update syncs across devices with timestamped user attribution and point-in-time cloud backup snapshots for total governance.',
-    targetView: 'changelog' as LandingDemoTargetView,
-    actionLabel: 'Open Live Audit Log',
   },
 ];
 
@@ -170,7 +176,7 @@ const ADOPTION_STEPS = [
     number: '01',
     title: 'Walk through the live JAM College estate in five seconds',
     detail:
-      'Launch the interactive 8-step JAM College Guided Walkthrough with zero sign-up. Complete a sample PPM, move jobs on the Kanban board, log a test callout, and export a real compliance PDF.',
+      'Launch the interactive 9-step JAM College Guided Walkthrough with zero sign-up. Complete a sample PPM, test the Pop-Out Breakdown Form and Engineer Mobile timers, move Kanban jobs, and export a real compliance PDF.',
   },
   {
     number: '02',
@@ -369,7 +375,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                 </h1>
 
                 <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-xl">
-                  Step inside our live <strong className="text-white font-semibold">JAM College</strong> example estate and experience full usability across all 8 sections—Home dashboard, {previewCounts.assets.toLocaleString()} plant assets, 3-view 12-month PPM schedule, BSRIA risk heatmap, contractors, reactive callouts, Kanban jobs, and audit trail.
+                  Step inside our live <strong className="text-white font-semibold">JAM College</strong> example estate and experience full usability across all 9 sections—Home dashboard, {previewCounts.assets.toLocaleString()} plant assets, 3-view 12-month PPM schedule, BSRIA risk heatmap, contractors, reactive breakdown dispatch with QR/pop-out reporting &amp; engineer mobile, callouts, Kanban jobs, and audit trail.
                 </p>
 
                 {/* Primary Coral-Orange CTA + Secondary Action */}
@@ -386,13 +392,13 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   </button>
 
                   <button
-                    id="landing-hero-home-demo-btn"
+                    id="landing-hero-reactive-demo-btn"
                     type="button"
-                    onClick={() => onLaunchGuidedTour('table')}
+                    onClick={() => onLaunchGuidedTour('reactive')}
                     className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg text-sm sm:text-base font-semibold text-white bg-slate-800/90 hover:bg-slate-800 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <LayoutDashboard className="w-4 h-4 text-orange-400 shrink-0" />
-                    <span>Browse All {previewCounts.assets.toLocaleString()} Assets</span>
+                    <Smartphone className="w-4 h-4 text-orange-400 shrink-0" />
+                    <span>Test Reactive &amp; Breakdowns</span>
                   </button>
                 </div>
 
@@ -400,9 +406,9 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-400 pt-1">
                   <span>Full interactive sandbox · Zero login needed</span>
                   <span aria-hidden="true">·</span>
-                  <span>8-step Guided Walkthrough</span>
+                  <span>9-step Guided Walkthrough</span>
                   <span aria-hidden="true">·</span>
-                  <span>SFG20 &amp; BSRIA compliant</span>
+                  <span>Pop-Out QR Breakdowns &amp; Engineer Mobile</span>
                   {onOpenOccupantPortal && (
                     <>
                       <span aria-hidden="true">·</span>
@@ -487,17 +493,17 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
 
               <button
                 type="button"
-                onClick={() => onLaunchGuidedTour('callouts')}
+                onClick={() => onLaunchGuidedTour('reactive')}
                 className="text-left p-4 rounded-xl border border-slate-800 hover:border-orange-500/60 bg-slate-900/50 hover:bg-slate-900 transition-colors space-y-1.5 cursor-pointer group"
               >
                 <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-white">
-                  {previewCounts.contractors.toLocaleString()} &amp; {previewCounts.callouts.toLocaleString()}
+                  {previewCounts.reactiveJobs} Jobs
                 </div>
                 <div className="text-sm font-semibold text-slate-100 group-hover:text-orange-300 transition-colors">
-                  Contractors &amp; Callouts →
+                  Reactive &amp; Pop-Out QR →
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Open 24/7 emergency escalation numbers and log reactive breakdown tickets live.
+                  Log breakdowns with Type &amp; Priority, track Reported → Ongoing → Completed, and run Engineer Mobile timers.
                 </p>
               </button>
 
@@ -507,13 +513,13 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                 className="text-left p-4 rounded-xl border border-slate-800 hover:border-orange-500/60 bg-slate-900/50 hover:bg-slate-900 transition-colors space-y-1.5 cursor-pointer group"
               >
                 <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-orange-400">
-                  8 Sections
+                  9 Sections
                 </div>
                 <div className="text-sm font-semibold text-slate-100 group-hover:text-orange-300 transition-colors">
                   Guided Interactive Tour →
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Try every workflow hands-on—from Home dashboard to My Jobs &amp; Audit Trail.
+                  Try every workflow hands-on—from Home dashboard and Reactive dispatch to My Jobs &amp; Audit Trail.
                 </p>
               </button>
             </div>
@@ -731,7 +737,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
               </div>
             </div>
 
-            {/* Deep Navy Closing Action Block with Direct 8-Step JAM College Tour Map */}
+            {/* Deep Navy Closing Action Block with Direct 9-Step JAM College Tour Map */}
             <div className="rounded-2xl border border-slate-800 bg-[#0F172A] text-white p-8 sm:p-12 space-y-8">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-8">
                 <div className="max-w-2xl space-y-3">
@@ -742,7 +748,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                     Test every section hands-on before you ever talk to anyone.
                   </h2>
                   <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                    Start at Step 01 on the JAM College Home dashboard or jump straight into any of the 8 guided sections below. Try signing off PPMs, opening callout asset cards and maintenance history logs, moving Kanban jobs, and exporting real compliance reports.
+                    Start at Step 01 on the JAM College Home dashboard or jump straight into any of the 9 guided sections below—including the new Reactive &amp; Breakdowns dispatch board, Customer &amp; Staff Pop-Out Form, and Engineer Mobile timers.
                   </p>
                 </div>
 
@@ -754,7 +760,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                     className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg text-sm font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Compass className="w-4 h-4 shrink-0" />
-                    <span>Launch 8-Step Guided Tour</span>
+                    <span>Launch 9-Step Guided Tour</span>
                     <ArrowRight className="w-4 h-4 shrink-0" />
                   </button>
 
@@ -777,12 +783,12 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                 </div>
               </div>
 
-              {/* 8-Step Interactive Tour Jump Grid */}
+              {/* 9-Step Interactive Tour Jump Grid (Balanced 3x3) */}
               <div className="pt-6 border-t border-slate-800">
                 <div className="text-xs font-semibold text-slate-400 mb-3">
                   Jump directly to any JAM College walkthrough step:
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   {DEMO_TOUR_STEPS.map((tourStep) => (
                     <button
                       key={tourStep.id}

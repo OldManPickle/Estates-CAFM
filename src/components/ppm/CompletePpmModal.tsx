@@ -11,6 +11,7 @@ import {
   calculateNextDueDateFromFrequency,
   CompletePpmPayload,
   formatShortUkDate,
+  getAssetPpmCompletionForMonth,
   getTodayIsoDate,
   isAssetPpmDueOrOverdue,
   isAssetPpmOverdue,
@@ -20,6 +21,7 @@ import {
   PpmScheduleAdvancementMode,
 } from '../../utils/ppmCompletion';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { AssignedTeamBadge } from './AssignedTeamBadge';
 
 interface CompletePpmModalProps {
   target: PpmCompletionTarget | null;
@@ -211,6 +213,8 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
         conditionFound,
         notes: notes.trim(),
         overrideNextDueDate: !isBulkMode && useCustomNextDue ? customNextDueDate : undefined,
+        scheduledMonth: target.scheduledMonth,
+        groupLabel: target.groupLabel,
       });
       onClose();
     } catch (err) {
@@ -344,6 +348,7 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
                         </span>
                       </>
                     )}
+                    <AssignedTeamBadge assignedTo={singleAsset.assignedTo} compact />
                   </div>
                   <div className="flex items-center gap-2 font-mono tabular-nums text-xs">
                     <span className="text-slate-500 dark:text-slate-400">
@@ -433,8 +438,12 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
                   ) : (
                     filteredBulkAssets.map((asset) => {
                       const isChecked = selectedIds.has(asset.id);
-                      const overdue = isAssetPpmOverdue(asset);
-                      const dueSoon = !overdue && isAssetPpmDueOrOverdue(asset, 30);
+                      const monthStatus = target.scheduledMonth
+                        ? getAssetPpmCompletionForMonth(asset, target.scheduledMonth)
+                        : { isCompleted: false };
+                      const overdue = !monthStatus.isCompleted && isAssetPpmOverdue(asset);
+                      const dueSoon =
+                        !monthStatus.isCompleted && !overdue && isAssetPpmDueOrOverdue(asset, 30);
                       const nextDate = calculateNextDueDateFromFrequency(
                         completedDate,
                         asset.ppmFrequency,
@@ -468,9 +477,16 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
                                 </span>
                               </div>
                               <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                <AssignedTeamBadge assignedTo={asset.assignedTo} compact />
                                 <span>
                                   {asset.building || 'Site-wide'} · {asset.ppmFrequency}
                                 </span>
+                                {monthStatus.isCompleted && (
+                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800/80 font-semibold text-[10px] text-emerald-800 dark:text-emerald-300">
+                                    <CheckCircle2 className="w-2.5 h-2.5" />
+                                    <span>Already Done</span>
+                                  </span>
+                                )}
                                 {overdue && (
                                   <span className="ppm-overdue-pulse inline-flex items-center px-1.5 py-0.2 rounded bg-rose-50 dark:bg-rose-950/70 border border-rose-200 dark:border-rose-800/80 font-semibold text-[10px] text-rose-700 dark:text-rose-300">
                                     Overdue

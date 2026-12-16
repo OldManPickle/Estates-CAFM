@@ -4,6 +4,24 @@ import { DEFAULT_COMPANY_ID, getActiveCompanyId, scopedStorageKey } from './comp
 
 const CALLOUTS_STORAGE_KEY = 'jam_college_cafm_callouts_v3';
 
+export const IN_HOUSE_CONTRACTOR_ID = 'IN-HOUSE-TEAM';
+export const IN_HOUSE_CONTRACTOR_NAME = 'In-House Engineer Team';
+
+export function isInHouseAssigneeText(value?: string | null): boolean {
+  if (!value) return false;
+  return /\b(in[\s-]?house|internal|estates\s+team|estates\s+direct|direct\s+labour)\b/i.test(value);
+}
+
+export function isInHouseCallout(
+  callout: Pick<CalloutRecord, 'assignmentType' | 'contractorId' | 'contractorName'>
+): boolean {
+  return (
+    callout.assignmentType === 'in_house' ||
+    callout.contractorId === IN_HOUSE_CONTRACTOR_ID ||
+    isInHouseAssigneeText(callout.contractorName)
+  );
+}
+
 /**
  * Ensures zero callouts fall into November (month 10) or December (month 11) of 2026,
  * deterministically reallocating them to months 0..9 (January to October).

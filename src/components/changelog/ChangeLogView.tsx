@@ -20,21 +20,29 @@ import {
   Layers,
   ArrowRight
 } from 'lucide-react';
-import { ManagedTeamMember, SessionChangeLogEntry } from '../../types';
+import { AssetItem, ManagedTeamMember, SessionChangeLogEntry } from '../../types';
 import { getUserInitials, parseUserAttribution } from '../../utils/userAuth';
 import { formatChangeLogDateTime } from '../../data/appChanges';
 import { generateChangeLogTxt, openAndSaveChangeLogTxt } from '../../utils/changeLogTxt';
+import { formatShortUkDate } from '../../utils/ppmCompletion';
 
 interface ChangeLogViewProps {
   sessionChanges: SessionChangeLogEntry[];
+  assets?: AssetItem[];
   onClearLog?: () => void;
   onViewAsset?: (assetCode: string) => void;
   currentUser?: string | null;
   teamMembers?: ManagedTeamMember[];
 }
 
+function isPpmCompletionEntry(entry: SessionChangeLogEntry): boolean {
+  const title = entry.title || '';
+  return /\bppm\b.*\b(completed|done)\b|\b(completed|done)\b.*\bppm\b/i.test(title);
+}
+
 export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
   sessionChanges,
+  assets = [],
   onClearLog,
   onViewAsset,
   currentUser,
@@ -45,6 +53,81 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
   const [selectedActionFilter, setSelectedActionFilter] = useState<string>('all');
   const [selectedDateFilter, setSelectedDateFilter] = useState<'all' | 'today' | '7days' | '30days'>('all');
   const [showClearConfirm, setShowClearConfirm] = useState<boolean>(false);
+
+  // Merge live session changes with recorded PPM completions stored on asset maintenanceLogs (deduplicated)
+  const combinedEntries = useMemo<SessionChangeLogEntry[]>(() => {
+    const coveredPpmKeys = new Set<string>();
+    const ukDateRegex = /\b\d{2}\s+[A-Z][a-z]{2}\s+\d{4}\b/;
+
+    for (const entry of sessionChanges) {
+      if (!isPpmCompletionEntry(entry)) continue;
+      const detailDateMatch = (entry.details || '').match(ukDateRegex);
+      const { dateStr } = formatChangeLogDateTime(entry);
+      const datesToCover = [detailDateMatch?.[0], dateStr].filter(Boolean) as string[];
+
+      if (entry.assetCode) {
+        const codeKey = entry.assetCode.trim().toUpperCase();
+        datesToCover.forEach((d) => coveredPpmKeys.add(`${codeKey}::${d}`));
+      }
+
+      const assetsMatch = (entry.details || '').match(/Assets:\s*([^•]+)/i);
+      if (assetsMatch && assetsMatch[1]) {
+        const parsedCodes = assetsMatch[1]
+          .replace(/\(\+\d+\s+more\)/i, '')
+          .split(',')
+          .map((c) => c.trim().toUpperCase())
+          .filter(Boolean);
+        for (const codeKey of parsedCodes) {
+          datesToCover.forEach((d) => coveredPpmKeys.add(`${codeKey}::${d}`));
+        }
+      }
+    }
+
+    const ppmLogEntries: SessionChangeLogEntry[] = [];
+    for (const asset of assets) {
+      const logs = Array.isArray(asset.maintenanceLogs) ? asset.maintenanceLogs : [];
+      for (const log of logs) {
+        if (!log.completedDate) continue;
+        const completedUk = formatShortUkDate(log.completedDate);
+        const dedupKey = `${(asset.assetCode || '').trim().toUpperCase()}::${completedUk}`;
+        if (coveredPpmKeys.has(dedupKey)) continue;
+        coveredPpmKeys.add(dedupKey);
+
+        const detailParts = [
+          asset.assetDescription,
+          `Completed ${completedUk}`,
+          log.performedBy ? `by ${log.performedBy}` : null,
+          log.conditionFound ? `(${log.conditionFound})` : null,
+          log.workOrderNumber ? `WO: ${log.workOrderNumber}` : null,
+          log.notes ? log.notes : null,
+        ].filter(Boolean);
+
+        ppmLogEntries.push({
+          id: `ppm-log-${asset.id}-${log.id}`,
+          timestamp: completedUk,
+          isoTimestamp:
+            log.createdAt ||
+            (/^\d{4}-\d{2}-\d{2}$/.test(log.completedDate)
+              ? `${log.completedDate}T09:00:00.000Z`
+              : undefined),
+          action: 'update',
+          title: `PPM Completed: ${asset.assetCode}`,
+          details: detailParts.join(' • '),
+          assetCode: asset.assetCode,
+          count: 1,
+          userName: log.performedBy || asset.assignedTo || 'Estates Team',
+        });
+      }
+    }
+
+    const merged = [...sessionChanges, ...ppmLogEntries];
+    merged.sort((a, b) => {
+      const aTime = formatChangeLogDateTime(a).parsedDate?.getTime() || 0;
+      const bTime = formatChangeLogDateTime(b).parsedDate?.getTime() || 0;
+      return bTime - aTime;
+    });
+    return merged;
+  }, [sessionChanges, assets]);
 
   // Authorized users for the User Attribution filter dropdown (active team roster + Admin)
   const allowedUsers = useMemo(() => {
@@ -78,14 +161,14 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
   const userEntryCounts = useMemo(() => {
     const counts = new Map<string, number>();
     allowedUsers.forEach((name) => counts.set(name.toLowerCase(), 0));
-    sessionChanges.forEach((e) => {
+    combinedEntries.forEach((e) => {
       const key = parseUserAttribution(e.userName).name.toLowerCase();
       if (counts.has(key)) {
         counts.set(key, (counts.get(key) || 0) + 1);
       }
     });
     return counts;
-  }, [sessionChanges, allowedUsers]);
+  }, [combinedEntries, allowedUsers]);
 
   // Overall Statistics computation
   const stats = useMemo(() => {
@@ -96,14 +179,19 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
     });
 
     let todayCount = 0;
+    let ppmCompletedCount = 0;
     let createCount = 0;
     let updateCount = 0;
     let deleteCount = 0;
 
-    sessionChanges.forEach((entry) => {
+    combinedEntries.forEach((entry) => {
       const { dateStr } = formatChangeLogDateTime(entry);
       if (dateStr === todayFormattedUk) {
         todayCount++;
+      }
+
+      if (isPpmCompletionEntry(entry)) {
+        ppmCompletedCount++;
       }
 
       switch (entry.action) {
@@ -125,13 +213,14 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
     });
 
     return {
-      total: sessionChanges.length,
+      total: combinedEntries.length,
       today: todayCount,
+      ppmCompletedCount,
       createCount,
       updateCount,
       deleteCount,
     };
-  }, [sessionChanges]);
+  }, [combinedEntries]);
 
   // Filtered entries pipeline
   const filteredEntries = useMemo(() => {
@@ -144,7 +233,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
     const ms7Days = 7 * 24 * 60 * 60 * 1000;
     const ms30Days = 30 * 24 * 60 * 60 * 1000;
 
-    return sessionChanges.filter((entry) => {
+    return combinedEntries.filter((entry) => {
       const userAttr = parseUserAttribution(entry.userName);
       const dateTime = formatChangeLogDateTime(entry);
 
@@ -157,7 +246,9 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
 
       // 2. Action filter
       if (selectedActionFilter !== 'all') {
-        if (selectedActionFilter === 'create_clone') {
+        if (selectedActionFilter === 'ppm_completed') {
+          if (!isPpmCompletionEntry(entry)) return false;
+        } else if (selectedActionFilter === 'create_clone') {
           if (entry.action !== 'create' && entry.action !== 'clone') return false;
         } else if (selectedActionFilter === 'update_batch') {
           if (entry.action !== 'update' && entry.action !== 'batch_edit' && entry.action !== 'sfg20_assign') return false;
@@ -194,7 +285,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
 
       return true;
     });
-  }, [sessionChanges, selectedUserFilter, selectedActionFilter, selectedDateFilter, searchQuery]);
+  }, [combinedEntries, selectedUserFilter, selectedActionFilter, selectedDateFilter, searchQuery]);
 
   // Export as CSV
   const handleDownloadCsv = () => {
@@ -243,52 +334,70 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const getActionBadge = (action: SessionChangeLogEntry['action']) => {
-    switch (action) {
+  const getActionBadge = (entry: SessionChangeLogEntry) => {
+    if (isPpmCompletionEntry(entry)) {
+      return {
+        label: entry.action === 'batch_edit' ? 'Group PPM Done' : 'PPM Completed',
+        color:
+          'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800',
+        isPpm: true,
+      };
+    }
+
+    switch (entry.action) {
       case 'create':
         return {
           label: 'Created',
           color: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/80',
+          isPpm: false,
         };
       case 'clone':
         return {
           label: 'Cloned',
           color: 'bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border-teal-200 dark:border-teal-800/80',
+          isPpm: false,
         };
       case 'update':
         return {
           label: 'Updated',
           color: 'bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800/80',
+          isPpm: false,
         };
       case 'batch_edit':
         return {
           label: 'Batch Edit',
           color: 'bg-purple-50 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border-purple-200 dark:border-purple-800/80',
+          isPpm: false,
         };
       case 'sfg20_assign':
         return {
           label: 'SFG20 Aligned',
           color: 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/80',
+          isPpm: false,
         };
       case 'delete':
         return {
           label: 'Deleted',
           color: 'bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/80',
+          isPpm: false,
         };
       case 'reset':
         return {
           label: 'Reverted',
           color: 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/80',
+          isPpm: false,
         };
       case 'export':
         return {
           label: 'Exported',
           color: 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-300 border-slate-300 dark:border-slate-700',
+          isPpm: false,
         };
       default:
         return {
           label: 'Change',
           color: 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-300 border-slate-300 dark:border-slate-700',
+          isPpm: false,
         };
     }
   };
@@ -367,7 +476,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
         </div>
 
         {/* Audit Metrics Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-5 pt-5 border-t border-slate-100 dark:border-slate-800">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mt-5 pt-5 border-t border-slate-100 dark:border-slate-800">
           <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
             <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
               Total Logged
@@ -388,14 +497,40 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
             <span className="text-[10px] text-blue-700 dark:text-blue-400 font-medium">Session changes</span>
           </div>
 
-          <div className="p-3 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-900/60">
-            <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider block">
-              Created / Cloned
+          <button
+            type="button"
+            onClick={() =>
+              setSelectedActionFilter((prev) =>
+                prev === 'ppm_completed' ? 'all' : 'ppm_completed'
+              )
+            }
+            className={`text-left p-3 rounded-lg border transition-colors cursor-pointer ${
+              selectedActionFilter === 'ppm_completed'
+                ? 'bg-emerald-100/80 dark:bg-emerald-950/80 border-emerald-500 dark:border-emerald-600'
+                : 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200/80 dark:border-emerald-900/60 hover:bg-emerald-100/60 dark:hover:bg-emerald-950/60'
+            }`}
+            title="Click to filter Audit Trail to completed PPMs"
+          >
+            <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider flex items-center gap-1">
+              <CheckCircle2 className="w-3 h-3 shrink-0" />
+              <span>PPMs Done</span>
             </span>
             <div className="text-xl sm:text-2xl font-black text-emerald-950 dark:text-emerald-200 font-mono tabular-nums mt-0.5">
+              {stats.ppmCompletedCount}
+            </div>
+            <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium">
+              {selectedActionFilter === 'ppm_completed' ? 'Showing PPMs only' : 'Click to filter'}
+            </span>
+          </button>
+
+          <div className="p-3 rounded-lg bg-teal-50/60 dark:bg-teal-950/40 border border-teal-200/80 dark:border-teal-900/60">
+            <span className="text-[10px] font-bold text-teal-700 dark:text-teal-300 uppercase tracking-wider block">
+              Created / Cloned
+            </span>
+            <div className="text-xl sm:text-2xl font-black text-teal-950 dark:text-teal-200 font-mono tabular-nums mt-0.5">
               {stats.createCount}
             </div>
-            <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium">Equipment additions</span>
+            <span className="text-[10px] text-teal-700 dark:text-teal-400 font-medium">Equipment additions</span>
           </div>
 
           <div className="p-3 rounded-lg bg-purple-50/60 dark:bg-purple-950/40 border border-purple-200/80 dark:border-purple-900/60">
@@ -408,7 +543,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
             <span className="text-[10px] text-purple-700 dark:text-purple-400 font-medium">Maintenance edits</span>
           </div>
 
-          <div className="p-3 rounded-lg bg-rose-50/60 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-900/60 col-span-2 sm:col-span-1">
+          <div className="p-3 rounded-lg bg-rose-50/60 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-900/60">
             <span className="text-[10px] font-bold text-rose-700 dark:text-rose-300 uppercase tracking-wider block">
               Deleted / Removed
             </span>
@@ -457,7 +592,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
                 onChange={(e) => setSelectedUserFilter(e.target.value)}
                 className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
               >
-                <option value="all">All Users ({sessionChanges.length})</option>
+                <option value="all">All Users ({combinedEntries.length})</option>
                 {allowedUsers.map((u) => {
                   const count = userEntryCounts.get(u.toLowerCase()) || 0;
                   return (
@@ -479,6 +614,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
                 className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
               >
                 <option value="all">All Actions</option>
+                <option value="ppm_completed">PPM Completions ({stats.ppmCompletedCount})</option>
                 <option value="create_clone">Created &amp; Cloned</option>
                 <option value="update_batch">Updates &amp; Batch Edits</option>
                 <option value="delete">Deleted Records</option>
@@ -524,7 +660,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
         <div className="mt-2 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
           <span>
             Showing <strong className="text-slate-900 dark:text-white font-mono">{filteredEntries.length}</strong> of{' '}
-            <span className="font-mono">{sessionChanges.length}</span> recorded change events
+            <span className="font-mono">{combinedEntries.length}</span> recorded audit events
           </span>
           {currentUser && (
             <span className="hidden md:inline">
@@ -564,7 +700,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                 {filteredEntries.map((entry) => {
-                  const badge = getActionBadge(entry.action);
+                  const badge = getActionBadge(entry);
                   const { dateStr, timeStr } = formatChangeLogDateTime(entry);
                   const userAttr = parseUserAttribution(entry.userName);
                   const userInitials = getUserInitials(userAttr.name);
@@ -617,8 +753,11 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
 
                       {/* Action */}
                       <td className="py-3 px-4 whitespace-nowrap align-top">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border ${badge.color}`}>
-                          {badge.label}
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border ${badge.color}`}>
+                          {badge.isPpm && (
+                            <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          )}
+                          <span>{badge.label}</span>
                         </span>
                       </td>
 

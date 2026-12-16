@@ -43,6 +43,7 @@ import {
 import { TwelveMonthWorkloadChart } from './TwelveMonthWorkloadChart';
 import { PpmCalendarGridView } from './PpmCalendarGridView';
 import { PpmTwelveMonthMatrixView } from './PpmTwelveMonthMatrixView';
+import { AssignedTeamBadge } from './AssignedTeamBadge';
 
 const PPM_VIEW_MODE_STORAGE_KEY = 'jam_college_ppm_schedule_view_mode_v1';
 
@@ -55,9 +56,22 @@ interface MonthlyPpmScheduleViewProps {
   onOpenContractorPassport: (contractor: ContractorSupplier) => void;
   onViewCompanyAssetsInRegister?: (companyName: string) => void;
   onExportPpmSchedule?: () => void;
-  onCompletePpmAsset?: (asset: AssetItem) => void;
-  onCompletePpmGroup?: (group: MonthlyContractorGroup, monthLabel: string) => void;
-  onCompletePpmMonthBatch?: (assets: AssetItem[], monthLabel: string) => void;
+  onCompletePpmAsset?: (
+    asset: AssetItem,
+    defaultPerformedBy?: string,
+    scheduledMonth?: string,
+    groupLabel?: string
+  ) => void;
+  onCompletePpmGroup?: (
+    group: MonthlyContractorGroup,
+    monthLabel: string,
+    monthId?: string
+  ) => void;
+  onCompletePpmMonthBatch?: (
+    assets: AssetItem[],
+    monthLabel: string,
+    monthId?: string
+  ) => void;
 }
 
 function projectMonths(
@@ -76,6 +90,7 @@ function projectMonths(
   return rollingSchedule.map((bucket) => {
     const filteredGroups: MonthlyContractorGroup[] = [];
     const uniqueAssetIds = new Set<string>();
+    const completedAssetIds = new Set<string>();
     let taskCount = 0;
     let statutoryCount = 0;
     let mandatoryCount = 0;
@@ -119,6 +134,7 @@ function projectMonths(
             asset.assetSystem,
             asset.sfg20Code,
             asset.sfg20Tier,
+            asset.assignedTo,
             group.displayName,
             group.tradeCategory,
             task.task_frequency,
@@ -135,6 +151,7 @@ function projectMonths(
       if (matchedEntries.length === 0) continue;
 
       const groupAssetIds = new Set<string>();
+      const groupCompletedAssetIds = new Set<string>();
       const groupBuildings = new Set<string>();
       let gStat = 0;
       let gMand = 0;
@@ -146,6 +163,10 @@ function projectMonths(
       for (const entry of matchedEntries) {
         groupAssetIds.add(entry.asset.id);
         uniqueAssetIds.add(entry.asset.id);
+        if (entry.isCompletedForMonth) {
+          groupCompletedAssetIds.add(entry.asset.id);
+          completedAssetIds.add(entry.asset.id);
+        }
         const b = (entry.asset.building || entry.task.building || '').trim();
         if (b) groupBuildings.add(b);
         if (entry.asset.sfg20Tier === 'Statutory') gStat += 1;
@@ -156,10 +177,17 @@ function projectMonths(
         gHours += Number(entry.task.estimated_hours ?? entry.asset.estimatedHours ?? 0) || 0;
       }
 
+      const gUniqueCount = groupAssetIds.size;
+      const gCompletedCount = groupCompletedAssetIds.size;
+      const gRemainingCount = Math.max(0, gUniqueCount - gCompletedCount);
+
       filteredGroups.push({
         ...group,
         entries: matchedEntries,
-        uniqueAssetCount: groupAssetIds.size,
+        uniqueAssetCount: gUniqueCount,
+        completedAssetCount: gCompletedCount,
+        remainingAssetCount: gRemainingCount,
+        isGroupComplete: gUniqueCount > 0 && gRemainingCount === 0,
         taskCount: matchedEntries.length,
         statutoryCount: gStat,
         mandatoryCount: gMand,
@@ -183,12 +211,16 @@ function projectMonths(
     }
 
     const servicingCompaniesCount = filteredGroups.filter((g) => g.kind !== 'unassigned').length;
+    const totalUniqueCount = uniqueAssetIds.size;
+    const totalCompletedCount = completedAssetIds.size;
 
     return {
       bucket,
       groups: filteredGroups,
       taskCount,
-      uniqueAssetsCount: uniqueAssetIds.size,
+      uniqueAssetsCount: totalUniqueCount,
+      completedAssetsCount: totalCompletedCount,
+      remainingAssetsCount: Math.max(0, totalUniqueCount - totalCompletedCount),
       servicingCompaniesCount,
       unassignedCount,
       statutoryCount,
@@ -617,7 +649,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
         }
       }
     }
-    onCompletePpmMonthBatch(Array.from(uniqueMap.values()), bucket.fullLabel);
+    onCompletePpmMonthBatch(Array.from(uniqueMap.values()), bucket.fullLabel, bucket.id);
   };
 
   return (
@@ -1201,11 +1233,28 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                 id="ppm-complete-month-batch-btn"
                 type="button"
                 onClick={handleCompleteMonthBatchClick}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-                title={`Mark scheduled ${bucket.fullLabel} PPMs done in a batch`}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                  activeProjection.remainingAssetsCount === 0
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-amber-600 hover:bg-amber-700'
+                }`}
+                title={
+                  activeProjection.remainingAssetsCount === 0
+                    ? `All ${activeProjection.uniqueAssetsCount} scheduled ${bucket.fullLabel} PPMs are complete — click to log an additional completion`
+                    : `Mark ${activeProjection.remainingAssetsCount} remaining ${bucket.fullLabel} PPMs done in a batch`
+                }
               >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Complete Month ({activeProjection.uniqueAssetsCount})</span>
+                {activeProjection.remainingAssetsCount === 0 ? (
+                  <>
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Month Complete ({activeProjection.uniqueAssetsCount})</span>
+                  </>
+                ) : (
+                  <>
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>Complete Month ({activeProjection.remainingAssetsCount})</span>
+                  </>
+                )}
               </button>
             )}
           </div>
@@ -1354,7 +1403,12 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
 
                             {group.kind === 'in_house' && (
                               <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                                · Internal Team
+                                · In-House Team
+                              </span>
+                            )}
+                            {group.kind === 'contractor' && (
+                              <span className="text-[11px] font-medium text-blue-700 dark:text-blue-400">
+                                · Assigned Contractor
                               </span>
                             )}
                             {group.kind === 'unassigned' && (
@@ -1364,7 +1418,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                             )}
                             {group.kind === 'unlisted_contractor' && (
                               <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                                · Not in Directory
+                                · Contractor (Not in Directory)
                               </span>
                             )}
                           </div>
@@ -1422,6 +1476,20 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                               <span className="font-semibold text-slate-900 dark:text-white">
                                 {group.taskCount} {group.taskCount === 1 ? 'task' : 'tasks'}
                               </span>
+                              <span className="text-slate-300 dark:text-slate-700">·</span>
+                              <span
+                                className={`font-semibold ${
+                                  group.isGroupComplete
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : group.completedAssetCount > 0
+                                    ? 'text-amber-700 dark:text-amber-400'
+                                    : 'text-slate-500 dark:text-slate-400'
+                                }`}
+                              >
+                                {group.isGroupComplete
+                                  ? `All ${group.uniqueAssetCount} done`
+                                  : `${group.completedAssetCount}/${group.uniqueAssetCount} done`}
+                              </span>
                               {group.statutoryCount > 0 && (
                                 <>
                                   <span className="text-slate-300 dark:text-slate-700">·</span>
@@ -1454,12 +1522,33 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                         {onCompletePpmGroup && group.uniqueAssetCount > 0 && (
                           <button
                             type="button"
-                            onClick={() => onCompletePpmGroup(group, bucket.fullLabel)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-                            title={`Mark ${group.displayName}'s ${bucket.fullLabel} PPMs done and advance next due dates`}
+                            onClick={() => onCompletePpmGroup(group, bucket.fullLabel, bucket.id)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                              group.isGroupComplete
+                                ? 'bg-emerald-600 hover:bg-emerald-700'
+                                : 'bg-amber-600 hover:bg-amber-700'
+                            }`}
+                            title={
+                              group.isGroupComplete
+                                ? `All ${group.uniqueAssetCount} PPMs for ${group.displayName} in ${bucket.fullLabel} are done — click to review or record another sign-off`
+                                : `Mark ${group.remainingAssetCount} remaining ${group.displayName} PPMs done for ${bucket.fullLabel}`
+                            }
                           >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Complete Group ({group.uniqueAssetCount})</span>
+                            {group.isGroupComplete ? (
+                              <>
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Group Complete</span>
+                              </>
+                            ) : (
+                              <>
+                                <Clock className="w-3.5 h-3.5" />
+                                <span>
+                                  {group.completedAssetCount > 0
+                                    ? `Complete Group (${group.remainingAssetCount} left)`
+                                    : `Complete Group (${group.uniqueAssetCount})`}
+                                </span>
+                              </>
+                            )}
                           </button>
                         )}
 
@@ -1564,6 +1653,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                             <tr className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                               <th className="py-2.5 pl-4 pr-3 whitespace-nowrap">Asset Code</th>
                               <th className="py-2.5 px-3">Asset &amp; Location</th>
+                              <th className="py-2.5 px-3 whitespace-nowrap">Assigned Contractor / Team</th>
                               <th className="py-2.5 px-3 whitespace-nowrap">SFG20 Compliance</th>
                               <th className="py-2.5 px-3 whitespace-nowrap">Frequency &amp; Target</th>
                               <th className="py-2.5 px-3 whitespace-nowrap">Permit &amp; Est.</th>
@@ -1610,6 +1700,16 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                                   </td>
 
                                   <td className="py-2.5 px-3 whitespace-nowrap align-top">
+                                    <AssignedTeamBadge
+                                      assignedTo={asset.assignedTo}
+                                      fallbackName={
+                                        group.kind === 'unassigned' ? undefined : group.displayName
+                                      }
+                                      isInHouseGroup={group.kind === 'in_house'}
+                                    />
+                                  </td>
+
+                                  <td className="py-2.5 px-3 whitespace-nowrap align-top">
                                     <div className="flex items-center gap-1.5">
                                       {asset.sfg20Tier === 'Statutory' && (
                                         <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
@@ -1642,12 +1742,22 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                                     </div>
                                     <div className="mt-0.5 flex items-center gap-1.5 font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
                                       <span>{formatDateUk(task.target_date)}</span>
-                                      {isOverdue && (
+                                      {entry.isCompletedForMonth ? (
+                                        <span className="inline-flex items-center gap-1 font-sans text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                          <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                          <span>
+                                            Done
+                                            {entry.completedDateForMonth
+                                              ? ` · ${formatDateUk(entry.completedDateForMonth)}`
+                                              : ''}
+                                          </span>
+                                        </span>
+                                      ) : isOverdue ? (
                                         <span className="inline-flex items-center gap-1 font-sans text-[11px] font-semibold text-red-700 dark:text-red-400">
                                           <AlertTriangle className="w-3 h-3 shrink-0" />
                                           <span>Overdue</span>
                                         </span>
-                                      )}
+                                      ) : null}
                                     </div>
                                   </td>
 
@@ -1672,12 +1782,36 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                                       {onCompletePpmAsset && (
                                         <button
                                           type="button"
-                                          onClick={() => onCompletePpmAsset(asset)}
-                                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/80 rounded-md transition-colors cursor-pointer whitespace-nowrap"
-                                          title={`Mark PPM done for ${asset.assetCode} and advance next due date`}
+                                          onClick={() =>
+                                            onCompletePpmAsset(
+                                              asset,
+                                              group.kind === 'unassigned' ? undefined : group.displayName,
+                                              bucket.id,
+                                              `${group.displayName} · ${bucket.fullLabel}`
+                                            )
+                                          }
+                                          className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                                            entry.isCompletedForMonth
+                                              ? 'text-white bg-emerald-600 hover:bg-emerald-700 border-emerald-600 dark:border-emerald-500'
+                                              : 'text-amber-900 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 border-amber-300 dark:border-amber-800'
+                                          }`}
+                                          title={
+                                            entry.isCompletedForMonth
+                                              ? `PPM completed${entry.completedDateForMonth ? ` on ${formatDateUk(entry.completedDateForMonth)}` : ''} — click to log another completion`
+                                              : `Not yet done — click to mark PPM done for ${asset.assetCode}`
+                                          }
                                         >
-                                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                                          <span>Done</span>
+                                          {entry.isCompletedForMonth ? (
+                                            <>
+                                              <CheckCircle2 className="w-3.5 h-3.5 text-white" />
+                                              <span>Done</span>
+                                            </>
+                                          ) : (
+                                            <>
+                                              <Clock className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
+                                              <span>Not Yet Done</span>
+                                            </>
+                                          )}
                                         </button>
                                       )}
                                       <button

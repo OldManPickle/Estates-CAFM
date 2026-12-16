@@ -13,15 +13,20 @@ import {
   Building2,
   Copy,
   Check,
-  Shield,
+  Briefcase,
+  Wrench,
+  User as UserIcon,
+  Users,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { CompanyMemberRole, CompanyRecord, ManagedTeamMember } from '../../types';
 import {
+  formatCompanyMemberRoleLabel,
   formatTeamUsernameFromName,
   getUserDisplayName,
   getUserInitials,
   extractPinUsername,
+  normalizeCompanyMemberRole,
 } from '../../utils/userAuth';
 import { DEFAULT_COMPANY_ID } from '../../utils/companyContext';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
@@ -46,6 +51,7 @@ interface UserManagementViewProps {
   onRemoveUser: (member: ManagedTeamMember) => Promise<void>;
   onUpdateUserRole?: (member: ManagedTeamMember, role: CompanyMemberRole) => Promise<void>;
   onRestoreDefaults?: () => Promise<void>;
+  onSeedSampleEngineers?: () => Promise<{ addedEngineers: number; addedJobs: number }>;
 }
 
 function formatUkDate(iso?: string): string {
@@ -69,13 +75,16 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
   onRemoveUser,
   onUpdateUserRole,
   onRestoreDefaults,
+  onSeedSampleEngineers,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<'all' | CompanyMemberRole>('all');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
   const [isRestoringDefaults, setIsRestoringDefaults] = useState(false);
+  const [isSeedingEngineers, setIsSeedingEngineers] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(
     null
@@ -100,27 +109,38 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
     }
   }, [fullName, hasEditedUsername]);
 
-  const currentPinUsername = extractPinUsername(currentUser?.email)?.toLowerCase() || null;
+  const currentPinUsername = extractPinUsername(currentUser)?.toLowerCase() || null;
   const companyDisplayName = activeCompany?.name || 'Current Company';
   const companyCode = activeCompany?.code || '';
   const isDefaultCompany = !activeCompany || activeCompany.id === DEFAULT_COMPANY_ID;
 
+  const roleCounts = useMemo(() => {
+    const counts = { company_admin: 0, manager: 0, engineer: 0, standard: 0 };
+    teamMembers.forEach((m) => {
+      const normalized = normalizeCompanyMemberRole(m.role);
+      counts[normalized] += 1;
+    });
+    return counts;
+  }, [teamMembers]);
+
   const filteredMembers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return teamMembers;
     return teamMembers.filter((m) => {
+      const normalizedRole = normalizeCompanyMemberRole(m.role);
+      if (roleFilter !== 'all' && normalizedRole !== roleFilter) return false;
+      if (!q) return true;
       const hay = [
         m.name,
         m.username,
         m.jobTitle || '',
-        m.role === 'company_admin' ? 'company admin' : 'standard user',
+        formatCompanyMemberRoleLabel(normalizedRole),
         m.createdBy || '',
       ]
         .join(' ')
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [teamMembers, searchQuery]);
+  }, [teamMembers, searchQuery, roleFilter]);
 
   const handleCopyCompanyCode = async () => {
     if (!companyCode) return;
@@ -204,7 +224,8 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
         initialPin: initialPin.length === 6 ? initialPin : undefined,
       });
 
-      const roleText = role === 'company_admin' ? ' as a Company Admin' : '';
+      const roleLabel = formatCompanyMemberRoleLabel(role);
+      const roleText = ` as ${roleLabel === 'Admin' || roleLabel === 'Engineer' ? 'an' : 'a'} ${roleLabel}`;
       const detailMsg =
         result.pinStatus === 'created'
           ? `${trimmedName} was added to ${companyDisplayName}${roleText} and their 6-digit PIN is active immediately.`
@@ -223,25 +244,44 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
     }
   };
 
-  const handleRoleToggle = async (member: ManagedTeamMember) => {
-    if (!onUpdateUserRole) return;
-    const nextRole: CompanyMemberRole =
-      member.role === 'company_admin' ? 'standard' : 'company_admin';
+  const handleRoleChange = async (member: ManagedTeamMember, nextRole: CompanyMemberRole) => {
+    if (!onUpdateUserRole || member.role === nextRole) return;
     setUpdatingRoleId(member.id);
     setFeedback(null);
     try {
       await onUpdateUserRole(member, nextRole);
       setFeedback({
         type: 'success',
-        message: `${member.name} is now a ${
-          nextRole === 'company_admin' ? 'Company Admin' : 'Standard User'
-        } in ${companyDisplayName}.`,
+        message: `${member.name} is now set to ${formatCompanyMemberRoleLabel(nextRole)} in ${companyDisplayName}.`,
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Unable to update user role.';
       setFeedback({ type: 'error', message: msg });
     } finally {
       setUpdatingRoleId(null);
+    }
+  };
+
+  const handleSeedSampleEngineersClick = async () => {
+    if (!onSeedSampleEngineers) return;
+    setIsSeedingEngineers(true);
+    setFeedback(null);
+    try {
+      const res = await onSeedSampleEngineers();
+      setFeedback({
+        type: 'success',
+        message:
+          res.addedEngineers > 0 || res.addedJobs > 0
+            ? `Added ${res.addedEngineers} team members and ${res.addedJobs} reactive breakdown jobs to ${companyDisplayName}.`
+            : `All sample engineers and reactive breakdown jobs are already loaded in ${companyDisplayName}.`,
+      });
+    } catch (err: unknown) {
+      setFeedback({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Could not add sample engineers.',
+      });
+    } finally {
+      setIsSeedingEngineers(false);
     }
   };
 
@@ -327,7 +367,18 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-2 self-start lg:self-auto">
+          <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+            {onSeedSampleEngineers && (
+              <button
+                type="button"
+                disabled={isSeedingEngineers}
+                onClick={handleSeedSampleEngineersClick}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg transition cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60"
+              >
+                <Users className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                <span>{isSeedingEngineers ? 'Adding Team...' : 'Seed Engineers & 12 Jobs'}</span>
+              </button>
+            )}
             <button
               id="admin-add-user-btn"
               type="button"
@@ -373,35 +424,50 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
           </div>
         )}
 
-        {/* Search Toolbar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              id="admin-users-search-input"
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search users by name, handle, or role..."
-              className="w-full pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-blue-600 transition"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                aria-label="Clear search"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+        {/* Search & Role Filter Toolbar */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex flex-wrap items-center gap-2 flex-1">
+            <div className="relative flex-1 min-w-[200px] max-w-md">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="admin-users-search-input"
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search users by name, handle, or role..."
+                className="w-full pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-blue-600 transition"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                  aria-label="Clear search"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <select
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value as 'all' | CompanyMemberRole)}
+              aria-label="Filter users by role"
+              className="py-1.5 px-2.5 text-xs font-medium bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-600"
+            >
+              <option value="all">All Roles ({teamMembers.length})</option>
+              <option value="company_admin">Admin ({roleCounts.company_admin})</option>
+              <option value="manager">Manager ({roleCounts.manager})</option>
+              <option value="engineer">Engineer ({roleCounts.engineer})</option>
+              <option value="standard">Standard User ({roleCounts.standard})</option>
+            </select>
           </div>
 
           <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
             <span>Signed in as:</span>
             <span className="font-semibold text-slate-800 dark:text-slate-200">{adminName}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono text-[11px]">{isSuperAdmin ? adminEmail : 'Company Admin'}</span>
+            <span className="font-mono text-[11px]">{isSuperAdmin ? adminEmail : 'Admin'}</span>
           </div>
         </div>
       </div>
@@ -555,7 +621,25 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                   const isSelf =
                     Boolean(currentPinUsername) &&
                     member.username.toLowerCase() === currentPinUsername;
-                  const isMemberCompanyAdmin = member.role === 'company_admin';
+                  const memberRole = normalizeCompanyMemberRole(member.role);
+
+                  const avatarTone =
+                    memberRole === 'company_admin'
+                      ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                      : memberRole === 'manager'
+                      ? 'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-300'
+                      : memberRole === 'engineer'
+                      ? 'bg-teal-100 dark:bg-teal-950/70 text-teal-800 dark:text-teal-300'
+                      : 'bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300';
+
+                  const roleTextTone =
+                    memberRole === 'company_admin'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : memberRole === 'manager'
+                      ? 'text-indigo-700 dark:text-indigo-400'
+                      : memberRole === 'engineer'
+                      ? 'text-teal-700 dark:text-teal-400'
+                      : 'text-blue-700 dark:text-blue-400';
 
                   return (
                     <tr
@@ -565,11 +649,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                       <td className="py-3 px-4 sm:px-5">
                         <div className="flex items-center gap-3">
                           <div
-                            className={`w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
-                              isMemberCompanyAdmin
-                                ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
-                                : 'bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300'
-                            }`}
+                            className={`w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${avatarTone}`}
                           >
                             {getUserInitials(member.name)}
                           </div>
@@ -596,14 +676,8 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                       </td>
 
                       <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-300">
-                        <span
-                          className={`font-semibold ${
-                            isMemberCompanyAdmin
-                              ? 'text-emerald-700 dark:text-emerald-400'
-                              : 'text-blue-700 dark:text-blue-400'
-                          }`}
-                        >
-                          {isMemberCompanyAdmin ? 'Company Admin' : 'Standard User'}
+                        <span className={`font-semibold ${roleTextTone}`}>
+                          {formatCompanyMemberRoleLabel(memberRole)}
                         </span>
                         <span className="mx-1.5 text-slate-400" aria-hidden="true">
                           ·
@@ -649,28 +723,22 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                             </button>
                           </div>
                         ) : (
-                          <div className="inline-flex items-center justify-end gap-1">
+                          <div className="inline-flex items-center justify-end gap-1.5">
                             {onUpdateUserRole && !isSelf && (
-                              <button
-                                type="button"
+                              <select
+                                value={memberRole}
                                 disabled={isUpdatingRole}
-                                onClick={() => handleRoleToggle(member)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition cursor-pointer whitespace-nowrap disabled:opacity-50"
-                                title={
-                                  isMemberCompanyAdmin
-                                    ? 'Change to Standard User'
-                                    : 'Promote to Company Admin'
+                                aria-label={`Change role for ${member.name}`}
+                                onChange={(e) =>
+                                  void handleRoleChange(member, e.target.value as CompanyMemberRole)
                                 }
+                                className="h-8 px-2 text-xs font-medium bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-600 cursor-pointer disabled:opacity-50"
                               >
-                                <Shield className="w-3.5 h-3.5" />
-                                <span>
-                                  {isUpdatingRole
-                                    ? 'Updating...'
-                                    : isMemberCompanyAdmin
-                                    ? 'Make Standard'
-                                    : 'Make Admin'}
-                                </span>
-                              </button>
+                                <option value="company_admin">Admin</option>
+                                <option value="manager">Manager</option>
+                                <option value="engineer">Engineer</option>
+                                <option value="standard">Standard User</option>
+                              </select>
                             )}
 
                             <button
@@ -801,29 +869,12 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                 </div>
               </div>
 
-              {/* Access Role Selector */}
+              {/* Access Role Selector (Admin, Manager, Engineer, Standard User) */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   Company Access Level
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setRole('standard')}
-                    className={`p-3 rounded-lg border text-left transition cursor-pointer ${
-                      role === 'standard'
-                        ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-500 ring-1 ring-blue-500'
-                        : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="text-xs font-bold text-slate-900 dark:text-white">
-                      Standard User
-                    </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      Manage assets, compliance, contractors, callouts, and private My Jobs.
-                    </div>
-                  </button>
-
                   <button
                     type="button"
                     onClick={() => setRole('company_admin')}
@@ -835,10 +886,64 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                   >
                     <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                       <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                      <span>Company Admin</span>
+                      <span>Admin</span>
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      Full company access plus adding/removing users and managing company backups.
+                      Full company access, user management, job dispatch, and backups.
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setRole('manager')}
+                    className={`p-3 rounded-lg border text-left transition cursor-pointer ${
+                      role === 'manager'
+                        ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-500 ring-1 ring-indigo-500'
+                        : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <Briefcase className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                      <span>Manager</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Create and assign reactive jobs to themselves or any user in the company.
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setRole('engineer')}
+                    className={`p-3 rounded-lg border text-left transition cursor-pointer ${
+                      role === 'engineer'
+                        ? 'bg-teal-50 dark:bg-teal-950/40 border-teal-500 ring-1 ring-teal-500'
+                        : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <Wrench className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                      <span>Engineer</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Self-claim, start, pause, complete, and log notes on jobs via desktop or Mobile.
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setRole('standard')}
+                    className={`p-3 rounded-lg border text-left transition cursor-pointer ${
+                      role === 'standard'
+                        ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-500 ring-1 ring-blue-500'
+                        : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <UserIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                      <span>Standard User</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Manage assets, compliance, contractors, callouts, and private My Jobs.
                     </div>
                   </button>
                 </div>

@@ -39,6 +39,7 @@ const TARGET_TAB_ELEMENT_IDS: Record<DemoTourTargetView, string> = {
   'ppm-schedule': 'view-ppm-schedule-btn',
   'risk-intelligence': 'view-more-menu-btn',
   contractors: 'view-more-menu-btn',
+  reactive: 'view-reactive-btn',
   callouts: 'view-callouts-btn',
   'my-jobs': 'view-my-jobs-btn',
   changelog: 'view-more-menu-btn',
@@ -50,6 +51,7 @@ const TARGET_TAB_POINTER_LABELS: Record<DemoTourTargetView, string> = {
   'ppm-schedule': 'PPM Schedule',
   'risk-intelligence': 'More → Risk & Compliance',
   contractors: 'More → Contractors',
+  reactive: 'Reactive & Breakdowns',
   callouts: 'Callouts & Asset History',
   'my-jobs': 'My Jobs Board',
   changelog: 'More → Audit Change Log',
@@ -219,7 +221,7 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
               type="button"
               onClick={() => setIsExpanded(true)}
               className="flex items-center gap-2 min-w-0 text-left hover:bg-slate-800/80 rounded-lg px-2 py-1 -ml-1 transition-colors cursor-pointer group"
-              title="Expand full step guide & 8-step jump bar"
+              title={`Expand full step guide & ${steps.length}-step jump bar`}
             >
               <div className="w-6 h-6 rounded-md bg-[#EA580C] text-white flex items-center justify-center shrink-0">
                 <Compass className="w-3.5 h-3.5" />
@@ -227,7 +229,7 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <span className="text-[11px] font-mono font-bold tabular-nums text-orange-300 shrink-0">
-                    {step.stepNumber}/0{steps.length}
+                    {step.stepNumber}/{String(steps.length).padStart(2, '0')}
                   </span>
                   <span className="text-xs font-bold text-white truncate max-w-[140px] sm:max-w-[200px]">
                     {step.viewLabel}
@@ -321,7 +323,7 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
                   {isDemoMode ? 'JAM College Guided Tour' : 'Estates CAFM Walkthrough'}
                 </span>
                 <span className="text-[11px] font-mono tabular-nums text-orange-300 shrink-0">
-                  {step.stepNumber} / 0{steps.length}
+                  {step.stepNumber} / {String(steps.length).padStart(2, '0')}
                 </span>
               </button>
 
@@ -360,9 +362,9 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
               </div>
             </div>
 
-            {/* Clickable 8-Section Jump Strip */}
+            {/* Clickable Section Jump Strip */}
             <div className="px-3 py-2 bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 shrink-0">
-              <div className="grid grid-cols-4 gap-1">
+              <div className="grid grid-cols-3 gap-1">
                 {steps.map((s, idx) => {
                   const isActive = idx === currentStepIndex;
                   const isPast = idx < currentStepIndex;
@@ -462,7 +464,7 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
 
               {isDemoMode && (
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                  Full interactive sandbox: try completing PPMs, clicking callout asset codes to inspect maintenance history, moving jobs, or logging a test callout—all demo changes stay in your browser and reset cleanly on exit.
+                  Full interactive sandbox: try completing PPMs, opening the Pop-Out Breakdown Page, starting live engineer work timers, inspecting callout asset history, or moving jobs—all demo changes stay in your browser and reset cleanly on exit.
                 </p>
               )}
             </div>

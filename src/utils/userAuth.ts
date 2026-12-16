@@ -1,5 +1,10 @@
 import { User } from 'firebase/auth';
-import { ManagedTeamMember, PortalAccessRole, UserMembershipRecord } from '../types';
+import {
+  CompanyMemberRole,
+  ManagedTeamMember,
+  PortalAccessRole,
+  UserMembershipRecord,
+} from '../types';
 import {
   DEFAULT_COMPANY_ID,
   SUPER_ADMIN_EMAIL,
@@ -13,6 +18,39 @@ const ACTIVE_USER_STORAGE_KEY = 'jam_college_cafm_active_user_v1';
 const LAST_ACTIVITY_STORAGE_KEY = 'jam_college_cafm_last_activity_v1';
 const TEAM_MEMBERS_STORAGE_KEY = 'jam_college_cafm_team_members_v1';
 const TEAM_MEMBERS_CLEARED_KEY = 'jam_college_cafm_team_members_cleared_v1';
+
+export const COMPANY_MEMBER_ROLES: CompanyMemberRole[] = [
+  'company_admin',
+  'manager',
+  'engineer',
+  'standard',
+];
+
+export const normalizeCompanyMemberRole = (role: unknown): CompanyMemberRole => {
+  if (role === 'company_admin' || role === 'manager' || role === 'engineer' || role === 'standard') {
+    return role;
+  }
+  return 'standard';
+};
+
+export const formatCompanyMemberRoleLabel = (
+  role?: CompanyMemberRole | PortalAccessRole | null
+): string => {
+  switch (role) {
+    case 'super_admin':
+      return 'Super Admin';
+    case 'company_admin':
+      return 'Admin';
+    case 'manager':
+      return 'Manager';
+    case 'engineer':
+      return 'Engineer';
+    case 'standard':
+      return 'Standard User';
+    default:
+      return 'Read-Only';
+  }
+};
 
 /**
  * Clean up legacy PIN storage entries from previous versions
@@ -31,7 +69,7 @@ export interface TeamMemberOption {
   value: string;
   name: string;
   email: string;
-  role: 'standard' | 'company_admin';
+  role: CompanyMemberRole;
 }
 
 export const TEAM_MEMBERS: Record<string, TeamMemberOption> = {
@@ -51,11 +89,53 @@ export const TEAM_MEMBERS: Record<string, TeamMemberOption> = {
     value: 'chris.vasta',
     name: 'Chris Vasta',
     email: 'chris.vasta@ppm-tracker.local',
-    role: 'standard',
+    role: 'company_admin',
+  },
+  'marcus.bennett': {
+    value: 'marcus.bennett',
+    name: 'Marcus Bennett',
+    email: 'marcus.bennett@ppm-tracker.local',
+    role: 'manager',
+  },
+  'liam.oconnor': {
+    value: 'liam.oconnor',
+    name: "Liam O'Connor",
+    email: 'liam.oconnor@ppm-tracker.local',
+    role: 'engineer',
+  },
+  'priya.patel': {
+    value: 'priya.patel',
+    name: 'Priya Patel',
+    email: 'priya.patel@ppm-tracker.local',
+    role: 'engineer',
+  },
+  'callum.davies': {
+    value: 'callum.davies',
+    name: 'Callum Davies',
+    email: 'callum.davies@ppm-tracker.local',
+    role: 'engineer',
+  },
+  'hannah.brooks': {
+    value: 'hannah.brooks',
+    name: 'Hannah Brooks',
+    email: 'hannah.brooks@ppm-tracker.local',
+    role: 'engineer',
+  },
+  'tariq.hassan': {
+    value: 'tariq.hassan',
+    name: 'Tariq Hassan',
+    email: 'tariq.hassan@ppm-tracker.local',
+    role: 'engineer',
+  },
+  'gemma.walsh': {
+    value: 'gemma.walsh',
+    name: 'Gemma Walsh',
+    email: 'gemma.walsh@ppm-tracker.local',
+    role: 'engineer',
   },
 };
 
-export const TEAM_EMAIL_MAP: Record<string, { name: string; role: 'standard' | 'company_admin' }> = {
+export const TEAM_EMAIL_MAP: Record<string, { name: string; role: CompanyMemberRole }> = {
   'margarita.miller@ppm-tracker.local': {
     name: 'Margarita Miller',
     role: 'standard',
@@ -66,8 +146,137 @@ export const TEAM_EMAIL_MAP: Record<string, { name: string; role: 'standard' | '
   },
   'chris.vasta@ppm-tracker.local': {
     name: 'Chris Vasta',
-    role: 'standard',
+    role: 'company_admin',
   },
+  'marcus.bennett@ppm-tracker.local': {
+    name: 'Marcus Bennett',
+    role: 'manager',
+  },
+  'liam.oconnor@ppm-tracker.local': {
+    name: "Liam O'Connor",
+    role: 'engineer',
+  },
+  'priya.patel@ppm-tracker.local': {
+    name: 'Priya Patel',
+    role: 'engineer',
+  },
+  'callum.davies@ppm-tracker.local': {
+    name: 'Callum Davies',
+    role: 'engineer',
+  },
+  'hannah.brooks@ppm-tracker.local': {
+    name: 'Hannah Brooks',
+    role: 'engineer',
+  },
+  'tariq.hassan@ppm-tracker.local': {
+    name: 'Tariq Hassan',
+    role: 'engineer',
+  },
+  'gemma.walsh@ppm-tracker.local': {
+    name: 'Gemma Walsh',
+    role: 'engineer',
+  },
+};
+
+export const SEED_RANDOM_ENGINEERS: ManagedTeamMember[] = [
+  {
+    id: 'marcus-bennett',
+    username: 'marcus.bennett',
+    name: 'Marcus Bennett',
+    role: 'manager',
+    companyId: DEFAULT_COMPANY_ID,
+    status: 'active',
+    jobTitle: 'Estates Operations Manager',
+    createdAt: '2026-01-05T09:00:00.000Z',
+    createdBy: 'System Default',
+    updatedAt: '2026-01-05T09:00:00.000Z',
+  },
+  {
+    id: 'liam-oconnor',
+    username: 'liam.oconnor',
+    name: "Liam O'Connor",
+    role: 'engineer',
+    companyId: DEFAULT_COMPANY_ID,
+    status: 'active',
+    jobTitle: 'Senior HVAC Engineer',
+    createdAt: '2026-01-06T09:00:00.000Z',
+    createdBy: 'System Default',
+    updatedAt: '2026-01-06T09:00:00.000Z',
+  },
+  {
+    id: 'priya-patel',
+    username: 'priya.patel',
+    name: 'Priya Patel',
+    role: 'engineer',
+    companyId: DEFAULT_COMPANY_ID,
+    status: 'active',
+    jobTitle: 'Electrical & BMS Engineer',
+    createdAt: '2026-01-06T09:15:00.000Z',
+    createdBy: 'System Default',
+    updatedAt: '2026-01-06T09:15:00.000Z',
+  },
+  {
+    id: 'callum-davies',
+    username: 'callum.davies',
+    name: 'Callum Davies',
+    role: 'engineer',
+    companyId: DEFAULT_COMPANY_ID,
+    status: 'active',
+    jobTitle: 'Plumbing & Mechanical Engineer',
+    createdAt: '2026-01-06T09:30:00.000Z',
+    createdBy: 'System Default',
+    updatedAt: '2026-01-06T09:30:00.000Z',
+  },
+  {
+    id: 'hannah-brooks',
+    username: 'hannah.brooks',
+    name: 'Hannah Brooks',
+    role: 'engineer',
+    companyId: DEFAULT_COMPANY_ID,
+    status: 'active',
+    jobTitle: 'Fire & Life Safety Engineer',
+    createdAt: '2026-01-06T09:45:00.000Z',
+    createdBy: 'System Default',
+    updatedAt: '2026-01-06T09:45:00.000Z',
+  },
+  {
+    id: 'tariq-hassan',
+    username: 'tariq.hassan',
+    name: 'Tariq Hassan',
+    role: 'engineer',
+    companyId: DEFAULT_COMPANY_ID,
+    status: 'active',
+    jobTitle: 'Building Fabric Engineer',
+    createdAt: '2026-01-06T10:00:00.000Z',
+    createdBy: 'System Default',
+    updatedAt: '2026-01-06T10:00:00.000Z',
+  },
+  {
+    id: 'gemma-walsh',
+    username: 'gemma.walsh',
+    name: 'Gemma Walsh',
+    role: 'engineer',
+    companyId: DEFAULT_COMPANY_ID,
+    status: 'active',
+    jobTitle: 'Controls & Heating Engineer',
+    createdAt: '2026-01-06T10:15:00.000Z',
+    createdBy: 'System Default',
+    updatedAt: '2026-01-06T10:15:00.000Z',
+  },
+];
+
+export const buildSeedEngineersForCompany = (
+  companyId: string,
+  createdBy: string = 'System Default'
+): ManagedTeamMember[] => {
+  const nowIso = new Date().toISOString();
+  return SEED_RANDOM_ENGINEERS.map((eng) => ({
+    ...eng,
+    companyId,
+    createdAt: eng.createdAt || nowIso,
+    createdBy,
+    updatedAt: nowIso,
+  }));
 };
 
 export const DEFAULT_MANAGED_TEAM_MEMBERS: ManagedTeamMember[] = [
@@ -75,9 +284,10 @@ export const DEFAULT_MANAGED_TEAM_MEMBERS: ManagedTeamMember[] = [
     id: 'chris-vasta',
     username: 'chris.vasta',
     name: 'Chris Vasta',
-    role: 'standard',
+    role: 'company_admin',
     companyId: DEFAULT_COMPANY_ID,
-    jobTitle: 'Estates Team',
+    status: 'active',
+    jobTitle: 'Estates Administrator',
     createdAt: '2026-01-01T00:00:00.000Z',
     createdBy: 'System Default',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -88,7 +298,8 @@ export const DEFAULT_MANAGED_TEAM_MEMBERS: ManagedTeamMember[] = [
     name: 'Margarita Miller',
     role: 'standard',
     companyId: DEFAULT_COMPANY_ID,
-    jobTitle: 'Estates Team',
+    status: 'active',
+    jobTitle: 'Estates Coordinator',
     createdAt: '2026-01-01T00:00:00.000Z',
     createdBy: 'System Default',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -99,11 +310,13 @@ export const DEFAULT_MANAGED_TEAM_MEMBERS: ManagedTeamMember[] = [
     name: 'Sarfraz Arfan',
     role: 'standard',
     companyId: DEFAULT_COMPANY_ID,
+    status: 'active',
     jobTitle: 'Estates Team',
     createdAt: '2026-01-01T00:00:00.000Z',
     createdBy: 'System Default',
     updatedAt: '2026-01-01T00:00:00.000Z',
   },
+  ...SEED_RANDOM_ENGINEERS,
 ];
 
 // Runtime lookup cache populated by Firestore/local roster so name resolution stays dynamic everywhere
@@ -113,7 +326,10 @@ export const syncDynamicTeamMembers = (members: ManagedTeamMember[]): void => {
   const next: Record<string, ManagedTeamMember> = {};
   for (const m of members) {
     if (m && m.username) {
-      next[m.username.toLowerCase().trim()] = m;
+      next[m.username.toLowerCase().trim()] = {
+        ...m,
+        role: normalizeCompanyMemberRole(m.role),
+      };
     }
   }
   dynamicTeamByUsername = next;
@@ -174,10 +390,35 @@ export const loadStoredTeamMembers = (companyId?: string): ManagedTeamMember[] =
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        const valid = parsed.filter(
-          (item): item is ManagedTeamMember =>
-            Boolean(item && typeof item === 'object' && typeof item.username === 'string' && typeof item.name === 'string')
-        );
+        const valid = parsed
+          .filter(
+            (item): item is ManagedTeamMember =>
+              Boolean(item && typeof item === 'object' && typeof item.username === 'string' && typeof item.name === 'string')
+          )
+          .map((item) => ({
+            ...item,
+            role: normalizeCompanyMemberRole(item.role),
+          }));
+
+        // For the default workspace, ensure the created random engineers & manager are merged
+        // if storage only contains the legacy 3-person list (and roster wasn't explicitly cleared).
+        if (cid === DEFAULT_COMPANY_ID && !isTeamMembersRosterCleared(cid) && valid.length > 0) {
+          const existingUsernames = new Set(valid.map((m) => m.username.toLowerCase().trim()));
+          const missingEngineers = SEED_RANDOM_ENGINEERS.filter(
+            (eng) => !existingUsernames.has(eng.username.toLowerCase().trim())
+          );
+          if (missingEngineers.length > 0 && valid.length <= 3) {
+            const merged = sortTeamMembers([...valid, ...missingEngineers]);
+            syncDynamicTeamMembers(merged);
+            try {
+              localStorage.setItem(key, JSON.stringify(merged));
+            } catch {
+              // ignore storage error
+            }
+            return merged;
+          }
+        }
+
         const sorted = sortTeamMembers(valid);
         syncDynamicTeamMembers(sorted);
         return sorted;
@@ -254,21 +495,24 @@ export const getPortalAccessRole = (
   if (!user) return 'guest';
   if (isSuperAdminUser(user)) return 'super_admin';
   if (membership && membership.status === 'active') {
-    return membership.role === 'company_admin' ? 'company_admin' : 'standard';
+    return normalizeCompanyMemberRole(membership.role);
   }
   if (!isPinUser(user)) {
     // Legacy Google admin before membership resolution
     return 'company_admin';
   }
   const pinHandle = extractPinUsername(user);
-  if (pinHandle && dynamicTeamByUsername[pinHandle]?.role === 'company_admin') {
-    return 'company_admin';
+  if (pinHandle && dynamicTeamByUsername[pinHandle]) {
+    return normalizeCompanyMemberRole(dynamicTeamByUsername[pinHandle].role);
+  }
+  if (pinHandle && TEAM_MEMBERS[pinHandle]) {
+    return normalizeCompanyMemberRole(TEAM_MEMBERS[pinHandle].role);
   }
   return 'standard';
 };
 
 /**
- * Returns user role: 'admin' (Super Admin or Company Admin), 'standard' for standard PIN users, or 'guest'
+ * Returns user role: 'admin' (Super Admin or Company Admin), 'standard' for non-admin company members, or 'guest'
  */
 export const getUserRole = (
   user: User | null,
@@ -276,7 +520,7 @@ export const getUserRole = (
 ): 'admin' | 'standard' | 'guest' => {
   const effective = getPortalAccessRole(user, membership);
   if (effective === 'super_admin' || effective === 'company_admin') return 'admin';
-  if (effective === 'standard') return 'standard';
+  if (effective === 'manager' || effective === 'engineer' || effective === 'standard') return 'standard';
   return 'guest';
 };
 
@@ -291,6 +535,17 @@ export const isAdminUser = (
 };
 
 /**
+ * Checks whether the current user can manage and assign company jobs (Super Admin, Company Admin, or Manager)
+ */
+export const isManagerOrAdminUser = (
+  user: User | null,
+  membership?: UserMembershipRecord | null
+): boolean => {
+  const effective = getPortalAccessRole(user, membership);
+  return effective === 'super_admin' || effective === 'company_admin' || effective === 'manager';
+};
+
+/**
  * Returns human-readable role badge label
  */
 export const getUserRoleLabel = (
@@ -298,10 +553,7 @@ export const getUserRoleLabel = (
   membership?: UserMembershipRecord | null
 ): string => {
   const effective = getPortalAccessRole(user, membership);
-  if (effective === 'super_admin') return 'Super Admin';
-  if (effective === 'company_admin') return 'Company Admin';
-  if (effective === 'standard') return 'Standard User';
-  return 'Read-Only';
+  return formatCompanyMemberRoleLabel(effective);
 };
 
 export const KNOWN_ADMIN_EMAIL_MAP: Record<string, string> = {
@@ -398,8 +650,8 @@ export const parseUserAttribution = (
     return { name: 'Estates Staff', role: null, fullLabel: 'Estates Staff' };
   }
 
-  // Match pattern like "Chris Vasta (Super Admin)", "Alex (Company Admin)", or "Margarita Miller (Standard User)"
-  const roleMatch = raw.match(/^(.*?)\s*\((Super Admin|Company Admin|Admin|Standard User|Read-Only|Local)\)\s*$/i);
+  // Match pattern like "Chris Vasta (Super Admin)", "Marcus Bennett (Manager)", "Liam O'Connor (Engineer)"
+  const roleMatch = raw.match(/^(.*?)\s*\((Super Admin|Company Admin|Admin|Manager|Engineer|Standard User|Read-Only|Local)\)\s*$/i);
   let namePart = roleMatch ? roleMatch[1].trim() : raw;
   let rolePart: string | null = roleMatch ? roleMatch[2].trim() : null;
 
@@ -410,16 +662,13 @@ export const parseUserAttribution = (
   if (dynamicTeamByUsername[strippedHandle]) {
     namePart = dynamicTeamByUsername[strippedHandle].name;
     rolePart =
-      rolePart ||
-      (dynamicTeamByUsername[strippedHandle].role === 'company_admin'
-        ? 'Company Admin'
-        : 'Standard User');
+      rolePart || formatCompanyMemberRoleLabel(dynamicTeamByUsername[strippedHandle].role);
   } else if (TEAM_EMAIL_MAP[lower]) {
     namePart = TEAM_EMAIL_MAP[lower].name;
-    rolePart = rolePart || 'Standard User';
+    rolePart = rolePart || formatCompanyMemberRoleLabel(TEAM_EMAIL_MAP[lower].role);
   } else if (TEAM_MEMBERS[lower]) {
     namePart = TEAM_MEMBERS[lower].name;
-    rolePart = rolePart || 'Standard User';
+    rolePart = rolePart || formatCompanyMemberRoleLabel(TEAM_MEMBERS[lower].role);
   } else if (KNOWN_ADMIN_EMAIL_MAP[lower]) {
     namePart = KNOWN_ADMIN_EMAIL_MAP[lower];
     rolePart = rolePart || 'Super Admin';

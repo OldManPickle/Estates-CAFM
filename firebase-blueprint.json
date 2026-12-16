@@ -829,8 +829,8 @@
         },
         "role": {
           "type": "string",
-          "enum": ["standard", "company_admin"],
-          "description": "Portal access role within the company"
+          "enum": ["company_admin", "manager", "engineer", "standard"],
+          "description": "Portal access role within the company (Admin, Manager, Engineer, Standard User)"
         },
         "companyId": {
           "type": "string",
@@ -980,7 +980,7 @@
         },
         "role": {
           "type": "string",
-          "enum": ["standard", "company_admin"]
+          "enum": ["company_admin", "manager", "engineer", "standard"]
         },
         "status": {
           "type": "string",
@@ -1145,6 +1145,49 @@
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "referenceNumber", "tenantId", "tenantSlug", "site", "location", "category", "urgency", "description", "status", "slaTargetLabel", "createdAt", "updatedAt"]
+    },
+    "ReactiveBreakdownJob": {
+      "title": "ReactiveBreakdownJob",
+      "description": "Company-isolated reactive/breakdown maintenance job created via public company QR code or staff entry, tracked through reported, ongoing, and completed stages with engineer assignment, live work timer, pause reasons, and timestamped notes",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceNumber": { "type": "string", "maxLength": 32 },
+        "tenantId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tenantSlug": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "source": { "type": "string", "enum": ["qr_portal", "manual"] },
+        "site": { "type": "string", "maxLength": 128 },
+        "location": { "type": "string", "maxLength": 256 },
+        "assetId": { "type": "string", "maxLength": 128 },
+        "assetCode": { "type": "string", "maxLength": 64 },
+        "assetDescription": { "type": "string", "maxLength": 300 },
+        "category": { "type": "string", "enum": ["HVAC", "Plumbing", "Electrical", "Fabric", "Fire/Safety", "Other"] },
+        "urgency": { "type": "string", "enum": ["Routine", "Urgent", "Emergency"] },
+        "description": { "type": "string", "maxLength": 2000 },
+        "reporterName": { "type": "string", "maxLength": 120 },
+        "reporterEmail": { "type": "string", "maxLength": 200 },
+        "photoThumbnail": { "type": "string", "maxLength": 90000 },
+        "status": { "type": "string", "enum": ["reported", "ongoing", "completed"] },
+        "assignedEngineerId": { "type": "string", "maxLength": 128 },
+        "assignedEngineerUsername": { "type": "string", "maxLength": 64 },
+        "assignedEngineerName": { "type": "string", "maxLength": 128 },
+        "assignedAt": { "type": "string", "maxLength": 64 },
+        "assignedBy": { "type": "string", "maxLength": 128 },
+        "isPaused": { "type": "boolean" },
+        "pauseReason": { "type": "string", "maxLength": 128 },
+        "accumulatedWorkSeconds": { "type": "number" },
+        "activeTimerStartedAt": { "type": "string", "maxLength": 64 },
+        "startedAt": { "type": "string", "maxLength": 64 },
+        "pausedAt": { "type": "string", "maxLength": 64 },
+        "completedAt": { "type": "string", "maxLength": 64 },
+        "completionSummary": { "type": "string", "maxLength": 1500 },
+        "escalatedCalloutId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "array", "description": "Chronological timestamped engineer notes and lifecycle events (max 50)" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "referenceNumber", "tenantId", "tenantSlug", "source", "site", "location", "category", "urgency", "description", "status", "isPaused", "accumulatedWorkSeconds", "notes", "createdAt", "updatedAt"]
     },
     "PublicDemoShowcaseShard": {
       "title": "PublicDemoShowcaseShard",
@@ -1335,6 +1378,10 @@
     "/tenants/{tenantId}/public_reports/{reportId}": {
       "schema": "PublicReactiveReport",
       "description": "Per-company public fault submissions (public validated create; company staff read/manage only)"
+    },
+    "/tenants/{tenantId}/reactive_jobs/{jobId}": {
+      "schema": "ReactiveBreakdownJob",
+      "description": "Per-company reactive/breakdown jobs (public QR create in reported status; company staff & engineers read/claim/start/pause/note/complete)"
     },
     "/public_demo_showcase/{shardId}": {
       "schema": "PublicDemoShowcaseShard",

@@ -1,7 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import {
   AlertTriangle,
-  Building2,
   CalendarDays,
   CheckCircle2,
   ChevronLeft,
@@ -9,7 +8,6 @@ import {
   Clock,
   QrCode,
   ShieldAlert,
-  Wrench,
 } from 'lucide-react';
 import { AssetItem } from '../../types';
 import { ScheduledAssetEntry } from '../../utils/monthlyPpmSchedule';
@@ -19,14 +17,20 @@ import {
   formatFullDateUk,
   getTodayLocalIso,
 } from './ppmScheduleTypes';
+import { AssignedTeamBadge } from './AssignedTeamBadge';
 
 interface PpmCalendarGridViewProps {
   projection: FilteredMonthProjection;
   months: FilteredMonthProjection[];
   onSelectMonth: (monthId: string) => void;
   onOpenAssetPassport: (asset: AssetItem) => void;
-  onCompletePpmAsset?: (asset: AssetItem) => void;
-  onCompletePpmDayBatch?: (assets: AssetItem[], label: string) => void;
+  onCompletePpmAsset?: (
+    asset: AssetItem,
+    defaultPerformedBy?: string,
+    scheduledMonth?: string,
+    groupLabel?: string
+  ) => void;
+  onCompletePpmDayBatch?: (assets: AssetItem[], label: string, monthId?: string) => void;
 }
 
 interface CalendarTaskItem {
@@ -140,6 +144,7 @@ export const PpmCalendarGridView: React.FC<PpmCalendarGridViewProps> = React.mem
 
   const activeDayStats = useMemo(() => {
     const uniqueAssets = new Map<string, AssetItem>();
+    const completedAssetIds = new Set<string>();
     const companies = new Set<string>();
     let estHours = 0;
     let statutory = 0;
@@ -147,14 +152,24 @@ export const PpmCalendarGridView: React.FC<PpmCalendarGridViewProps> = React.mem
 
     for (const item of activeDayItems) {
       uniqueAssets.set(item.entry.asset.id, item.entry.asset);
+      if (item.entry.isCompletedForMonth) {
+        completedAssetIds.add(item.entry.asset.id);
+      }
       companies.add(item.groupDisplayName);
       estHours += Number(item.entry.task.estimated_hours ?? item.entry.asset.estimatedHours ?? 0) || 0;
       if (item.entry.asset.sfg20Tier === 'Statutory') statutory += 1;
       if (item.entry.isOverdue) overdue += 1;
     }
 
+    const uniqueAssetsList = Array.from(uniqueAssets.values());
+    const completedCount = completedAssetIds.size;
+    const remainingCount = Math.max(0, uniqueAssetsList.length - completedCount);
+
     return {
-      uniqueAssetsList: Array.from(uniqueAssets.values()),
+      uniqueAssetsList,
+      completedCount,
+      remainingCount,
+      isDayComplete: uniqueAssetsList.length > 0 && remainingCount === 0,
       companyCount: companies.size,
       estHours: Math.round(estHours * 10) / 10,
       statutory,
@@ -334,7 +349,7 @@ export const PpmCalendarGridView: React.FC<PpmCalendarGridViewProps> = React.mem
                             <div
                               key={item.entry.task.id}
                               className={`px-1.5 py-0.5 rounded border text-[10px] leading-tight truncate ${toneClass}`}
-                              title={`${item.entry.asset.assetCode} — ${item.entry.asset.assetDescription} (${item.groupDisplayName})`}
+                              title={`${item.entry.asset.assetCode} — ${item.entry.asset.assetDescription} (${item.entry.asset.assignedTo || item.groupDisplayName})`}
                             >
                               <span className="font-mono font-semibold">
                                 {item.entry.asset.assetCode}
@@ -415,13 +430,27 @@ export const PpmCalendarGridView: React.FC<PpmCalendarGridViewProps> = React.mem
                         ? `${bucket.fullLabel} Carry-Over`
                         : selectedDayKey
                         ? formatDateUk(selectedDayKey)
-                        : bucket.fullLabel
+                        : bucket.fullLabel,
+                      bucket.id
                     )
                   }
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    activeDayStats.isDayComplete
+                      ? 'bg-emerald-600 hover:bg-emerald-700'
+                      : 'bg-amber-600 hover:bg-amber-700'
+                  }`}
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Complete Day ({activeDayStats.uniqueAssetsList.length})</span>
+                  {activeDayStats.isDayComplete ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Day Complete</span>
+                    </>
+                  ) : (
+                    <>
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>Complete Day ({activeDayStats.remainingCount})</span>
+                    </>
+                  )}
                 </button>
               )}
             </div>
@@ -512,16 +541,15 @@ export const PpmCalendarGridView: React.FC<PpmCalendarGridViewProps> = React.mem
                           {asset.assetDescription}
                         </div>
 
-                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                          <span className="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300">
-                            {item.groupKind === 'in_house' ? (
-                              <Wrench className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                            ) : (
-                              <Building2 className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
-                            )}
-                            <span>{item.groupDisplayName}</span>
-                          </span>
-                          <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                          <AssignedTeamBadge
+                            assignedTo={asset.assignedTo}
+                            fallbackName={
+                              item.groupKind === 'unassigned' ? undefined : item.groupDisplayName
+                            }
+                            isInHouseGroup={item.groupKind === 'in_house'}
+                            compact
+                          />
                           <span>
                             {[asset.building, asset.location].filter(Boolean).join(' / ') || 'Site-wide'}
                           </span>
@@ -550,11 +578,36 @@ export const PpmCalendarGridView: React.FC<PpmCalendarGridViewProps> = React.mem
                       {onCompletePpmAsset && (
                         <button
                           type="button"
-                          onClick={() => onCompletePpmAsset(asset)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800/80 rounded-md transition-colors cursor-pointer"
+                          onClick={() =>
+                            onCompletePpmAsset(
+                              asset,
+                              item.groupKind === 'unassigned' ? undefined : item.groupDisplayName,
+                              bucket.id,
+                              `${item.groupDisplayName} · ${bucket.fullLabel}`
+                            )
+                          }
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                            item.entry.isCompletedForMonth
+                              ? 'text-white bg-emerald-600 hover:bg-emerald-700 border-emerald-600 dark:border-emerald-500'
+                              : 'text-amber-900 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 border-amber-300 dark:border-amber-800'
+                          }`}
+                          title={
+                            item.entry.isCompletedForMonth
+                              ? `PPM completed${item.entry.completedDateForMonth ? ` on ${formatDateUk(item.entry.completedDateForMonth)}` : ''} — click to log another completion`
+                              : `Not yet done — click to mark PPM done for ${asset.assetCode}`
+                          }
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                          <span>Done</span>
+                          {item.entry.isCompletedForMonth ? (
+                            <>
+                              <CheckCircle2 className="w-3.5 h-3.5 text-white" />
+                              <span>Done</span>
+                            </>
+                          ) : (
+                            <>
+                              <Clock className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
+                              <span>Not Yet Done</span>
+                            </>
+                          )}
                         </button>
                       )}
                       <button

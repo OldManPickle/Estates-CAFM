@@ -43,6 +43,7 @@ import {
   TwelveMonthPpmChart,
 } from './HomeDashboardCharts';
 import { DailyWorkHub } from './DailyWorkHub';
+import type { ReactiveBreakdownJob } from '../../types/reactiveJob';
 
 export type WorkspaceViewId =
   | 'home'
@@ -50,6 +51,7 @@ export type WorkspaceViewId =
   | 'ppm-schedule'
   | 'risk-intelligence'
   | 'contractors'
+  | 'reactive'
   | 'callouts'
   | 'my-jobs'
   | 'changelog'
@@ -60,6 +62,7 @@ interface HomeOverviewViewProps {
   assets: AssetItem[];
   contractors: ContractorSupplier[];
   callouts: CalloutRecord[];
+  reactiveJobs?: ReactiveBreakdownJob[];
   personalJobs: PersonalJob[];
   stats: SummaryStats;
   activeCompanyName: string;
@@ -88,6 +91,8 @@ interface HomeOverviewViewProps {
   onOpenCalloutDetail: (callout: CalloutRecord) => void;
   onOpenUpdateCallout?: (callout: CalloutRecord) => void;
   onQuickSaveCallout?: (callout: CalloutRecord) => void;
+  onStartReactiveJob?: (job: ReactiveBreakdownJob) => Promise<void> | void;
+  onCompleteReactiveJob?: (job: ReactiveBreakdownJob) => Promise<void> | void;
   onOpenEmergencyDirectory: () => void;
   onExportPdf: () => void;
   onOpenFrameworkGuide: () => void;
@@ -146,6 +151,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   assets,
   contractors,
   callouts,
+  reactiveJobs = [],
   personalJobs,
   stats,
   activeCompanyName,
@@ -167,6 +173,8 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   onOpenCalloutDetail,
   onOpenUpdateCallout,
   onQuickSaveCallout,
+  onStartReactiveJob,
+  onCompleteReactiveJob,
   onOpenEmergencyDirectory,
   onExportPdf,
   onOpenFrameworkGuide,
@@ -627,6 +635,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
           assets={assets}
           contractors={contractors}
           callouts={callouts}
+          reactiveJobs={reactiveJobs}
           personalJobs={personalJobs}
           selectedBuilding={selectedBuilding}
           onOpenNewAsset={onOpenNewAsset}
@@ -640,6 +649,8 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
           onOpenCalloutDetail={onOpenCalloutDetail}
           onOpenUpdateCallout={onOpenUpdateCallout}
           onQuickSaveCallout={onQuickSaveCallout}
+          onStartReactiveJob={onStartReactiveJob}
+          onCompleteReactiveJob={onCompleteReactiveJob}
           currentUserDisplayName={userDisplayName}
           onNavigateView={onNavigateView}
         />

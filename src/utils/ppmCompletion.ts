@@ -20,6 +20,8 @@ export interface CompletePpmPayload {
   conditionFound: string;
   notes: string;
   overrideNextDueDate?: string; // Optional manual override (single-asset mode)
+  scheduledMonth?: string; // YYYY-MM scheduled bucket being signed off
+  groupLabel?: string; // Optional servicing group or month context for audit trail
 }
 
 export interface PpmCompletionTarget {
@@ -28,10 +30,20 @@ export interface PpmCompletionTarget {
   title?: string;
   subtitle?: string;
   defaultPerformedBy?: string;
-  /** Optional preset asset IDs to pre-check in grouped mode (e.g. a month's tasks or multi-selected rows) */
+  /** Optional preset asset IDs to pre-check in grouped mode (e.g. remaining uncompleted tasks) */
   initialSelectedAssetIds?: string[];
   /** Optional default schedule advancement mode */
   defaultScheduleMode?: PpmScheduleAdvancementMode;
+  /** Optional scheduled month bucket (YYYY-MM) being signed off */
+  scheduledMonth?: string;
+  /** Optional servicing group or schedule batch label for audit trail attribution */
+  groupLabel?: string;
+}
+
+export interface AssetMonthPpmCompletion {
+  isCompleted: boolean;
+  completedDate?: string;
+  performedBy?: string;
 }
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -196,6 +208,42 @@ export function formatShortUkDate(isoDate?: string): string {
 }
 
 /**
+ * Checks whether an asset has a recorded PPM completion satisfying the given calendar month (YYYY-MM).
+ * Matches either an explicit `scheduledMonth === monthId` tag or a completion date falling inside `monthId`.
+ */
+export function getAssetPpmCompletionForMonth(
+  asset: AssetItem,
+  monthId: string
+): AssetMonthPpmCompletion {
+  if (!monthId) return { isCompleted: false };
+
+  const logs = Array.isArray(asset.maintenanceLogs) ? asset.maintenanceLogs : [];
+  const matchedLog = logs.find(
+    (log) =>
+      log.scheduledMonth === monthId ||
+      (typeof log.completedDate === 'string' && log.completedDate.startsWith(monthId))
+  );
+
+  if (matchedLog) {
+    return {
+      isCompleted: true,
+      completedDate: matchedLog.completedDate,
+      performedBy: matchedLog.performedBy,
+    };
+  }
+
+  if (typeof asset.lastCompletedDate === 'string' && asset.lastCompletedDate.startsWith(monthId)) {
+    return {
+      isCompleted: true,
+      completedDate: asset.lastCompletedDate,
+      performedBy: asset.assignedTo,
+    };
+  }
+
+  return { isCompleted: false };
+}
+
+/**
  * Produces an updated AssetItem with the new completion log, lastCompletedDate, and recalculated nextDueDate.
  */
 export function applyPpmCompletionToAsset(
@@ -223,10 +271,15 @@ export function applyPpmCompletionToAsset(
   const cleanNotes =
     payload.notes.trim().slice(0, 600) ||
     `Planned preventative maintenance (${asset.ppmFrequency}) completed.`;
+  const cleanScheduledMonth =
+    payload.scheduledMonth && /^\d{4}-\d{2}$/.test(payload.scheduledMonth)
+      ? payload.scheduledMonth
+      : undefined;
 
   const logEntry: MaintenanceLogEntry = {
     id: `LOG-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
     completedDate,
+    ...(cleanScheduledMonth ? { scheduledMonth: cleanScheduledMonth } : {}),
     notes: cleanNotes,
     performedBy: cleanPerformedBy || asset.assignedTo || 'Estates Team',
     ...(cleanWorkOrder ? { workOrderNumber: cleanWorkOrder } : {}),

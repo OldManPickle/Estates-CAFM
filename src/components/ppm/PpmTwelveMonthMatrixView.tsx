@@ -196,7 +196,7 @@ export const PpmTwelveMonthMatrixView: React.FC<PpmTwelveMonthMatrixViewProps> =
           <thead>
             <tr className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
               <th className="sticky left-0 z-20 bg-white dark:bg-slate-900 py-2.5 pl-4 pr-3 font-semibold text-slate-600 dark:text-slate-300 border-r border-slate-200 dark:border-slate-800 min-w-[230px]">
-                Servicing Company
+                Assigned Contractor / In-House Team
               </th>
               {months.map((m) => {
                 const isSelectedCol = m.bucket.id === selectedMonthId;
@@ -272,7 +272,12 @@ export const PpmTwelveMonthMatrixView: React.FC<PpmTwelveMonthMatrixViewProps> =
                           {row.displayName}
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[210px]">
-                          {row.tradeCategory} · {row.activeMonthsCount} mos
+                          {row.kind === 'in_house'
+                            ? 'In-House Team'
+                            : row.kind === 'unassigned'
+                            ? 'Unassigned'
+                            : row.tradeCategory}{' '}
+                          · {row.activeMonthsCount} mos
                         </div>
                       </div>
                     </button>

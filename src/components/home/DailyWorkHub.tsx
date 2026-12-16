@@ -30,6 +30,7 @@ import type {
   PersonalJobPriority,
   PersonalJobStage,
 } from '../../types';
+import type { ReactiveBreakdownJob } from '../../types/reactiveJob';
 import { formatDateUk } from '../ppm/ppmScheduleTypes';
 import { buildAssetLookupIndex, findAssetForCallout } from '../../utils/calloutAssetLink';
 
@@ -37,6 +38,7 @@ export interface DailyWorkHubProps {
   assets: AssetItem[];
   contractors: ContractorSupplier[];
   callouts: CalloutRecord[];
+  reactiveJobs?: ReactiveBreakdownJob[];
   personalJobs: PersonalJob[];
   selectedBuilding: string;
   onOpenNewAsset: () => void;
@@ -57,9 +59,11 @@ export interface DailyWorkHubProps {
   onOpenCalloutDetail: (callout: CalloutRecord) => void;
   onOpenUpdateCallout?: (callout: CalloutRecord) => void;
   onQuickSaveCallout?: (callout: CalloutRecord) => void;
+  onStartReactiveJob?: (job: ReactiveBreakdownJob) => Promise<void> | void;
+  onCompleteReactiveJob?: (job: ReactiveBreakdownJob) => Promise<void> | void;
   currentUserDisplayName: string;
   onNavigateView: (
-    view: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'callouts' | 'my-jobs'
+    view: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'my-jobs'
   ) => void;
 }
 
@@ -86,6 +90,7 @@ interface UnifiedWorkItem {
   sortScore: number;
   asset?: AssetItem;
   callout?: CalloutRecord;
+  reactiveJob?: ReactiveBreakdownJob;
   personalJob?: PersonalJob;
 }
 
@@ -136,6 +141,7 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
   assets,
   contractors,
   callouts,
+  reactiveJobs = [],
   personalJobs,
   selectedBuilding,
   onOpenNewAsset,
@@ -149,6 +155,8 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
   onOpenCalloutDetail,
   onOpenUpdateCallout,
   onQuickSaveCallout,
+  onStartReactiveJob,
+  onCompleteReactiveJob,
   currentUserDisplayName,
   onNavigateView,
 }) => {
@@ -180,8 +188,10 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
 
     // 1. Open Reactive Callouts (highest urgency)
     const hubAssetIndex = buildAssetLookupIndex(assets);
+    const openCalloutIds = new Set<string>();
     for (const c of callouts) {
       if (c.status === 'closed') continue;
+      openCalloutIds.add(c.id);
       const bldg = c.building?.trim() || 'General Campus';
       if (selectedBuilding !== 'ALL' && bldg !== selectedBuilding) continue;
 
@@ -207,17 +217,24 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
           })
         : 'Recent';
 
+      const ownerDisplay = c.assignedEngineerName
+        ? `${c.assignedEngineerName} (In-House)`
+        : c.contractorName || 'In-House Estates';
+
       items.push({
         key: `callout:${c.id}`,
         kind: 'callout',
         title: c.defectDescription || linkedAsset?.assetDescription || c.assetDescription || 'Reactive Maintenance Callout',
         subtitle: `${c.referenceNumber} · ${displayAssetCode}`,
-        typeLabel: 'Reactive Callout',
+        typeLabel:
+          c.assignmentType === 'in_house' || c.assignedEngineerName
+            ? 'Reactive Job'
+            : 'Reactive Callout',
         urgencyLabel: `${c.priority} · ${c.status === 'ongoing' ? 'In Progress' : 'Open'}`,
         urgencyTone: tone,
         building: bldg,
         location: c.location || linkedAsset?.location || c.assetDescription || 'See callout details',
-        ownerLabel: c.contractorName || 'In-House Estates',
+        ownerLabel: ownerDisplay,
         ownerPhone:
           c.contractorPhone ||
           contractorPhoneByName.get((c.contractorName || '').toLowerCase().trim()),
@@ -225,7 +242,9 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
           ? `Visit ${formatDateUk(c.nextScheduledVisit)}`
           : `Logged ${loggedDate}`,
         dueSubLabel: c.contractorAttended
-          ? `Attended${c.attendingEngineerName ? ` by ${c.attendingEngineerName}` : ''}`
+          ? `Attended${c.attendingEngineerName || c.assignedEngineerName ? ` by ${c.attendingEngineerName || c.assignedEngineerName}` : ''}`
+          : c.assignedEngineerName
+          ? `Assigned to ${c.assignedEngineerName}`
           : 'Awaiting engineer attendance',
         requirementLabel: c.temporaryMitigations
           ? `Safety note: ${c.temporaryMitigations}`
@@ -241,6 +260,68 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
         sortScore: urgencyScore,
         asset: linkedAsset,
         callout: c,
+      });
+    }
+
+    // 1b. Open Reactive Breakdown Jobs (deduplicated against open callouts)
+    for (const rj of reactiveJobs) {
+      if (rj.status === 'completed') continue;
+      if (rj.escalatedCalloutId && openCalloutIds.has(rj.escalatedCalloutId)) continue;
+      if (rj.id.startsWith('callout-') && openCalloutIds.has(rj.id.slice('callout-'.length))) continue;
+
+      const bldg = rj.site?.trim() || 'General Campus';
+      if (selectedBuilding !== 'ALL' && bldg !== selectedBuilding) continue;
+
+      const linkedAsset = rj.assetId
+        ? assets.find((a) => a.id === rj.assetId)
+        : rj.assetCode
+        ? assets.find((a) => a.assetCode.toLowerCase() === rj.assetCode!.toLowerCase())
+        : undefined;
+
+      const urgencyScore =
+        rj.urgency === 'Emergency' ? 12 : rj.urgency === 'Urgent' ? 28 : 58;
+      const tone: UnifiedWorkItem['urgencyTone'] =
+        rj.urgency === 'Emergency'
+          ? 'danger'
+          : rj.urgency === 'Urgent'
+          ? 'warning'
+          : 'info';
+
+      const loggedDate = rj.createdAt
+        ? new Date(rj.createdAt).toLocaleDateString('en-GB', {
+            day: '2-digit',
+            month: 'short',
+          })
+        : 'Recent';
+
+      const latestNote = rj.notes.length > 0 ? rj.notes[rj.notes.length - 1].text : '';
+
+      items.push({
+        key: `reactive:${rj.id}`,
+        kind: 'callout',
+        title: rj.description,
+        subtitle: `${rj.referenceNumber} · ${rj.assetCode || rj.category}`,
+        typeLabel: 'Reactive Job',
+        urgencyLabel: `${rj.urgency} · ${rj.status === 'ongoing' ? (rj.isPaused ? 'Paused' : 'In Progress') : 'Reported'}`,
+        urgencyTone: tone,
+        building: bldg,
+        location: rj.location || 'General Area',
+        ownerLabel: rj.assignedEngineerName || 'Unassigned (Open Queue)',
+        dueLabel: `Logged ${loggedDate}`,
+        dueSubLabel: rj.status === 'ongoing'
+          ? rj.isPaused
+            ? `Paused${rj.pauseReason ? ` · ${rj.pauseReason}` : ''}`
+            : `In progress${rj.assignedEngineerName ? ` by ${rj.assignedEngineerName}` : ''}`
+          : rj.assignedEngineerName
+          ? `Assigned to ${rj.assignedEngineerName}`
+          : 'Ready to claim or assign',
+        requirementLabel: `${rj.category} reactive breakdown`,
+        notes: latestNote || rj.description,
+        stepIndex: rj.status === 'ongoing' ? 1 : 0,
+        stepLabels: ['Reported', 'Ongoing', 'Completed'],
+        sortScore: urgencyScore,
+        asset: linkedAsset,
+        reactiveJob: rj,
       });
     }
 
@@ -354,7 +435,7 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
     }
 
     return items.sort((a, b) => a.sortScore - b.sortScore);
-  }, [assets, callouts, personalJobs, selectedBuilding, contractorPhoneByName, currentUserDisplayName]);
+  }, [assets, callouts, reactiveJobs, personalJobs, selectedBuilding, contractorPhoneByName, currentUserDisplayName]);
 
   const counts = useMemo(() => {
     let ppm = 0;
@@ -492,7 +573,26 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
       updatedBy: currentUserDisplayName,
     });
     setSessionCompletedCount((c) => c + 1);
-    showToast(`Closed callout ${callout.referenceNumber} — moving to next job`);
+    showToast(`Closed ${callout.referenceNumber} — moving to next job`);
+  };
+
+  const handleQuickStartReactiveJob = async (job: ReactiveBreakdownJob) => {
+    if (!onStartReactiveJob) {
+      onNavigateView('reactive');
+      return;
+    }
+    await onStartReactiveJob(job);
+    showToast(`Marked ${job.referenceNumber} as in progress`);
+  };
+
+  const handleQuickCloseReactiveJob = async (job: ReactiveBreakdownJob) => {
+    if (!onCompleteReactiveJob) {
+      onNavigateView('reactive');
+      return;
+    }
+    await onCompleteReactiveJob(job);
+    setSessionCompletedCount((c) => c + 1);
+    showToast(`Resolved & closed ${job.referenceNumber} — moving to next job`);
   };
 
   const visibleItems = filteredItems.slice(0, visibleLimit);
@@ -1084,7 +1184,7 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
                         <CheckCircle2 className="w-4 h-4" />
                         <span>Mark Resolved &amp; Close</span>
                       </button>
-                      {!activeItem.callout.contractorAttended && (
+                      {(activeItem.callout.status === 'active' || !activeItem.callout.contractorAttended) && (
                         <button
                           type="button"
                           onClick={() => handleQuickMarkCalloutAttended(activeItem.callout!)}
@@ -1115,6 +1215,47 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
                         className="h-10 inline-flex items-center gap-1.5 px-3.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <span>Update Notes</span>
+                      </button>
+                    </>
+                  )}
+
+                  {activeItem.kind === 'callout' && activeItem.reactiveJob && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void handleQuickCloseReactiveJob(activeItem.reactiveJob!)}
+                        className="h-10 inline-flex items-center gap-2 px-5 rounded-lg text-xs sm:text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>Mark Resolved &amp; Close</span>
+                      </button>
+                      {(activeItem.reactiveJob.status === 'reported' || activeItem.reactiveJob.isPaused) && (
+                        <button
+                          type="button"
+                          onClick={() => void handleQuickStartReactiveJob(activeItem.reactiveJob!)}
+                          className="h-10 inline-flex items-center gap-1.5 px-4 rounded-lg text-xs font-semibold text-white bg-slate-900 dark:bg-slate-100 dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-white transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Play className="w-3.5 h-3.5" />
+                          <span>Mark In Progress</span>
+                        </button>
+                      )}
+                      {activeItem.asset && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenAssetPassport(activeItem.asset!)}
+                          className="h-10 inline-flex items-center gap-1.5 px-3.5 rounded-lg text-xs font-semibold text-blue-800 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors cursor-pointer whitespace-nowrap"
+                          title={`Open Asset Card for ${activeItem.asset.assetCode}`}
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span className="font-mono">{activeItem.asset.assetCode}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onNavigateView('reactive')}
+                        className="h-10 inline-flex items-center gap-1.5 px-3.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <span>Open in Reactive</span>
                       </button>
                     </>
                   )}
@@ -1164,7 +1305,11 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
                       activeItem.kind === 'ppm'
                         ? 'ppm-schedule'
                         : activeItem.kind === 'callout'
-                        ? 'callouts'
+                        ? activeItem.reactiveJob ||
+                          activeItem.callout?.assignmentType === 'in_house' ||
+                          activeItem.callout?.assignedEngineerName
+                          ? 'reactive'
+                          : 'callouts'
                         : 'my-jobs'
                     )
                   }
@@ -1175,7 +1320,11 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
                     {activeItem.kind === 'ppm'
                       ? 'Open PPM Schedule'
                       : activeItem.kind === 'callout'
-                      ? 'All Callouts'
+                      ? activeItem.reactiveJob ||
+                        activeItem.callout?.assignmentType === 'in_house' ||
+                        activeItem.callout?.assignedEngineerName
+                        ? 'Open Reactive Board'
+                        : 'All Callouts'
                       : 'All My Jobs'}
                   </span>
                 </button>

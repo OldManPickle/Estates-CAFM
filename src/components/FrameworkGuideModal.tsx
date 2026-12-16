@@ -115,9 +115,16 @@ const MODULE_ALIGNMENT_ROWS = [
   },
   {
     icon: PhoneCall,
+    module: 'Reactive Breakdowns & Engineer Mobile',
+    location: 'Main Tab + Mobile App',
+    plainRole: 'Dedicated Reported → Ongoing → Completed breakdown dispatch board fed by each company’s branded QR page, with manager assignment, engineer self-claim, live work timers, pause reasons, timestamped notes, and a Home-Screen-installable Engineer Mobile App.',
+    standardEnforced: 'CLOC First-Response SLAs · Live Field Work Audit Trail',
+  },
+  {
+    icon: PhoneCall,
     module: 'Callouts & QR Portals',
     location: 'Main Tab',
-    plainRole: 'Shared reactive fault log where every callout across every company links by default to a clickable Asset Code (Asset Card) and its Asset Maintenance History, plus QR Portals & Printable Sticker Studio for public fault reporting.',
+    plainRole: 'Shared contractor callout log where every callout across every company links by default to a clickable Asset Code (Asset Card) and its Asset Maintenance History, plus QR Portals & Printable Sticker Studio for public fault reporting.',
     standardEnforced: 'CLOC Escalation SLAs · Universal Asset-Callout Traceability',
   },
   {

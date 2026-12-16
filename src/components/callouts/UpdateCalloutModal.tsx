@@ -14,13 +14,15 @@ import {
   Layers,
   HelpCircle
 } from 'lucide-react';
-import { CalloutRecord, CalloutStatus } from '../../types';
+import { CalloutRecord, CalloutStatus, ManagedTeamMember } from '../../types';
+import { isInHouseCallout } from '../../utils/calloutStorage';
 
 interface UpdateCalloutModalProps {
   isOpen: boolean;
   onClose: () => void;
   callout: CalloutRecord | null;
   onSave: (updated: CalloutRecord) => void;
+  teamMembers?: ManagedTeamMember[];
   currentUser?: string | null;
 }
 
@@ -29,9 +31,15 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
   onClose,
   callout,
   onSave,
+  teamMembers = [],
   currentUser,
 }) => {
   if (!isOpen || !callout) return null;
+
+  const inHouse = isInHouseCallout(callout);
+  const activeTeamMembers = teamMembers
+    .filter((m) => m.status !== 'suspended')
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   const nowLocal = new Date().toISOString().slice(0, 16);
 
@@ -43,7 +51,7 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
     callout.attendedDateTime ? callout.attendedDateTime.slice(0, 16) : nowLocal
   );
   const [attendingEngineerName, setAttendingEngineerName] = useState<string>(
-    callout.attendingEngineerName || ''
+    callout.attendingEngineerName || callout.assignedEngineerName || ''
   );
   const [engineerNotes, setEngineerNotes] = useState<string>(
     callout.engineerNotes || ''
@@ -86,7 +94,11 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
     setError('');
 
     if (contractorAttended && !attendingEngineerName.trim()) {
-      setError("Please provide the attending contractor engineer's name.");
+      setError(
+        inHouse
+          ? "Please provide the attending in-house engineer's name."
+          : "Please provide the attending contractor engineer's name."
+      );
       return;
     }
 
@@ -188,7 +200,18 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
               {callout.assetCode} - {callout.assetDescription}
             </span>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Contractor: <strong className="text-slate-700 dark:text-slate-300">{callout.contractorName}</strong> ({callout.contractorPhone || 'No Phone'})
+              {inHouse ? (
+                <>
+                  Assigned Team:{' '}
+                  <strong className="text-teal-700 dark:text-teal-300">{callout.contractorName}</strong>
+                  {callout.assignedEngineerName ? ` (${callout.assignedEngineerName})` : ''}
+                </>
+              ) : (
+                <>
+                  Contractor:{' '}
+                  <strong className="text-slate-700 dark:text-slate-300">{callout.contractorName}</strong> ({callout.contractorPhone || 'No Phone'})
+                </>
+              )}
             </p>
           </div>
           <span className="text-[11px] text-slate-500">
@@ -205,12 +228,12 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
             </div>
           )}
 
-          {/* Section 1: Contractor Attendance */}
+          {/* Section 1: Engineer Attendance */}
           <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                 <UserCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                Contractor Engineer Attendance
+                {inHouse ? 'In-House Engineer Attendance' : 'Contractor Engineer Attendance'}
               </label>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input
@@ -246,16 +269,28 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Attending Engineer Name <span className="text-red-500">*</span>
+                    {inHouse ? 'Attending In-House Engineer' : 'Attending Engineer Name'} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
+                    list={inHouse && activeTeamMembers.length > 0 ? 'inhouse-attending-engineers' : undefined}
                     value={attendingEngineerName}
                     onChange={(e) => setAttendingEngineerName(e.target.value)}
                     required={contractorAttended}
-                    placeholder="e.g. John Taylor (Apex Senior Tech)"
+                    placeholder={
+                      inHouse
+                        ? 'Select or enter in-house engineer name'
+                        : 'e.g. John Taylor (Apex Senior Tech)'
+                    }
                     className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
                   />
+                  {inHouse && activeTeamMembers.length > 0 && (
+                    <datalist id="inhouse-attending-engineers">
+                      {activeTeamMembers.map((m) => (
+                        <option key={m.id} value={m.name} />
+                      ))}
+                    </datalist>
+                  )}
                 </div>
               </div>
             )}

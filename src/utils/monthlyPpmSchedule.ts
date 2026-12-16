@@ -4,6 +4,7 @@ import {
   PPMTaskRecord,
 } from '../types';
 import { generateAnnualPpmSchedule } from './ppmScheduler';
+import { getAssetPpmCompletionForMonth } from './ppmCompletion';
 import { doesAssetMatchContractor } from './storage';
 
 export type ServicingGroupKind =
@@ -16,6 +17,9 @@ export interface ScheduledAssetEntry {
   task: PPMTaskRecord;
   asset: AssetItem;
   isOverdue: boolean;
+  isCompletedForMonth: boolean;
+  completedDateForMonth?: string;
+  completedByForMonth?: string;
   assignedLabel: string;
 }
 
@@ -33,6 +37,9 @@ export interface MonthlyContractorGroup {
   accountNumber?: string;
   entries: ScheduledAssetEntry[];
   uniqueAssetCount: number;
+  completedAssetCount: number;
+  remainingAssetCount: number;
+  isGroupComplete: boolean;
   taskCount: number;
   statutoryCount: number;
   mandatoryCount: number;
@@ -55,6 +62,8 @@ export interface RollingMonthBucket {
   groups: MonthlyContractorGroup[];
   totalTasks: number;
   uniqueAssetsCount: number;
+  completedAssetsCount: number;
+  remainingAssetsCount: number;
   servicingCompaniesCount: number;
   unassignedCount: number;
   statutoryCount: number;
@@ -248,6 +257,7 @@ export function buildRolling12MonthPpmSchedule(
         meta: ResolvedServicingMeta;
         entries: ScheduledAssetEntry[];
         assetIds: Set<string>;
+        completedAssetIds: Set<string>;
         buildingsSet: Set<string>;
         statutoryCount: number;
         mandatoryCount: number;
@@ -259,6 +269,7 @@ export function buildRolling12MonthPpmSchedule(
     >();
 
     const monthAssetIds = new Set<string>();
+    const monthCompletedAssetIds = new Set<string>();
     let monthStatutory = 0;
     let monthMandatory = 0;
     let monthMajorAnnual = 0;
@@ -270,11 +281,16 @@ export function buildRolling12MonthPpmSchedule(
       if (!asset) continue;
 
       const meta = resolveServicingGroup(asset, contractors);
-      const isOverdue = Boolean(asset.nextDueDate && asset.nextDueDate < todayIso);
+      const monthCompletion = getAssetPpmCompletionForMonth(asset, slot.id);
+      const isOverdue =
+        !monthCompletion.isCompleted && Boolean(asset.nextDueDate && asset.nextDueDate < todayIso);
       const entry: ScheduledAssetEntry = {
         task,
         asset,
         isOverdue,
+        isCompletedForMonth: monthCompletion.isCompleted,
+        completedDateForMonth: monthCompletion.completedDate,
+        completedByForMonth: monthCompletion.performedBy,
         assignedLabel: meta.displayName,
       };
 
@@ -284,6 +300,7 @@ export function buildRolling12MonthPpmSchedule(
           meta,
           entries: [],
           assetIds: new Set<string>(),
+          completedAssetIds: new Set<string>(),
           buildingsSet: new Set<string>(),
           statutoryCount: 0,
           mandatoryCount: 0,
@@ -298,6 +315,10 @@ export function buildRolling12MonthPpmSchedule(
       groupState.entries.push(entry);
       groupState.assetIds.add(asset.id);
       monthAssetIds.add(asset.id);
+      if (monthCompletion.isCompleted) {
+        groupState.completedAssetIds.add(asset.id);
+        monthCompletedAssetIds.add(asset.id);
+      }
 
       const buildingLabel = (asset.building || task.building || '').trim();
       if (buildingLabel) {
@@ -346,6 +367,9 @@ export function buildRolling12MonthPpmSchedule(
         });
 
         const c = state.meta.contractor;
+        const uniqueAssetCount = state.assetIds.size;
+        const completedAssetCount = state.completedAssetIds.size;
+        const remainingAssetCount = Math.max(0, uniqueAssetCount - completedAssetCount);
         return {
           key: state.meta.key,
           kind: state.meta.kind,
@@ -359,7 +383,10 @@ export function buildRolling12MonthPpmSchedule(
           slaLevel: c?.slaLevel || undefined,
           accountNumber: c?.accountNumber || undefined,
           entries: sortedEntries,
-          uniqueAssetCount: state.assetIds.size,
+          uniqueAssetCount,
+          completedAssetCount,
+          remainingAssetCount,
+          isGroupComplete: uniqueAssetCount > 0 && remainingAssetCount === 0,
           taskCount: sortedEntries.length,
           statutoryCount: state.statutoryCount,
           mandatoryCount: state.mandatoryCount,
@@ -383,6 +410,8 @@ export function buildRolling12MonthPpmSchedule(
 
     const shortLabel = MONTH_SHORT_NAMES[slot.month - 1];
     const monthName = MONTH_FULL_NAMES[slot.month - 1];
+    const uniqueAssetsCount = monthAssetIds.size;
+    const completedAssetsCount = monthCompletedAssetIds.size;
 
     return {
       id: slot.id,
@@ -395,7 +424,9 @@ export function buildRolling12MonthPpmSchedule(
       isCurrentMonth: slot.isCurrentMonth,
       groups,
       totalTasks: monthTasks.length,
-      uniqueAssetsCount: monthAssetIds.size,
+      uniqueAssetsCount,
+      completedAssetsCount,
+      remainingAssetsCount: Math.max(0, uniqueAssetsCount - completedAssetsCount),
       servicingCompaniesCount,
       unassignedCount: unassignedGroup ? unassignedGroup.taskCount : 0,
       statutoryCount: monthStatutory,
