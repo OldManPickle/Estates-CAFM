@@ -24,6 +24,8 @@ import {
   LayoutDashboard,
   Database,
   Link2,
+  SlidersHorizontal,
+  Wrench,
 } from 'lucide-react';
 import { STANDARD_ASSET_SYSTEMS, SYSTEM_DISCIPLINE_COVERAGE } from '../utils/assetSystems';
 import { SFG20_CODES } from '../utils/sfg20Codes';
@@ -96,78 +98,85 @@ const MODULE_ALIGNMENT_ROWS = [
     icon: LayoutDashboard,
     module: 'Home & Daily Work Hub',
     location: 'Main Tab',
-    plainRole: 'Morning estates command centre with live Statutory Compliance ring, building health, unified Daily Work Hub (PPM, Callouts & My Jobs), clickable open-callout asset codes, and 24/7 hotlines.',
+    plainRole: 'Morning estates command centre with live Statutory Compliance ring, building health, unified Daily Work Hub (PPM, Reactives, Callouts & My Jobs), live 4-stage Visual Job Status Steppers, clickable open-callout asset codes, and 24/7 hotlines.',
     standardEnforced: 'CLOC Daily Triage · Executive Visibility',
   },
   {
     icon: Layers,
-    module: 'Register & Maintenance Log',
+    module: 'Asset Register & Maintenance Log',
     location: 'Main Tab',
-    plainRole: 'Master asset register with SFG20 tier, BSRIA risk, QR Asset Card (Passport), clickable callout badges, and Tab 5 Asset Maintenance History & Completion Log unifying PPM sign-offs and reactive repairs.',
+    plainRole: 'Clutter-free master register with collapsible-by-default filter panels (Hierarchy, SFG20/BSRIA Standards, PPM Operations), QR Asset Card (Passport), clickable callout badges, and Tab 5 Asset Maintenance History & Completion Log unifying PPM sign-offs and reactive repairs.',
     standardEnforced: 'SFG20 Coding · BSRIA 1–5 · Per-Asset Golden Thread',
   },
   {
     icon: CalendarRange,
     module: 'PPM Schedule',
     location: 'Main Tab',
-    plainRole: 'Visual 12-month stacked chart, urgency triage tabs (Overdue, Statutory, Unassigned, Major Annual), plus Contractor Board, Calendar Grid, and 12-Month Matrix views.',
+    plainRole: 'Visual 12-month stacked chart, urgency triage tabs (Overdue, Statutory, Unassigned, Major Annual), clean 3-stage PPM status steppers (Scheduled → In Progress → Completed), plus Contractor Board, Calendar Grid, and 52-Week / 12-Month Matrix views.',
     standardEnforced: 'PLR 1-Click Sign-Off · CLOC Contractor Briefs · SFG20 Frequencies',
   },
   {
-    icon: PhoneCall,
-    module: 'Reactive Breakdowns & Engineer Mobile',
-    location: 'Main Tab + Mobile App',
-    plainRole: 'Dedicated Reported → Ongoing → Completed breakdown dispatch board fed by each company’s branded QR page, with manager assignment, engineer self-claim, live work timers, pause reasons, timestamped notes, and a Home-Screen-installable Engineer Mobile App.',
-    standardEnforced: 'CLOC First-Response SLAs · Live Field Work Audit Trail',
+    icon: Wrench,
+    module: 'In-House Reactives & Engineer Mobile',
+    location: 'Main Tab + Mobile PWA',
+    plainRole: 'Dedicated Reported → In Progress → Parts / On Hold → Completed breakdown pipeline fed by zero-login Occupant QR Fault Portals (/report & /track with P1–P3 priorities), manager dispatch, engineer self-claim, live work timers, pause reasons, and an offline-ready Engineer Mobile PWA.',
+    standardEnforced: 'CLOC First-Response SLAs · Offline Field Audit Trail',
   },
   {
     icon: PhoneCall,
-    module: 'Callouts & QR Portals',
+    module: 'Contractor Callouts & QR Portals',
     location: 'Main Tab',
-    plainRole: 'Shared contractor callout log where every callout across every company links by default to a clickable Asset Code (Asset Card) and its Asset Maintenance History, plus QR Portals & Printable Sticker Studio for public fault reporting.',
+    plainRole: 'Shared external vendor callout log with visual status steppers, shift-handover notes, PO references, and universal default linking to a clickable Asset Code (Asset Card) and Asset Maintenance History, plus QR Portals & Printable Sticker Studio.',
     standardEnforced: 'CLOC Escalation SLAs · Universal Asset-Callout Traceability',
   },
   {
     icon: ClipboardList,
     module: 'My Jobs',
     location: 'Main Tab',
-    plainRole: 'Private 4-column drag-and-drop Kanban board (Aware → Started → Ongoing → Completed) with visual progress analytics scoped strictly to the signed-in user.',
+    plainRole: 'Private 4-column drag-and-drop Kanban board (Aware → Started → Ongoing → Completed) with inline status steppers, optional plant passport links, and visual progress analytics scoped strictly to the signed-in user.',
     standardEnforced: 'PLR Personal Workflow · Zero Shared-Register Clutter',
   },
   {
     icon: Database,
     module: 'Data Hub & Data ▾ Menu',
-    location: 'Top-Right Data ▾',
-    plainRole: 'Wide 2-column Data menu & full Data Hub: interactive CAFM column mapping, Smart Merge by Asset Code, row-by-row validation, starter templates, scoped All/Filtered/Selected exports, and one-click Statutory & Overdue Compliance Packs.',
+    location: 'Top-Right Data ▾ / More ▾',
+    plainRole: 'Wide 2-column Data menu & full Data Hub: interactive column mapping for spreadsheets exported from legacy systems, Smart Merge by Asset Code, row-by-row validation, starter templates, scoped All/Filtered/Selected exports, and one-click Statutory & Overdue Compliance Packs.',
     standardEnforced: 'Zero-Duplicate Ingestion · Audit-Ready Reporting · 1-Click Undo',
   },
   {
     icon: Activity,
     module: 'Risk & Compliance',
     location: 'More ▾ Menu',
-    plainRole: 'Executive KPI cards, quarterly completion trend chart, BSRIA Risk × Building heatmap, and automatic >5 overdue alert banner.',
+    plainRole: 'Executive KPI cards, quarterly completion trend chart, interactive BSRIA Risk × Building heatmap with one-click register drill-down, and automatic >5 overdue alert banner.',
     standardEnforced: 'BSRIA BG 6 Surveillance · Board-Ready Governance',
   },
   {
     icon: Users,
-    module: 'Contractors',
+    module: 'Contractors & Suppliers',
     location: 'More ▾ Menu',
-    plainRole: 'Approved specialist vendor directory with 24/7 emergency hotlines, SLA response times, and two-way asset links.',
+    plainRole: 'Approved specialist vendor directory with 24/7 trade-filtered emergency hotlines, insurance & SLA tracking, batch PPM sign-off, and two-way asset portfolio links.',
     standardEnforced: 'CLOC Named Accountability · Out-of-Hours Readiness',
+  },
+  {
+    icon: SlidersHorizontal,
+    module: 'Customize Navigation Bar',
+    location: 'More ▾ → Customize Navigation',
+    plainRole: 'Drag-and-drop navigation editor allowing each user to organize sections across the Main Navigation Bar, More Dropdown Menu, and Hidden Sections, rename labels, or switch between Default and Compact presets.',
+    standardEnforced: 'PLR Role-Focused Ergonomics · Zero Menu Bloat',
   },
   {
     icon: History,
     module: 'Change Log & Cloud Backups',
     location: 'More ▾ / Data ▾',
-    plainRole: 'Shared audit history of edits plus daily cloud snapshots with section-scoped restore (Assets, PPM, Contractors, Callouts, My Jobs).',
+    plainRole: 'Immutable company-scoped audit trail of edits, PPM completions, and reactive updates plus daily cloud snapshots with section-scoped restore (Assets, PPM, Contractors, Callouts, My Jobs).',
     standardEnforced: 'Golden Thread Audit Trail · Safe Disaster Recovery',
   },
   {
     icon: Building2,
-    module: 'Workspaces, PINs & Live Tour',
+    module: 'Workspaces, PINs, RLS Audit & 11-Step Tour',
     location: 'Header / More ▾',
-    plainRole: 'Isolated company workspaces (JAM College default), role-based access, 6-digit plant-room PIN login, full Light/Dark mode, and an unobtrusive 8-step interactive Floating Tab Guided Tour using live estate data.',
-    standardEnforced: 'Multi-Tenant Isolation · Hands-On Staff Induction',
+    plainRole: 'Isolated multi-company workspaces with full Edit, Suspend/Reactivate, and Delete controls, on-demand Row-Level Security (RLS) isolation probes, Google Sign-In for managers + 6-digit PIN login for engineers, Light/Dark mode, and an 11-step interactive Floating Tab Guided Tour.',
+    standardEnforced: 'Verified Multi-Tenant Isolation · Frictionless Field Auth',
   },
 ];
 
@@ -287,9 +296,9 @@ export const FrameworkGuideModal: React.FC<FrameworkGuideModalProps> = ({
                   <span>How to explain this system in one sentence</span>
                 </div>
                 <p className="text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
-                  &ldquo;Every piece of JAM College plant has a clear owner, a clear legal priority,
-                  and a simple one-click way to plan, complete, and prove maintenance without
-                  spreadsheet headaches.&rdquo;
+                  &ldquo;Every piece of estate plant has a clear owner, a clear legal priority,
+                  visual status tracking, and a fast one-click way to plan, complete, and prove
+                  maintenance without legacy-system bloat.&rdquo;
                 </p>
               </div>
 
@@ -365,19 +374,19 @@ export const FrameworkGuideModal: React.FC<FrameworkGuideModalProps> = ({
                       <li className="flex items-start gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                         <span>
-                          <strong>1-Click PPM Sign-Off</strong> marks work done and auto-advances the next due date (+1M, +3M, +1Y).
+                          <strong>1-Click PPM Sign-Off &amp; Visual Steppers</strong> mark work done, auto-advance Next Due Dates (+1M, +3M, +1Y), and show live progress at a glance.
                         </span>
                       </li>
                       <li className="flex items-start gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                         <span>
-                          <strong>Data Hub &amp; Smart Merge</strong> let you map any Excel sheet, merge cleanly by Asset Code, export one-click Compliance Packs, and roll back with 1-Click Undo.
+                          <strong>Collapsible Filters &amp; Customize Navigation</strong> keep deep filter panels tucked away until needed and let every user drag-and-drop their ideal top bar.
                         </span>
                       </li>
                       <li className="flex items-start gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                         <span>
-                          <strong>Daily Work Hub, My Jobs Kanban &amp; Floating Tab Tour</strong> keep daily triage, personal tracking, and hands-on training effortless without obstructing the screen.
+                          <strong>Data Hub, Smart Merge &amp; 11-Step Floating Tour</strong> import legacy system spreadsheets cleanly with 1-Click Undo and guide staff live without blocking the screen.
                         </span>
                       </li>
                     </ul>
@@ -619,11 +628,11 @@ export const FrameworkGuideModal: React.FC<FrameworkGuideModalProps> = ({
                 <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-2">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
                     <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                    Virtual Parent Segregation (MRI Evolution)
+                    Virtual Parent Segregation (Legacy Systems)
                   </h3>
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    <strong>In plain English:</strong> Legacy spreadsheets from Concept / MRI
-                    Evolution often include folder-style header rows like{' '}
+                    <strong>In plain English:</strong> Spreadsheets exported from legacy systems
+                    often include folder-style header rows like{' '}
                     <strong>&ldquo;Parent Eyebolts&rdquo;</strong> that aren&apos;t actual machines.
                     Our tracker automatically separates these virtual parents so they never inflate
                     monthly PPM counts or skew compliance percentages.
@@ -633,12 +642,12 @@ export const FrameworkGuideModal: React.FC<FrameworkGuideModalProps> = ({
                 <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-2">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
                     <QrCode className="w-4 h-4 text-blue-700 dark:text-blue-400" />
-                    Standard Codes, Locations &amp; Workspaces
+                    Standard Codes, Locations &amp; Verified Isolation
                   </h3>
                   <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
                     <li>• <strong>Asset Codes:</strong> Automatically formatted uppercase with clean hyphens for reliable QR scanning and duplicate-free matching.</li>
                     <li>• <strong>Blank Locations:</strong> Automatically labelled <em>General Campus</em> so no row goes missing in filters.</li>
-                    <li>• <strong>Tenant Isolation:</strong> JAM College data stays strictly separated from any other company workspace.</li>
+                    <li>• <strong>Verified Tenant Isolation:</strong> Every company workspace is strictly separated in Firestore Security Rules, with on-demand RLS isolation probes and full Suspend/Delete lifecycle governance.</li>
                   </ul>
                 </div>
 
@@ -648,7 +657,7 @@ export const FrameworkGuideModal: React.FC<FrameworkGuideModalProps> = ({
                     CAFM Data Hub &amp; Smart Merge Hygiene
                   </h3>
                   <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
-                    <li>• <strong>Interactive Column Mapping:</strong> Standardizes external spreadsheets into CAFM fields with live row-by-row validation before saving.</li>
+                    <li>• <strong>Interactive Column Mapping:</strong> Standardizes spreadsheets exported from legacy systems or contractors into CAFM fields with live row-by-row validation before saving.</li>
                     <li>• <strong>Smart Merge by Asset Code:</strong> Updates matching assets in place and appends new plant cleanly with zero duplicate records.</li>
                     <li>• <strong>Scoped Exports &amp; Packs:</strong> Export All, Filtered, or Selected assets or generate Statutory/Overdue Compliance Packs in one click.</li>
                   </ul>
@@ -787,7 +796,7 @@ export const FrameworkGuideModal: React.FC<FrameworkGuideModalProps> = ({
         {/* Footer */}
         <footer className="px-5 sm:px-6 py-3.5 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
-            JAM College Estates Standards · Need step-by-step instructions? Open <strong>SOP</strong> next to Standards.
+            Estates CAFM Standards · Need step-by-step instructions? Open <strong>SOP</strong> next to Standards.
           </span>
           <button
             type="button"

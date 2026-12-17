@@ -414,7 +414,7 @@ export const FileUploadModal: React.FC<FileUploadModalProps> = ({
                         Drop any CAFM Excel (.xlsx / .xls) or CSV register here, or click to browse
                       </p>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        Works with Concept Evolution, Planon, Maximo, Concerto, SFG20 registers, or contractor spreadsheets
+                        Works with exports from legacy systems, SFG20 registers, or contractor spreadsheets
                       </p>
                     </div>
                   </div>

@@ -4437,13 +4437,13 @@ export default function App() {
     const logged = recordSessionChange(
       'reset',
       'Register Reset to Baseline Default',
-      'Restored Concept Feb 2026 default dataset and default operational parameters',
+      'Restored legacy system baseline dataset and default operational parameters',
       { userName: currentIdentity }
     );
     setSessionChanges((prev) => [logged, ...prev]);
     setRestoreSuccessNotice({
       title: 'Register Reset to Factory Baseline',
-      source: 'Concept Feb 2026 Baseline Template',
+      source: 'Legacy Systems Baseline Template',
       assetsCount: def.length,
       contractorsCount: defContractors.length,
     });

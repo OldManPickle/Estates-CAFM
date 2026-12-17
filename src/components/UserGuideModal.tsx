@@ -37,6 +37,8 @@ import {
   Database,
   Link2,
   Compass,
+  Wrench,
+  SlidersHorizontal,
 } from 'lucide-react';
 
 interface UserGuideModalProps {
@@ -68,33 +70,34 @@ const GUIDE_SECTIONS: GuideSectionDef[] = [
   {
     id: 'overview',
     number: '01',
-    title: 'Quick Start, Home & Navigation',
+    title: 'Quick Start, Home, Navigation & Customizing Your Bar',
     shortTitle: 'Quick Start',
-    keywords: 'overview navigation header home daily work hub register ppm callouts my jobs more menu data hub dark mode floating tab guided tour 8 step pin workspace jam college live demo explain',
+    keywords: 'overview navigation header home daily work hub register ppm in-house reactives callouts my jobs more menu customize navigation drag drop hide reorder rename preset compact data hub dark mode floating tab guided tour 11 step pin workspace jam college live demo explain',
+    isNew: true,
     icon: Shield,
   },
   {
     id: 'assets',
     number: '02',
-    title: 'Asset Register, Maintenance History & QR Stickers',
+    title: 'Asset Register, Collapsible Filters, History & QR Stickers',
     shortTitle: 'Asset Register',
-    keywords: 'asset new add commission filter bulk batch edit clone delete qr sticker card passport maintenance history completion log audit trail callout badge plant room',
+    keywords: 'asset new add commission filter collapsible collapsed panels bulk batch edit clone delete qr sticker card passport maintenance history completion log audit trail callout badge plant room',
     icon: Layers,
   },
   {
     id: 'ppm_schedule',
     number: '03',
-    title: 'Visual Monthly PPM Schedule & Servicing Companies',
+    title: 'Visual 52-Week PPM Schedule, Steppers & Servicing Companies',
     shortTitle: 'PPM Schedule',
-    keywords: 'ppm monthly schedule servicing companies stacked bar chart overdue statutory unassigned major annual contractor board calendar grid day detail 12 month matrix brief email sign off advance',
+    keywords: 'ppm monthly 52 week schedule servicing companies stacked bar chart visual status stepper scheduled in progress completed overdue statutory unassigned major annual contractor board calendar grid day detail 12 month matrix brief email sign off advance',
     icon: CalendarRange,
   },
   {
     id: 'callouts_jobs',
     number: '04',
-    title: 'Callouts, Asset Audit Trail, QR Portals & My Jobs',
-    shortTitle: 'Callouts & My Jobs',
-    keywords: 'callout reactive breakdown defect fault clickable asset code audit trail maintenance history completion log asset card qr portal sticker studio public inbox my jobs private kanban board aware started ongoing completed drag drop personal analytics',
+    title: 'In-House Reactives, Callouts, QR Portals & My Jobs',
+    shortTitle: 'Reactives & Jobs',
+    keywords: 'in-house reactive breakdown defect fault occupant portal report track p1 p2 p3 priority visual status stepper parts on hold offline engineer mobile pwa timer pause claim callout po reference clickable asset code audit trail maintenance history completion log asset card qr sticker studio my jobs private kanban board aware started ongoing completed drag drop personal analytics',
     isNew: true,
     icon: ClipboardList,
   },
@@ -103,24 +106,24 @@ const GUIDE_SECTIONS: GuideSectionDef[] = [
     number: '05',
     title: 'Risk & Compliance & Approved Contractors',
     shortTitle: 'Risk & Contractors',
-    keywords: 'risk compliance intelligence kpi quarterly trend heatmap bsria overdue alert banner contractor vendor directory 24/7 emergency hotline sla assign two-way',
+    keywords: 'risk compliance intelligence kpi quarterly trend heatmap bsria drill down overdue alert banner contractor vendor directory 24/7 emergency hotline insurance sla assign two-way batch sign off',
     icon: BarChart3,
   },
   {
     id: 'ingestion_exports',
     number: '06',
-    title: 'Data Hub: Smart Ingestion, 1-Click Undo & Compliance Packs',
+    title: 'Data Hub: Legacy System Imports, 1-Click Undo & Packs',
     shortTitle: 'Data Hub & Exports',
-    keywords: 'data hub menu import excel csv ingestion column mapping smart merge asset code validation template ppm schedule contractors callouts undo rollback export scoped filtered selected statutory pack overdue compliance pack 52 week matrix pdf audit report qr sheet',
-    isNew: true,
+    keywords: 'data hub menu import excel csv legacy systems migration ingestion column mapping smart merge asset code validation template ppm schedule contractors callouts undo rollback export scoped filtered selected statutory pack overdue compliance pack 52 week matrix pdf audit report qr sheet',
     icon: UploadCloud,
   },
   {
     id: 'governance_backups',
     number: '07',
-    title: 'Change Log, Team Access & Cloud Backups',
+    title: 'Change Log, Team Access, Companies & Cloud Backups',
     shortTitle: 'Access & Backups',
-    keywords: 'change log audit trail per asset history users pin role admin super admin companies workspace jam college live demo cloud sync firebase snapshot backup restore selective disaster recovery offline',
+    keywords: 'change log audit trail per asset history users google sign in 6 digit pin role admin super admin companies workspace suspend reactivate delete primary rls row level security isolation audit probe jam college live demo cloud sync firebase snapshot backup restore selective disaster recovery offline',
+    isNew: true,
     icon: CloudDownload,
   },
   {
@@ -128,7 +131,7 @@ const GUIDE_SECTIONS: GuideSectionDef[] = [
     number: '08',
     title: 'Quick Answers & Troubleshooting',
     shortTitle: 'Quick Answers',
-    keywords: 'troubleshooting faq help missing assets filters clickable asset code callout history smart merge duplicates floating tab guided tour undo qr sticker hotline dark mode print binder my jobs private',
+    keywords: 'troubleshooting faq help missing assets collapsed filters customize navigation drag drop clickable asset code callout history legacy systems smart merge duplicates floating tab guided tour 11 step undo qr sticker hotline dark mode print binder my jobs private',
     icon: HelpCircle,
   },
 ];
@@ -204,7 +207,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
             </div>
             <div className="min-w-0">
               <div className="text-[11px] font-mono text-blue-300 truncate">
-                SOP-EST-2026-V5 · JAM College Estates CAFM
+                SOP-EST-2026-V6 · Estates CAFM
               </div>
               <h2
                 id="user-guide-title"
@@ -269,7 +272,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search any task (e.g. Home, Data Hub, smart merge, callout history, QR portal, tour, backup)..."
+                placeholder="Search any task (e.g. Customize Navigation, Stepper, Reactive, Legacy Import, RLS, QR, Tour, Backup)..."
                 className="w-full pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-600 text-slate-800 dark:text-slate-100 placeholder:text-slate-400"
               />
               {searchQuery && (
@@ -363,7 +366,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                   Section 01 · Getting Oriented
                 </div>
                 <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">
-                  Quick Start, Home Command &amp; Navigation
+                  Quick Start, Home Command &amp; Customizable Navigation
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   Everything you need to know—and explain to a new colleague—in under a minute.
@@ -377,41 +380,43 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                   <span>30-Second Script: How to explain the whole app to a new starter</span>
                 </div>
                 <p className="text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
-                  &ldquo;There are five main tabs at the top. <strong>Home</strong> is your morning
-                  command dashboard and Daily Work Hub. <strong>Register</strong> lists every
-                  machine on site with its full maintenance &amp; callout history.{' '}
-                  <strong>PPM Schedule</strong> shows what servicing is due each month.{' '}
-                  <strong>Callouts</strong> tracks shared breakdowns linked straight to each asset
-                  card, and <strong>My Jobs</strong> is your private to-do board. Reports,
-                  Contractors, Change Log, and Admin sit under <strong>More</strong>, while all
-                  imports and compliance exports live in the <strong>Data ▾</strong> menu and{' '}
-                  <strong>Data Hub</strong>.&rdquo;
+                  &ldquo;There are six core tabs across the top bar by default—and you can drag and
+                  drop them to match your role under <strong>More &rarr; Customize Navigation</strong>.{' '}
+                  <strong>Home</strong> is your morning command dashboard with live Visual Job Status
+                  Steppers. <strong>Asset Register</strong> lists every machine on site with
+                  collapsible filters and unified maintenance history. <strong>PPM Schedule</strong>{' '}
+                  manages 52-week statutory servicing. <strong>In-House Reactives</strong> tracks
+                  internal breakdowns and public QR fault reports, <strong>Contractor Callouts</strong>{' '}
+                  tracks specialist vendor callouts tied straight to each asset card, and{' '}
+                  <strong>My Jobs</strong> is your private drag-and-drop to-do board. Reports,
+                  Contractors, Occupant Fault Portal, Data Hub, Change Log, and Admin sit cleanly
+                  under <strong>More ▾</strong>.&rdquo;
                 </p>
               </div>
 
-              {/* 5 Main Tabs */}
+              {/* 6 Default Main Tabs */}
               <div className="space-y-2.5">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                  The 5 Main Workspace Tabs
+                  The 6 Default Main Navigation Tabs
                 </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
                     <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
                       <LayoutDashboard className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                       <span>1. Home</span>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      Live compliance ring, building health, <strong>Daily Work Hub</strong>, open callouts, and 24/7 hotlines.
+                      Live compliance ring, building health, <strong>Daily Work Hub</strong>, live status steppers, and 24/7 hotlines.
                     </p>
                   </div>
 
                   <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
                     <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
                       <TableProperties className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                      <span>2. Register</span>
+                      <span>2. Asset Register</span>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      Search, filter, bulk-edit, print QR stickers, and inspect each asset&apos;s Maintenance History.
+                      Clutter-free plant table with collapsible filters, bulk edits, QR stickers, and Maintenance History.
                     </p>
                   </div>
 
@@ -421,27 +426,37 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                       <span>3. PPM Schedule</span>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      Visual 12-month bar chart, urgency triage, Contractor Board, Calendar &amp; Matrix.
+                      12-month stacked chart, 3-stage PPM steppers, triage tabs, Contractor Board, Calendar &amp; 52-Week Matrix.
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
+                    <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                      <Wrench className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                      <span>4. In-House Reactives</span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                      Internal breakdown dispatch board fed by zero-login QR portals, with 4-stage steppers &amp; Engineer Mobile PWA.
                     </p>
                   </div>
 
                   <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
                     <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
                       <PhoneCall className="w-4 h-4 text-rose-500" />
-                      <span>4. Callouts</span>
+                      <span>5. Contractor Callouts</span>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      Shared breakdown log with clickable asset codes, audit trail links, and QR Portals.
+                      Shared external vendor callout log with clickable asset codes, PO refs, audit links, and QR Portals.
                     </p>
                   </div>
 
                   <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
                     <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
                       <ClipboardList className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                      <span>5. My Jobs</span>
+                      <span>6. My Jobs</span>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                      Private 4-column Kanban board &amp; progress analytics synced only to your account.
+                      Private 4-column drag-and-drop Kanban board &amp; progress analytics synced strictly to your login.
                     </p>
                   </div>
                 </div>
@@ -454,10 +469,12 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                     Inside the &ldquo;More ▾&rdquo; Menu
                   </h4>
                   <ul className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
-                    <li>• <strong>Risk &amp; Compliance:</strong> KPIs, quarterly trends &amp; BSRIA Risk × Building heatmap.</li>
-                    <li>• <strong>Contractors:</strong> Approved vendors, 24/7 emergency phone lines &amp; SLAs.</li>
-                    <li>• <strong>Change Log:</strong> Shared audit history of edits, sign-offs, and imports.</li>
-                    <li>• <strong>Users / Companies:</strong> Team PINs, roles &amp; multi-company workspace admin.</li>
+                    <li>• <strong>Risk &amp; Compliance:</strong> KPIs, quarterly trends &amp; interactive BSRIA Risk × Building heatmap.</li>
+                    <li>• <strong>Contractors &amp; Suppliers:</strong> Approved vendors, 24/7 emergency phone lines &amp; SLAs.</li>
+                    <li>• <strong>Occupant Fault Portal:</strong> Public zero-login QR fault intake (<code className="font-mono">/report</code>) &amp; status tracker (<code className="font-mono">/track</code>).</li>
+                    <li>• <strong>Data Hub &amp; Change Log:</strong> Bulk imports/exports and immutable workspace audit history.</li>
+                    <li>• <strong>Users / Companies:</strong> Team PINs, roles, RLS isolation audit &amp; multi-company workspace admin.</li>
+                    <li>• <strong>Customize Navigation:</strong> Drag-and-drop editor to personalize your top bar and dropdown menu.</li>
                   </ul>
                 </div>
 
@@ -467,10 +484,24 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                   </h4>
                   <ul className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
                     <li>• <strong>+ New Asset:</strong> Quickly commission a single new piece of equipment.</li>
+                    <li>• <strong>Engineer Mobile:</strong> Launch or install the offline-ready field engineer mobile view.</li>
                     <li>• <strong>Data ▾ (2-Column Menu &amp; Data Hub):</strong> Smart Data Ingestion (column mapping, merge, templates) on the left; Scoped Exports, Statutory/Overdue Compliance Packs, QR Sheets &amp; Backups on the right.</li>
-                    <li>• <strong>Standards / SOP / Tour:</strong> Rules guide, this manual, and the <strong>8-step interactive Floating Tab Guided Tour</strong>.</li>
+                    <li>• <strong>Standards / SOP / Tour:</strong> Rules guide, this manual, and the <strong>11-step interactive Floating Tab Guided Tour</strong>.</li>
                     <li>• <strong>Sun / Moon Icon:</strong> Switch cleanly between Light Mode and Dark Mode anytime.</li>
                   </ul>
+                </div>
+              </div>
+
+              {/* Drag-and-Drop Customize Navigation Callout */}
+              <div className="p-4 rounded-lg border border-orange-200 dark:border-orange-900/60 bg-orange-50/40 dark:bg-orange-950/20 flex items-start gap-3">
+                <SlidersHorizontal className="w-4 h-4 text-orange-600 dark:text-orange-400 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <div className="text-xs font-bold text-orange-950 dark:text-orange-200">
+                    Customize Navigation Bar (Drag &amp; Drop — Just Like My Jobs)
+                  </div>
+                  <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
+                    Open <strong>More ▾ &rarr; Customize Navigation</strong> to open a dedicated 3-column board (<strong>Main Navigation Bar</strong>, <strong>More Dropdown Menu</strong>, and <strong>Hidden Sections</strong>). Drag and drop sections between columns, reorder them left-to-right, optionally rename labels, or switch between <strong>Default</strong> and <strong>Compact</strong> presets. Changes preview live in the top bar and save automatically per user (<strong>Home</strong> stays locked visible so you never lose your dashboard).
+                  </p>
                 </div>
               </div>
 
@@ -479,10 +510,10 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                 <Compass className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
                 <div className="space-y-1">
                   <div className="text-xs font-bold text-indigo-950 dark:text-indigo-200">
-                    Interactive 8-Step Guided Tour (Floating Tab — Never Covers the Site)
+                    Interactive 11-Step Guided Tour (Floating Tab — Fast, Clean &amp; Solid Workflow)
                   </div>
                   <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
-                    Click <strong>Tour</strong> in the header (or launch the <strong>JAM College Live Demo</strong> using the full estate dataset) to open a compact bottom-docked <strong>floating tab</strong>. Step forward or back directly from the tab, dock it Left or Right, expand the corner drawer for full tips, or click any <strong>Try It Live</strong> button—the tab automatically minimizes out of your way so you can interact with real screens and modals unobstructed.
+                    Click <strong>Tour</strong> in the header (or launch the <strong>Interactive Live Demo</strong>) to open a compact bottom-docked <strong>floating tab</strong> covering all 11 core areas from Home and Asset Register to Customize Navigation and Audit Standards. Step forward or back directly from the tab, dock it Left or Right, expand the corner drawer for full tips, or click any <strong>Try It Live</strong> button—the tab automatically minimizes out of your way so you can interact with real screens and modals unobstructed.
                   </p>
                 </div>
               </div>
@@ -534,12 +565,10 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
               {/* 2.2 Fast Filtering & Bulk Actions */}
               <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                  2.2 Filtering &amp; Bulk Operations (Update Many Assets Together)
+                  2.2 Collapsible Filter Architecture &amp; Bulk Operations
                 </h4>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Use the filter toolbar above the table to narrow by <strong>Building</strong>,{' '}
-                  <strong>System</strong>, <strong>SFG20 Tier</strong>, <strong>BSRIA Risk</strong>, or{' '}
-                  <strong>Contractor</strong>. Tick row checkboxes (or the top-left select-all box) to reveal the batch toolbar:
+                  To keep the Asset Register fast and clutter-free, deep filter groups (<strong>Location &amp; Asset Hierarchy</strong>, <strong>Compliance &amp; Risk Standards (SFG20 / BSRIA)</strong>, and <strong>PPM &amp; Operations</strong>) stay <strong>collapsed by default</strong>—click any group header to expand it when narrowing by Building, System, SFG20 Tier, BSRIA Risk, or Contractor. Tick row checkboxes (or the top-left select-all box) to reveal the batch toolbar:
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -610,13 +639,13 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
             <section id="sop-section-3" className="space-y-5 pb-8 border-b border-slate-200 dark:border-slate-800 last:border-b-0">
               <div>
                 <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">
-                  Section 03 · PPM Schedule Tab · New Visual Planner
+                  Section 03 · PPM Schedule Tab · 52-Week Planner &amp; Steppers
                 </div>
                 <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">
-                  Visual Monthly PPM Schedule &amp; Servicing Companies
+                  Visual 52-Week PPM Schedule, Status Steppers &amp; Servicing Companies
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Spot busy months at a glance, filter urgent work in one click, and switch between three layouts.
+                  Spot busy months at a glance, track every task through a 3-stage stepper (Scheduled &rarr; In Progress &rarr; Completed), filter urgent work in one click, and switch between three layouts.
                 </p>
               </div>
 
@@ -790,17 +819,17 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
               <div className="p-4 rounded-lg border border-teal-200 dark:border-teal-900/60 bg-teal-50/40 dark:bg-teal-950/20 space-y-2.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="text-xs font-bold uppercase tracking-wider text-teal-950 dark:text-teal-200">
-                    Reactive Breakdown Board, Company QR Page &amp; Engineer Mobile App
+                    In-House Reactives, Zero-Login Occupant QR Portal &amp; Offline Engineer Mobile PWA
                   </div>
                   <span className="text-[11px] font-semibold text-teal-700 dark:text-teal-400">
-                    Reported &rarr; Ongoing &rarr; Completed
+                    Reported &rarr; In Progress &rarr; Parts / On Hold &rarr; Completed
                   </span>
                 </div>
                 <ul className="space-y-1 text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
-                  <li>• <strong>Dedicated Company Breakdown QR Page:</strong> Open <em>Reactive &rarr; Company QR &amp; Mobile</em> to print or download your company&apos;s scannable QR poster. Any scan logs directly into your company&apos;s <strong>Reported</strong> breakdown queue with a <span className="font-mono">BRK-XXXX</span> reference.</li>
-                  <li>• <strong>Assign or Self-Claim:</strong> Managers can assign/reassign engineers from the Reactive board, or engineers can tap <strong>Claim &amp; Start</strong> on any unassigned Reported job.</li>
-                  <li>• <strong>Live Timer, Pause Reasons &amp; Field Notes:</strong> Engineers can Start, Pause (with preset or custom pause reason), Resume, add timestamped notes, and mark jobs Completed with a resolution summary.</li>
-                  <li>• <strong>Saveable Engineer Mobile App:</strong> Click <strong>Engineer Mobile</strong> in the top bar (or scan the Engineer QR on a phone and sign in with Company Code + 6-digit PIN), then tap <strong>Save App</strong> to add it to your mobile Home Screen.</li>
+                  <li>• <strong>Dedicated Company Breakdown QR &amp; Occupant Portal:</strong> Open <em>In-House Reactives &rarr; Company QR &amp; Mobile</em> (or <em>More &rarr; Occupant Fault Portal</em>) to print your scannable QR poster or share the zero-login <code className="font-mono">/report</code> form. Reporters select <strong>Type of Breakdown</strong> and <strong>Priority</strong> (P1 Emergency, P2 Urgent, P3 Routine), logging straight into <strong>Reported</strong> with a <span className="font-mono">BRK-XXXX</span> tracking reference.</li>
+                  <li>• <strong>4-Stage Visual Job Status Steppers:</strong> Every reactive card, callout slip, and Home Overview work item shows a clean horizontal progress stepper—highlighting <em>Parts / On Hold</em> in amber and overdue jobs in red so bottlenecks stand out instantly.</li>
+                  <li>• <strong>Assign or Self-Claim + Live Work Timer:</strong> Managers assign/reassign engineers from the board, or engineers tap <strong>Claim &amp; Start</strong>, run live work timers, pause with parts/access reasons, add timestamped notes, and close out with a resolution summary.</li>
+                  <li>• <strong>Offline-Ready Engineer Mobile PWA:</strong> Click <strong>Engineer Mobile</strong> in the top bar (or scan the Engineer QR on a phone and sign in with Company Code + 6-digit PIN), then tap <strong>Save App</strong> to add it to your Home Screen—job cards keep working in basements and plant rooms and sync automatically when signal returns.</li>
                 </ul>
               </div>
 
@@ -923,10 +952,10 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                   Section 06 · Data ▾ 2-Column Menu &amp; Full Data Hub
                 </div>
                 <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">
-                  Data Hub: Smart Ingestion, 1-Click Undo &amp; Compliance Packs
+                  Data Hub: Legacy System Imports, 1-Click Undo &amp; Compliance Packs
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Bring in any spreadsheet cleanly with column mapping and smart merge, reverse mistakes in one click, and generate scoped audit-ready exports.
+                  Bring in any spreadsheet exported from legacy systems cleanly with column mapping and smart merge, reverse mistakes in one click, and generate scoped audit-ready exports.
                 </p>
               </div>
 
@@ -937,7 +966,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                     Left Column: Data Ingestion (Data ▾ / Data Hub)
                   </h4>
                   <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
-                    <li>• <strong>Interactive Column Mapping:</strong> Upload any Excel (.xlsx) or CSV file and map its columns visually to standard CAFM fields—no rigid template required.</li>
+                    <li>• <strong>Interactive Column Mapping:</strong> Upload any Excel (.xlsx) or CSV register exported from legacy systems or contractors and map its columns visually to standard CAFM fields—no rigid template required.</li>
                     <li>• <strong>Smart Merge by Asset Code:</strong> Choose <em>Smart Merge</em> (updates matching Asset Codes &amp; adds new rows with zero duplicates), <em>Append</em>, or <em>Replace</em>.</li>
                     <li>• <strong>Row-by-Row Validation Preview:</strong> Review and fix missing codes, dates, or invalid statuses inline before anything is committed.</li>
                     <li>• <strong>CAFM Templates, PPM &amp; Contractors:</strong> Download clean Excel/CSV starter templates, bulk-update SFG20 PPM schedules, or merge Contractors &amp; Callouts.</li>
@@ -1026,7 +1055,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                   Change Log, Team Access &amp; Section-Scoped Cloud Backups
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  How data stays synced, audited, isolated to JAM College, and easy to recover.
+                  How data stays synced, audited, isolated to each company workspace, and easy to recover.
                 </p>
               </div>
 
@@ -1034,12 +1063,12 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                 <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-2">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
                     <History className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                    Shared Change Log &amp; Team Access
+                    Shared Change Log, Access &amp; Company Governance
                   </h4>
                   <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
                     <li>• <strong>Estate Change Log &amp; Per-Asset History:</strong> Shared Change Log (More ▾) records every edit, sign-off, and import, while each asset&apos;s Maintenance History tab keeps its complete PPM &amp; Callout audit trail.</li>
-                    <li>• <strong>Users &amp; 6-Digit PINs (More &rarr; Users):</strong> Company Admins manage team roles and quick plant-room PIN access.</li>
-                    <li>• <strong>Multi-Company Workspaces &amp; Live Demo:</strong> Super Admins isolate each company&apos;s register, contractors, and callouts under <strong>More &rarr; Companies</strong>, while the JAM College Interactive Live Demo lets new staff safely explore the full estate dataset.</li>
+                    <li>• <strong>Google Sign-In &amp; 6-Digit PINs (More &rarr; Users):</strong> Managers use Google Sign-In while Company Admins provision frictionless 6-digit plant-room PIN logins and manage team roles.</li>
+                    <li>• <strong>Multi-Company Workspaces &amp; RLS Audit (More &rarr; Companies):</strong> Super Admins create isolated workspaces, rotate Private Company Codes, <strong>Suspend / Reactivate</strong> or <strong>Delete</strong> any registered company workspace (including JAM College), and run live <strong>Row-Level Security (RLS) Isolation Audit</strong> probes on demand.</li>
                   </ul>
                 </div>
 
@@ -1148,16 +1177,25 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
 
                 <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
                   <div className="font-bold text-slate-900 dark:text-white">
-                    How do I update an existing register from Excel without creating duplicates?
+                    How do I customize which tabs show in my top navigation bar?
                   </div>
                   <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                    Open <strong>Data &rarr; Data Ingestion</strong> (or <strong>Open Full Data Hub</strong>), map your columns, and select <strong>Smart Merge by Asset Code</strong>. Matching assets update in place while new codes are appended cleanly.
+                    Open <strong>More ▾ &rarr; Customize Navigation</strong> and drag section cards between <strong>Main Navigation Bar</strong>, <strong>More Dropdown Menu</strong>, and <strong>Hidden Sections</strong>. You can also rename labels or switch between Default and Compact presets anytime.
                   </p>
                 </div>
 
                 <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
                   <div className="font-bold text-slate-900 dark:text-white">
-                    How do I move or minimize the Guided Tour so it doesn&apos;t get in the way?
+                    How do I migrate a register exported from a legacy system without duplicates?
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    Open <strong>Data &rarr; Data Ingestion</strong> (or <strong>Open Full Data Hub</strong>), drop in your Excel/CSV export from legacy systems, map your columns, and select <strong>Smart Merge by Asset Code</strong>. Virtual parent header rows are segregated automatically and matching codes update cleanly in place.
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-1">
+                  <div className="font-bold text-slate-900 dark:text-white">
+                    How do I move or minimize the 11-Step Guided Tour so it doesn&apos;t get in the way?
                   </div>
                   <p className="text-[11px] text-slate-600 dark:text-slate-400">
                     The Guided Tour opens as a compact bottom <strong>floating tab</strong>. Use the Left/Right dock button to move corners, click the tab to expand or collapse details, or hit any <strong>Try It Live</strong> button—it automatically collapses while you interact with the live screen.
@@ -1182,7 +1220,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
                     Plant Room &amp; Estates Office Binder Copy
                   </h4>
                   <p className="text-[11px] text-slate-300 mt-0.5">
-                    Print all 8 sections of this manual for the JAM College estates control room or new-starter induction pack.
+                    Print all 8 sections of this manual for the estates control room or new-starter induction pack.
                   </p>
                 </div>
                 <button
@@ -1228,7 +1266,7 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
             ) : (
               <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-[11px]">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>JAM College Estates SOP · Version 5.0</span>
+                <span>Estates CAFM SOP · Version 6.0</span>
               </div>
             )}
           </div>

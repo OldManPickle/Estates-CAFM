@@ -533,7 +533,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                   Asset Identification &amp; CAFM Metadata
                 </h3>
                 <p className="text-[11px] text-slate-400 dark:text-slate-500 font-bold uppercase mt-0.5">
-                  Core equipment specifications from Concept / MRI Evolution
+                  Core equipment specifications &amp; migrated legacy system fields
                 </p>
               </div>
 
