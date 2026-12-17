@@ -1264,6 +1264,149 @@
         }
       },
       "required": ["id", "shardType", "updatedAt"]
+    },
+    "HelpdeskSession": {
+      "title": "HelpdeskSession",
+      "description": "Private per-user AI Helpdesk conversation thread isolated strictly by ownerUid",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique helpdesk session identifier"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Immutable Firebase Auth UID of the conversation owner"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Short summary title derived from the user's question"
+        },
+        "categoryId": {
+          "type": "string",
+          "enum": [
+            "quick-start",
+            "asset-management",
+            "sfg20-compliance",
+            "ppm-schedules",
+            "work-orders",
+            "contractors",
+            "data-hub",
+            "admin-backups"
+          ],
+          "description": "Primary Knowledge Base category associated with this session"
+        },
+        "messageCount": {
+          "type": "number",
+          "description": "Total number of messages stored in this session subcollection (max 500)"
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "ISO 8601 creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "ISO 8601 last activity timestamp"
+        }
+      },
+      "required": ["id", "ownerUid", "title", "categoryId", "messageCount", "createdAt", "updatedAt"]
+    },
+    "HelpdeskMessage": {
+      "title": "HelpdeskMessage",
+      "description": "Individual user or AI Helpdesk message stored under a private per-user helpdesk session",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique message identifier"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent HelpdeskSession document identifier"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Immutable Firebase Auth UID of the conversation owner"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"],
+          "description": "Message speaker role"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Plain-text message body"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["answer", "clarify", "confirm"],
+          "description": "Assistant turn mode"
+        },
+        "detectedCategory": {
+          "type": "string",
+          "enum": [
+            "quick-start",
+            "asset-management",
+            "sfg20-compliance",
+            "ppm-schedules",
+            "work-orders",
+            "contractors",
+            "data-hub",
+            "admin-backups"
+          ],
+          "description": "Detected Knowledge Base category"
+        },
+        "confirmationQuestion": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Optional intent confirmation question asked by the AI"
+        },
+        "confirmationState": {
+          "type": "string",
+          "enum": ["pending", "confirmed", "refined"],
+          "description": "Interactive confirmation state for confirm/clarify prompts"
+        },
+        "quickReplies": {
+          "type": "array",
+          "description": "Bounded list of clickable follow-up quick replies (max 4)"
+        },
+        "suggestedActions": {
+          "type": "array",
+          "description": "Bounded list of one-click app navigation shortcuts (max 3)"
+        },
+        "relatedArticleIds": {
+          "type": "array",
+          "description": "Bounded list of matching Knowledge Base article IDs (max 4)"
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "ISO 8601 message timestamp"
+        }
+      },
+      "required": ["id", "sessionId", "ownerUid", "role", "text", "createdAt"]
     }
   },
   "firestore": {
@@ -1386,6 +1529,14 @@
     "/public_demo_showcase/{shardId}": {
       "schema": "PublicDemoShowcaseShard",
       "description": "PII-sanitized JAM College Interactive Live Demo showcase shards (exact get only; list denied; JAM College admin write only)"
+    },
+    "/users/{userId}/helpdesk_sessions/{sessionId}": {
+      "schema": "HelpdeskSession",
+      "description": "Private per-user AI Helpdesk conversation sessions isolated strictly to userId == request.auth.uid"
+    },
+    "/users/{userId}/helpdesk_sessions/{sessionId}/messages/{messageId}": {
+      "schema": "HelpdeskMessage",
+      "description": "Private per-user AI Helpdesk messages belonging to the parent HelpdeskSession"
     },
     "/test/{testId}": {
       "schema": "TestConnection",

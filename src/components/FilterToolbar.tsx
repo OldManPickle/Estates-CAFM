@@ -1,4 +1,4 @@
-import React, { useMemo, useEffect } from 'react';
+import React, { useMemo, useEffect, useState } from 'react';
 import { FilterState, ContractorSupplier, AssetItem } from '../types';
 import { getSystemCoverage, isUnassignedBuilding } from '../utils/assetSystems';
 import { SFG20_CODES } from '../utils/sfg20Codes';
@@ -8,15 +8,12 @@ import {
   X, 
   RotateCcw,
   Plus,
-  Building2,
   MapPin,
   ShieldCheck,
   CalendarClock,
   Filter,
   Layers,
-  Wrench,
-  CheckCircle2,
-  DollarSign
+  ChevronDown,
 } from 'lucide-react';
 
 export interface FilterToolbarProps {
@@ -46,6 +43,9 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
   contractors = [],
   assets = [],
 }) => {
+  // Collapsible advanced filter groups (Location, Compliance & Risk, PPM & Operations) — collapsed by default
+  const [isFiltersExpanded, setIsFiltersExpanded] = useState(false);
+
   // Auto-clear location if it was legacy 'Estate Overheads'
   useEffect(() => {
     if (filters.location && filters.location.trim().toLowerCase().includes('estate overhead')) {
@@ -171,12 +171,15 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
     ].filter(Boolean).length;
   }, [filters.ppmDueStatus, filters.ppmFrequency, filters.assignedContractor]);
 
-  const totalActiveFilterCount =
-    (filters.searchQuery ? 1 : 0) +
-    (filters.assetGroupFilter !== 'physical_only' ? 1 : 0) +
+  const groupedActiveFilterCount =
     locationActiveCount +
     complianceActiveCount +
     ppmActiveCount;
+
+  const totalActiveFilterCount =
+    (filters.searchQuery ? 1 : 0) +
+    (filters.assetGroupFilter !== 'physical_only' ? 1 : 0) +
+    groupedActiveFilterCount;
 
   const hasActiveFilters = totalActiveFilterCount > 0;
 
@@ -309,6 +312,38 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
           </button>
         </div>
 
+        {/* Collapsible Advanced Filters Toggle Button */}
+        <button
+          id="toggle-advanced-filters-btn"
+          type="button"
+          onClick={() => setIsFiltersExpanded((prev) => !prev)}
+          aria-expanded={isFiltersExpanded}
+          aria-controls="advanced-filter-groups-panel"
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors h-9 shrink-0 self-start lg:self-auto cursor-pointer ${
+            isFiltersExpanded || groupedActiveFilterCount > 0
+              ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-200 border-blue-300 dark:border-blue-700 hover:bg-blue-100/80 dark:hover:bg-blue-900/60'
+              : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700/80'
+          }`}
+          title={
+            isFiltersExpanded
+              ? 'Collapse Location, Compliance & Risk, and PPM filter groups'
+              : 'Expand Location, Compliance & Risk, and PPM filter groups'
+          }
+        >
+          <Filter className="w-3.5 h-3.5 shrink-0" />
+          <span>Filters</span>
+          {groupedActiveFilterCount > 0 && (
+            <span className="px-1.5 py-0.5 text-[10px] font-bold bg-blue-700 dark:bg-blue-500 text-white rounded-full tabular-nums leading-none">
+              {groupedActiveFilterCount}
+            </span>
+          )}
+          <ChevronDown
+            className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+              isFiltersExpanded ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
         {/* Global Reset Button in Header (if active filters) */}
         {hasActiveFilters && (
           <button
@@ -338,8 +373,9 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
 
       </div>
 
-      {/* Multi-Row Grouped Dropdowns Container */}
-      <div className="space-y-2 pt-0.5">
+      {/* Multi-Row Grouped Dropdowns Container (Collapsed by Default) */}
+      {isFiltersExpanded && (
+      <div id="advanced-filter-groups-panel" className="space-y-2 pt-0.5">
 
         {/* ========================================================
             ROW 1: Location & Hierarchy Group (4 Compact Columns)
@@ -872,6 +908,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = React.memo(({
         </div>
 
       </div>
+      )}
 
       {/* Results Bar & Active Filter Pills */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-2.5 border-t-2 border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider gap-2">

@@ -91,6 +91,11 @@ import type { CreateCompanyInput, UpdateCompanyInput } from './components/admin/
 import { OverdueAlertBanner } from './components/OverdueAlertBanner';
 import { useBodyScrollLock } from './hooks/useBodyScrollLock';
 import { useTheme } from './hooks/useTheme';
+import {
+  NavigationLayoutConfig,
+  loadNavigationLayout,
+  saveNavigationLayout,
+} from './utils/navigationLayout';
 import { loadSessionChanges, saveSessionChanges, mergeAndSortChangeLogs, recordSessionChange, clearSessionChanges } from './data/appChanges';
 import { SessionChangeLogEntry } from './types';
 import { User } from 'firebase/auth';
@@ -253,6 +258,7 @@ const SummaryCards = lazyWithRetry(() => import('./components/SummaryCards').the
 const MonthlyPpmScheduleView = lazyWithRetry(() => import('./components/ppm/MonthlyPpmScheduleView').then((m) => ({ default: m.MonthlyPpmScheduleView })));
 const ContractorsView = lazyWithRetry(() => import('./components/contractors/ContractorsView').then((m) => ({ default: m.ContractorsView })));
 const ReactiveBreakdownView = lazyWithRetry(() => import('./components/reactive/ReactiveBreakdownView').then((m) => ({ default: m.ReactiveBreakdownView })));
+const NavigationCustomizerView = lazyWithRetry(() => import('./components/settings/NavigationCustomizerView').then((m) => ({ default: m.NavigationCustomizerView })));
 const EngineerMobilePage = lazyWithRetry(() => import('./components/reactive/EngineerMobilePage').then((m) => ({ default: m.EngineerMobilePage })));
 const CalloutLogView = lazyWithRetry(() => import('./components/callouts/CalloutLogView').then((m) => ({ default: m.CalloutLogView })));
 const PersonalJobTrackerView = lazyWithRetry(() => import('./components/personal-jobs/PersonalJobTrackerView').then((m) => ({ default: m.PersonalJobTrackerView })));
@@ -372,7 +378,9 @@ export default function App() {
     | 'changelog'
     | 'users'
     | 'companies'
+    | 'customize-nav'
   >('home');
+  const lastWorkspaceViewRef = useRef<Exclude<typeof activeView, 'customize-nav'>>('home');
   const [dataHubInitialTab, setDataHubInitialTab] = useState<DataHubTab>('exports');
   const [teamMembers, setTeamMembers] = useState<ManagedTeamMember[]>(() => loadStoredTeamMembers(activeCompanyId));
   const [hasLoadedTeamMembersFromCloud, setHasLoadedTeamMembersFromCloud] = useState<boolean>(false);
@@ -5698,6 +5706,9 @@ export default function App() {
       if (isDemoMode && (nextView === 'companies' || nextView === 'users')) return;
       if (nextView === 'companies' && (!user || !isSuperAdmin)) return;
       if (nextView === 'users' && (!user || !isAdmin)) return;
+      if (nextView !== 'customize-nav') {
+        lastWorkspaceViewRef.current = nextView;
+      }
       setActiveView(nextView);
       if (isDemoMode || isDemoTourOpen) {
         const matchingStepIndex = DEMO_TOUR_STEPS.findIndex((s) => s.targetView === nextView);
@@ -5708,6 +5719,28 @@ export default function App() {
     },
     [isDemoMode, isDemoTourOpen, user, isSuperAdmin, isAdmin]
   );
+
+  // Per-User Navigation Bar Customization State (persisted locally per user/demo scope)
+  const navLayoutScopeKey = isDemoMode ? 'demo' : user?.uid || 'guest';
+  const [navigationLayout, setNavigationLayout] = useState<NavigationLayoutConfig>(() =>
+    loadNavigationLayout(navLayoutScopeKey)
+  );
+
+  useEffect(() => {
+    setNavigationLayout(loadNavigationLayout(navLayoutScopeKey));
+  }, [navLayoutScopeKey]);
+
+  const handleChangeNavigationLayout = useCallback(
+    (nextLayout: NavigationLayoutConfig) => {
+      setNavigationLayout(nextLayout);
+      saveNavigationLayout(navLayoutScopeKey, nextLayout);
+    },
+    [navLayoutScopeKey]
+  );
+
+  const handleCloseNavigationCustomizer = useCallback(() => {
+    setActiveView(lastWorkspaceViewRef.current || 'home');
+  }, []);
 
   const handleHeaderSwitchCompany = useMemo(
     () =>
@@ -5929,6 +5962,7 @@ export default function App() {
         selectedCount={selectedIds.length}
         activeView={activeView}
         setActiveView={handleHeaderSetActiveView}
+        navigationLayout={navigationLayout}
         lastSaved={lastSaved}
         saveStatus={saveStatus}
         currentMonthPpmCount={currentMonthPpmCount}
@@ -6330,6 +6364,18 @@ export default function App() {
               onProvisionPinUsers={handleProvisionPinUsers}
               onSyncAllCompaniesStatus={handleSyncAllCompaniesStatus}
               provisionedPinUsers={provisionedPinUsers}
+            />
+          ) : activeView === 'customize-nav' ? (
+            <NavigationCustomizerView
+              layout={navigationLayout}
+              onChangeLayout={handleChangeNavigationLayout}
+              onDone={handleCloseNavigationCustomizer}
+              currentUserDisplayName={isDemoMode ? DEMO_USER_DISPLAY_NAME : getUserDisplayName(user)}
+              isAdmin={isAdmin}
+              isSuperAdmin={Boolean(!isDemoMode && user && isSuperAdmin)}
+              isDemoMode={isDemoMode}
+              hasUser={Boolean(!isDemoMode && user)}
+              hasOccupantPortal
             />
           ) : (
             <div className="space-y-4">

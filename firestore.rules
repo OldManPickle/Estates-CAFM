@@ -1310,6 +1310,148 @@ service cloud.firestore {
       allow delete: if canAdminCompany('goodenough') && isValidDemoShardId(shardId);
     }
 
+    // =========================================================================
+    // Private Per-User AI Helpdesk Sessions & Messages (Owner-Only Isolation)
+    // =========================================================================
+    function isValidHelpdeskCategory(cat) {
+      return cat in [
+        'quick-start',
+        'asset-management',
+        'sfg20-compliance',
+        'ppm-schedules',
+        'work-orders',
+        'contractors',
+        'data-hub',
+        'admin-backups'
+      ];
+    }
+
+    function isValidHelpdeskSession(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'title', 'categoryId', 'messageCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerUid', 'title', 'categoryId', 'messageCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.ownerUid == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && isValidHelpdeskCategory(data.categoryId)
+        && data.messageCount is number && data.messageCount >= 0 && data.messageCount <= 500
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidHelpdeskMessage(data) {
+      return data.keys().hasAll([
+          'id', 'sessionId', 'ownerUid', 'role', 'text', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'sessionId', 'ownerUid', 'role', 'text', 'mode',
+          'detectedCategory', 'confirmationQuestion', 'confirmationState',
+          'quickReplies', 'suggestedActions', 'relatedArticleIds', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.sessionId)
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.ownerUid == request.auth.uid
+        && data.role in ['user', 'assistant']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 4000
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && (!('mode' in data) || data.mode in ['answer', 'clarify', 'confirm'])
+        && (!('detectedCategory' in data) || isValidHelpdeskCategory(data.detectedCategory))
+        && (!('confirmationQuestion' in data) || (data.confirmationQuestion is string && data.confirmationQuestion.size() <= 400))
+        && (!('confirmationState' in data) || data.confirmationState in ['pending', 'confirmed', 'refined'])
+        && (!('quickReplies' in data) || (data.quickReplies is list && data.quickReplies.size() <= 4 && (data.quickReplies.size() == 0 || (data.quickReplies[0] is string && data.quickReplies[0].size() <= 100))))
+        && (!('suggestedActions' in data) || (data.suggestedActions is list && data.suggestedActions.size() <= 3 && (data.suggestedActions.size() == 0 || data.suggestedActions[0] is map)))
+        && (!('relatedArticleIds' in data) || (data.relatedArticleIds is list && data.relatedArticleIds.size() <= 4 && (data.relatedArticleIds.size() == 0 || (data.relatedArticleIds[0] is string && data.relatedArticleIds[0].size() <= 64))));
+    }
+
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /helpdesk_sessions/{sessionId} {
+        allow get: if isSignedIn()
+          && request.auth.uid == userId
+          && isValidId(sessionId)
+          && existing().ownerUid == request.auth.uid;
+        allow list: if isSignedIn()
+          && request.auth.uid == userId
+          && resource.data.ownerUid == request.auth.uid;
+        allow create: if isSignedIn()
+          && request.auth.uid == userId
+          && isValidId(sessionId)
+          && isValidHelpdeskSession(incoming())
+          && incoming().id == sessionId
+          && incoming().ownerUid == userId;
+        allow update: if isSignedIn()
+          && request.auth.uid == userId
+          && isValidId(sessionId)
+          && isValidHelpdeskSession(incoming())
+          && existing().ownerUid == userId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'categoryId', 'messageCount', 'updatedAt'
+          ]);
+        allow delete: if isSignedIn()
+          && request.auth.uid == userId
+          && isValidId(sessionId)
+          && existing().ownerUid == userId;
+
+        match /messages/{messageId} {
+          allow get: if isSignedIn()
+            && request.auth.uid == userId
+            && isValidId(sessionId)
+            && isValidId(messageId)
+            && existing().ownerUid == request.auth.uid
+            && exists(/databases/$(database)/documents/users/$(userId)/helpdesk_sessions/$(sessionId))
+            && get(/databases/$(database)/documents/users/$(userId)/helpdesk_sessions/$(sessionId)).data.ownerUid == request.auth.uid;
+          allow list: if isSignedIn()
+            && request.auth.uid == userId
+            && isValidId(sessionId)
+            && resource.data.ownerUid == request.auth.uid
+            && exists(/databases/$(database)/documents/users/$(userId)/helpdesk_sessions/$(sessionId))
+            && get(/databases/$(database)/documents/users/$(userId)/helpdesk_sessions/$(sessionId)).data.ownerUid == request.auth.uid;
+          allow create: if isSignedIn()
+            && request.auth.uid == userId
+            && isValidId(sessionId)
+            && isValidId(messageId)
+            && isValidHelpdeskMessage(incoming())
+            && incoming().id == messageId
+            && incoming().sessionId == sessionId
+            && incoming().ownerUid == userId
+            && (
+              (exists(/databases/$(database)/documents/users/$(userId)/helpdesk_sessions/$(sessionId))
+                && get(/databases/$(database)/documents/users/$(userId)/helpdesk_sessions/$(sessionId)).data.ownerUid == userId)
+              || (existsAfter(/databases/$(database)/documents/users/$(userId)/helpdesk_sessions/$(sessionId))
+                && getAfter(/databases/$(database)/documents/users/$(userId)/helpdesk_sessions/$(sessionId)).data.ownerUid == userId)
+            );
+          allow update: if isSignedIn()
+            && request.auth.uid == userId
+            && isValidId(sessionId)
+            && isValidId(messageId)
+            && isValidHelpdeskMessage(incoming())
+            && existing().ownerUid == userId
+            && incoming().ownerUid == existing().ownerUid
+            && incoming().id == existing().id
+            && incoming().sessionId == existing().sessionId
+            && incoming().createdAt == existing().createdAt
+            && existing().confirmationState == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['confirmationState'])
+            && exists(/databases/$(database)/documents/users/$(userId)/helpdesk_sessions/$(sessionId))
+            && get(/databases/$(database)/documents/users/$(userId)/helpdesk_sessions/$(sessionId)).data.ownerUid == userId;
+          allow delete: if isSignedIn()
+            && request.auth.uid == userId
+            && isValidId(sessionId)
+            && isValidId(messageId)
+            && existing().ownerUid == userId;
+        }
+      }
+    }
+
     // Connectivity test endpoint
     match /test/{testId} {
       allow read: if true;

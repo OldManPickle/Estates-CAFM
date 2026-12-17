@@ -1435,6 +1435,56 @@ export async function resumeReactiveJob(
   return persistReactiveJobUpdate(updated, options);
 }
 
+export async function revertReactiveJobToReported(
+  job: ReactiveBreakdownJob,
+  actor: EngineerActor,
+  options?: { syncToCloud?: boolean }
+): Promise<ReactiveBreakdownJob> {
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const elapsed = computeElapsedWorkSeconds(job, nowMs);
+  const note = buildNote(
+    'reopened',
+    'Status moved back to Reported queue.',
+    actor.name,
+    actor.uid,
+    nowIso
+  );
+
+  const updated: ReactiveBreakdownJob = {
+    ...job,
+    status: 'reported',
+    isPaused: false,
+    pauseReason: undefined,
+    accumulatedWorkSeconds: elapsed,
+    activeTimerStartedAt: undefined,
+    completedAt: undefined,
+    notes: appendBoundedNotes(job.notes, note),
+    updatedAt: nowIso,
+    updatedBy: actor.name.trim().slice(0, 128),
+  };
+
+  if (updated.assetId) {
+    void syncPublicAssetTicketAlert(
+      updated.tenantId,
+      updated.assetId,
+      {
+        assetId: updated.assetId,
+        tenantId: updated.tenantId,
+        referenceNumber: updated.referenceNumber,
+        status: 'active',
+        category: updated.category,
+        summary: updated.description.slice(0, 240),
+        createdAt: updated.createdAt,
+        updatedAt: nowIso,
+      },
+      options?.syncToCloud !== false
+    );
+  }
+
+  return persistReactiveJobUpdate(updated, options);
+}
+
 export async function addReactiveJobNote(
   job: ReactiveBreakdownJob,
   noteText: string,
