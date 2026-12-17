@@ -47,6 +47,7 @@ import {
   getSyncedReactiveJobIdForCallout,
   loadLocalReactiveJobs,
   pauseReactiveJob,
+  reconcileReactiveJobEngineers,
   resumeReactiveJob,
   setEngineerLaunchPreference,
   startReactiveJob,
@@ -389,8 +390,7 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
       const isInHouse =
         isInHouseCallout(c) ||
         Boolean(c.assignedEngineerId?.trim()) ||
-        Boolean(c.assignedEngineerName?.trim()) ||
-        Boolean(c.attendingEngineerName?.trim());
+        Boolean(c.assignedEngineerName?.trim());
       if (!isInHouse && c.status === 'closed') continue;
       const syncedId = getSyncedReactiveJobIdForCallout(c.id);
       if (existingById.has(syncedId) || existingByCalloutId.has(c.id)) continue;
@@ -401,8 +401,12 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
       );
     }
     const merged = [...standaloneJobs, ...projected];
-    merged.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-    return merged;
+    const reconciled =
+      standaloneTeamMembers.length > 0
+        ? reconcileReactiveJobEngineers(merged, standaloneTeamMembers).jobs
+        : merged;
+    reconciled.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    return reconciled;
   }, [
     embeddedContext,
     standaloneJobs,

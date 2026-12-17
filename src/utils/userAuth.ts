@@ -274,7 +274,92 @@ export const buildSeedEngineersForCompany = (
     ...eng,
     companyId,
     createdAt: eng.createdAt || nowIso,
-    createdBy,
+    createdBy: createdBy.slice(0, 128),
+    updatedAt: nowIso,
+  }));
+};
+
+const DEMO_COMPANY_ENGINEERS_BY_ID: Record<
+  string,
+  Array<{ id: string; username: string; name: string; jobTitle: string }>
+> = {
+  'company-meridian-estates': [
+    {
+      id: 'liam-patel',
+      username: 'liam.patel',
+      name: 'Liam Patel',
+      jobTitle: 'Lead M&E Building Engineer',
+    },
+    {
+      id: 'owen-gallagher',
+      username: 'owen.gallagher',
+      name: 'Owen Gallagher',
+      jobTitle: 'Senior HVAC & Plant Engineer',
+    },
+    {
+      id: 'sophie-clark',
+      username: 'sophie.clark',
+      name: 'Sophie Clark',
+      jobTitle: 'Electrical & BMS Engineer',
+    },
+  ],
+  'company-northgate-health': [
+    {
+      id: 'nadia-rahman',
+      username: 'nadia.rahman',
+      name: 'Nadia Rahman',
+      jobTitle: 'Clinical HVAC & Water Systems Engineer',
+    },
+    {
+      id: 'ben-carter',
+      username: 'ben.carter',
+      name: 'Ben Carter',
+      jobTitle: 'Medical Gas & Electrical Engineer',
+    },
+  ],
+  'company-crestline-logistics': [
+    {
+      id: 'kieran-walsh',
+      username: 'kieran.walsh',
+      name: 'Kieran Walsh',
+      jobTitle: 'Refrigeration & Cold-Chain Engineer',
+    },
+    {
+      id: 'tessa-morgan',
+      username: 'tessa.morgan',
+      name: 'Tessa Morgan',
+      jobTitle: 'Automation & Electrical Engineer',
+    },
+  ],
+};
+
+/**
+ * Returns default engineer accounts to auto-provision into Authorized Company Users
+ * when a known workspace (JAM College or a seeded demo company) currently has zero
+ * listed engineers. Returns [] for custom user-created companies so unrelated names
+ * are never injected automatically.
+ */
+export const getDefaultEngineersForCompany = (
+  companyId: string,
+  createdBy: string = 'System Default'
+): ManagedTeamMember[] => {
+  if (companyId === DEFAULT_COMPANY_ID) {
+    return buildSeedEngineersForCompany(DEFAULT_COMPANY_ID, createdBy);
+  }
+  const demoEngineers = DEMO_COMPANY_ENGINEERS_BY_ID[companyId];
+  if (!demoEngineers) return [];
+  const nowIso = new Date().toISOString();
+  return demoEngineers.map((eng) => ({
+    id: eng.id,
+    username: eng.username,
+    name: eng.name,
+    role: 'engineer',
+    companyId,
+    status: 'active',
+    jobTitle: eng.jobTitle,
+    hasPinConfigured: false,
+    createdAt: nowIso,
+    createdBy: createdBy.slice(0, 128),
     updatedAt: nowIso,
   }));
 };

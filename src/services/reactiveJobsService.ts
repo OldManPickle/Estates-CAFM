@@ -11,7 +11,8 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, isFirestoreQuotaError, OperationType } from '../firebase';
-import { AssetItem } from '../types';
+import { AssetItem, ManagedTeamMember } from '../types';
+import { isInHouseCallout } from '../utils/calloutStorage';
 import {
   CreateReactiveJobInput,
   EngineerActor,
@@ -383,13 +384,187 @@ function sanitizeReactiveJobForFirestore(job: ReactiveBreakdownJob): ReactiveBre
 // 12 Varied Reactive Breakdown Jobs for Created Random Engineers
 // =============================================================================
 
+export type ReactiveAssignableMember = Pick<
+  ManagedTeamMember,
+  'id' | 'username' | 'name' | 'role' | 'status'
+>;
+
+function hashStringDeterministic(input: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+export function getActiveAssignableMembers(
+  teamMembers: ReactiveAssignableMember[] = []
+): ReactiveAssignableMember[] {
+  return teamMembers.filter((m) => Boolean(m?.id && m?.name) && m.status !== 'suspended');
+}
+
+export function getPreferredEngineerPool(
+  teamMembers: ReactiveAssignableMember[] = []
+): ReactiveAssignableMember[] {
+  const active = getActiveAssignableMembers(teamMembers);
+  const engineers = active.filter((m) => m.role === 'engineer');
+  return engineers.length > 0 ? engineers : active;
+}
+
+export function findMatchingActiveTeamMember(
+  candidate: {
+    id?: string;
+    username?: string;
+    name?: string;
+  },
+  activeMembers: ReactiveAssignableMember[]
+): ReactiveAssignableMember | undefined {
+  const idClean = candidate.id?.trim();
+  const usernameClean = candidate.username?.trim().toLowerCase();
+  const nameClean = candidate.name?.trim().toLowerCase();
+  if (!idClean && !usernameClean && !nameClean) return undefined;
+
+  return activeMembers.find(
+    (m) =>
+      (idClean && m.id === idClean) ||
+      (usernameClean && m.username.trim().toLowerCase() === usernameClean) ||
+      (nameClean && m.name.trim().toLowerCase() === nameClean)
+  );
+}
+
+export function pickDeterministicEngineer(
+  seedKey: string,
+  teamMembers: ReactiveAssignableMember[] = []
+): ReactiveAssignableMember | undefined {
+  const pool = getPreferredEngineerPool(teamMembers);
+  if (pool.length === 0) return undefined;
+  const idx = hashStringDeterministic(seedKey || 'job') % pool.length;
+  return pool[idx];
+}
+
+/**
+ * Ensures every assigned reactive breakdown job maps strictly to an active user
+ * listed in the company's Authorized Company Users roster.
+ * - Valid matches are normalized to canonical {id, username, name}.
+ * - Unlisted/phantom assignees are deterministically reassigned to a listed company engineer
+ *   (preferring role === 'engineer', falling back to active company users; or cleared if roster is empty).
+ * - Intentionally unassigned jobs remain unassigned.
+ */
+export function reconcileReactiveJobEngineers(
+  jobs: ReactiveBreakdownJob[],
+  teamMembers: ReactiveAssignableMember[]
+): {
+  jobs: ReactiveBreakdownJob[];
+  changedJobs: ReactiveBreakdownJob[];
+  hasChanges: boolean;
+} {
+  const activeMembers = getActiveAssignableMembers(teamMembers);
+  const preferredPool = getPreferredEngineerPool(teamMembers);
+  const changedJobs: ReactiveBreakdownJob[] = [];
+
+  const reconciled = jobs.map((job) => {
+    const hasAssignee = Boolean(
+      job.assignedEngineerId?.trim() ||
+        job.assignedEngineerUsername?.trim() ||
+        job.assignedEngineerName?.trim()
+    );
+    if (!hasAssignee) return job;
+
+    const matched = findMatchingActiveTeamMember(
+      {
+        id: job.assignedEngineerId,
+        username: job.assignedEngineerUsername,
+        name: job.assignedEngineerName,
+      },
+      activeMembers
+    );
+
+    if (matched) {
+      const canonicalUsername = matched.username.trim().toLowerCase().slice(0, 64);
+      const canonicalName = matched.name.trim().slice(0, 128);
+      if (
+        job.assignedEngineerId === matched.id &&
+        job.assignedEngineerUsername === canonicalUsername &&
+        job.assignedEngineerName === canonicalName
+      ) {
+        return job;
+      }
+      const normalizedJob: ReactiveBreakdownJob = {
+        ...job,
+        assignedEngineerId: matched.id,
+        assignedEngineerUsername: canonicalUsername,
+        assignedEngineerName: canonicalName,
+      };
+      changedJobs.push(normalizedJob);
+      return normalizedJob;
+    }
+
+    // Assigned engineer does NOT exist in this company's Authorized Company Users
+    const replacement = pickDeterministicEngineer(job.id || job.referenceNumber, preferredPool);
+    if (!replacement) {
+      const unassignedJob = stripUndefined({
+        ...job,
+        assignedEngineerId: undefined,
+        assignedEngineerUsername: undefined,
+        assignedEngineerName: undefined,
+        assignedAt: undefined,
+        assignedBy: undefined,
+      } as unknown as Record<string, unknown>) as unknown as ReactiveBreakdownJob;
+      changedJobs.push(unassignedJob);
+      return unassignedJob;
+    }
+
+    const oldName = job.assignedEngineerName?.trim();
+    const nextName = replacement.name.trim().slice(0, 128);
+    const nextUsername = replacement.username.trim().toLowerCase().slice(0, 64);
+    const updatedNotes =
+      oldName && oldName.toLowerCase() !== nextName.toLowerCase() && Array.isArray(job.notes)
+        ? job.notes.map((n) => ({
+            ...n,
+            authorName:
+              n.authorName && n.authorName.trim().toLowerCase() === oldName.toLowerCase()
+                ? nextName
+                : n.authorName,
+            text:
+              n.text && n.text.includes(oldName)
+                ? n.text.split(oldName).join(nextName).slice(0, 1000)
+                : n.text,
+          }))
+        : job.notes;
+
+    const reassignedJob: ReactiveBreakdownJob = {
+      ...job,
+      assignedEngineerId: replacement.id,
+      assignedEngineerUsername: nextUsername,
+      assignedEngineerName: nextName,
+      assignedAt: job.assignedAt || job.updatedAt || job.createdAt,
+      assignedBy: job.assignedBy || 'Estates Dispatch',
+      updatedBy:
+        oldName && job.updatedBy?.trim().toLowerCase() === oldName.toLowerCase()
+          ? nextName
+          : job.updatedBy,
+      notes: updatedNotes,
+    };
+    changedJobs.push(reassignedJob);
+    return reassignedJob;
+  });
+
+  return {
+    jobs: reconciled,
+    changedJobs,
+    hasChanges: changedJobs.length > 0,
+  };
+}
+
 export const SEED_REACTIVE_JOB_COUNT = 12;
 
 export function createSeedReactiveJobsForCompany(
   tenantId: string,
   tenantSlug: string,
   sites: string[] = [],
-  assets: AssetItem[] = []
+  assets: AssetItem[] = [],
+  teamMembers: ReactiveAssignableMember[] = []
 ): ReactiveBreakdownJob[] {
   const now = Date.now();
   const monthCtx = getMonthWindowContext(new Date(now));
@@ -943,7 +1118,36 @@ export function createSeedReactiveJobsForCompany(
   const cleaned = rawJobs.map((j) =>
     stripUndefined(j as unknown as Record<string, unknown>) as unknown as ReactiveBreakdownJob
   );
-  return normalizeReactiveJobsList(cleaned, new Date(now)).jobs;
+  const normalized = normalizeReactiveJobsList(cleaned, new Date(now)).jobs;
+
+  // If the company's Authorized Company Users roster was supplied, align every seeded job
+  // (and manager/dispatcher references) strictly to listed active users in that company.
+  const activeMembers = getActiveAssignableMembers(teamMembers);
+  if (activeMembers.length > 0) {
+    const managerMember =
+      activeMembers.find((m) => m.role === 'manager' || m.role === 'company_admin') ||
+      activeMembers[0];
+    const managerName = managerMember.name.trim().slice(0, 128);
+    const hasMarcus = activeMembers.some(
+      (m) => m.name.trim().toLowerCase() === 'marcus bennett'
+    );
+    const managerAligned = hasMarcus
+      ? normalized
+      : normalized.map((job) => ({
+          ...job,
+          reporterName:
+            job.reporterName === 'Marcus Bennett' ? managerName : job.reporterName,
+          assignedBy: job.assignedBy === 'Marcus Bennett' ? managerName : job.assignedBy,
+          updatedBy: job.updatedBy === 'Marcus Bennett' ? managerName : job.updatedBy,
+          notes: (job.notes || []).map((n) => ({
+            ...n,
+            authorName: n.authorName === 'Marcus Bennett' ? managerName : n.authorName,
+          })),
+        }));
+    return reconcileReactiveJobEngineers(managerAligned, activeMembers).jobs;
+  }
+
+  return normalized;
 }
 
 export async function seedReactiveJobsBatchToCloud(
@@ -953,15 +1157,19 @@ export async function seedReactiveJobsBatchToCloud(
   if (jobs.length === 0) return true;
   const safeTenantId = sanitizeCompanyId(tenantId);
   try {
-    const batch = writeBatch(db);
-    for (const job of jobs) {
-      const clean = stripUndefined({
-        ...job,
-        tenantId: safeTenantId,
-      } as unknown as Record<string, unknown>);
-      batch.set(doc(db, 'tenants', safeTenantId, 'reactive_jobs', job.id), clean);
+    const CHUNK_SIZE = 400;
+    for (let i = 0; i < jobs.length; i += CHUNK_SIZE) {
+      const batch = writeBatch(db);
+      const slice = jobs.slice(i, i + CHUNK_SIZE);
+      for (const job of slice) {
+        const clean = sanitizeReactiveJobForFirestore({
+          ...job,
+          tenantId: safeTenantId,
+        });
+        batch.set(doc(db, 'tenants', safeTenantId, 'reactive_jobs', clean.id), clean);
+      }
+      await batch.commit();
     }
-    await batch.commit();
     return true;
   } catch (err) {
     if (!isFirestoreQuotaError(err)) {
@@ -969,6 +1177,18 @@ export async function seedReactiveJobsBatchToCloud(
     }
     return false;
   }
+}
+
+export async function persistReconciledReactiveJobsToCloud(
+  tenantId: string,
+  changedJobs: ReactiveBreakdownJob[],
+  options?: { canManageCompleted?: boolean }
+): Promise<boolean> {
+  const writable = changedJobs.filter(
+    (job) => options?.canManageCompleted !== false || job.status !== 'completed'
+  );
+  if (writable.length === 0) return true;
+  return seedReactiveJobsBatchToCloud(tenantId, writable);
 }
 
 // =============================================================================
@@ -979,7 +1199,13 @@ const LEGACY_5_SEED_REFS = new Set(['BRK-2041', 'BRK-2039', 'BRK-2034', 'BRK-202
 
 export function loadLocalReactiveJobs(
   tenantId: string,
-  options?: { seedIfEmpty?: boolean; tenantSlug?: string; sites?: string[]; assets?: AssetItem[] }
+  options?: {
+    seedIfEmpty?: boolean;
+    tenantSlug?: string;
+    sites?: string[];
+    assets?: AssetItem[];
+    teamMembers?: ReactiveAssignableMember[];
+  }
 ): ReactiveBreakdownJob[] {
   const safeTenantId = sanitizeCompanyId(tenantId);
   try {
@@ -1010,7 +1236,8 @@ export function loadLocalReactiveJobs(
       safeTenantId,
       options.tenantSlug || 'jam-college',
       options.sites || [],
-      options.assets || []
+      options.assets || [],
+      options.teamMembers || []
     );
     saveLocalReactiveJobs(safeTenantId, seeded);
     return seeded;
@@ -1671,6 +1898,9 @@ export function buildReactiveJobFromCallout(
   callout: {
     id: string;
     referenceNumber: string;
+    assignmentType?: 'contractor' | 'in_house';
+    contractorId?: string;
+    contractorName?: string;
     building?: string;
     location?: string;
     assetId?: string;
@@ -1699,7 +1929,13 @@ export function buildReactiveJobFromCallout(
   tenantSlug: string,
   options?: {
     existingJob?: ReactiveBreakdownJob;
-    teamMembers?: Array<{ id: string; username: string; name: string }>;
+    teamMembers?: Array<{
+      id: string;
+      username: string;
+      name: string;
+      role?: ManagedTeamMember['role'];
+      status?: ManagedTeamMember['status'];
+    }>;
   }
 ): ReactiveBreakdownJob {
   const safeTenantId = sanitizeCompanyId(tenantId);
@@ -1713,18 +1949,51 @@ export function buildReactiveJobFromCallout(
     nowIso;
   const updatedIso = callout.updatedAt || callout.calloutDateTime || nowIso;
 
-  const engineerName = (
-    callout.assignedEngineerName ||
-    callout.attendingEngineerName ||
-    options?.existingJob?.assignedEngineerName ||
-    ''
-  ).trim();
+  const activeMembers: ReactiveAssignableMember[] = (options?.teamMembers || [])
+    .filter((m) => Boolean(m?.id && m?.name) && m.status !== 'suspended')
+    .map((m) => ({
+      id: m.id,
+      username: m.username,
+      name: m.name,
+      role: m.role || 'standard',
+      status: m.status || 'active',
+    }));
 
-  const matchedMember = options?.teamMembers?.find(
-    (m) =>
-      (callout.assignedEngineerId && m.id === callout.assignedEngineerId) ||
-      (engineerName && m.name.trim().toLowerCase() === engineerName.toLowerCase())
-  );
+  const isInHouse =
+    isInHouseCallout({
+      assignmentType: callout.assignmentType,
+      contractorId: callout.contractorId || '',
+      contractorName: callout.contractorName || '',
+    }) ||
+    Boolean(callout.assignedEngineerId?.trim()) ||
+    Boolean(callout.assignedEngineerName?.trim());
+
+  // Only resolve an assigned engineer from listed active company users so external contractor
+  // technician names (attendingEngineerName) never leak as phantom in-house engineers.
+  let matchedMember: ReactiveAssignableMember | undefined;
+  if (activeMembers.length > 0) {
+    matchedMember =
+      findMatchingActiveTeamMember(
+        {
+          id: callout.assignedEngineerId || options?.existingJob?.assignedEngineerId,
+          username: options?.existingJob?.assignedEngineerUsername,
+          name: callout.assignedEngineerName || options?.existingJob?.assignedEngineerName,
+        },
+        activeMembers
+      ) ||
+      (callout.attendingEngineerName
+        ? findMatchingActiveTeamMember({ name: callout.attendingEngineerName }, activeMembers)
+        : undefined);
+
+    if (!matchedMember && isInHouse) {
+      matchedMember = pickDeterministicEngineer(
+        options?.existingJob?.id || getSyncedReactiveJobIdForCallout(callout.id),
+        activeMembers
+      );
+    }
+  }
+
+  const engineerName = matchedMember ? matchedMember.name.trim() : '';
 
   const status: ReactiveBreakdownJob['status'] =
     callout.status === 'closed' || callout.isResolved
@@ -1808,12 +2077,10 @@ export function buildReactiveJobFromCallout(
     description: safeDescription,
     reporterName: (callout.loggedBy || options?.existingJob?.reporterName || '').trim().slice(0, 120) || undefined,
     status,
-    assignedEngineerId:
-      matchedMember?.id ||
-      (callout.assignedEngineerId ? sanitizeDocId(callout.assignedEngineerId) : options?.existingJob?.assignedEngineerId),
-    assignedEngineerUsername:
-      matchedMember?.username?.trim().toLowerCase().slice(0, 64) ||
-      options?.existingJob?.assignedEngineerUsername,
+    assignedEngineerId: matchedMember ? matchedMember.id : undefined,
+    assignedEngineerUsername: matchedMember
+      ? matchedMember.username.trim().toLowerCase().slice(0, 64)
+      : undefined,
     assignedEngineerName: engineerName ? engineerName.slice(0, 128) : undefined,
     assignedAt: engineerName ? options?.existingJob?.assignedAt || createdIso : undefined,
     assignedBy: engineerName

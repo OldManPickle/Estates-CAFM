@@ -93,7 +93,7 @@ export interface DemoCompanyBlueprint {
   teamMembers: Array<{
     name: string;
     username: string;
-    role: 'company_admin' | 'standard';
+    role: 'company_admin' | 'manager' | 'engineer' | 'standard';
     jobTitle: string;
   }>;
   contractorPool: Array<{
@@ -161,8 +161,20 @@ export const DEMO_COMPANY_BLUEPRINTS: DemoCompanyBlueprint[] = [
       {
         name: 'Liam Patel',
         username: 'liam.patel',
-        role: 'standard',
+        role: 'engineer',
         jobTitle: 'Lead M&E Building Engineer',
+      },
+      {
+        name: 'Owen Gallagher',
+        username: 'owen.gallagher',
+        role: 'engineer',
+        jobTitle: 'Senior HVAC & Plant Engineer',
+      },
+      {
+        name: 'Sophie Clark',
+        username: 'sophie.clark',
+        role: 'engineer',
+        jobTitle: 'Electrical & BMS Engineer',
       },
     ],
     contractorPool: [
@@ -517,6 +529,18 @@ export const DEMO_COMPANY_BLUEPRINTS: DemoCompanyBlueprint[] = [
         role: 'standard',
         jobTitle: 'Compliance & Water Safety Officer',
       },
+      {
+        name: 'Nadia Rahman',
+        username: 'nadia.rahman',
+        role: 'engineer',
+        jobTitle: 'Clinical HVAC & Water Systems Engineer',
+      },
+      {
+        name: 'Ben Carter',
+        username: 'ben.carter',
+        role: 'engineer',
+        jobTitle: 'Medical Gas & Electrical Engineer',
+      },
     ],
     contractorPool: [
       {
@@ -855,6 +879,18 @@ export const DEMO_COMPANY_BLUEPRINTS: DemoCompanyBlueprint[] = [
         username: 'priya.nair',
         role: 'standard',
         jobTitle: 'Industrial Maintenance Supervisor',
+      },
+      {
+        name: 'Kieran Walsh',
+        username: 'kieran.walsh',
+        role: 'engineer',
+        jobTitle: 'Refrigeration & Cold-Chain Engineer',
+      },
+      {
+        name: 'Tessa Morgan',
+        username: 'tessa.morgan',
+        role: 'engineer',
+        jobTitle: 'Automation & Electrical Engineer',
       },
     ],
     contractorPool: [
@@ -2131,4 +2167,29 @@ export async function expandAllNonJamCompaniesWithExtraAssets(params: {
   };
 }
 
-
+/**
+ * Returns default blueprint engineer accounts for a known seeded demo company.
+ */
+export function getBlueprintEngineersForCompany(
+  companyId: string,
+  createdBy: string = 'System Default'
+): ManagedTeamMember[] {
+  const bp = DEMO_COMPANY_BLUEPRINTS.find((b) => b.id === companyId);
+  if (!bp) return [];
+  const nowIso = new Date().toISOString();
+  return bp.teamMembers
+    .filter((m) => m.role === 'engineer')
+    .map((m) => ({
+      id: teamMemberDocIdFromUsername(m.username),
+      username: m.username,
+      name: m.name,
+      role: m.role,
+      companyId: bp.id,
+      status: 'active' as const,
+      jobTitle: m.jobTitle,
+      hasPinConfigured: false,
+      createdAt: nowIso,
+      createdBy: createdBy.slice(0, 128),
+      updatedAt: nowIso,
+    }));
+}

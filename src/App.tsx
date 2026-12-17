@@ -126,10 +126,12 @@ import {
   setActiveCompanyId,
 } from './utils/companyContext';
 import { 
+  buildSeedEngineersForCompany,
   clearLegacyPinStorage,
   DEFAULT_MANAGED_TEAM_MEMBERS,
   extractPinCompanyId,
   extractPinUsername,
+  getDefaultEngineersForCompany,
   getFormattedUserIdentity,
   getPortalAccessRole,
   getUserDisplayName,
@@ -162,6 +164,8 @@ import {
   linkAssetToReactiveJob,
   loadLocalReactiveJobs,
   pauseReactiveJob,
+  persistReconciledReactiveJobsToCloud,
+  reconcileReactiveJobEngineers,
   reopenReactiveJob,
   resumeReactiveJob,
   saveLocalReactiveJobs,
@@ -297,6 +301,16 @@ const hasLocalFlag = (key: string): boolean => {
     return typeof localStorage !== 'undefined' && localStorage.getItem(key) === 'true';
   } catch {
     return false;
+  }
+};
+
+const setLocalFlag = (key: string): void => {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(key, 'true');
+    }
+  } catch {
+    // ignore storage quota errors
   }
 };
 
@@ -648,8 +662,7 @@ export default function App() {
       const isInHouse =
         isInHouseCallout(c) ||
         Boolean(c.assignedEngineerId?.trim()) ||
-        Boolean(c.assignedEngineerName?.trim()) ||
-        Boolean(c.attendingEngineerName?.trim());
+        Boolean(c.assignedEngineerName?.trim());
       // Include every in-house callout (any status) AND every currently open reactive callout
       // so every reactive item visible on Home also appears in Reactive & Engineer Mobile.
       if (!isInHouse && c.status === 'closed') continue;
@@ -667,8 +680,12 @@ export default function App() {
     }
 
     const merged = [...reactiveJobs, ...projectedFromCallouts];
-    merged.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-    return merged;
+    const reconciled =
+      teamMembers.length > 0
+        ? reconcileReactiveJobEngineers(merged, teamMembers).jobs
+        : merged;
+    reconciled.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    return reconciled;
   }, [reactiveJobs, linkedCallouts, isDemoMode, activeCompanyId, tenantBranding.tenantSlug, teamMembers]);
 
   const openReactiveCount = useMemo(
@@ -834,12 +851,14 @@ export default function App() {
     setContractors(loadStoredContractors(targetCompanyId));
     setCallouts(loadCalloutsFromStorage(targetCompanyId));
     setSessionChanges(loadSessionChanges(targetCompanyId));
-    setTeamMembers(loadStoredTeamMembers(targetCompanyId));
+    const hydratedMembers = loadStoredTeamMembers(targetCompanyId);
+    setTeamMembers(hydratedMembers);
     setPersonalJobs(uid ? loadPersonalJobsForUser(uid, targetCompanyId) : []);
     setTenantPublicReports(loadLocalTenantPublicReports(targetCompanyId));
     setReactiveJobs(
       loadLocalReactiveJobs(targetCompanyId, {
         seedIfEmpty: targetCompanyId === DEFAULT_COMPANY_ID,
+        teamMembers: hydratedMembers,
       })
     );
     setIsEngineerMobileOpen(false);
@@ -1271,6 +1290,75 @@ export default function App() {
     };
   }, [shouldSyncTeamMembers, isAdmin, activeCompanyId]);
 
+  // One-time auto-provisioning of default blueprint engineers into Authorized Company Users
+  // when a known company workspace (JAM College or seeded demo companies) currently has zero
+  // active engineer-role accounts in Firestore. Respects explicit clears and runs at most once per company.
+  const autoProvisionedEngineersRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (
+      !user ||
+      !isAdmin ||
+      !isCompanyScopeReady ||
+      !hasLoadedTeamMembersFromCloud ||
+      isDemoMode ||
+      cloudSyncStatus === 'quota_exceeded'
+    ) {
+      return;
+    }
+    const targetCompanyId = activeCompanyId;
+    if (isTeamMembersRosterCleared(targetCompanyId)) return;
+    if (autoProvisionedEngineersRef.current.has(targetCompanyId)) return;
+
+    const provisionFlagKey = `estates_cafm_engineers_provisioned_v1_${targetCompanyId}`;
+    const hasActiveEngineer = teamMembers.some(
+      (m) => m.role === 'engineer' && m.status !== 'suspended'
+    );
+    if (hasActiveEngineer) {
+      autoProvisionedEngineersRef.current.add(targetCompanyId);
+      return;
+    }
+
+    if (hasLocalFlag(provisionFlagKey)) {
+      autoProvisionedEngineersRef.current.add(targetCompanyId);
+      return;
+    }
+
+    const blueprintEngineers = getDefaultEngineersForCompany(targetCompanyId, currentIdentity);
+    if (blueprintEngineers.length === 0) {
+      autoProvisionedEngineersRef.current.add(targetCompanyId);
+      return;
+    }
+
+    const existingHandles = new Set(
+      teamMembers.map((m) => m.username.toLowerCase().trim())
+    );
+    const missingEngineers = blueprintEngineers.filter(
+      (m) => !existingHandles.has(m.username.toLowerCase().trim())
+    );
+
+    autoProvisionedEngineersRef.current.add(targetCompanyId);
+    setLocalFlag(provisionFlagKey);
+
+    if (missingEngineers.length === 0) return;
+
+    const merged = sortTeamMembers([...teamMembers, ...missingEngineers]);
+    setTeamMembers(merged);
+    saveTeamMembersToStorage(merged, targetCompanyId);
+    seedTeamMembersToCloud(missingEngineers, targetCompanyId).catch((err) => {
+      console.warn('Could not auto-provision company engineers to Firestore:', err);
+    });
+  }, [
+    user,
+    isAdmin,
+    isCompanyScopeReady,
+    hasLoadedTeamMembersFromCloud,
+    isDemoMode,
+    cloudSyncStatus,
+    activeCompanyId,
+    teamMembers,
+    currentIdentity,
+  ]);
+
   // Enforce route guards, self-heal legacy PIN membership on default company, and live access revocation
   useEffect(() => {
     if ((!user || !isSuperAdmin) && activeView === 'companies') {
@@ -1530,7 +1618,10 @@ export default function App() {
           setReactiveJobs((prev) =>
             prev.length > 0
               ? prev
-              : loadLocalReactiveJobs(targetCompanyId, { seedIfEmpty: true })
+              : loadLocalReactiveJobs(targetCompanyId, {
+                  seedIfEmpty: true,
+                  teamMembers,
+                })
           );
         } else {
           setReactiveJobs((prev) => (prev.length > 0 ? prev : []));
@@ -1551,6 +1642,63 @@ export default function App() {
       unsubReactive();
     };
   }, [shouldSyncReactiveJobs, activeCompanyId]);
+
+  // Reconcile persisted reactive_jobs whenever any job is assigned to an engineer not listed
+  // under the company's Authorized Company Users, reassigning cleanly to listed company engineers
+  // and persisting updates back to Firestore once without write loops.
+  const lastReconciledReactiveSigRef = useRef<string>('');
+  useEffect(() => {
+    if (
+      !isCompanyScopeReady ||
+      !hasLoadedTeamMembersFromCloud ||
+      isDemoMode ||
+      teamMembers.length === 0 ||
+      reactiveJobs.length === 0
+    ) {
+      return;
+    }
+
+    // If blueprint engineers are still about to be auto-provisioned for this company, wait a tick
+    const pendingEngineerProvision =
+      Boolean(user && isAdmin && cloudSyncStatus !== 'quota_exceeded') &&
+      !isTeamMembersRosterCleared(activeCompanyId) &&
+      !autoProvisionedEngineersRef.current.has(activeCompanyId) &&
+      !teamMembers.some((m) => m.role === 'engineer' && m.status !== 'suspended') &&
+      getDefaultEngineersForCompany(activeCompanyId).length > 0;
+    if (pendingEngineerProvision) return;
+
+    const result = reconcileReactiveJobEngineers(reactiveJobs, teamMembers);
+    if (!result.hasChanges) return;
+
+    const sig = `${activeCompanyId}:${result.changedJobs
+      .map((j) => `${j.id}=${j.assignedEngineerId || 'none'}`)
+      .sort()
+      .join('|')}`;
+    if (lastReconciledReactiveSigRef.current === sig) return;
+    lastReconciledReactiveSigRef.current = sig;
+
+    setReactiveJobs(result.jobs);
+    saveLocalReactiveJobs(activeCompanyId, result.jobs);
+
+    if (user && cloudSyncStatus !== 'quota_exceeded') {
+      persistReconciledReactiveJobsToCloud(activeCompanyId, result.changedJobs, {
+        canManageCompleted: canManageJobs,
+      }).catch((err) => {
+        console.warn('Could not persist reconciled reactive job engineers to Firestore:', err);
+      });
+    }
+  }, [
+    isCompanyScopeReady,
+    hasLoadedTeamMembersFromCloud,
+    isDemoMode,
+    activeCompanyId,
+    teamMembers,
+    reactiveJobs,
+    user,
+    isAdmin,
+    canManageJobs,
+    cloudSyncStatus,
+  ]);
 
   // 4. On-demand Change Log listener (scoped to activeCompanyId)
   const shouldSyncChangeLogs = Boolean(
@@ -4720,8 +4868,7 @@ export default function App() {
     const isInHouseAssigned =
       isInHouseCallout(callout) ||
       Boolean(callout.assignedEngineerId?.trim()) ||
-      Boolean(callout.assignedEngineerName?.trim()) ||
-      Boolean(callout.attendingEngineerName?.trim());
+      Boolean(callout.assignedEngineerName?.trim());
 
     if (isInHouseAssigned || callout.status !== 'closed' || existingLinkedReactive) {
       const syncedJob = buildReactiveJobFromCallout(
@@ -5004,19 +5151,32 @@ export default function App() {
   const handleSeedRandomEngineersAndJobs = useCallback(async () => {
     const targetTenantId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
     let addedEngineers = 0;
-    const existingHandles = new Set(teamMembers.map((m) => m.username.toLowerCase().trim()));
-    const missingMembers = DEFAULT_MANAGED_TEAM_MEMBERS.filter(
-      (m) => !existingHandles.has(m.username.toLowerCase().trim())
-    ).map((m) => ({ ...m, companyId: targetTenantId }));
+    let effectiveMembers = teamMembers;
 
-    if (missingMembers.length > 0) {
-      addedEngineers = missingMembers.length;
-      const mergedMembers = sortTeamMembers([...teamMembers, ...missingMembers]);
-      setTeamMembers(mergedMembers);
-      if (!isDemoMode) {
-        saveTeamMembersToStorage(mergedMembers, targetTenantId);
-        if (user && cloudSyncStatus !== 'quota_exceeded') {
-          await seedTeamMembersToCloud(missingMembers, targetTenantId).catch(() => {});
+    const hasActiveEngineer = teamMembers.some(
+      (m) => m.role === 'engineer' && m.status !== 'suspended'
+    );
+
+    if (!hasActiveEngineer) {
+      const existingHandles = new Set(teamMembers.map((m) => m.username.toLowerCase().trim()));
+      const candidateEngineers =
+        getDefaultEngineersForCompany(targetTenantId, currentIdentity).length > 0
+          ? getDefaultEngineersForCompany(targetTenantId, currentIdentity)
+          : buildSeedEngineersForCompany(targetTenantId, currentIdentity);
+      const missingMembers = candidateEngineers.filter(
+        (m) => !existingHandles.has(m.username.toLowerCase().trim())
+      );
+
+      if (missingMembers.length > 0) {
+        addedEngineers = missingMembers.length;
+        effectiveMembers = sortTeamMembers([...teamMembers, ...missingMembers]);
+        setTeamMembers(effectiveMembers);
+        if (!isDemoMode) {
+          setTeamMembersRosterCleared(false, targetTenantId);
+          saveTeamMembersToStorage(effectiveMembers, targetTenantId);
+          if (user && cloudSyncStatus !== 'quota_exceeded') {
+            await seedTeamMembersToCloud(missingMembers, targetTenantId).catch(() => {});
+          }
         }
       }
     }
@@ -5025,7 +5185,8 @@ export default function App() {
       targetTenantId,
       tenantBranding.tenantSlug || 'estates-portal',
       buildings,
-      assets
+      assets,
+      effectiveMembers
     );
     const existingIds = new Set(reactiveJobs.map((j) => j.id));
     const newJobs = seededJobs.filter((j) => !existingIds.has(j.id));
@@ -5048,6 +5209,7 @@ export default function App() {
     teamMembers,
     user,
     cloudSyncStatus,
+    currentIdentity,
     tenantBranding.tenantSlug,
     buildings,
     assets,
@@ -5421,6 +5583,7 @@ export default function App() {
       const targetView: LandingDemoTargetView = initialView || 'home';
       const matchingStepIndex = DEMO_TOUR_STEPS.findIndex((s) => s.targetView === targetView);
       setIsDemoMode(true);
+      setTeamMembers(sortTeamMembers(DEFAULT_MANAGED_TEAM_MEMBERS));
       setAssets(bundle.assets);
       setContractors(bundle.contractors);
       setCallouts(bundle.callouts);
@@ -5452,6 +5615,7 @@ export default function App() {
   // Reset JAM College live sandbox data cleanly in-memory without exiting demo mode
   const handleResetDemoSandbox = useCallback(() => {
     const bundle = buildGoodenoughDemoBundle(jamDemoShowcase);
+    setTeamMembers(sortTeamMembers(DEFAULT_MANAGED_TEAM_MEMBERS));
     setAssets(bundle.assets);
     setContractors(bundle.contractors);
     setCallouts(bundle.callouts);
