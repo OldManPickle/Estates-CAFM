@@ -39,6 +39,11 @@ import {
 import { MonthlyCalloutChart } from './MonthlyCalloutChart';
 import { QrPortalStudioView } from './QrPortalStudioView';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import {
+  JobStatusStepper,
+  getCalloutStepperStatus,
+  isReactiveJobSlaOverdue,
+} from '../shared/JobStatusStepper';
 
 interface CalloutLogViewProps {
   callouts: CalloutRecord[];
@@ -544,17 +549,16 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                           <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300">
                             {report.category}
                           </span>
-                          <span
-                            className={`text-[10px] font-black uppercase px-1.5 py-0.5 rounded ${
-                              report.status === 'closed'
-                                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
-                                : report.status === 'ongoing'
-                                ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
-                                : 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300'
-                            }`}
-                          >
-                            {report.status}
-                          </span>
+                          <JobStatusStepper
+                            status={report.status === 'active' ? 'reported' : report.status}
+                            jobType="reactive"
+                            isOverdue={isReactiveJobSlaOverdue({
+                              status: report.status,
+                              urgency: report.urgency,
+                              createdAt: report.createdAt,
+                            })}
+                            compact
+                          />
                           {report.photoThumbnail && (
                             <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-500">
                               <Camera className="w-3 h-3" /> Photo
@@ -1089,18 +1093,16 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
 
                       {/* Status */}
                       <td className="py-3 px-3 whitespace-nowrap">
-                        <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded inline-flex items-center gap-1 ${
-                          callout.status === 'active'
-                            ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
-                            : callout.status === 'ongoing'
-                            ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-                            : 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                        }`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${
-                            callout.status === 'active' ? 'bg-blue-600' : callout.status === 'ongoing' ? 'bg-amber-500' : 'bg-emerald-600'
-                          }`}></span>
-                          {callout.status === 'active' ? 'Active' : callout.status === 'ongoing' ? 'Ongoing' : 'Closed'}
-                        </span>
+                        <JobStatusStepper
+                          status={getCalloutStepperStatus(callout)}
+                          jobType="reactive"
+                          isOverdue={isReactiveJobSlaOverdue({
+                            status: callout.status,
+                            urgency: callout.priority,
+                            createdAt: callout.calloutDateTime,
+                          })}
+                          compact
+                        />
                       </td>
 
                       {/* Priority */}
@@ -1289,58 +1291,58 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
               <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                 {/* Left Section: Meta, Asset, Defect */}
                 <div className="flex-1 space-y-2.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (linkedAsset && onOpenAssetMaintenanceLog) {
-                          onOpenAssetMaintenanceLog(linkedAsset, callout);
-                        } else {
-                          onOpenDetailModal(callout);
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (linkedAsset && onOpenAssetMaintenanceLog) {
+                            onOpenAssetMaintenanceLog(linkedAsset, callout);
+                          } else {
+                            onOpenDetailModal(callout);
+                          }
+                        }}
+                        className="font-mono font-bold text-xs text-blue-800 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800 inline-flex items-center gap-1 transition cursor-pointer"
+                        title={
+                          linkedAsset
+                            ? 'Open asset Maintenance History & Completion Log for this callout'
+                            : 'View Full Callout Slip'
                         }
-                      }}
-                      className="font-mono font-bold text-xs text-blue-800 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800 inline-flex items-center gap-1 transition cursor-pointer"
-                      title={
-                        linkedAsset
-                          ? 'Open asset Maintenance History & Completion Log for this callout'
-                          : 'View Full Callout Slip'
-                      }
-                    >
-                      <span>{callout.referenceNumber}</span>
-                      {linkedAsset && <History className="w-3 h-3 opacity-75" />}
-                    </button>
+                      >
+                        <span>{callout.referenceNumber}</span>
+                        {linkedAsset && <History className="w-3 h-3 opacity-75" />}
+                      </button>
 
-                    {/* Status Badge */}
-                    <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded flex items-center gap-1 ${
-                      callout.status === 'active'
-                        ? 'bg-blue-100 dark:bg-blue-950/80 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
-                        : callout.status === 'ongoing'
-                        ? 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-                        : 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                    }`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${
-                        callout.status === 'active' ? 'bg-blue-600' : callout.status === 'ongoing' ? 'bg-amber-500' : 'bg-emerald-600'
-                      }`}></span>
-                      {callout.status === 'active' ? 'Active' : callout.status === 'ongoing' ? 'Ongoing' : 'Closed'}
-                    </span>
+                      {/* Priority Badge */}
+                      <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded ${
+                        callout.priority === 'Emergency'
+                          ? 'bg-red-100 dark:bg-red-950/60 text-red-800 dark:text-red-300 border border-red-200 dark:border-red-800'
+                          : callout.priority === 'Urgent'
+                          ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                      }`}>
+                        {callout.priority}
+                      </span>
 
-                    {/* Priority Badge */}
-                    <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded ${
-                      callout.priority === 'Emergency'
-                        ? 'bg-red-100 dark:bg-red-950/60 text-red-800 dark:text-red-300 border border-red-200 dark:border-red-800'
-                        : callout.priority === 'Urgent'
-                        ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
-                    }`}>
-                      {callout.priority}
-                    </span>
+                      <span className="text-[11px] text-slate-400">
+                        Dispatched {new Date(callout.calloutDateTime).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}
+                      </span>
+                      <span className="text-[11px] text-slate-400">
+                        • Logged by: <strong className="text-slate-600 dark:text-slate-300">{callout.loggedBy}</strong>
+                      </span>
+                    </div>
 
-                    <span className="text-[11px] text-slate-400">
-                      Dispatched {new Date(callout.calloutDateTime).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}
-                    </span>
-                    <span className="text-[11px] text-slate-400">
-                      • Logged by: <strong className="text-slate-600 dark:text-slate-300">{callout.loggedBy}</strong>
-                    </span>
+                    <JobStatusStepper
+                      status={getCalloutStepperStatus(callout)}
+                      jobType="reactive"
+                      isOverdue={isReactiveJobSlaOverdue({
+                        status: callout.status,
+                        urgency: callout.priority,
+                        createdAt: callout.calloutDateTime,
+                      })}
+                      compact
+                      className="shrink-0"
+                    />
                   </div>
 
                   {/* Asset Info & Defect */}

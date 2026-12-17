@@ -19,6 +19,7 @@ import {
 } from '../../types';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { isUnassignedBuilding } from '../../utils/assetSystems';
+import { JobStatusStepper } from '../shared/JobStatusStepper';
 
 interface PersonalJobModalProps {
   isOpen: boolean;
@@ -218,6 +219,19 @@ export const PersonalJobModal: React.FC<PersonalJobModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
+          {/* Full Labeled Horizontal Job Status Stepper */}
+          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 px-3 py-3">
+            <JobStatusStepper
+              status={stage}
+              jobType="other"
+              isOverdue={
+                stage !== 'completed' &&
+                Boolean(dueDate) &&
+                new Date(dueDate).setHours(0, 0, 0, 0) < new Date().setHours(0, 0, 0, 0)
+              }
+            />
+          </div>
+
           {error && (
             <div className="flex items-center gap-2 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs font-medium text-rose-800 dark:text-rose-200">
               <AlertCircle className="w-4 h-4 shrink-0" />

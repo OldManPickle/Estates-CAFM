@@ -5,6 +5,7 @@ import {
   PersonalJobStage,
 } from '../types';
 import { sanitizeDocId } from '../utils/storage';
+import { getMonthWindowContext, normalizePersonalJobsList } from '../utils/jobCompletionRules';
 
 interface ExamplePersonalJobTemplate {
   title: string;
@@ -323,6 +324,17 @@ export function generateRandomExamplePersonalJobs(options: {
         }
       }
 
+      const monthCtx = getMonthWindowContext();
+      const isCompletedTemplate = stage === 'completed';
+      const resolvedDueDate = isCompletedTemplate
+        ? monthCtx.prevMonthEndIso
+        : typeof tpl.dueOffsetDays === 'number'
+          ? formatDateOffset(tpl.dueOffsetDays)
+          : undefined;
+      const resolvedCompletedAt = isCompletedTemplate
+        ? `${monthCtx.prevMonthEndIso}T16:00:00.000Z`
+        : undefined;
+
       const job: PersonalJob = {
         id,
         ownerUid,
@@ -330,22 +342,19 @@ export function generateRandomExamplePersonalJobs(options: {
         title: tpl.title,
         stage: tpl.stage,
         priority: tpl.priority,
-        dueDate:
-          typeof tpl.dueOffsetDays === 'number'
-            ? formatDateOffset(tpl.dueOffsetDays)
-            : undefined,
+        dueDate: resolvedDueDate,
         notes: tpl.notes,
         linkedBuilding: resolvedBuilding,
         linkedAssetId: matchedAsset?.id,
         linkedAssetCode: matchedAsset?.assetCode,
-        createdAt,
-        updatedAt,
-        completedAt: stage === 'completed' ? updatedAt : undefined,
+        createdAt: isCompletedTemplate ? `${monthCtx.prevMonthEndIso}T09:00:00.000Z` : createdAt,
+        updatedAt: resolvedCompletedAt || updatedAt,
+        completedAt: resolvedCompletedAt,
       };
 
       results.push(job);
     });
   }
 
-  return results;
+  return normalizePersonalJobsList(results).jobs;
 }

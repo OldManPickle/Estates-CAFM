@@ -18,6 +18,7 @@ import {
   getTodayLocalIso,
 } from './ppmScheduleTypes';
 import { AssignedTeamBadge } from './AssignedTeamBadge';
+import { JobStatusStepper } from '../shared/JobStatusStepper';
 
 interface PpmCalendarGridViewProps {
   projection: FilteredMonthProjection;
@@ -526,15 +527,6 @@ export const PpmCalendarGridView: React.FC<PpmCalendarGridViewProps> = React.mem
                             )}
                             <span>{asset.sfg20Tier}</span>
                           </span>
-                          {isOverdue && (
-                            <>
-                              <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
-                              <span className="inline-flex items-center gap-0.5 font-semibold text-red-700 dark:text-red-400">
-                                <AlertTriangle className="w-3 h-3 shrink-0" />
-                                <span>Overdue</span>
-                              </span>
-                            </>
-                          )}
                         </div>
 
                         <div className="text-xs font-semibold text-slate-900 dark:text-white mt-1 leading-snug">
@@ -570,6 +562,21 @@ export const PpmCalendarGridView: React.FC<PpmCalendarGridViewProps> = React.mem
                               </span>
                             </>
                           )}
+                        </div>
+
+                        <div className="mt-2">
+                          <JobStatusStepper
+                            status={
+                              item.entry.isCompletedForMonth
+                                ? 'completed'
+                                : bucket.isCurrentMonth || asset.assetStatus === 'Under Repair'
+                                ? 'in_progress'
+                                : 'scheduled'
+                            }
+                            jobType="ppm"
+                            isOverdue={!item.entry.isCompletedForMonth && isOverdue}
+                            compact
+                          />
                         </div>
                       </div>
                     </div>

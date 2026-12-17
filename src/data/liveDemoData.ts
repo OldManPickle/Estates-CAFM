@@ -24,6 +24,13 @@ import {
 import { reconcileCalloutsWithAssets } from '../utils/calloutAssetLink';
 import { ReactiveBreakdownJob } from '../types/reactiveJob';
 import { createSeedReactiveJobsForCompany } from '../services/reactiveJobsService';
+import {
+  getMonthWindowContext,
+  normalizeAssetsPpmList,
+  normalizeCalloutsList,
+  normalizePersonalJobsList,
+  normalizeReactiveJobsList,
+} from '../utils/jobCompletionRules';
 
 export const DEMO_USER_ID = 'demo-visitor-jam-college';
 export const DEMO_USER_DISPLAY_NAME = 'Estates Director (JAM College Tour)';
@@ -504,19 +511,19 @@ function buildCuratedGoodenoughDemoJobs(assets: AssetItem[]): PersonalJob[] {
       id: 'demo-job-6',
       ownerUid: DEMO_USER_ID,
       ownerName: DEMO_USER_DISPLAY_NAME,
-      title: 'Publish Q1 JAM College SFG20 statutory compliance pack for Estates Committee',
+      title: 'Publish JAM College SFG20 statutory compliance pack for Estates Committee',
       stage: 'completed',
       priority: 'High',
-      dueDate: formatOffsetDate(-2),
-      completedAt: nowIso,
+      dueDate: getMonthWindowContext().prevMonthEndIso,
+      completedAt: `${getMonthWindowContext().prevMonthEndIso}T16:30:00.000Z`,
       linkedBuilding: 'All Buildings',
       notes: 'Exported 52-week PPM matrix and PDF compliance audit report directly from Estates CAFM for governance sign-off.',
-      createdAt: nowIso,
-      updatedAt: nowIso,
+      createdAt: `${getMonthWindowContext().prevMonthEndIso}T09:00:00.000Z`,
+      updatedAt: `${getMonthWindowContext().prevMonthEndIso}T16:30:00.000Z`,
     },
   ];
 
-  return sortPersonalJobs(rawJobs);
+  return sortPersonalJobs(normalizePersonalJobsList(rawJobs).jobs);
 }
 
 function buildCuratedJamCollegeChangeLogs(assets: AssetItem[]): SessionChangeLogEntry[] {
@@ -763,11 +770,15 @@ export function buildGoodenoughDemoBundle(
     assets
   );
 
+  const normalizedAssets = normalizeAssetsPpmList(assets).assets;
+  const normalizedCallouts = normalizeCalloutsList(callouts).callouts;
+  const normalizedReactiveJobs = normalizeReactiveJobsList(reactiveJobs).jobs;
+
   return {
-    assets,
+    assets: normalizedAssets,
     contractors,
-    callouts,
-    reactiveJobs,
+    callouts: normalizedCallouts,
+    reactiveJobs: normalizedReactiveJobs,
     personalJobs,
     changeLogs,
   };

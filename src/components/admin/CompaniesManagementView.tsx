@@ -26,6 +26,7 @@ import type {
   ProvisionedCompanyPinUser,
   ProvisionPinUsersResult,
 } from '../../data/demoCompaniesSeeder';
+import type { AllCompaniesCompletionSyncResult } from '../../utils/companyJobsCompletionSync';
 import {
   DEFAULT_COMPANY_ID,
   generateCompanyCodeFromName,
@@ -73,6 +74,7 @@ interface CompaniesManagementViewProps {
   }>;
   onProvisionPinUsers?: (forceCreateNew?: boolean) => Promise<ProvisionPinUsersResult>;
   onExpandNonJamAssets?: (forceExpand?: boolean) => Promise<ExpandNonJamAssetsResult>;
+  onSyncAllCompaniesStatus?: () => Promise<AllCompaniesCompletionSyncResult>;
   provisionedPinUsers?: ProvisionedCompanyPinUser[];
 }
 
@@ -98,6 +100,7 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
   onSeedDemoCompanies,
   onProvisionPinUsers,
   onExpandNonJamAssets,
+  onSyncAllCompaniesStatus,
   provisionedPinUsers = [],
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -106,6 +109,7 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
   const [isSeedingDemo, setIsSeedingDemo] = useState(false);
   const [isProvisioningPins, setIsProvisioningPins] = useState(false);
   const [isExpandingAssets, setIsExpandingAssets] = useState(false);
+  const [isSyncingAllStatus, setIsSyncingAllStatus] = useState(false);
 
   // Create Modal state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -452,6 +456,48 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
     }
   };
 
+  const handleSyncAllCompaniesStatusClick = async () => {
+    if (!onSyncAllCompaniesStatus || isSyncingAllStatus) return;
+    setIsSyncingAllStatus(true);
+    setFeedback(null);
+    try {
+      const result = await onSyncAllCompaniesStatus();
+      const totalUpdated =
+        result.totalAssetsUpdated +
+        result.totalCalloutsUpdated +
+        result.totalReactiveJobsUpdated +
+        result.totalPublicReportsUpdated +
+        result.totalPersonalJobsUpdated;
+
+      if (totalUpdated === 0) {
+        setFeedback({
+          type: 'success',
+          message: `All ${result.companiesScanned} companies are already aligned for ${result.monthId}: prior PPMs & jobs are complete, current-month items are ongoing, and future schedules are untouched.`,
+        });
+      } else {
+        const parts: string[] = [];
+        if (result.totalAssetsUpdated > 0) parts.push(`${result.totalAssetsUpdated} PPM assets`);
+        if (result.totalCalloutsUpdated > 0) parts.push(`${result.totalCalloutsUpdated} callouts`);
+        if (result.totalReactiveJobsUpdated > 0) parts.push(`${result.totalReactiveJobsUpdated} reactive jobs`);
+        if (result.totalPublicReportsUpdated > 0) parts.push(`${result.totalPublicReportsUpdated} QR reports`);
+        if (result.totalPersonalJobsUpdated > 0) parts.push(`${result.totalPersonalJobsUpdated} My Jobs`);
+
+        setFeedback({
+          type: 'success',
+          message: `Updated ${result.companiesUpdated} of ${result.companiesScanned} companies for ${result.monthId} (${parts.join(', ')}): prior items marked complete, current month set to ongoing, future items unchanged.`,
+        });
+      }
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Unable to sync PPMs and jobs across companies right now.';
+      setFeedback({ type: 'error', message: msg });
+    } finally {
+      setIsSyncingAllStatus(false);
+    }
+  };
+
   if (!isSuperAdmin) {
     return (
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center">
@@ -500,11 +546,27 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0 self-start lg:self-auto">
+            {onSyncAllCompaniesStatus && (
+              <button
+                id="super-admin-sync-all-companies-status-btn"
+                type="button"
+                disabled={isSyncingAllStatus || isExpandingAssets || isSeedingDemo || isProvisioningPins}
+                onClick={handleSyncAllCompaniesStatusClick}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-indigo-800 dark:text-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/50 border border-indigo-300 dark:border-indigo-800 rounded-lg transition cursor-pointer whitespace-nowrap disabled:opacity-60"
+                title="Across all companies: mark prior PPMs and jobs complete, set this month to ongoing, and keep future schedules untouched"
+              >
+                <CheckCircle2 className={`w-3.5 h-3.5 ${isSyncingAllStatus ? 'animate-spin' : ''}`} />
+                <span>
+                  {isSyncingAllStatus ? 'Syncing All Companies...' : 'Sync PPMs & Jobs (All Companies)'}
+                </span>
+              </button>
+            )}
+
             {onExpandNonJamAssets && (
               <button
                 id="super-admin-expand-non-jam-assets-btn"
                 type="button"
-                disabled={isExpandingAssets || isSeedingDemo || isProvisioningPins}
+                disabled={isSyncingAllStatus || isExpandingAssets || isSeedingDemo || isProvisioningPins}
                 onClick={handleExpandNonJamAssetsClick}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-800 dark:text-blue-200 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:hover:bg-blue-900/50 border border-blue-300 dark:border-blue-800 rounded-lg transition cursor-pointer whitespace-nowrap disabled:opacity-60"
                 title="Add 425 extra multi-building assets to every active company except JAM College"
@@ -520,7 +582,7 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
               <button
                 id="super-admin-provision-pin-users-btn"
                 type="button"
-                disabled={isProvisioningPins || isSeedingDemo || isExpandingAssets}
+                disabled={isSyncingAllStatus || isProvisioningPins || isSeedingDemo || isExpandingAssets}
                 onClick={handleProvisionPinUsersClick}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/50 border border-emerald-300 dark:border-emerald-800 rounded-lg transition cursor-pointer whitespace-nowrap disabled:opacity-60"
                 title="Create a new random-named standard user with PIN 123456 in every active company"
@@ -536,7 +598,7 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
               <button
                 id="super-admin-seed-demo-companies-btn"
                 type="button"
-                disabled={isSeedingDemo || isProvisioningPins || isExpandingAssets}
+                disabled={isSyncingAllStatus || isSeedingDemo || isProvisioningPins || isExpandingAssets}
                 onClick={handleSeedDemoClick}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition cursor-pointer whitespace-nowrap disabled:opacity-60"
                 title="Create or regenerate randomized assets, contractors, callouts, and My Jobs across 3 sample companies"

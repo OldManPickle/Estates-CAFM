@@ -31,6 +31,7 @@ import {
   formatWorkDurationShort,
 } from '../../services/reactiveJobsService';
 import { formatCompanyMemberRoleLabel, normalizeCompanyMemberRole } from '../../utils/userAuth';
+import { JobStatusStepper, isReactiveJobSlaOverdue } from '../shared/JobStatusStepper';
 
 const ROLE_SORT_ORDER: Record<CompanyMemberRole, number> = {
   engineer: 0,
@@ -243,23 +244,8 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
           m.name.toLowerCase() === job.assignedEngineerName.toLowerCase())
     )?.id || '';
 
-  const statusTone =
-    job.status === 'completed'
-      ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800'
-      : job.status === 'ongoing' && job.isPaused
-      ? 'text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800'
-      : job.status === 'ongoing'
-      ? 'text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/50 border-teal-200 dark:border-teal-800'
-      : 'text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700';
-
-  const statusLabel =
-    job.status === 'completed'
-      ? 'Completed'
-      : job.status === 'ongoing' && job.isPaused
-      ? `Paused · ${job.pauseReason || 'Hold'}`
-      : job.status === 'ongoing'
-      ? 'Ongoing · Timer Active'
-      : 'Reported';
+  const isOverdue = isReactiveJobSlaOverdue(job);
+  const stepperStatus = job.status === 'ongoing' && job.isPaused ? 'paused' : job.status;
 
   const urgencyColor =
     job.urgency === 'Emergency'
@@ -290,9 +276,7 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
               >
                 {job.referenceNumber}
               </span>
-              <span className={`px-2 py-0.5 rounded-md border text-xs font-semibold ${statusTone}`}>
-                {statusLabel}
-              </span>
+              <span className="text-xs text-slate-400">·</span>
               <span className={`text-xs font-semibold ${urgencyColor}`}>
                 {job.urgency}
               </span>
@@ -329,6 +313,16 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
 
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {/* Full Labeled Horizontal Job Status Stepper */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-3.5">
+            <JobStatusStepper
+              status={stepperStatus}
+              jobType="reactive"
+              isOverdue={isOverdue}
+              statusHint={job.isPaused ? job.pauseReason || 'On Hold' : undefined}
+            />
+          </div>
+
           {/* Live Work Timer & Primary Lifecycle Bar */}
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">

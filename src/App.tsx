@@ -48,6 +48,7 @@ import type {
   ProvisionPinUsersResult,
   SeedDemoCompaniesResult,
 } from './data/demoCompaniesSeeder';
+import type { AllCompaniesCompletionSyncResult } from './utils/companyJobsCompletionSync';
 import { INITIAL_GOODENOUGH_CALLOUTS, generate75GoodenoughCallouts } from './data/defaultCallouts';
 import {
   checkAndTriggerDailyAutoSnapshot,
@@ -114,6 +115,7 @@ import {
   DEFAULT_COMPANY_ID,
   DEFAULT_COMPANY_CODE,
   DEFAULT_COMPANY_NAME,
+  getActiveCompanyId,
   loadPersistedCompanyId,
   normalizeLegacyCompanyName,
   setActiveCompanyId,
@@ -915,6 +917,7 @@ export default function App() {
 
   const hasTriggeredAutoDemoSeedRef = useRef(false);
   const hasTriggeredAutoPinSeedRef = useRef(false);
+  const hasTriggeredAutoStatusSyncRef = useRef(false);
 
   // Super Admin: bootstrap default primary company, seed 3 sample companies once, provision PIN 123456 users, & sync companies quota-efficiently
   useEffect(() => {
@@ -985,6 +988,44 @@ export default function App() {
               return;
             }
             console.warn('Could not auto-provision PIN 123456 users per company:', err);
+          }
+        }
+
+        if (!isUnsubscribed && !hasTriggeredAutoStatusSyncRef.current) {
+          hasTriggeredAutoStatusSyncRef.current = true;
+          try {
+            const {
+              hasAutoSyncedAllCompaniesStatus,
+              syncAllCompaniesCompletionStatus,
+            } = await import('./utils/companyJobsCompletionSync');
+
+            if (!hasAutoSyncedAllCompaniesStatus()) {
+              const syncRes = await syncAllCompaniesCompletionStatus({
+                currentUser: user,
+                actorIdentity: currentIdentity,
+              });
+              if (!isUnsubscribed) {
+                const currentCid = getActiveCompanyId();
+                if (syncRes.updatedCompanyIds.includes(currentCid)) {
+                  const refreshedAssets = loadStoredAssets(currentCid);
+                  lastPersistedAssetsRef.current = refreshedAssets;
+                  setAssets(refreshedAssets);
+                  setCallouts(loadCalloutsFromStorage(currentCid));
+                  setReactiveJobs(loadLocalReactiveJobs(currentCid));
+                  setTenantPublicReports(loadLocalTenantPublicReports(currentCid));
+                  setPersonalJobs(loadPersonalJobsForUser(user.uid, currentCid));
+                  setSessionChanges(loadSessionChanges(currentCid));
+                }
+                setDemoShowcaseRefreshTick((n) => n + 1);
+              }
+            }
+          } catch (err) {
+            hasTriggeredAutoStatusSyncRef.current = false;
+            if (isFirestoreQuotaError(err)) {
+              if (!isUnsubscribed) setCloudSyncStatus('quota_exceeded');
+              return;
+            }
+            console.warn('Could not auto-sync PPMs & jobs across all companies:', err);
           }
         }
       })
@@ -2163,6 +2204,31 @@ export default function App() {
       forceCreateNew,
     });
     setProvisionedPinUsers(result.users);
+    return result;
+  };
+
+  const handleSyncAllCompaniesStatus = async (): Promise<AllCompaniesCompletionSyncResult> => {
+    if (!user || !isSuperAdmin) {
+      throw new Error('Only the Platform Super Admin can sync PPMs and jobs across all companies.');
+    }
+    const { syncAllCompaniesCompletionStatus } = await import('./utils/companyJobsCompletionSync');
+    const result = await syncAllCompaniesCompletionStatus({
+      currentUser: user,
+      actorIdentity: currentIdentity,
+      companies,
+    });
+    const currentCid = getActiveCompanyId();
+    if (result.updatedCompanyIds.includes(currentCid)) {
+      const refreshedAssets = loadStoredAssets(currentCid);
+      lastPersistedAssetsRef.current = refreshedAssets;
+      setAssets(refreshedAssets);
+      setCallouts(loadCalloutsFromStorage(currentCid));
+      setReactiveJobs(loadLocalReactiveJobs(currentCid));
+      setTenantPublicReports(loadLocalTenantPublicReports(currentCid));
+      setPersonalJobs(loadPersonalJobsForUser(user.uid, currentCid));
+      setSessionChanges(loadSessionChanges(currentCid));
+    }
+    setDemoShowcaseRefreshTick((n) => n + 1);
     return result;
   };
 
@@ -6262,6 +6328,7 @@ export default function App() {
               onDeleteCompany={handleDeleteCompany}
               onSeedDemoCompanies={handleSeedDemoCompanies}
               onProvisionPinUsers={handleProvisionPinUsers}
+              onSyncAllCompaniesStatus={handleSyncAllCompaniesStatus}
               provisionedPinUsers={provisionedPinUsers}
             />
           ) : (

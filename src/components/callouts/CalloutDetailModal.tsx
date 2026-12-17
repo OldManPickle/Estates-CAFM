@@ -6,21 +6,23 @@ import {
   Building2, 
   MapPin, 
   Calendar, 
-  Clock, 
   AlertTriangle, 
-  CheckCircle2, 
   Printer, 
   User, 
   Users,
   ShieldCheck, 
   Package, 
-  ShieldAlert, 
   Edit3,
   ExternalLink,
   History
 } from 'lucide-react';
 import { AssetItem, CalloutRecord } from '../../types';
 import { isInHouseCallout } from '../../utils/calloutStorage';
+import {
+  JobStatusStepper,
+  getCalloutStepperStatus,
+  isReactiveJobSlaOverdue,
+} from '../shared/JobStatusStepper';
 
 interface CalloutDetailModalProps {
   isOpen: boolean;
@@ -49,31 +51,16 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
     window.print();
   };
 
-  const getStatusBadge = () => {
-    switch (callout.status) {
-      case 'active':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-900 border border-blue-300 dark:bg-blue-950 dark:text-blue-300 dark:border-blue-800">
-            <span className="w-2 h-2 rounded-full bg-blue-600 animate-ping"></span>
-            Active Dispatched
-          </span>
-        );
-      case 'ongoing':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800">
-            <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-            Ongoing Unresolved Defect
-          </span>
-        );
-      case 'closed':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-900 border border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-            Closed & Resolved
-          </span>
-        );
-    }
-  };
+  const stepperStatus = getCalloutStepperStatus(callout);
+  const isOverdue = isReactiveJobSlaOverdue({
+    status: callout.status,
+    urgency: callout.priority,
+    createdAt: callout.calloutDateTime,
+  });
+  const stepperHint =
+    callout.status === 'ongoing'
+      ? callout.partsRequired?.trim() || callout.unresolvedReason?.trim() || undefined
+      : undefined;
 
   return (
     <div
@@ -128,15 +115,20 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
 
         {/* Content Body */}
         <div className="p-5 sm:p-6 space-y-5 max-h-[80vh] overflow-y-auto">
-          {/* Status Banner */}
-          <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-slate-500">Current Status:</span>
-              {getStatusBadge()}
+          {/* Full Labeled Horizontal Job Status Stepper */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 px-4 py-3.5 space-y-2.5">
+            <JobStatusStepper
+              status={stepperStatus}
+              jobType="reactive"
+              isOverdue={isOverdue}
+              statusHint={stepperHint}
+            />
+            <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2 text-xs text-slate-500 font-mono">
+              <span>
+                Logged by: <strong className="text-slate-700 dark:text-slate-300">{callout.loggedBy}</strong>
+              </span>
+              <span>{new Date(callout.calloutDateTime).toLocaleString('en-GB')}</span>
             </div>
-            <span className="text-xs text-slate-500 font-mono">
-              Logged by: <strong>{callout.loggedBy}</strong> ({new Date(callout.calloutDateTime).toLocaleString('en-GB')})
-            </span>
           </div>
 
           {/* Asset & Contractor Two-Column Grid */}

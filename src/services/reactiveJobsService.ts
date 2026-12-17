@@ -33,6 +33,10 @@ import {
   normalizePortalSlug,
   syncPublicAssetTicketAlert,
 } from './tenantPortalService';
+import {
+  getMonthWindowContext,
+  normalizeReactiveJobsList,
+} from '../utils/jobCompletionRules';
 
 const REACTIVE_JOBS_STORAGE_BASE = 'estates_cafm_reactive_breakdown_jobs_v1';
 const ENGINEER_LAUNCH_PREF_KEY = 'estates_cafm_prefer_engineer_mobile_v1';
@@ -388,7 +392,14 @@ export function createSeedReactiveJobsForCompany(
   assets: AssetItem[] = []
 ): ReactiveBreakdownJob[] {
   const now = Date.now();
+  const monthCtx = getMonthWindowContext(new Date(now));
   const isoAgo = (minutes: number) => new Date(now - minutes * 60 * 1000).toISOString();
+  const prevMonthDateIso = (daysBeforePrevMonthEnd: number, hourUtc: number, minuteUtc: number = 0) => {
+    const base = new Date(`${monthCtx.prevMonthEndIso}T00:00:00.000Z`);
+    base.setUTCDate(Math.max(1, base.getUTCDate() - daysBeforePrevMonthEnd));
+    base.setUTCHours(hourUtc, minuteUtc, 0, 0);
+    return base.toISOString();
+  };
   const safeTenantId = sanitizeCompanyId(tenantId);
   const safeSlug = normalizePortalSlug(tenantSlug) || 'jam-college';
   const suffix = safeTenantId.slice(0, 8);
@@ -788,7 +799,7 @@ export function createSeedReactiveJobsForCompany(
       updatedBy: 'Gemma Walsh',
     },
 
-    // --- 3 COMPLETED JOBS (WITH COMPLETION SUMMARIES & FULL AUDIT TRAILS) ---
+    // --- 3 COMPLETED JOBS (PRIOR MONTH WITH COMPLETION SUMMARIES & FULL AUDIT TRAILS) ---
     {
       id: sanitizeDocId(`BRK-3110-${suffix}`),
       referenceNumber: 'BRK-3110',
@@ -806,12 +817,12 @@ export function createSeedReactiveJobsForCompany(
       assignedEngineerId: 'hannah-brooks',
       assignedEngineerUsername: 'hannah.brooks',
       assignedEngineerName: 'Hannah Brooks',
-      assignedAt: isoAgo(720),
+      assignedAt: prevMonthDateIso(2, 9, 15),
       assignedBy: 'Marcus Bennett',
       isPaused: false,
       accumulatedWorkSeconds: 2160,
-      startedAt: isoAgo(700),
-      completedAt: isoAgo(664),
+      startedAt: prevMonthDateIso(2, 9, 30),
+      completedAt: prevMonthDateIso(2, 10, 6),
       completionSummary: 'Adjusted overhead closer sweep and latch valves, realigned strike plate, and passed three consecutive fire-alarm release latch tests.',
       notes: [
         {
@@ -819,18 +830,18 @@ export function createSeedReactiveJobsForCompany(
           type: 'started',
           text: 'Attended FD-14 with closer calibration kit and intumescent gauge.',
           authorName: 'Hannah Brooks',
-          createdAt: isoAgo(700),
+          createdAt: prevMonthDateIso(2, 9, 30),
         },
         {
           id: 'nt-s3110-2',
           type: 'completed',
           text: 'Completed (36m) — Adjusted overhead closer sweep and latch valves, realigned strike plate, and passed three consecutive fire-alarm release latch tests.',
           authorName: 'Hannah Brooks',
-          createdAt: isoAgo(664),
+          createdAt: prevMonthDateIso(2, 10, 6),
         },
       ],
-      createdAt: isoAgo(780),
-      updatedAt: isoAgo(664),
+      createdAt: prevMonthDateIso(2, 8, 45),
+      updatedAt: prevMonthDateIso(2, 10, 6),
       updatedBy: 'Hannah Brooks',
     },
     {
@@ -849,12 +860,12 @@ export function createSeedReactiveJobsForCompany(
       assignedEngineerId: 'tariq-hassan',
       assignedEngineerUsername: 'tariq.hassan',
       assignedEngineerName: 'Tariq Hassan',
-      assignedAt: isoAgo(980),
+      assignedAt: prevMonthDateIso(5, 11, 10),
       assignedBy: 'Marcus Bennett',
       isPaused: false,
       accumulatedWorkSeconds: 3180,
-      startedAt: isoAgo(950),
-      completedAt: isoAgo(897),
+      startedAt: prevMonthDateIso(5, 11, 25),
+      completedAt: prevMonthDateIso(5, 12, 18),
       completionSummary: 'Removed perished perimeter gasket, cleaned stainless channel, fitted new OEM magnetic seal, and confirmed chiller holding 3.2°C.',
       notes: [
         {
@@ -862,25 +873,25 @@ export function createSeedReactiveJobsForCompany(
           type: 'started',
           text: 'Inspected door hinge sag and measured gasket profile.',
           authorName: 'Tariq Hassan',
-          createdAt: isoAgo(950),
+          createdAt: prevMonthDateIso(5, 11, 25),
         },
         {
           id: 'nt-s3111-2',
           type: 'note',
           text: 'Re-shimmed lower rising butt hinge to square door frame before fitting new seal.',
           authorName: 'Tariq Hassan',
-          createdAt: isoAgo(920),
+          createdAt: prevMonthDateIso(5, 11, 50),
         },
         {
           id: 'nt-s3111-3',
           type: 'completed',
           text: 'Completed (53m) — Removed perished perimeter gasket, cleaned stainless channel, fitted new OEM magnetic seal, and confirmed chiller holding 3.2°C.',
           authorName: 'Tariq Hassan',
-          createdAt: isoAgo(897),
+          createdAt: prevMonthDateIso(5, 12, 18),
         },
       ],
-      createdAt: isoAgo(1020),
-      updatedAt: isoAgo(897),
+      createdAt: prevMonthDateIso(5, 10, 40),
+      updatedAt: prevMonthDateIso(5, 12, 18),
       updatedBy: 'Tariq Hassan',
     },
     {
@@ -900,12 +911,12 @@ export function createSeedReactiveJobsForCompany(
       assignedEngineerId: 'callum-davies',
       assignedEngineerUsername: 'callum.davies',
       assignedEngineerName: 'Callum Davies',
-      assignedAt: isoAgo(1320),
+      assignedAt: prevMonthDateIso(8, 13, 20),
       assignedBy: 'Marcus Bennett',
       isPaused: false,
       accumulatedWorkSeconds: 1860,
-      startedAt: isoAgo(1290),
-      completedAt: isoAgo(1259),
+      startedAt: prevMonthDateIso(8, 13, 35),
+      completedAt: prevMonthDateIso(8, 14, 6),
       completionSummary: 'Isolated hot/cold feeds, descaled strainers and TMV3 thermostatic cartridge, recalibrated mixed outlet to 41°C, and verified cold-isolation fail-safe.',
       notes: [
         {
@@ -913,25 +924,26 @@ export function createSeedReactiveJobsForCompany(
           type: 'started',
           text: 'Isolated supplies and stripped TMV3 strainer baskets — heavy limescale on hot inlet.',
           authorName: 'Callum Davies',
-          createdAt: isoAgo(1290),
+          createdAt: prevMonthDateIso(8, 13, 35),
         },
         {
           id: 'nt-s3112-2',
           type: 'completed',
           text: 'Completed (31m) — Isolated hot/cold feeds, descaled strainers and TMV3 thermostatic cartridge, recalibrated mixed outlet to 41°C, and verified cold-isolation fail-safe.',
           authorName: 'Callum Davies',
-          createdAt: isoAgo(1259),
+          createdAt: prevMonthDateIso(8, 14, 6),
         },
       ],
-      createdAt: isoAgo(1380),
-      updatedAt: isoAgo(1259),
+      createdAt: prevMonthDateIso(8, 12, 50),
+      updatedAt: prevMonthDateIso(8, 14, 6),
       updatedBy: 'Callum Davies',
     },
   ];
 
-  return rawJobs.map((j) =>
+  const cleaned = rawJobs.map((j) =>
     stripUndefined(j as unknown as Record<string, unknown>) as unknown as ReactiveBreakdownJob
   );
+  return normalizeReactiveJobsList(cleaned, new Date(now)).jobs;
 }
 
 export async function seedReactiveJobsBatchToCloud(

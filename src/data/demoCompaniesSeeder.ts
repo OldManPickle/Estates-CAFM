@@ -68,6 +68,11 @@ import {
   getExtraBuildingsCountForCompany,
   isJamCollegeCompany,
 } from './extraCompanyAssetsGenerator';
+import {
+  normalizeAssetsPpmList,
+  normalizeCalloutsList,
+  normalizePersonalJobsList,
+} from '../utils/jobCompletionRules';
 
 const DEMO_COMPANIES_SEEDED_KEY = 'estates_cafm_demo_3_companies_seeded_v1';
 const PIN_USERS_SEEDED_KEY = 'estates_cafm_pin123456_users_seeded_v1';
@@ -1464,11 +1469,15 @@ function buildRandomizedCompanyDataset(
     },
   ];
 
+  const normalizedAssets = normalizeAssetsPpmList(assets, new Date(), createdByIdentity).assets;
+  const normalizedCallouts = normalizeCalloutsList(callouts, new Date(), createdByIdentity).callouts;
+  const normalizedPersonalJobs = normalizePersonalJobsList(personalJobs, new Date()).jobs;
+
   return {
     contractors,
-    assets,
-    callouts,
-    personalJobs,
+    assets: normalizedAssets,
+    callouts: normalizedCallouts,
+    personalJobs: normalizedPersonalJobs,
     teamMembers,
     changeLogs,
   };

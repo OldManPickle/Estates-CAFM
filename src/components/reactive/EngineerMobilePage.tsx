@@ -91,6 +91,7 @@ import {
 } from '../../utils/userAuth';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { OfflineIndicator } from '../pwa/OfflineIndicator';
+import { JobStatusStepper, isReactiveJobSlaOverdue } from '../shared/JobStatusStepper';
 
 interface EmbeddedEngineerContext {
   activeCompany: CompanyRecord;
@@ -967,6 +968,17 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
           </span>
         </div>
 
+        {/* Compact Linear Job Status Stepper */}
+        <div>
+          <JobStatusStepper
+            status={job.status === 'ongoing' && job.isPaused ? 'paused' : job.status}
+            jobType="reactive"
+            isOverdue={isReactiveJobSlaOverdue(job)}
+            statusHint={job.isPaused ? job.pauseReason || 'Hold' : undefined}
+            compact
+          />
+        </div>
+
         <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
           {job.status === 'ongoing' ? (
             <div className="flex items-center gap-1.5 text-xs">
@@ -1062,6 +1074,16 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
         </div>
 
         <div className="p-4 sm:p-5 space-y-5 flex-1">
+          {/* Full Labeled Horizontal Job Status Stepper */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-3">
+            <JobStatusStepper
+              status={job.status === 'ongoing' && job.isPaused ? 'paused' : job.status}
+              jobType="reactive"
+              isOverdue={isReactiveJobSlaOverdue(job)}
+              statusHint={job.isPaused ? job.pauseReason || 'On Hold' : undefined}
+            />
+          </div>
+
           {/* Prominent Stopwatch Card */}
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-4 space-y-4">
             <div className="flex items-center justify-between gap-3">

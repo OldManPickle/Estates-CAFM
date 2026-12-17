@@ -44,6 +44,7 @@ import { TwelveMonthWorkloadChart } from './TwelveMonthWorkloadChart';
 import { PpmCalendarGridView } from './PpmCalendarGridView';
 import { PpmTwelveMonthMatrixView } from './PpmTwelveMonthMatrixView';
 import { AssignedTeamBadge } from './AssignedTeamBadge';
+import { JobStatusStepper } from '../shared/JobStatusStepper';
 
 const PPM_VIEW_MODE_STORAGE_KEY = 'jam_college_ppm_schedule_view_mode_v1';
 
@@ -1615,25 +1616,28 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                                   <td className="py-2.5 px-3 whitespace-nowrap align-top">
                                     <div className="font-medium text-slate-800 dark:text-slate-200">
                                       {task.task_frequency}
+                                      <span className="ml-1.5 font-mono tabular-nums text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                                        · {formatDateUk(task.target_date)}
+                                      </span>
                                     </div>
-                                    <div className="mt-0.5 flex items-center gap-1.5 font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
-                                      <span>{formatDateUk(task.target_date)}</span>
-                                      {entry.isCompletedForMonth ? (
-                                        <span className="inline-flex items-center gap-1 font-sans text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                                          <CheckCircle2 className="w-3 h-3 shrink-0" />
-                                          <span>
-                                            Done
-                                            {entry.completedDateForMonth
-                                              ? ` · ${formatDateUk(entry.completedDateForMonth)}`
-                                              : ''}
-                                          </span>
-                                        </span>
-                                      ) : isOverdue ? (
-                                        <span className="inline-flex items-center gap-1 font-sans text-[11px] font-semibold text-red-700 dark:text-red-400">
-                                          <AlertTriangle className="w-3 h-3 shrink-0" />
-                                          <span>Overdue</span>
-                                        </span>
-                                      ) : null}
+                                    <div className="mt-1">
+                                      <JobStatusStepper
+                                        status={
+                                          entry.isCompletedForMonth
+                                            ? 'completed'
+                                            : bucket.isCurrentMonth || asset.assetStatus === 'Under Repair'
+                                            ? 'in_progress'
+                                            : 'scheduled'
+                                        }
+                                        jobType="ppm"
+                                        isOverdue={!entry.isCompletedForMonth && isOverdue}
+                                        statusHint={
+                                          entry.isCompletedForMonth && entry.completedDateForMonth
+                                            ? formatDateUk(entry.completedDateForMonth)
+                                            : undefined
+                                        }
+                                        compact
+                                      />
                                     </div>
                                   </td>
 

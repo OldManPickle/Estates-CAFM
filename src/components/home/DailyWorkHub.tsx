@@ -33,6 +33,13 @@ import type {
 import type { ReactiveBreakdownJob } from '../../types/reactiveJob';
 import { formatDateUk } from '../ppm/ppmScheduleTypes';
 import { buildAssetLookupIndex, findAssetForCallout } from '../../utils/calloutAssetLink';
+import {
+  JobStatusStepper,
+  getCalloutStepperStatus,
+  isReactiveJobSlaOverdue,
+  type JobStepperType,
+} from '../shared/JobStatusStepper';
+import { getTodayIsoDate } from '../../utils/ppmCompletion';
 
 export interface DailyWorkHubProps {
   assets: AssetItem[];
@@ -87,6 +94,10 @@ interface UnifiedWorkItem {
   notes: string;
   stepIndex: 0 | 1 | 2; // 0 = To Do / Due, 1 = Running / In Progress, 2 = Completed
   stepLabels: [string, string, string];
+  stepperStatus: string;
+  stepperJobType: JobStepperType;
+  stepperOverdue: boolean;
+  stepperHint?: string;
   sortScore: number;
   asset?: AssetItem;
   callout?: CalloutRecord;
@@ -257,6 +268,14 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
           'No additional field notes recorded yet.',
         stepIndex,
         stepLabels: ['Logged', 'In Progress', 'Resolved'],
+        stepperStatus: getCalloutStepperStatus(c),
+        stepperJobType: 'reactive',
+        stepperOverdue: isReactiveJobSlaOverdue({
+          status: c.status,
+          urgency: c.priority,
+          createdAt: c.calloutDateTime,
+        }),
+        stepperHint: c.partsRequired ? `Parts: ${c.partsRequired}` : c.unresolvedReason || undefined,
         sortScore: urgencyScore,
         asset: linkedAsset,
         callout: c,
@@ -319,6 +338,10 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
         notes: latestNote || rj.description,
         stepIndex: rj.status === 'ongoing' ? 1 : 0,
         stepLabels: ['Reported', 'Ongoing', 'Completed'],
+        stepperStatus: rj.status === 'ongoing' && rj.isPaused ? 'paused' : rj.status,
+        stepperJobType: 'reactive',
+        stepperOverdue: isReactiveJobSlaOverdue(rj),
+        stepperHint: rj.isPaused ? rj.pauseReason || 'On Hold' : undefined,
         sortScore: urgencyScore,
         asset: linkedAsset,
         reactiveJob: rj,
@@ -375,12 +398,16 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
         notes: j.notes || 'No extra notes added. Use Edit to jot down steps or quotes.',
         stepIndex,
         stepLabels: ['To Do', 'In Progress', 'Completed'],
+        stepperStatus: j.stage,
+        stepperJobType: 'other',
+        stepperOverdue: due.isOverdue,
         sortScore: due.isOverdue ? Math.min(priorityScore, 30) : priorityScore,
         personalJob: j,
       });
     }
 
     // 3. Overdue & Due-Soon (≤30 days) Scheduled PPM Maintenance
+    const currentMonthId = getTodayIsoDate().slice(0, 7);
     for (const a of assets) {
       if (
         a.isVirtualParent ||
@@ -397,6 +424,7 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
       if (daysUntil === null || daysUntil > 30) continue;
 
       const isOverdue = daysUntil < 0;
+      const isCurrentMonthDue = Boolean(a.nextDueDate && a.nextDueDate.startsWith(currentMonthId));
       const due = formatHumanDue(a.nextDueDate);
       const tierRank = a.sfg20Tier === 'Statutory' ? 0 : a.sfg20Tier === 'Mandatory' ? 12 : 24;
       const riskBonus = 5 - (BSRIA_RANK[a.bsriaRisk] || 1);
@@ -407,12 +435,14 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
         kind: 'ppm',
         title: a.assetDescription || a.assetCode,
         subtitle: `${a.assetCode} · ${a.ppmFrequency || 'Scheduled'} PPM`,
-        typeLabel: isOverdue ? 'Overdue PPM' : 'Due Soon PPM',
-        urgencyLabel: `${a.sfg20Tier} · ${isOverdue ? 'Overdue' : 'Due Soon'}`,
+        typeLabel: isOverdue ? 'Overdue PPM' : isCurrentMonthDue ? 'Ongoing PPM' : 'Due Soon PPM',
+        urgencyLabel: `${a.sfg20Tier} · ${isOverdue ? 'Overdue' : isCurrentMonthDue ? 'Ongoing' : 'Due Soon'}`,
         urgencyTone: isOverdue
           ? a.sfg20Tier === 'Statutory'
             ? 'danger'
             : 'warning'
+          : isCurrentMonthDue
+          ? 'info'
           : 'neutral',
         building: bldg,
         location: a.location || 'Main plant / building area',
@@ -427,8 +457,11 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
         notes:
           a.maintenanceNotes ||
           'Complete standard SFG20 preventive inspection and sign off to schedule the next service date.',
-        stepIndex: a.assetStatus === 'Under Repair' ? 1 : 0,
+        stepIndex: isCurrentMonthDue || a.assetStatus === 'Under Repair' ? 1 : 0,
         stepLabels: ['Due for Service', 'Inspection', 'Signed Off'],
+        stepperStatus: isCurrentMonthDue || a.assetStatus === 'Under Repair' ? 'in_progress' : 'scheduled',
+        stepperJobType: 'ppm',
+        stepperOverdue: isOverdue,
         sortScore,
         asset: a,
       });
@@ -888,6 +921,15 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
                           <ArrowRight className="w-3.5 h-3.5 text-[#EA580C] dark:text-orange-400 shrink-0" />
                         )}
                       </div>
+
+                      <div className="pt-1">
+                        <JobStatusStepper
+                          status={item.stepperStatus}
+                          jobType={item.stepperJobType}
+                          isOverdue={item.stepperOverdue}
+                          compact
+                        />
+                      </div>
                     </button>
                   );
                 })}
@@ -982,41 +1024,14 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
                   </h2>
                 </div>
 
-                {/* Clear 3-Step Visual Progress Tracker */}
-                <div className="grid grid-cols-3 gap-2" aria-label="Job progress steps">
-                  {activeItem.stepLabels.map((label, idx) => {
-                    const isDone = idx < activeItem.stepIndex;
-                    const isCurrent = idx === activeItem.stepIndex;
-                    return (
-                      <div key={label} className="space-y-1.5">
-                        <div
-                          className={`h-1.5 rounded-full transition-colors ${
-                            isDone
-                              ? 'bg-emerald-600 dark:bg-emerald-500'
-                              : isCurrent
-                              ? 'bg-[#EA580C]'
-                              : 'bg-slate-200 dark:bg-slate-800'
-                          }`}
-                        />
-                        <div className="flex items-center gap-1.5 text-xs">
-                          <span className="font-mono tabular-nums text-slate-400">
-                            {idx + 1}.
-                          </span>
-                          <span
-                            className={`truncate ${
-                              isCurrent
-                                ? 'font-bold text-slate-900 dark:text-white'
-                                : isDone
-                                ? 'font-medium text-emerald-700 dark:text-emerald-400'
-                                : 'text-slate-500 dark:text-slate-400'
-                            }`}
-                          >
-                            {label}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
+                {/* Full Labeled Horizontal Job Status Stepper */}
+                <div className="rounded-lg bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800 px-3 py-3">
+                  <JobStatusStepper
+                    status={activeItem.stepperStatus}
+                    jobType={activeItem.stepperJobType}
+                    isOverdue={activeItem.stepperOverdue}
+                    statusHint={activeItem.stepperHint}
+                  />
                 </div>
 
                 {/* 4 Essential Facts Only (Zero Overload) */}

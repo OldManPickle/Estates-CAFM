@@ -9,6 +9,7 @@ import type {
   SFG20Tier,
 } from '../types';
 import { DEFAULT_COMPANY_ID } from '../utils/companyContext';
+import { normalizeAssetsPpmList } from '../utils/jobCompletionRules';
 
 export const EXTRA_ASSETS_PER_COMPANY = 425;
 
@@ -820,7 +821,7 @@ export function generateExtraAssetsForCompany(params: {
     });
   }
 
-  return generated;
+  return normalizeAssetsPpmList(generated).assets;
 }
 
 export function getExtraBuildingsCountForCompany(companyId: string): number {

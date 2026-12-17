@@ -50,6 +50,7 @@ import { generateQrDataUrl, renderBrandedPortalStickerPng } from '../../utils/qr
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { NewReactiveJobModal } from './NewReactiveJobModal';
 import { ReactiveJobDetailModal } from './ReactiveJobDetailModal';
+import { JobStatusStepper, isReactiveJobSlaOverdue } from '../shared/JobStatusStepper';
 
 const BrandedPublicPortalPage = lazyWithRetry(() =>
   import('../portal/BrandedPublicPortalPage').then((m) => ({
@@ -506,6 +507,17 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
             </button>
           </div>
         )}
+
+        {/* Compact Linear Status Stepper */}
+        <div className="pt-0.5">
+          <JobStatusStepper
+            status={job.status === 'ongoing' && job.isPaused ? 'paused' : job.status}
+            jobType="reactive"
+            isOverdue={isReactiveJobSlaOverdue(job)}
+            statusHint={job.isPaused ? job.pauseReason || 'Hold' : undefined}
+            compact
+          />
+        </div>
 
         {/* Footer: Timer / Pause Reason / Assignee / Quick Action */}
         <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
@@ -981,13 +993,17 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                           )}
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
-                          <div className="font-semibold text-slate-800 dark:text-slate-200 capitalize">
-                            {job.status === 'ongoing' && job.isPaused
-                              ? `Paused (${job.pauseReason || 'Hold'})`
-                              : job.status}
-                          </div>
-                          <div className="font-mono tabular-nums text-[11px] text-slate-500">
-                            {formatWorkDurationClock(elapsed)}
+                          <div className="space-y-1">
+                            <JobStatusStepper
+                              status={job.status === 'ongoing' && job.isPaused ? 'paused' : job.status}
+                              jobType="reactive"
+                              isOverdue={isReactiveJobSlaOverdue(job)}
+                              statusHint={job.isPaused ? job.pauseReason || 'Hold' : undefined}
+                              compact
+                            />
+                            <div className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+                              {formatWorkDurationClock(elapsed)}
+                            </div>
                           </div>
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap text-slate-700 dark:text-slate-300">

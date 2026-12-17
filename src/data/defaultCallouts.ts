@@ -1,5 +1,6 @@
 import { AssetItem, CalloutRecord } from '../types';
 import { reconcileCalloutsWithAssets } from '../utils/calloutAssetLink';
+import { normalizeCalloutsList } from '../utils/jobCompletionRules';
 
 // Curated templates of realistic estate callout scenarios across JAM College
 interface CalloutTemplate {
@@ -388,11 +389,13 @@ export function generate75GoodenoughCallouts(companyAssets?: AssetItem[]): Callo
     }
   });
 
+  const normalized = normalizeCalloutsList(callouts).callouts;
+
   if (companyAssets && companyAssets.length > 0) {
-    return reconcileCalloutsWithAssets(callouts, companyAssets);
+    return reconcileCalloutsWithAssets(normalized, companyAssets);
   }
 
-  return callouts;
+  return normalized;
 }
 
 export const INITIAL_GOODENOUGH_CALLOUTS: CalloutRecord[] = generate75GoodenoughCallouts();

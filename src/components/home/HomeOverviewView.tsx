@@ -44,6 +44,11 @@ import {
 } from './HomeDashboardCharts';
 import { DailyWorkHub } from './DailyWorkHub';
 import type { ReactiveBreakdownJob } from '../../types/reactiveJob';
+import {
+  JobStatusStepper,
+  getCalloutStepperStatus,
+  isReactiveJobSlaOverdue,
+} from '../shared/JobStatusStepper';
 
 export type WorkspaceViewId =
   | 'home'
@@ -133,17 +138,6 @@ function formatPersonalStageLabel(stage: PersonalJob['stage']): string {
       return 'Ongoing';
     case 'completed':
       return 'Completed';
-  }
-}
-
-function formatCalloutStatusLabel(status: CalloutRecord['status']): string {
-  switch (status) {
-    case 'active':
-      return 'Active';
-    case 'ongoing':
-      return 'Ongoing';
-    case 'closed':
-      return 'Closed';
   }
 }
 
@@ -1308,22 +1302,30 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-3 shrink-0">
-                        <div className="text-right">
-                          <div className="text-xs font-mono font-semibold tabular-nums text-rose-700 dark:text-rose-400">
-                            Due {formatDateUk(asset.nextDueDate)}
+                      <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-3 shrink-0">
+                        <JobStatusStepper
+                          status={asset.assetStatus === 'Under Repair' ? 'in_progress' : 'scheduled'}
+                          jobType="ppm"
+                          isOverdue={true}
+                          compact
+                        />
+                        <div className="flex items-center gap-3">
+                          <div className="text-right">
+                            <div className="text-xs font-mono font-semibold tabular-nums text-rose-700 dark:text-rose-400">
+                              Due {formatDateUk(asset.nextDueDate)}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {asset.ppmFrequency || 'Scheduled'}
+                            </div>
                           </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {asset.ppmFrequency || 'Scheduled'}
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onCompletePpmAsset(asset)}
+                            className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            Sign Off
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => onCompletePpmAsset(asset)}
-                          className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 transition-colors cursor-pointer whitespace-nowrap"
-                        >
-                          Sign Off
-                        </button>
                       </div>
                     </div>
                   ))}
@@ -1502,10 +1504,17 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-3 shrink-0">
-                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          {formatCalloutStatusLabel(callout.status)}
-                        </span>
+                      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                        <JobStatusStepper
+                          status={getCalloutStepperStatus(callout)}
+                          jobType="reactive"
+                          isOverdue={isReactiveJobSlaOverdue({
+                            status: callout.status,
+                            urgency: callout.priority,
+                            createdAt: callout.calloutDateTime,
+                          })}
+                          compact
+                        />
                         <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       </div>
                     </div>

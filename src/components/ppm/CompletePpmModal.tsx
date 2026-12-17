@@ -22,6 +22,7 @@ import {
 } from '../../utils/ppmCompletion';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { AssignedTeamBadge } from './AssignedTeamBadge';
+import { JobStatusStepper } from '../shared/JobStatusStepper';
 
 interface CompletePpmModalProps {
   target: PpmCompletionTarget | null;
@@ -105,6 +106,7 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
 
   const isBulkMode = Boolean(target && (target.mode === 'bulk' || target.assets.length > 1));
   const singleAsset = target && target.assets.length === 1 ? target.assets[0] : null;
+  const currentMonthId = getTodayIsoDate().slice(0, 7);
 
   const singleCalculatedNextDue = useMemo(() => {
     if (!singleAsset) return '';
@@ -330,7 +332,28 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
 
             {/* Single-Asset Next-Due Preview Strip */}
             {!isBulkMode && singleAsset && (
-              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-2.5">
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-3">
+                <div className="pb-2.5 border-b border-slate-100 dark:border-slate-800">
+                  <JobStatusStepper
+                    status={
+                      target.scheduledMonth &&
+                      getAssetPpmCompletionForMonth(singleAsset, target.scheduledMonth).isCompleted
+                        ? 'completed'
+                        : target.scheduledMonth === currentMonthId ||
+                          Boolean(singleAsset.nextDueDate?.startsWith(currentMonthId)) ||
+                          singleAsset.assetStatus === 'Under Repair'
+                        ? 'in_progress'
+                        : 'scheduled'
+                    }
+                    jobType="ppm"
+                    isOverdue={
+                      !(
+                        target.scheduledMonth &&
+                        getAssetPpmCompletionForMonth(singleAsset, target.scheduledMonth).isCompleted
+                      ) && isAssetPpmOverdue(singleAsset)
+                    }
+                  />
+                </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="font-mono font-bold text-slate-900 dark:text-white">
@@ -481,22 +504,23 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
                                 <span>
                                   {asset.building || 'Site-wide'} · {asset.ppmFrequency}
                                 </span>
-                                {monthStatus.isCompleted && (
-                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800/80 font-semibold text-[10px] text-emerald-800 dark:text-emerald-300">
-                                    <CheckCircle2 className="w-2.5 h-2.5" />
-                                    <span>Already Done</span>
-                                  </span>
-                                )}
-                                {overdue && (
-                                  <span className="ppm-overdue-pulse inline-flex items-center px-1.5 py-0.2 rounded bg-rose-50 dark:bg-rose-950/70 border border-rose-200 dark:border-rose-800/80 font-semibold text-[10px] text-rose-700 dark:text-rose-300">
-                                    Overdue
-                                  </span>
-                                )}
-                                {dueSoon && (
-                                  <span className="ppm-due-soon-pulse inline-flex items-center px-1.5 py-0.2 rounded bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/80 font-semibold text-[10px] text-amber-800 dark:text-amber-300">
-                                    Due Soon
-                                  </span>
-                                )}
+                              </div>
+                              <div className="mt-1">
+                                <JobStatusStepper
+                                  status={
+                                    monthStatus.isCompleted
+                                      ? 'completed'
+                                      : target.scheduledMonth === currentMonthId ||
+                                        Boolean(asset.nextDueDate?.startsWith(currentMonthId)) ||
+                                        asset.assetStatus === 'Under Repair'
+                                      ? 'in_progress'
+                                      : 'scheduled'
+                                  }
+                                  jobType="ppm"
+                                  isOverdue={overdue}
+                                  statusHint={dueSoon ? 'Due Soon' : undefined}
+                                  compact
+                                />
                               </div>
                             </div>
                           </div>

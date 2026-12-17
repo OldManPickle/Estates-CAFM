@@ -27,6 +27,7 @@ import {
   PersonalJobDueFilter,
   classifyPersonalJobDueStatus,
 } from './PersonalJobsDashboard';
+import { JobStatusStepper } from '../shared/JobStatusStepper';
 
 interface PersonalJobTrackerViewProps {
   jobs: PersonalJob[];
@@ -440,6 +441,16 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
             {job.notes}
           </p>
         )}
+
+        {/* Compact Linear Job Status Stepper */}
+        <div className="mt-2.5">
+          <JobStatusStepper
+            status={job.stage}
+            jobType="other"
+            isOverdue={Boolean(dueInfo?.isOverdue)}
+            compact
+          />
+        </div>
 
         {/* Inline Delete Confirmation */}
         {isConfirmingDelete ? (

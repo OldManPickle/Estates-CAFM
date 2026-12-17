@@ -1,6 +1,7 @@
 import { AssetItem } from '../types';
+import { normalizeAssetsPpmList } from '../utils/jobCompletionRules';
 
-export const INITIAL_GOODENOUGH_ASSETS: AssetItem[] = [
+const RAW_INITIAL_GOODENOUGH_ASSETS: AssetItem[] = [
   // Virtual Parent Category (Segregated to prevent inflated count)
   {
     id: 'PAR-EYEBOLT-001',
@@ -706,3 +707,7 @@ export const INITIAL_GOODENOUGH_ASSETS: AssetItem[] = [
     clocOwner: 'Estates Electrical Technician',
   }
 ];
+
+export const INITIAL_GOODENOUGH_ASSETS: AssetItem[] = normalizeAssetsPpmList(
+  RAW_INITIAL_GOODENOUGH_ASSETS
+).assets;
