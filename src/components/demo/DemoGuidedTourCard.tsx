@@ -37,24 +37,28 @@ const TARGET_TAB_ELEMENT_IDS: Record<DemoTourTargetView, string> = {
   home: 'view-home-btn',
   table: 'view-table-btn',
   'ppm-schedule': 'view-ppm-schedule-btn',
-  'risk-intelligence': 'view-more-menu-btn',
-  contractors: 'view-more-menu-btn',
+  'risk-intelligence': 'view-risk-intelligence-btn',
+  contractors: 'view-contractors-btn',
   reactive: 'view-reactive-btn',
   callouts: 'view-callouts-btn',
   'my-jobs': 'view-my-jobs-btn',
-  changelog: 'view-more-menu-btn',
+  'data-hub': 'view-data-hub-btn',
+  'customize-nav': 'view-more-menu-btn',
+  changelog: 'view-changelog-btn',
 };
 
 const TARGET_TAB_POINTER_LABELS: Record<DemoTourTargetView, string> = {
   home: 'Home Dashboard',
   table: 'Asset Register',
   'ppm-schedule': 'PPM Schedule',
-  'risk-intelligence': 'More → Risk & Compliance',
-  contractors: 'More → Contractors',
+  'risk-intelligence': 'Risk & Compliance',
+  contractors: 'Contractors & 24/7 Emergency',
   reactive: 'Reactive & Breakdowns',
-  callouts: 'Callouts & Asset History',
+  callouts: 'Contractor Callouts',
   'my-jobs': 'My Jobs Board',
-  changelog: 'More → Audit Change Log',
+  'data-hub': 'Data Hub',
+  'customize-nav': 'More → Customize Navigation',
+  changelog: 'Audit Change Log & Standards',
 };
 
 interface AnchorRect {
@@ -97,8 +101,10 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
       return;
     }
 
-    const targetId = TARGET_TAB_ELEMENT_IDS[step.targetView];
-    const el = targetId ? document.getElementById(targetId) : null;
+    const primaryId = TARGET_TAB_ELEMENT_IDS[step.targetView];
+    const el =
+      (primaryId ? document.getElementById(primaryId) : null) ||
+      document.getElementById('view-more-menu-btn');
 
     if (!el) {
       setAnchorRect(null);
@@ -215,99 +221,111 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
       >
         {!isExpanded ? (
           /* Compact Interactive Floating Tab Bar */
-          <div className="bg-[#0F172A] text-white border border-b-0 border-slate-700/90 rounded-t-xl shadow-2xl px-2.5 sm:px-3 py-2 flex items-center justify-between gap-2">
-            {/* Expandable Tab Trigger */}
-            <button
-              type="button"
-              onClick={() => setIsExpanded(true)}
-              className="flex items-center gap-2 min-w-0 text-left hover:bg-slate-800/80 rounded-lg px-2 py-1 -ml-1 transition-colors cursor-pointer group"
-              title={`Expand full step guide & ${steps.length}-step jump bar`}
-            >
-              <div className="w-6 h-6 rounded-md bg-[#EA580C] text-white flex items-center justify-center shrink-0">
-                <Compass className="w-3.5 h-3.5" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-mono font-bold tabular-nums text-orange-300 shrink-0">
-                    {step.stepNumber}/{String(steps.length).padStart(2, '0')}
-                  </span>
-                  <span className="text-xs font-bold text-white truncate max-w-[140px] sm:max-w-[200px]">
-                    {step.viewLabel}
-                  </span>
-                </div>
-                <span className="hidden sm:block text-[10px] text-slate-300 truncate max-w-[240px]">
-                  {step.title}
-                </span>
-              </div>
-              <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-orange-300 group-hover:text-orange-200 bg-slate-800/90 border border-slate-700 px-1.5 py-0.5 rounded shrink-0">
-                <span>Guide</span>
-                <ChevronUp className="w-3 h-3" />
-              </span>
-            </button>
-
-            {/* Interactive Controls right inside the Floating Tab */}
-            <div className="flex items-center gap-1.5 shrink-0">
-              {activeTryActionId && activeTryActionLabel && (
-                <button
-                  type="button"
-                  onClick={() => handleRunTryAction(activeTryActionId)}
-                  className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors cursor-pointer whitespace-nowrap"
-                  title={activeTryActionLabel}
-                >
-                  <Play className="w-3 h-3 fill-current shrink-0" />
-                  <span className="max-w-[175px] truncate">{activeTryActionLabel}</span>
-                </button>
-              )}
-
-              <div className="inline-flex items-center bg-slate-800/90 border border-slate-700 rounded-lg p-0.5">
-                <button
-                  type="button"
-                  onClick={onPrev}
-                  disabled={isFirst}
-                  aria-label="Previous tour step"
-                  title="Previous step"
-                  className="p-1 rounded text-slate-200 hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={isLast ? (isDemoMode ? onOpenRequestAccess : onClose) : onNext}
-                  aria-label={isLast ? 'Finish tour' : 'Next tour step'}
-                  title={
-                    isLast
-                      ? isDemoMode
-                        ? 'Request Workspace'
-                        : 'Finish Tour'
-                      : `Next: ${steps[currentStepIndex + 1]?.viewLabel}`
-                  }
-                  className="px-2 py-1 rounded text-[11px] font-semibold text-white hover:bg-slate-700 inline-flex items-center gap-1 transition-colors cursor-pointer"
-                >
-                  <span className="hidden sm:inline">
-                    {isLast
-                      ? isDemoMode
-                        ? 'Request'
-                        : 'Done'
-                      : steps[currentStepIndex + 1]?.shortLabel}
-                  </span>
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
+          <div className="bg-[#0F172A] text-white border border-b-0 border-slate-700/90 rounded-t-xl shadow-2xl overflow-hidden">
+            {/* Linear Progress Hairline */}
+            <div className="h-0.5 w-full bg-slate-800">
+              <div
+                className="h-full bg-[#EA580C] transition-all duration-200"
+                style={{ width: `${((currentStepIndex + 1) / steps.length) * 100}%` }}
+              />
+            </div>
+            <div className="px-2.5 sm:px-3 py-2 flex items-center justify-between gap-2">
+              {/* Expandable Tab Trigger */}
               <button
                 type="button"
-                onClick={onClose}
-                aria-label="Close guided tour tab"
-                title="Hide tour (reopen anytime from the top bar)"
-                className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                onClick={() => setIsExpanded(true)}
+                className="flex items-center gap-2 min-w-0 text-left hover:bg-slate-800/80 rounded-lg px-2 py-1 -ml-1 transition-colors cursor-pointer group"
+                title={`Expand full step guide & ${steps.length}-step jump bar`}
               >
-                <X className="w-3.5 h-3.5" />
+                <div className="w-6 h-6 rounded-md bg-[#EA580C] text-white flex items-center justify-center shrink-0">
+                  <Compass className="w-3.5 h-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] font-mono font-bold tabular-nums text-orange-300 shrink-0">
+                      {step.stepNumber}/{String(steps.length).padStart(2, '0')}
+                    </span>
+                    <span className="text-xs font-bold text-white truncate max-w-[140px] sm:max-w-[200px]">
+                      {step.viewLabel}
+                    </span>
+                    <span className="hidden lg:inline text-[10px] text-slate-400 shrink-0">
+                      · {step.pillar}
+                    </span>
+                  </div>
+                  <span className="hidden sm:block text-[10px] text-slate-300 truncate max-w-[260px]">
+                    {step.speedCue}
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-orange-300 group-hover:text-orange-200 bg-slate-800/90 border border-slate-700 px-1.5 py-0.5 rounded shrink-0">
+                  <span>Guide</span>
+                  <ChevronUp className="w-3 h-3" />
+                </span>
               </button>
+
+              {/* Interactive Controls right inside the Floating Tab */}
+              <div className="flex items-center gap-1.5 shrink-0">
+                {activeTryActionId && activeTryActionLabel && (
+                  <button
+                    type="button"
+                    onClick={() => handleRunTryAction(activeTryActionId)}
+                    className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors cursor-pointer whitespace-nowrap"
+                    title={activeTryActionLabel}
+                  >
+                    <Play className="w-3 h-3 fill-current shrink-0" />
+                    <span className="max-w-[175px] truncate">{activeTryActionLabel}</span>
+                  </button>
+                )}
+
+                <div className="inline-flex items-center bg-slate-800/90 border border-slate-700 rounded-lg p-0.5">
+                  <button
+                    type="button"
+                    onClick={onPrev}
+                    disabled={isFirst}
+                    aria-label="Previous tour step"
+                    title="Previous step"
+                    className="p-1 rounded text-slate-200 hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={isLast ? (isDemoMode ? onOpenRequestAccess : onClose) : onNext}
+                    aria-label={isLast ? 'Finish tour' : 'Next tour step'}
+                    title={
+                      isLast
+                        ? isDemoMode
+                          ? 'Request Workspace'
+                          : 'Finish Tour'
+                        : `Next: ${steps[currentStepIndex + 1]?.viewLabel}`
+                    }
+                    className="px-2 py-1 rounded text-[11px] font-semibold text-white hover:bg-slate-700 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                  >
+                    <span className="hidden sm:inline">
+                      {isLast
+                        ? isDemoMode
+                          ? 'Request'
+                          : 'Done'
+                        : steps[currentStepIndex + 1]?.shortLabel}
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close guided tour tab"
+                  title="Hide tour (reopen anytime from the top bar)"
+                  className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
         ) : (
           /* Expanded Docked Floating Tab Drawer */
-          <div className="bg-white dark:bg-slate-900 border border-b-0 border-slate-300 dark:border-slate-700 rounded-t-xl shadow-2xl flex flex-col overflow-hidden max-h-[72vh]">
+          <div className="bg-white dark:bg-slate-900 border border-b-0 border-slate-300 dark:border-slate-700 rounded-t-xl shadow-2xl flex flex-col overflow-hidden max-h-[75vh]">
             {/* Header Tab Strip — Deep Navy + Coral-Orange */}
             <div className="px-3.5 py-2.5 bg-[#0F172A] text-white flex items-center justify-between gap-2 shrink-0">
               <button
@@ -320,7 +338,7 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
                   <Compass className="w-3.5 h-3.5" />
                 </div>
                 <span className="text-xs font-semibold tracking-tight truncate">
-                  {isDemoMode ? 'JAM College Guided Tour' : 'Estates CAFM Walkthrough'}
+                  {isDemoMode ? 'Guided Workflow Tour' : 'Estates CAFM Walkthrough'}
                 </span>
                 <span className="text-[11px] font-mono tabular-nums text-orange-300 shrink-0">
                   {step.stepNumber} / {String(steps.length).padStart(2, '0')}
@@ -362,9 +380,17 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
               </div>
             </div>
 
-            {/* Clickable Section Jump Strip */}
+            {/* Linear Progress Hairline */}
+            <div className="h-1 w-full bg-slate-200 dark:bg-slate-800 shrink-0">
+              <div
+                className="h-full bg-[#EA580C] transition-all duration-200"
+                style={{ width: `${((currentStepIndex + 1) / steps.length) * 100}%` }}
+              />
+            </div>
+
+            {/* Clickable 11-Step Section Jump Strip */}
             <div className="px-3 py-2 bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 shrink-0">
-              <div className="grid grid-cols-3 gap-1">
+              <div className="grid grid-cols-4 gap-1">
                 {steps.map((s, idx) => {
                   const isActive = idx === currentStepIndex;
                   const isPast = idx < currentStepIndex;
@@ -392,13 +418,17 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
 
             {/* Scrollable Step Content */}
             <div className="p-4 space-y-3 overflow-y-auto">
-              {/* Section Pointer Context */}
+              {/* Unboxed Section + Workflow Pillar Metadata */}
               <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                <span className="font-semibold text-[#EA580C] dark:text-orange-400 truncate">
-                  {pointerLabel}
-                </span>
-                <span className="shrink-0 font-mono text-[10px] text-slate-400 dark:text-slate-500">
-                  {isDemoMode ? 'JAM College Sandbox' : companyName || 'Workspace'}
+                <div className="flex items-center gap-1.5 min-w-0 truncate">
+                  <span className="font-semibold text-[#EA580C] dark:text-orange-400 shrink-0">
+                    {step.pillar}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate">{pointerLabel}</span>
+                </div>
+                <span className="shrink-0 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                  {step.speedCue}
                 </span>
               </div>
 
@@ -429,7 +459,7 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
               {/* Outcome Summary */}
               <div className="rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                 <span className="font-semibold text-slate-900 dark:text-white">
-                  Why teams choose this:{' '}
+                  Workflow impact:{' '}
                 </span>
                 {step.outcome}
               </div>
@@ -464,7 +494,7 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
 
               {isDemoMode && (
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                  Full interactive sandbox: try completing PPMs, opening the Pop-Out Breakdown Page, starting live engineer work timers, inspecting callout asset history, or moving jobs—all demo changes stay in your browser and reset cleanly on exit.
+                  Interactive {companyName || 'JAM College'} sandbox: complete PPMs, test QR breakdowns, drag-and-drop your navigation bar, or export reports—everything resets cleanly on exit.
                 </p>
               )}
             </div>

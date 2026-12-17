@@ -690,7 +690,7 @@ export default function App() {
     if (activeCompanyRecord && activeCompanyRecord.id === activeCompanyId) {
       return activeCompanyRecord;
     }
-    if (activeCompanyId === DEFAULT_COMPANY_ID) {
+    if (activeCompanyId === DEFAULT_COMPANY_ID && companies.length === 0) {
       return {
         id: DEFAULT_COMPANY_ID,
         name: DEFAULT_COMPANY_NAME,
@@ -2177,7 +2177,13 @@ export default function App() {
     }
     await deleteCompanyInCloud(company);
     if (activeCompanyId === company.id) {
-      handleSwitchCompany(DEFAULT_COMPANY_ID, false);
+      const remaining = companies.filter((c) => c.id !== company.id);
+      const nextCompany = remaining.find((c) => c.status === 'active') || remaining[0];
+      if (nextCompany) {
+        handleSwitchCompany(nextCompany.id, false);
+      } else {
+        setActiveCompanyRecord(null);
+      }
     }
   };
 
@@ -5603,6 +5609,11 @@ export default function App() {
       } else if (actionId === 'open-new-personal-job') {
         setActiveView('my-jobs');
         handleOpenNewPersonalJob('aware');
+      } else if (actionId === 'open-data-hub-exports') {
+        setDataHubInitialTab('exports');
+        setActiveView('data-hub');
+      } else if (actionId === 'open-customize-nav') {
+        setActiveView('customize-nav');
       } else if (actionId === 'open-standards-guide') {
         setIsFrameworkGuideOpen(true);
       } else if (actionId === 'open-user-guide') {

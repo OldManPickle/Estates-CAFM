@@ -385,8 +385,8 @@ async function startServer() {
               transform(code, id) {
                 if (id.includes('vite/dist/client/client.mjs')) {
                   return code.replace(
-                    'transport.connect(createHMRHandler(handleMessage));',
-                    '/* HMR WebSocket disabled when DISABLE_HMR=true */'
+                    /const transport = normalizeModuleRunnerTransport\([\s\S]*?\n(?=\s*let willUnload = false;)/,
+                    'const transport = normalizeModuleRunnerTransport({ connect() {}, disconnect() {}, send() {} });\n'
                   );
                 }
                 return undefined;

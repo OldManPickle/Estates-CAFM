@@ -422,19 +422,9 @@ export async function lookupCompanyByCode(rawCode: string): Promise<CompanyCodeL
         };
       }
     }
+    return null;
   } catch (err) {
     console.warn('Company code lookup warning:', err);
-  }
-
-  // Graceful fallback for default primary company before Super Admin's first bootstrap
-  if (code === DEFAULT_COMPANY_CODE) {
-    return {
-      code: DEFAULT_COMPANY_CODE,
-      companyId: DEFAULT_COMPANY_ID,
-      companyName: DEFAULT_COMPANY_NAME,
-      status: 'active',
-      updatedAt: new Date().toISOString(),
-    };
   }
 
   return null;
@@ -530,6 +520,27 @@ export async function ensureDefaultCompanyBootstrapped(createdBy: string): Promi
     return finalRecord;
   }
 
+  // If other companies already exist in Firestore, do not auto-recreate the default company
+  // (it was intentionally deleted by the Platform Super Admin).
+  try {
+    const anyExistingSnap = await getDocs(query(collection(db, COMPANIES_PATH), limit(1)));
+    if (!anyExistingSnap.empty) {
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(DEFAULT_COMPANY_BOOTSTRAPPED_KEY, 'true');
+        }
+      } catch {
+        // ignore
+      }
+      return anyExistingSnap.docs[0].data() as CompanyRecord;
+    }
+  } catch (err) {
+    if (isFirestoreQuotaError(err)) {
+      markQuotaExceededNow();
+    }
+    throw err;
+  }
+
   const defaultRecord: CompanyRecord = {
     id: DEFAULT_COMPANY_ID,
     name: DEFAULT_COMPANY_NAME,
@@ -580,22 +591,13 @@ export async function fetchCompanyById(companyId: string): Promise<CompanyRecord
         industry: data.industry ? normalizeLegacyBrandText(data.industry) : data.industry,
       };
     }
+    return null;
   } catch (err) {
     if (isFirestoreQuotaError(err)) {
       markQuotaExceededNow();
     } else {
       console.warn(`Could not fetch company ${cid}:`, err);
     }
-  }
-  if (cid === DEFAULT_COMPANY_ID) {
-    return {
-      id: DEFAULT_COMPANY_ID,
-      name: DEFAULT_COMPANY_NAME,
-      code: DEFAULT_COMPANY_CODE,
-      status: 'active',
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: new Date().toISOString(),
-    };
   }
   return null;
 }
@@ -898,9 +900,6 @@ export async function updateCompanyInCloud(
 }
 
 export async function deleteCompanyInCloud(company: CompanyRecord): Promise<void> {
-  if (company.id === DEFAULT_COMPANY_ID) {
-    throw new Error('The primary default company cannot be deleted.');
-  }
   const code = normalizeCompanyCode(company.code);
   const batch = writeBatch(db);
   batch.delete(doc(db, COMPANIES_PATH, company.id));
@@ -909,6 +908,15 @@ export async function deleteCompanyInCloud(company: CompanyRecord): Promise<void
   }
   try {
     await batch.commit();
+    if (company.id === DEFAULT_COMPANY_ID) {
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(DEFAULT_COMPANY_BOOTSTRAPPED_KEY, 'true');
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `${COMPANIES_PATH}/${company.id}`);
   }

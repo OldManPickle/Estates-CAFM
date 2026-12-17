@@ -316,7 +316,7 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
       await onUpdateCompany(editingCompany, {
         name: trimmedName,
         code: normalizedCode,
-        status: editingCompany.id === DEFAULT_COMPANY_ID ? 'active' : editStatus,
+        status: editStatus,
         industry: editIndustry.trim() || undefined,
         notes: editNotes.trim() || undefined,
       });
@@ -333,7 +333,6 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
   };
 
   const handleToggleSuspend = async (company: CompanyRecord) => {
-    if (company.id === DEFAULT_COMPANY_ID) return;
     const nextStatus: CompanyStatus = company.status === 'active' ? 'suspended' : 'active';
     setBusyCompanyId(company.id);
     setFeedback(null);
@@ -361,7 +360,6 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
   };
 
   const handleConfirmDelete = async (company: CompanyRecord) => {
-    if (company.id === DEFAULT_COMPANY_ID) return;
     setBusyCompanyId(company.id);
     setFeedback(null);
     try {
@@ -911,37 +909,33 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
 
-                            {!isPrimary && (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => handleToggleSuspend(company)}
-                                  className="p-1.5 text-slate-500 hover:text-amber-700 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg transition cursor-pointer disabled:opacity-50"
-                                  title={
-                                    company.status === 'active'
-                                      ? 'Suspend company access'
-                                      : 'Reactivate company access'
-                                  }
-                                >
-                                  {company.status === 'active' ? (
-                                    <PauseCircle className="w-3.5 h-3.5" />
-                                  ) : (
-                                    <PlayCircle className="w-3.5 h-3.5" />
-                                  )}
-                                </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleToggleSuspend(company)}
+                              className="p-1.5 text-slate-500 hover:text-amber-700 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg transition cursor-pointer disabled:opacity-50"
+                              title={
+                                company.status === 'active'
+                                  ? 'Suspend company access'
+                                  : 'Reactivate company access'
+                              }
+                            >
+                              {company.status === 'active' ? (
+                                <PauseCircle className="w-3.5 h-3.5" />
+                              ) : (
+                                <PlayCircle className="w-3.5 h-3.5" />
+                              )}
+                            </button>
 
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => setConfirmDeleteId(company.id)}
-                                  className="p-1.5 text-slate-500 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer disabled:opacity-50"
-                                  title="Delete company"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </>
-                            )}
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setConfirmDeleteId(company.id)}
+                              className="p-1.5 text-slate-500 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer disabled:opacity-50"
+                              title="Delete company"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         )}
                       </td>
@@ -1291,21 +1285,19 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
                 />
               </div>
 
-              {editingCompany.id !== DEFAULT_COMPANY_ID && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Workspace Status
-                  </label>
-                  <select
-                    value={editStatus}
-                    onChange={(e) => setEditStatus(e.target.value as CompanyStatus)}
-                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
-                  >
-                    <option value="active">Active (Sign-in permitted)</option>
-                    <option value="suspended">Suspended (All sign-ins blocked)</option>
-                  </select>
-                </div>
-              )}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Workspace Status
+                </label>
+                <select
+                  value={editStatus}
+                  onChange={(e) => setEditStatus(e.target.value as CompanyStatus)}
+                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
+                >
+                  <option value="active">Active (Sign-in permitted)</option>
+                  <option value="suspended">Suspended (All sign-ins blocked)</option>
+                </select>
+              </div>
 
               <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
                 <button

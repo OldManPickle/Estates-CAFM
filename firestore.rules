@@ -45,11 +45,8 @@ service cloud.firestore {
     }
 
     function isActiveCompany(cid) {
-      return cid == 'goodenough'
-        ? (!exists(/databases/$(database)/documents/companies/goodenough)
-            || get(/databases/$(database)/documents/companies/goodenough).data.status == 'active')
-        : (exists(/databases/$(database)/documents/companies/$(cid))
-            && get(/databases/$(database)/documents/companies/$(cid)).data.status == 'active');
+      return exists(/databases/$(database)/documents/companies/$(cid))
+        && get(/databases/$(database)/documents/companies/$(cid)).data.status == 'active';
     }
 
     function hasMembershipDoc() {
@@ -701,8 +698,7 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().createdAt == existing().createdAt;
       allow delete: if isSuperAdmin()
-        && isValidCompanyId(companyId)
-        && companyId != 'goodenough';
+        && isValidCompanyId(companyId);
 
       // -----------------------------------------------------------------------
       // Tenant-Isolated Operational Subcollections (/companies/{companyId}/...)

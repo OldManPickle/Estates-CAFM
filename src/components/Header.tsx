@@ -123,7 +123,7 @@ interface HeaderProps {
   onRetryCloudSync?: () => void;
   isDemoMode?: boolean;
   onExitDemo?: () => void;
-  highlightedTourView?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'my-jobs' | 'changelog' | null;
+  highlightedTourView?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'my-jobs' | 'data-hub' | 'customize-nav' | 'changelog' | null;
   onOpenOccupantPortal?: (mode?: 'report' | 'track') => void;
   onOpenEngineerMobile?: () => void;
 }
@@ -384,7 +384,9 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     : null;
 
   const isTourHighlightingMore = Boolean(
-    highlightedTourView && visibleDropdownIds.includes(highlightedTourView as NavSectionId)
+    highlightedTourView &&
+      (highlightedTourView === 'customize-nav' ||
+        visibleDropdownIds.includes(highlightedTourView as NavSectionId))
   );
 
   return (

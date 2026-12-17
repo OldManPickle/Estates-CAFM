@@ -54,7 +54,11 @@ export type DemoTourTargetView =
   | 'reactive'
   | 'callouts'
   | 'my-jobs'
+  | 'data-hub'
+  | 'customize-nav'
   | 'changelog';
+
+export type DemoTourWorkflowPillar = 'Fast' | 'Clean' | 'Solid Workflow';
 
 export interface DemoTourHighlight {
   label: string;
@@ -74,6 +78,8 @@ export type DemoTourTryActionId =
   | 'open-sample-callout'
   | 'open-new-callout'
   | 'open-new-personal-job'
+  | 'open-data-hub-exports'
+  | 'open-customize-nav'
   | 'open-standards-guide'
   | 'open-user-guide'
   | 'download-sample-pdf';
@@ -85,6 +91,8 @@ export interface DemoTourStep {
   shortLabel: string;
   targetView: DemoTourTargetView;
   viewLabel: string;
+  pillar: DemoTourWorkflowPillar;
+  speedCue: string;
   goal: string;
   highlights: DemoTourHighlight[];
   outcome: string;
@@ -101,29 +109,27 @@ export const DEMO_TOUR_STEPS: DemoTourStep[] = [
     id: 'home',
     stepNumber: '01',
     shortLabel: 'Home',
-    title: 'Visual Estates Command & Daily Overview',
+    title: 'Instant Command View — Zero Menu Hunting',
     targetView: 'home',
     viewLabel: 'Home Dashboard',
-    goal: 'Start every shift with an instant visual snapshot of JAM College compliance health, building status, due PPMs, and active reactive callouts.',
+    pillar: 'Fast',
+    speedCue: 'Full estate status in 5 seconds',
+    goal: 'Open one calm, high-contrast command view that brings statutory SFG20 compliance, building health, due PPMs, and live job status steppers together without jumping across five legacy tabs.',
     highlights: [
       {
-        label: 'Live Compliance & Risk Gauges',
-        detail: 'See statutory SFG20 compliance rate, overdue alerts, and BSRIA risk distribution at a glance with one-click drill-down.',
+        label: 'Live Visual Job Status Steppers',
+        detail: 'Every open request card now displays a clean horizontal progress stepper (Reported → In Progress → Parts / On Hold → Completed) so managers spot bottlenecks at a glance.',
       },
       {
-        label: 'Building-by-Building Health',
-        detail: 'Compare London House, JAM College House, and surrounding campus zones side by side and click any building to filter immediately.',
+        label: 'Building-by-Building Health & One-Click Drill-Down',
+        detail: 'Compare every building side by side and click any compliance gauge or building tile to filter straight into the exact assets needing attention.',
       },
       {
-        label: 'Today’s Action Queue',
-        detail: 'Jump directly into overdue PPM sign-offs, live reactive callouts, or your personal tasks without hunting through nested menus.',
-      },
-      {
-        label: 'One-Click Executive Reports',
-        detail: 'Generate formatted PDF compliance packs or open the 24/7 emergency escalation list straight from the dashboard.',
+        label: 'Executive Packs & 24/7 Escalation Ready',
+        detail: 'Export a formatted PDF compliance report or pull up your trade-filtered 24/7 emergency contractor directory directly from the overview.',
       },
     ],
-    outcome: 'Gives directors and engineers total estate clarity within 5 seconds of logging in.',
+    outcome: 'Replaces scattered spreadsheets and slow legacy home screens with immediate operational clarity.',
     tryActionLabel: 'Download Board Compliance PDF',
     tryActionId: 'download-compliance-pdf',
     secondaryTryActionLabel: 'Open 24/7 Emergency Contacts',
@@ -133,248 +139,288 @@ export const DEMO_TOUR_STEPS: DemoTourStep[] = [
     id: 'register',
     stepNumber: '02',
     shortLabel: 'Assets',
-    title: 'Asset Register, QR Passports & Maintenance History',
+    title: 'Clutter-Free Asset Register & Collapsible Filters',
     targetView: 'table',
     viewLabel: 'Asset Register',
-    goal: 'Maintain one authoritative record of every physical plant asset across JAM College with instant filtering, QR passports, and complete per-asset maintenance history.',
+    pillar: 'Clean',
+    speedCue: 'Zero-reload filtering across all plant',
+    goal: 'Browse your full plant register on an uncluttered canvas—deep filter panels stay collapsed by default until you need them, keeping every asset, QR passport, and service history one click away.',
     highlights: [
       {
-        label: 'Instant Multi-Facet Search & Quick Risk Pills',
-        detail: 'Filter across every building, system, SFG20 tier, BSRIA risk level, contractor, or overdue status with zero page reloads.',
+        label: 'Collapsible-by-Default Filter Architecture',
+        detail: 'Location & Asset Hierarchy, SFG20/BSRIA Compliance & Risk Standards, and PPM Schedules & Contractor Operations stay neatly tucked away so the register leads with clean data.',
       },
       {
-        label: 'Create, Edit, Clone & Batch Update',
-        detail: 'Try registering a test asset, editing a row, cloning identical plant units, or multi-selecting rows to update contractors in bulk.',
+        label: 'Instant Client-Side Search, Clone & Batch Edit',
+        detail: 'Filter hundreds of assets with zero server round-trips, clone identical plant items in seconds, or multi-select rows to update contractors and schedules in bulk.',
       },
       {
-        label: 'Unified Asset Maintenance History & Callout Log',
-        detail: 'Click any asset’s callout badge or open its Asset Maintenance History & Completion Log to inspect PPM completions alongside every linked reactive callout.',
-      },
-      {
-        label: 'QR Asset Passports & A4 Plant Stickers',
-        detail: 'Open any equipment item’s QR Asset Card or generate print-ready A4 QR code sticker sheets for plant rooms.',
+        label: 'QR Asset Passports, A4 Stickers & Unified History',
+        detail: 'Open any plant item’s live QR Passport, print A4 plant-room sticker sheets, or inspect its combined PPM and reactive callout timeline.',
       },
     ],
-    outcome: 'Eliminates spreadsheet drift and puts every asset’s PPM history, reactive callouts, and QR documentation one click away.',
-    tryActionLabel: 'Inspect Boiler Asset Card',
+    outcome: 'Keeps massive plant registers fast, scannable, and effortless to maintain without spreadsheet drift.',
+    tryActionLabel: 'Inspect Boiler QR Passport',
     tryActionId: 'open-sample-passport',
-    secondaryTryActionLabel: 'Open Asset Maintenance History',
-    secondaryTryActionId: 'open-sample-asset-history',
+    secondaryTryActionLabel: 'Preview Printable A4 QR Stickers',
+    secondaryTryActionId: 'open-qr-stickers',
   },
   {
     id: 'ppm-schedule',
     stepNumber: '03',
     shortLabel: 'PPM',
-    title: '3-View 12-Month PPM Schedule & Live Sign-Off',
+    title: '3-View 52-Week SFG20 Planner & Live Sign-Off',
     targetView: 'ppm-schedule',
     viewLabel: 'PPM Schedule',
-    goal: 'Switch seamlessly between Monthly Contractor Grouping, Calendar View, and 52-Week Matrix so every statutory visit lands on time.',
+    pillar: 'Solid Workflow',
+    speedCue: 'Auto-rolling Next Due Dates',
+    goal: 'Switch effortlessly between Contractor Monthly Cards, Visual Calendar, and the 52-Week SFG20 Matrix—with clean 3-stage PPM status steppers and automatic schedule roll-forward.',
     highlights: [
       {
-        label: 'Three Synchronised Views',
-        detail: 'Toggle between Contractor Monthly Cards, Visual Calendar, and full 52-Week Planned Maintenance Matrix in one click.',
+        label: 'Clean 3-Stage PPM Status Steppers',
+        detail: 'Track every preventative task through Scheduled → In Progress → Completed with clear month-aware status—past months closed, current month active, future visits planned.',
       },
       {
-        label: 'Live In-Demo PPM Sign-Off',
-        detail: 'Try marking a JAM College asset or full contractor group done—log date, condition, and WO ref and watch the Next Due Date roll forward automatically.',
+        label: 'One-Click Live PPM Sign-Off',
+        detail: 'Log a completion date, condition note, and work order reference right now and watch the asset’s Next Due Date roll forward automatically across the 52-week plan.',
       },
       {
-        label: 'Contractor Checklists & Email Briefs',
-        detail: 'Review estimated hours and permits per visit, copy formatted job checklists, or draft pre-filled supplier email briefs.',
-      },
-      {
-        label: 'Instant Excel Matrix Export',
-        detail: 'Download the rolling 12-month preventative maintenance workbook for facilities committee packs or supplier tenders.',
+        label: 'Contractor Briefs & Instant 12-Month Excel Export',
+        detail: 'Copy pre-formatted contractor visit briefs or download the complete rolling 12-month workbook for facilities committee packs in one click.',
       },
     ],
-    outcome: 'Turns manual calendar chasing into predictable monthly execution with full sign-off traceability.',
+    outcome: 'Turns monthly compliance chasing into a repeatable, audit-proof preventative workflow.',
     tryActionLabel: 'Try Signing Off a Live PPM',
     tryActionId: 'try-complete-ppm',
-    secondaryTryActionLabel: 'Export 12-Month Excel',
+    secondaryTryActionLabel: 'Export 12-Month Excel Matrix',
     secondaryTryActionId: 'export-ppm-schedule',
   },
   {
-    id: 'compliance',
-    stepNumber: '04',
-    shortLabel: 'Risk',
-    title: 'Compliance & BSRIA Risk Intelligence',
-    targetView: 'risk-intelligence',
-    viewLabel: 'Risk & Compliance',
-    goal: 'Spot statutory exposure, overdue clusters, and quarterly completion trends before insurance audits or regulatory inspections arrive.',
-    highlights: [
-      {
-        label: 'Interactive SFG20 Compliance Breakdown',
-        detail: 'Click Statutory, Mandatory, Overdue, or Due ≤30 Days segments to jump directly into those exact rows in the Asset Register.',
-      },
-      {
-        label: 'Historical Quarterly Completion Trend',
-        detail: 'Track current-month PPM completion against previous quarters across All, Statutory, or Mandatory tiers.',
-      },
-      {
-        label: 'BSRIA Risk × Building Heatmap',
-        detail: 'Cross-reference Critical through Low risk counts by building and click any heatmap cell to isolate high-risk plant zones.',
-      },
-      {
-        label: 'Board-Ready PDF Audit Packs',
-        detail: 'Export structured executive summaries with building risk tables and compliance scores without waiting on IT.',
-      },
-    ],
-    outcome: 'Delivers clear, audit-ready compliance oversight across every JAM College building and risk tier.',
-    tryActionLabel: 'Download Compliance PDF Report',
-    tryActionId: 'download-compliance-pdf',
-  },
-  {
-    id: 'contractors',
-    stepNumber: '05',
-    shortLabel: 'Vendors',
-    title: 'Contractors Directory & 24/7 Emergency Dispatch',
-    targetView: 'contractors',
-    viewLabel: 'Contractors',
-    goal: 'Keep approved specialist suppliers, insurance expiries, SLA response tiers, and linked plant portfolios organised in one live directory.',
-    highlights: [
-      {
-        label: 'Supplier Passports & Compliance Dates',
-        detail: 'Track trade categories, SFG20 disciplines, public liability insurance dates, accreditations, and contract renewals.',
-      },
-      {
-        label: 'Direct Plant Linking',
-        detail: 'Click any contractor’s linked asset count to filter every boiler, lift, or panel they service across JAM College.',
-      },
-      {
-        label: 'Portfolio Bulk PPM Completion',
-        detail: 'Complete due preventative visits across a contractor’s entire assigned portfolio in a single batch sign-off.',
-      },
-      {
-        label: '24/7 Emergency Escalation Directory',
-        detail: 'Launch the rapid out-of-hours trade directory to find direct emergency phone numbers and response SLAs in seconds.',
-      },
-    ],
-    outcome: 'Cuts emergency escalation time and prevents lapsed-insurance or unassigned-asset compliance gaps.',
-    tryActionLabel: 'Open 24/7 Emergency Directory',
-    tryActionId: 'open-emergency-directory',
-  },
-  {
     id: 'reactive',
-    stepNumber: '06',
+    stepNumber: '04',
     shortLabel: 'Reactive',
-    title: 'Reactive Breakdowns, Pop-Out Reporting & Engineer Mobile',
+    title: 'Zero-Login QR Fault Intake & Offline Engineer Mobile',
     targetView: 'reactive',
     viewLabel: 'Reactive & Breakdowns',
-    goal: 'Let customers and staff log breakdowns from a branded pop-out form or QR sticker—choosing Type of Breakdown and Priority—then manage every job through Reported → Ongoing → Completed with live engineer timers.',
+    pillar: 'Solid Workflow',
+    speedCue: 'Fault logged in under 20 seconds',
+    goal: 'Eliminate messy breakdown emails: anyone on site scans a QR code or opens the pop-out form with zero login, feeding a clean visual status pipeline and an installable offline-ready Engineer Mobile PWA.',
     highlights: [
       {
-        label: 'Pop-Out Customer & Staff Breakdown Page',
-        detail: 'Open the dedicated pop-out reporting page or scan a company QR code to choose Customer/Staff role, Type of Breakdown, and Priority (P1 Emergency, P2 Urgent, P3 Routine)—new jobs land straight in Reported.',
+        label: 'Public QR & Pop-Out Breakdown Form',
+        detail: 'Occupants and staff pick Type of Breakdown and Priority (P1 Emergency, P2 Urgent, P3 Routine) with no account required—jobs appear immediately in the triage queue.',
       },
       {
-        label: 'Reported → Ongoing → Completed Board',
-        detail: 'Inspect 12 live JAM College breakdowns across Reported, Ongoing (active & paused), and Completed, filtering instantly by urgency or assigned engineer.',
+        label: '4-Stage Visual Job Status Steppers',
+        detail: 'Every reactive card and detail drawer tracks Reported → In Progress → Parts / On Hold → Completed, highlighting on-hold (amber) and overdue (red) jobs immediately.',
       },
       {
-        label: 'Manager Dispatch & Engineer Self-Claim',
-        detail: 'Managers can assign reactive jobs to themselves or any company engineer, while field engineers can claim open queue jobs in one tap.',
-      },
-      {
-        label: 'Installable Engineer Mobile App & Live Timers',
-        detail: 'Engineers save their mobile view to their phone home screen to start jobs with a live stopwatch, pause with a reason, log timestamped notes, and complete repairs on site.',
+        label: 'Offline-Ready Engineer Mobile PWA & Live Timers',
+        detail: 'Engineers self-claim or receive dispatched jobs on mobile, run live work timers, pause with parts reasons, and close out jobs cleanly in plant rooms or basements.',
       },
     ],
-    outcome: 'Turns ad-hoc breakdown emails and phone calls into a tracked Reported → Ongoing → Completed dispatch workflow with full labour timing.',
-    tryActionLabel: 'Open Pop-Out Breakdown Page',
+    outcome: 'Connects building occupants, estates managers, and field technicians in one fast, unbroken loop.',
+    tryActionLabel: 'Open Public Pop-Out Breakdown Form',
     tryActionId: 'open-reactive-popout',
-    secondaryTryActionLabel: 'Launch Engineer Mobile App',
+    secondaryTryActionLabel: 'Launch Engineer Mobile View',
     secondaryTryActionId: 'open-engineer-mobile',
   },
   {
     id: 'callouts',
-    stepNumber: '07',
+    stepNumber: '05',
     shortLabel: 'Callouts',
-    title: 'Contractor Callouts & Asset Maintenance History',
+    title: 'Specialist Contractor Callouts & Per-Asset Audit Trail',
     targetView: 'callouts',
-    viewLabel: 'Callouts & Asset History',
-    goal: 'Track every specialist contractor callout from dispatch to closure—every callout connects directly to its equipment asset code and feeds straight into that asset’s Maintenance History & Completion Log.',
+    viewLabel: 'Contractor Callouts',
+    pillar: 'Solid Workflow',
+    speedCue: 'Every callout tied to real plant',
+    goal: 'Log and track every external vendor attendance directly against its plant asset code—combining live status steppers, parts-on-order handovers, PO references, and unified asset history.',
     highlights: [
       {
-        label: 'Click Any Asset Code to Open Its Card',
-        detail: 'Every callout across all companies links directly to its real plant asset—click any asset code in the log, callout slip, or dashboard to open the Asset Card.',
+        label: 'Direct Plant Asset & History Linkage',
+        detail: 'Click any asset code or history link on a callout to jump straight into that asset’s combined PPM + Callout Maintenance Log with the event highlighted.',
       },
       {
-        label: 'Callout-to-Asset Maintenance Audit Trail',
-        detail: 'Click any callout reference or History icon to jump straight to that asset’s Maintenance History & Completion Log with the callout highlighted alongside PPM completions.',
+        label: 'Visual Stepper Progress & Shift Handover Notes',
+        detail: 'Keep every active, awaiting-parts, and completed callout scannable so incoming duty engineers never miss temporary mitigations or return-visit ETAs.',
       },
       {
-        label: 'Shift Handover, Parts & Monthly Trends',
-        detail: 'Record attendance notes, temporary mitigations, and awaiting-parts updates while tracking monthly breakdown volume to spot recurring problem assets.',
-      },
-      {
-        label: 'Log Live Test Callouts Linked to Plant',
-        detail: 'Try logging a test contractor callout right now—select a JAM College asset and contractor and see it appear in both the Callout Log and Asset Maintenance History.',
+        label: 'Recurring Fault & Cost Visibility',
+        detail: 'Monitor monthly callout volume and linked contractor spend to pinpoint ageing boilers, lifts, or AHUs that warrant capital replacement.',
       },
     ],
-    outcome: 'Unifies planned PPM completions and specialist callouts into one unbroken per-asset audit trail with zero shift-handover gaps.',
-    tryActionLabel: 'Open Asset Maintenance History',
+    outcome: 'Eliminates shift-handover blind spots and creates a defensible equipment history for every asset.',
+    tryActionLabel: 'Open Linked Asset History',
     tryActionId: 'open-sample-asset-history',
     secondaryTryActionLabel: 'Try Logging a Test Callout',
     secondaryTryActionId: 'open-new-callout',
   },
   {
     id: 'my-jobs',
-    stepNumber: '08',
+    stepNumber: '06',
     shortLabel: 'My Jobs',
-    title: 'My Jobs 4-Stage Visual Kanban Board',
+    title: 'Drag-and-Drop Personal Job Tracker',
     targetView: 'my-jobs',
-    viewLabel: 'My Jobs',
-    goal: 'Give every estates engineer and manager a calm, clutter-free personal board to create, run, and complete daily tasks without data overload.',
+    viewLabel: 'My Jobs Board',
+    pillar: 'Clean',
+    speedCue: 'Drag cards across 4 stages',
+    goal: 'Give every engineer and estates manager a quiet, clutter-free personal board to organise daily site tasks without getting buried in estate-wide noise.',
     highlights: [
       {
-        label: 'Four Clear Workflow Stages',
-        detail: 'Move tasks effortlessly across Aware → Started → Ongoing → Completed with one-click stage buttons and automatic completion timestamps.',
+        label: '4-Stage Kanban + Live Status Steppers',
+        detail: 'Drag cards or tap quick controls to move jobs cleanly across Aware → Started → Ongoing → Completed with automatic completion timestamps.',
       },
       {
-        label: 'Try Creating & Moving Cards Live',
-        detail: 'Create a test task or advance any JAM College job card right now to experience how quick daily job execution feels.',
+        label: 'One-Click Plant Passport Links',
+        detail: 'Link any personal task straight to a building or equipment item so manuals, compliance dates, and contractor details open in a single click.',
       },
       {
-        label: 'Linked Directly to Plant Passports',
-        detail: 'Attach any JAM College asset or building to a personal job so its full technical passport is one click away.',
-      },
-      {
-        label: 'Private & Cloud-Synced Per User',
-        detail: 'In production workspaces, each staff member’s board stays private to their account while syncing across desktop and mobile.',
+        label: 'Private Per-User Sync Across Devices',
+        detail: 'Each staff member’s board stays private to their login (Google or 6-digit PIN) while syncing seamlessly between office desktop and site mobile.',
       },
     ],
-    outcome: 'Makes running through daily engineering jobs fast, visual, and stress-free.',
-    tryActionLabel: 'Create a Test Job on the Board',
+    outcome: 'Turns sticky notes and WhatsApp reminders into a fast, calm daily execution board.',
+    tryActionLabel: 'Create a Test Task on the Board',
     tryActionId: 'open-new-personal-job',
   },
   {
-    id: 'changelog',
-    stepNumber: '09',
-    shortLabel: 'Audit',
-    title: 'Audit Trail, SFG20 Standards & SOP Governance',
-    targetView: 'changelog',
-    viewLabel: 'Audit & Standards',
-    goal: 'Prove complete operational governance with a live timestamped Change Log, built-in SFG20/BSRIA reference guides, and team SOP documentation.',
+    id: 'risk-intelligence',
+    stepNumber: '07',
+    shortLabel: 'Risk',
+    title: 'BSRIA Risk Heatmap & SFG20 Compliance Intelligence',
+    targetView: 'risk-intelligence',
+    viewLabel: 'Risk & Compliance',
+    pillar: 'Clean',
+    speedCue: 'Click any cell to isolate risk',
+    goal: 'Surface statutory compliance exposure, quarterly completion trends, and building-level BSRIA risk clusters before insurance audits or board meetings arrive.',
     highlights: [
       {
-        label: 'Estate-Wide & Per-Asset Audit Trails',
-        detail: 'Every asset edit, PPM sign-off, and reactive callout appears both in this global timestamped Change Log and inside each asset’s Maintenance History & Completion Log.',
+        label: 'Interactive SFG20 Tier Drill-Down',
+        detail: 'Click Statutory, Mandatory, Overdue, or Due ≤30 Days segments to jump straight to those exact assets in the register—zero manual filter setup.',
       },
       {
-        label: 'Built-In SFG20 & BSRIA Standards Guide',
-        detail: 'Keep statutory maintenance tiers and risk scoring criteria accessible inside the app so every team member classifies plant consistently.',
+        label: 'BSRIA Risk × Building Heatmap',
+        detail: 'Spot where Critical and High risk plant concentrates across campus and click any heatmap cell to isolate that exact building and risk band.',
       },
       {
-        label: 'Interactive Estates SOP User Guide',
-        detail: 'Onboard new engineers in minutes with structured workflows covering registers, PPM sign-off, reactive dispatch, callouts, and exports.',
-      },
-      {
-        label: 'Multi-Company Isolation, PIN Login & Backups',
-        detail: 'Production workspaces include isolated company databases, Google + 6-digit staff PIN sign-in, Admin/Manager/Engineer/Standard roles, and point-in-time cloud backups.',
+        label: 'Board-Ready PDF Audit Packs',
+        detail: 'Export structured executive summaries with building risk tables and quarterly completion trends in one click—no add-on reporting licences.',
       },
     ],
-    outcome: 'Everything required to run an audit-proof estates department in one unified platform.',
-    tryActionLabel: 'Open SFG20 & BSRIA Guide',
+    outcome: 'Gives estates directors instant, evidence-backed answers for governors, insurers, and auditors.',
+    tryActionLabel: 'Download Compliance PDF Pack',
+    tryActionId: 'download-compliance-pdf',
+  },
+  {
+    id: 'contractors',
+    stepNumber: '08',
+    shortLabel: 'Vendors',
+    title: 'Contractors Directory & 24/7 Emergency Escalation',
+    targetView: 'contractors',
+    viewLabel: 'Contractors & Suppliers',
+    pillar: 'Solid Workflow',
+    speedCue: 'Trade-filtered 24/7 dispatch',
+    goal: 'Keep every approved specialist supplier, insurance certificate, SLA response time, and linked asset portfolio organised in one clean directory.',
+    highlights: [
+      {
+        label: 'Supplier Passports & Insurance Tracking',
+        detail: 'Track trade disciplines, SFG20 scope, public liability expiry dates, and contract renewal windows alongside direct contact details.',
+      },
+      {
+        label: 'Direct Portfolio Filtering & Batch PPM Sign-Off',
+        detail: 'Click a vendor’s linked asset count to inspect every unit they maintain, or complete their monthly due visits in one batch sign-off.',
+      },
+      {
+        label: 'Instant 24/7 Emergency Directory',
+        detail: 'Filter approved out-of-hours contractors by trade so duty staff reach the right emergency engineer in seconds rather than digging through shared drives.',
+      },
+    ],
+    outcome: 'Protects statutory uptime with verified suppliers and instant out-of-hours escalation.',
+    tryActionLabel: 'Open 24/7 Emergency Directory',
+    tryActionId: 'open-emergency-directory',
+  },
+  {
+    id: 'data-hub',
+    stepNumber: '09',
+    shortLabel: 'Data Hub',
+    title: 'Self-Serve Data Hub — Imports, Templates & Packs',
+    targetView: 'data-hub',
+    viewLabel: 'Data Hub',
+    pillar: 'Fast',
+    speedCue: 'Go live in minutes, not months',
+    goal: 'Onboard your existing estate spreadsheets and extract committee-ready audit packs yourself—without paying external consultants or raising IT tickets.',
+    highlights: [
+      {
+        label: 'Guided Excel & CSV Importers',
+        detail: 'Bring across your current asset register, 52-week PPM schedule, and approved contractor directory using downloadable pre-formatted templates.',
+      },
+      {
+        label: 'Scoped & Statutory Audit Exports',
+        detail: 'Export filtered register views, Statutory-only packs, Overdue action lists, contractor sheets, or callout logs in Excel, CSV, or PDF anytime.',
+      },
+      {
+        label: 'Bulk QR Sticker Printing & Cloud Backups',
+        detail: 'Generate printable A4 QR code sheets for plant rooms and manage point-in-time workspace backups from one central hub.',
+      },
+    ],
+    outcome: 'Removes the traditional CAFM onboarding bottleneck so your team owns its data from day one.',
+    tryActionLabel: 'Download Sample Compliance PDF',
+    tryActionId: 'download-compliance-pdf',
+    secondaryTryActionLabel: 'Preview A4 QR Sticker Sheet',
+    secondaryTryActionId: 'open-qr-stickers',
+  },
+  {
+    id: 'customize-nav',
+    stepNumber: '10',
+    shortLabel: 'Nav Setup',
+    title: 'Drag-and-Drop Navigation Bar Customizer',
+    targetView: 'customize-nav',
+    viewLabel: 'Customize Navigation',
+    pillar: 'Clean',
+    speedCue: 'Tailor your top bar in seconds',
+    goal: 'Keep the interface focused on how your team actually works: drag and drop sections between the Main Top Bar and the More Dropdown Menu—just like the Kanban board.',
+    highlights: [
+      {
+        label: 'Drag & Drop Main Bar vs. Dropdown Menu',
+        detail: 'Pin your most-used operational tabs (like Reactive, PPM, or My Jobs) to the main top bar and tuck occasional admin views cleanly into the More menu.',
+      },
+      {
+        label: 'Live Preview & Instant Reorder',
+        detail: 'Try dragging any section card right now—the top navigation bar updates live and lets you reset to the recommended layout in one click.',
+      },
+      {
+        label: 'Saved Per User Workspace',
+        detail: 'Directors can pin Compliance and Data Hub while field engineers pin Reactive and My Jobs, keeping every screen calm and clutter-free.',
+      },
+    ],
+    outcome: 'Adapts the platform cleanly to every role instead of forcing everyone through bloated legacy menus.',
+  },
+  {
+    id: 'changelog',
+    stepNumber: '11',
+    shortLabel: 'Audit',
+    title: 'Immutable Audit Trail, SFG20 Guides & Frictionless Auth',
+    targetView: 'changelog',
+    viewLabel: 'Audit & Governance',
+    pillar: 'Solid Workflow',
+    speedCue: '6-digit PIN + Google Sign-In',
+    goal: 'Close the loop with a permanent timestamped Change Log, embedded UK SFG20/BSRIA reference standards, interactive SOP guides, and secure multi-company access.',
+    highlights: [
+      {
+        label: 'Complete Estate & Per-Asset Audit Trail',
+        detail: 'Every asset edit, PPM completion, and reactive update is logged with user identity and timestamp—giving auditors total traceability.',
+      },
+      {
+        label: 'Built-In SFG20/BSRIA Standards & SOP Handbook',
+        detail: 'Keep UK compliance classifications and step-by-step operating procedures embedded right inside the app so new starters follow one solid workflow.',
+      },
+      {
+        label: 'Google Sign-In for Managers + 6-Digit PIN for Engineers',
+        detail: 'Production workspaces combine isolated multi-company databases, role-based access, and instant 6-digit PIN logins for field engineers—no password-reset headaches.',
+      },
+    ],
+    outcome: 'Delivers fast, clean, audit-proof facilities operations from initial fault report to board sign-off.',
+    tryActionLabel: 'Open SFG20 & BSRIA Standards',
     tryActionId: 'open-standards-guide',
     secondaryTryActionLabel: 'Open Estates SOP Guide',
     secondaryTryActionId: 'open-user-guide',

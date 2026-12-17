@@ -35,7 +35,7 @@ export const DemoShowcaseBanner: React.FC<DemoShowcaseBannerProps> = ({
             |
           </span>
           <span className="text-slate-300 hidden md:inline truncate">
-            Try every section, complete PPMs, log callouts, or move jobs — changes stay in-browser and reset on exit.
+            Fast, clean workflow sandbox — sign off PPMs, test QR breakdowns, drag-and-drop your nav bar, or export PDFs. Changes reset on exit.
           </span>
         </div>
 
