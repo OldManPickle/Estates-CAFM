@@ -97,6 +97,7 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
   const [pin, setPin] = useState<string>('');
   const [confirmPin, setConfirmPin] = useState<string>('');
   const [isFirstTime, setIsFirstTime] = useState<boolean>(false);
+  const [offerCreatePinFallback, setOfferCreatePinFallback] = useState<boolean>(false);
   const [isSubmittingPin, setIsSubmittingPin] = useState<boolean>(false);
   const [isSubmittingGoogle, setIsSubmittingGoogle] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -297,6 +298,7 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
 
     setIsSubmittingPin(true);
     setErrorMessage(null);
+    setOfferCreatePinFallback(false);
 
     try {
       if (isFirstTime) {
@@ -338,8 +340,9 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
         msg.includes('invalid-credential') ||
         msg.includes('wrong-password')
       ) {
+        setOfferCreatePinFallback(!isFirstTime);
         setErrorMessage(
-          `Invalid PIN for ${currentMemberName}. Please verify your 6-digit PIN and try again — or if this is your first time signing in, click "First time signing in? Click here to create a new PIN" below.`
+          `Invalid PIN for ${currentMemberName}. Check your 6-digit PIN and try again, or set up a new PIN if this is your first time signing in.`
         );
       } else if (code === 'auth/too-many-requests' || msg.includes('too-many-requests')) {
         setErrorMessage(
@@ -374,6 +377,7 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
 
   const toggleAuthMode = () => {
     setIsFirstTime((prev) => !prev);
+    setOfferCreatePinFallback(false);
     setErrorMessage(null);
     setSuccessNotice(null);
     setPin('');
@@ -620,7 +624,26 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
           {errorMessage && (
             <div className="p-3.5 bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 rounded-xl text-rose-900 dark:text-rose-200 text-xs flex items-start gap-2.5 animate-fadeIn">
               <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-              <div className="flex-1 font-medium leading-relaxed">{errorMessage}</div>
+              <div className="flex-1 space-y-2">
+                <div className="font-medium leading-relaxed">{errorMessage}</div>
+                {offerCreatePinFallback && !isFirstTime && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsFirstTime(true);
+                      setOfferCreatePinFallback(false);
+                      setErrorMessage(null);
+                      setConfirmPin('');
+                      setSuccessNotice(
+                        `Create a new 6-digit PIN for ${currentMemberName} below to activate your account.`
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white dark:bg-rose-900/50 border border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-100 hover:bg-rose-100 dark:hover:bg-rose-900 text-[11px] font-semibold transition cursor-pointer"
+                  >
+                    <span>First time signing in? Create a new PIN</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
 

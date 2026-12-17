@@ -238,6 +238,7 @@ import {
   purgeAllCloudData,
   setCloudPurgeActive,
   isCloudPurgeInProgress,
+  isExpectedPinAuthError,
   isFirestoreQuotaError,
   isQuotaCooldownActive,
   clearQuotaCooldown,
@@ -1814,9 +1815,14 @@ export default function App() {
       setSessionChanges((prev) => [logged, ...prev]);
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('PIN sign in failed:', err);
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
+      if (isExpectedPinAuthError(err)) {
+        setCloudSyncStatus('disconnected');
+        setCloudErrorMessage(null);
+      } else {
+        console.error('PIN sign in failed:', err);
+        setCloudSyncStatus('error');
+        setCloudErrorMessage(err instanceof Error ? err.message : String(err));
+      }
       throw err;
     }
   };
@@ -1869,9 +1875,14 @@ export default function App() {
       setSessionChanges((prev) => [logged, ...prev]);
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('Create PIN failed:', err);
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
+      if (isExpectedPinAuthError(err)) {
+        setCloudSyncStatus('disconnected');
+        setCloudErrorMessage(null);
+      } else {
+        console.error('Create PIN failed:', err);
+        setCloudSyncStatus('error');
+        setCloudErrorMessage(err instanceof Error ? err.message : String(err));
+      }
       throw err;
     }
   };

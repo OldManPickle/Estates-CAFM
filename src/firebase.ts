@@ -264,6 +264,34 @@ export async function checkUserHasPin(selectedUser: string, companyId?: string):
 }
 
 /**
+ * Identifies expected user-facing Firebase Auth errors (e.g., invalid PIN,
+ * uncreated account under Email Enumeration Protection, duplicate account,
+ * or rate limiting) so they are surfaced cleanly in the sign-in UI rather than
+ * logged as uncaught application console errors.
+ */
+export function isExpectedPinAuthError(error: unknown): boolean {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '')
+      : '';
+  const msg = error instanceof Error ? error.message : String(error || '');
+  return (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/wrong-password' ||
+    code === 'auth/user-not-found' ||
+    code === 'auth/email-already-in-use' ||
+    code === 'auth/too-many-requests' ||
+    code === 'auth/invalid-email' ||
+    code === 'auth/weak-password' ||
+    msg.includes('auth/invalid-credential') ||
+    msg.includes('auth/wrong-password') ||
+    msg.includes('auth/user-not-found') ||
+    msg.includes('auth/email-already-in-use') ||
+    msg.includes('auth/too-many-requests')
+  );
+}
+
+/**
  * Register a new team member with their chosen 6-digit PIN on first sign-in
  */
 export async function createAccountWithPin(
@@ -276,7 +304,9 @@ export async function createAccountWithPin(
     const result = await createUserWithEmailAndPassword(auth, syntheticEmail, pin);
     return result.user;
   } catch (error: unknown) {
-    console.error('Failed to create account with PIN:', error);
+    if (!isExpectedPinAuthError(error)) {
+      console.error('Failed to create account with PIN:', error);
+    }
     throw error;
   }
 }
@@ -294,7 +324,9 @@ export async function loginWithPin(
     const result = await signInWithEmailAndPassword(auth, syntheticEmail, pin);
     return result.user;
   } catch (error: unknown) {
-    console.error('Failed to sign in with PIN:', error);
+    if (!isExpectedPinAuthError(error)) {
+      console.error('Failed to sign in with PIN:', error);
+    }
     throw error;
   }
 }
