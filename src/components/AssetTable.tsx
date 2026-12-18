@@ -59,6 +59,7 @@ interface AssetTableProps {
   onCloneAssets?: (assetsToClone: AssetItem[]) => void;
   onCompletePpm?: (asset: AssetItem) => void;
   onCompleteSelectedPpms?: (selectedAssets: AssetItem[]) => void;
+  onLogNewCallout?: (asset: AssetItem) => void;
   newlyCreatedAssetId?: string | null;
   bsriaRiskFilter?: BSRIARisk | '';
   onFilterBsriaRisk?: (risk: BSRIARisk | '') => void;
@@ -93,6 +94,7 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
   onCloneAssets,
   onCompletePpm,
   onCompleteSelectedPpms,
+  onLogNewCallout,
   newlyCreatedAssetId,
   bsriaRiskFilter = '',
   onFilterBsriaRisk,
@@ -1128,6 +1130,18 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
                           >
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                             <span>Done</span>
+                          </button>
+                        )}
+
+                        {onLogNewCallout && (
+                          <button
+                            id={`log-callout-asset-${asset.id}`}
+                            type="button"
+                            onClick={() => onLogNewCallout(asset)}
+                            className="p-1.5 text-rose-700 dark:text-rose-300 bg-rose-50/80 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 rounded border border-rose-200 dark:border-rose-800/80 transition-colors shadow-2xs cursor-pointer"
+                            title={`Log contractor callout linked to ${asset.assetCode}`}
+                          >
+                            <PhoneCall className="w-3.5 h-3.5" />
                           </button>
                         )}
 

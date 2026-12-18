@@ -43,6 +43,12 @@ import {
   hasSeededPersonalJobExamples,
   markPersonalJobExamplesSeeded,
 } from './utils/personalJobsStorage';
+import {
+  loadRecentWorkspaceItems,
+  recordRecentWorkspaceItem,
+  clearRecentWorkspaceItems,
+  type RecentWorkspaceItem,
+} from './utils/recentItemsStorage';
 import type {
   ProvisionedCompanyPinUser,
   ProvisionPinUsersResult,
@@ -272,6 +278,7 @@ const DataHubView = lazyWithRetry(() => import('./components/DataHubView').then(
 const UserManagementView = lazyWithRetry(() => import('./components/admin/UserManagementView').then((m) => ({ default: m.UserManagementView })));
 const CompaniesManagementView = lazyWithRetry(() => import('./components/admin/CompaniesManagementView').then((m) => ({ default: m.CompaniesManagementView })));
 const HelpdeskGuideView = lazyWithRetry(() => import('./components/helpdesk/HelpdeskGuideView').then((m) => ({ default: m.HelpdeskGuideView })));
+const GlobalCommandPalette = lazyWithRetry(() => import('./components/shared/GlobalCommandPalette').then((m) => ({ default: m.GlobalCommandPalette })));
 
 const AssetEditWindowModal = lazyWithRetry(() => import('./components/AssetEditWindowModal').then((m) => ({ default: m.AssetEditWindowModal })));
 const BatchEditModal = lazyWithRetry(() => import('./components/BatchEditModal').then((m) => ({ default: m.BatchEditModal })));
@@ -5956,18 +5963,79 @@ export default function App() {
     setEditingAsset(asset);
   }, []);
 
+  const recentItemsScopeKey = isDemoMode ? 'demo' : activeCompanyId;
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+  const [recentWorkspaceItems, setRecentWorkspaceItems] = useState<RecentWorkspaceItem[]>(() =>
+    loadRecentWorkspaceItems(recentItemsScopeKey)
+  );
+
+  useEffect(() => {
+    setRecentWorkspaceItems(loadRecentWorkspaceItems(recentItemsScopeKey));
+  }, [recentItemsScopeKey]);
+
+  useEffect(() => {
+    if (!user && !isDemoMode) return;
+    const handleGlobalShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalShortcut);
+    return () => window.removeEventListener('keydown', handleGlobalShortcut);
+  }, [user, isDemoMode]);
+
   const handleOpenSingleQrSticker = useCallback((asset: AssetItem) => setQrStickerAssets([asset]), []);
   const handleOpenBatchQrStickers = useCallback((batch: AssetItem[]) => setQrStickerAssets(batch), []);
-  const handleOpenAssetPassport = useCallback((asset: AssetItem) => setViewingPassportAsset(asset), []);
+  const handleOpenAssetPassport = useCallback(
+    (asset: AssetItem) => {
+      setViewingPassportAsset(asset);
+      setRecentWorkspaceItems(
+        recordRecentWorkspaceItem(recentItemsScopeKey, {
+          id: asset.id,
+          kind: 'asset',
+          code: asset.assetCode,
+          title: `${asset.assetCode} · ${asset.assetDescription}`,
+          subtitle: `${asset.building}${asset.location ? ` · ${asset.location}` : ''}`,
+        })
+      );
+    },
+    [recentItemsScopeKey]
+  );
 
   const handleOpenCloneAssets = useCallback((batch: AssetItem[]) => {
     setAssetsToClone(batch);
   }, []);
 
-  const handleOpenCalloutDetail = useCallback((callout: CalloutRecord) => setViewingCalloutDetail(callout), []);
+  const handleOpenCalloutDetail = useCallback(
+    (callout: CalloutRecord) => {
+      setViewingCalloutDetail(callout);
+      setRecentWorkspaceItems(
+        recordRecentWorkspaceItem(recentItemsScopeKey, {
+          id: callout.id,
+          kind: 'callout',
+          code: callout.referenceNumber,
+          title: `${callout.referenceNumber || 'Callout'} · ${callout.assetDescription || callout.defectDescription}`,
+          subtitle: `${callout.building} · ${callout.contractorName}`,
+        })
+      );
+    },
+    [recentItemsScopeKey]
+  );
+
   const handleOpenContractorPassport = useCallback(
-    (contractor: ContractorSupplier) => setViewingContractorPassport(contractor),
-    []
+    (contractor: ContractorSupplier) => {
+      setViewingContractorPassport(contractor);
+      setRecentWorkspaceItems(
+        recordRecentWorkspaceItem(recentItemsScopeKey, {
+          id: contractor.id,
+          kind: 'contractor',
+          title: contractor.companyName,
+          subtitle: contractor.tradeCategory,
+        })
+      );
+    },
+    [recentItemsScopeKey]
   );
 
   const handleOpenNewContractorModal = useCallback(() => {
@@ -6184,6 +6252,14 @@ export default function App() {
         highlightedTourView={highlightedTourView}
         onOpenOccupantPortal={handleOpenOccupantPortalFromHeader}
         onOpenEngineerMobile={() => setIsEngineerMobileOpen(true)}
+        onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+        onOpenNewCallout={() => {
+          setPreselectedAssetIdForCallout(undefined);
+          setIsNewCalloutOpen(true);
+        }}
+        onOpenNewPersonalJob={() => handleOpenNewPersonalJob('aware')}
+        onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
+        recentItemsCount={recentWorkspaceItems.length}
       />
 
       <main className="flex-1 max-w-[1920px] w-full mx-auto px-3 sm:px-5 lg:px-8 py-4 sm:py-6">
@@ -6777,6 +6853,7 @@ export default function App() {
                 onOpenAssetMaintenanceLog={handleOpenAssetMaintenanceLog}
                 onCompletePpm={handleOpenSinglePpmComplete}
                 onCompleteSelectedPpms={handleCompleteTableSelectedPpms}
+                onLogNewCallout={(asset) => handleOpenNewCalloutForAsset(asset.id)}
               />
             </div>
           )}
@@ -6802,6 +6879,55 @@ export default function App() {
 
       {/* Modals (lazy-loaded on demand so inactive modal code never delays startup) */}
       <Suspense fallback={null}>
+        {isCommandPaletteOpen && (
+          <GlobalCommandPalette
+            isOpen={isCommandPaletteOpen}
+            onClose={() => setIsCommandPaletteOpen(false)}
+            assets={assets}
+            callouts={linkedCallouts}
+            reactiveJobs={reactiveJobs}
+            contractors={contractors}
+            recentItems={recentWorkspaceItems}
+            onClearRecent={() => {
+              clearRecentWorkspaceItems(recentItemsScopeKey);
+              setRecentWorkspaceItems([]);
+            }}
+            onSelectAsset={handleOpenAssetPassport}
+            onCompleteAssetPpm={handleOpenSinglePpmComplete}
+            onLogCalloutForAsset={(asset) => handleOpenNewCalloutForAsset(asset.id)}
+            onSelectCallout={handleOpenCalloutDetail}
+            onSelectContractor={handleOpenContractorPassport}
+            onNavigateToView={(view) => {
+              if (view === 'occupant-portal') {
+                handleOpenOccupantPortalFromHeader();
+              } else {
+                handleHeaderSetActiveView(view);
+              }
+            }}
+            onOpenNewAsset={handleOpenNewAssetModal}
+            onOpenNewCallout={() => {
+              setPreselectedAssetIdForCallout(undefined);
+              setIsNewCalloutOpen(true);
+            }}
+            onOpenNewPersonalJob={() => handleOpenNewPersonalJob('aware')}
+            onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
+            onExportCompliancePdf={() => {
+              void handleExportPdf();
+            }}
+            onFilterOverdueStatutory={() => {
+              setFilters((prev) => ({
+                ...prev,
+                sfg20Tier: 'Statutory',
+                ppmDueStatus: 'Overdue',
+              }));
+              handleHeaderSetActiveView('table');
+            }}
+            isAdmin={isAdmin}
+            isSuperAdmin={Boolean(!isDemoMode && user && isSuperAdmin)}
+            isDemoMode={isDemoMode}
+          />
+        )}
+
         {/* Clone Asset Confirmation Modal */}
         {assetsToClone && assetsToClone.length > 0 && (
           <CloneAssetConfirmationModal

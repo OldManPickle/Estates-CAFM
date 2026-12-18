@@ -172,12 +172,12 @@ export const DEFAULT_MAIN_BAR_IDS: NavSectionId[] = [
   'table',
   'ppm-schedule',
   'reactive',
-  'callouts',
-  'my-jobs',
   'helpdesk',
 ];
 
 export const DEFAULT_DROPDOWN_IDS: NavSectionId[] = [
+  'callouts',
+  'my-jobs',
   'risk-intelligence',
   'contractors',
   'occupant-portal',
@@ -190,7 +190,7 @@ export const DEFAULT_DROPDOWN_IDS: NavSectionId[] = [
 export const DEFAULT_HIDDEN_IDS: NavSectionId[] = [];
 
 const VALID_NAV_IDS = new Set<NavSectionId>(NAV_SECTIONS.map((s) => s.id));
-const STORAGE_PREFIX = 'estates_cafm_nav_layout_v1_';
+const STORAGE_PREFIX = 'estates_cafm_nav_layout_v2_';
 
 export function createDefaultNavigationLayout(): NavigationLayoutConfig {
   return {
