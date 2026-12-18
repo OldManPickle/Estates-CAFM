@@ -43,6 +43,7 @@ import {
   ArrowRight,
   Wrench,
   SlidersHorizontal,
+  LifeBuoy,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { PWAInstallButton } from './pwa/PWAInstallButton';
@@ -90,8 +91,8 @@ interface HeaderProps {
   onCloneSelected?: () => void;
   onCompleteSelectedPpms?: () => void;
   selectedCount: number;
-  activeView: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav';
-  setActiveView: (view: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav') => void;
+  activeView: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'helpdesk' | 'customize-nav';
+  setActiveView: (view: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'helpdesk' | 'customize-nav') => void;
   navigationLayout?: NavigationLayoutConfig;
   lastSaved?: Date;
   saveStatus?: 'saved' | 'saving';
@@ -123,7 +124,7 @@ interface HeaderProps {
   onRetryCloudSync?: () => void;
   isDemoMode?: boolean;
   onExitDemo?: () => void;
-  highlightedTourView?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'my-jobs' | 'data-hub' | 'customize-nav' | 'changelog' | null;
+  highlightedTourView?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'my-jobs' | 'data-hub' | 'helpdesk' | 'customize-nav' | 'changelog' | null;
   onOpenOccupantPortal?: (mode?: 'report' | 'track') => void;
   onOpenEngineerMobile?: () => void;
 }
@@ -325,6 +326,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         return <UserCog className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-emerald-600 dark:text-emerald-400'}`} />;
       case 'companies':
         return <Building2 className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-indigo-600 dark:text-indigo-400'}`} />;
+      case 'helpdesk':
+        return <LifeBuoy className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : isActive ? 'text-blue-700 dark:text-blue-400' : 'text-blue-600 dark:text-blue-400'}`} />;
     }
   };
 
@@ -338,6 +341,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         return 'bg-cyan-50 dark:bg-cyan-950/70 text-cyan-700 dark:text-cyan-400';
       case 'contractors':
       case 'data-hub':
+      case 'helpdesk':
         return 'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-400';
       case 'changelog':
         return 'bg-slate-100 dark:bg-slate-800 text-blue-700 dark:text-blue-400';

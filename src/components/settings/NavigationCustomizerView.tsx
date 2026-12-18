@@ -17,6 +17,7 @@ import {
   History,
   LayoutDashboard,
   LayoutPanelTop,
+  LifeBuoy,
   Lock,
   Menu,
   PhoneCall,
@@ -120,6 +121,8 @@ export function renderNavSectionIcon(id: NavSectionId, className = 'w-3.5 h-3.5 
       return <UserCog className={className} />;
     case 'companies':
       return <Building2 className={className} />;
+    case 'helpdesk':
+      return <LifeBuoy className={className} />;
   }
 }
 
@@ -133,6 +136,7 @@ function getIconTintClass(id: NavSectionId): string {
       return 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400';
     case 'contractors':
     case 'data-hub':
+    case 'helpdesk':
     case 'changelog':
       return 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400';
     case 'users':

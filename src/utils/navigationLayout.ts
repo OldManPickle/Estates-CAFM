@@ -11,7 +11,8 @@ export type NavSectionId =
   | 'data-hub'
   | 'changelog'
   | 'users'
-  | 'companies';
+  | 'companies'
+  | 'helpdesk';
 
 export type NavZone = 'main' | 'dropdown' | 'hidden';
 
@@ -148,6 +149,14 @@ export const NAV_SECTIONS: NavSectionDefinition[] = [
     requiresSuperAdmin: true,
     hideInDemo: true,
   },
+  {
+    id: 'helpdesk',
+    defaultLabel: 'Helpdesk',
+    description: 'Interactive section guides, button references & annotated UI screenshots',
+    category: 'Governance & Admin',
+    buttonId: 'view-helpdesk-btn',
+    accentTone: 'blue',
+  },
 ];
 
 export const NAV_SECTION_MAP: Record<NavSectionId, NavSectionDefinition> = NAV_SECTIONS.reduce(
@@ -165,6 +174,7 @@ export const DEFAULT_MAIN_BAR_IDS: NavSectionId[] = [
   'reactive',
   'callouts',
   'my-jobs',
+  'helpdesk',
 ];
 
 export const DEFAULT_DROPDOWN_IDS: NavSectionId[] = [
@@ -194,7 +204,7 @@ export function createDefaultNavigationLayout(): NavigationLayoutConfig {
 
 export function createCompactNavigationLayout(): NavigationLayoutConfig {
   return {
-    main: ['home', 'table', 'ppm-schedule', 'reactive'],
+    main: ['home', 'table', 'ppm-schedule', 'reactive', 'helpdesk'],
     dropdown: [
       'callouts',
       'my-jobs',

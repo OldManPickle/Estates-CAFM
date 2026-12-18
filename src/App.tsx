@@ -271,6 +271,7 @@ const ChangeLogView = lazyWithRetry(() => import('./components/changelog/ChangeL
 const DataHubView = lazyWithRetry(() => import('./components/DataHubView').then((m) => ({ default: m.DataHubView })));
 const UserManagementView = lazyWithRetry(() => import('./components/admin/UserManagementView').then((m) => ({ default: m.UserManagementView })));
 const CompaniesManagementView = lazyWithRetry(() => import('./components/admin/CompaniesManagementView').then((m) => ({ default: m.CompaniesManagementView })));
+const HelpdeskGuideView = lazyWithRetry(() => import('./components/helpdesk/HelpdeskGuideView').then((m) => ({ default: m.HelpdeskGuideView })));
 
 const AssetEditWindowModal = lazyWithRetry(() => import('./components/AssetEditWindowModal').then((m) => ({ default: m.AssetEditWindowModal })));
 const BatchEditModal = lazyWithRetry(() => import('./components/BatchEditModal').then((m) => ({ default: m.BatchEditModal })));
@@ -393,6 +394,7 @@ export default function App() {
     | 'changelog'
     | 'users'
     | 'companies'
+    | 'helpdesk'
     | 'customize-nav'
   >('home');
   const lastWorkspaceViewRef = useRef<Exclude<typeof activeView, 'customize-nav'>>('home');
@@ -6550,6 +6552,19 @@ export default function App() {
               onProvisionPinUsers={handleProvisionPinUsers}
               onSyncAllCompaniesStatus={handleSyncAllCompaniesStatus}
               provisionedPinUsers={provisionedPinUsers}
+            />
+          ) : activeView === 'helpdesk' ? (
+            <HelpdeskGuideView
+              onNavigateToSection={(target) => {
+                if (target === 'occupant-portal') {
+                  handleOpenOccupantPortalFromHeader();
+                } else {
+                  handleHeaderSetActiveView(target);
+                }
+              }}
+              isAdmin={isAdmin}
+              isSuperAdmin={Boolean(!isDemoMode && user && isSuperAdmin)}
+              isDemoMode={isDemoMode}
             />
           ) : activeView === 'customize-nav' ? (
             <NavigationCustomizerView
