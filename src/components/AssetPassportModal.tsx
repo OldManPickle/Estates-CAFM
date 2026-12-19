@@ -169,11 +169,13 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
   return (
     <div
       id="asset-passport-modal-overlay"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/75 dark:bg-slate-950/85 backdrop-blur-xs overflow-y-auto animate-fadeIn print:bg-white"
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn print:bg-white"
     >
       <div 
         id="asset-passport-modal-card"
-        className="bg-white dark:bg-slate-900 print:bg-white rounded-xl shadow-2xl border-2 border-slate-200 dark:border-slate-700 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-scaleUp text-slate-900 dark:text-slate-100 print:text-slate-900 my-auto"
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-slate-900 print:bg-white shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-4xl h-full flex flex-col overflow-hidden animate-drawer-slide-in text-slate-900 dark:text-slate-100 print:text-slate-900"
       >
         {/* Top Header */}
         <div

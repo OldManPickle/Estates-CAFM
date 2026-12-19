@@ -189,13 +189,17 @@ export const NewReactiveJobModal: React.FC<NewReactiveJobModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex justify-end animate-fadeIn"
       role="dialog"
       aria-modal="true"
       aria-labelledby="new-reactive-job-title"
     >
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden my-auto">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-xl h-full flex flex-col overflow-hidden animate-drawer-slide-in"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
               <Wrench className="w-4 h-4" />
@@ -222,7 +226,7 @@ export const NewReactiveJobModal: React.FC<NewReactiveJobModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
           {/* Site & Location */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>

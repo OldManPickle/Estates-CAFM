@@ -186,14 +186,16 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({ isOpen, onClose 
   return (
     <div
       id="user-guide-modal-backdrop"
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/70 backdrop-blur-xs overflow-hidden animate-fadeIn"
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] overflow-hidden animate-fadeIn print:static print:bg-white"
       role="dialog"
       aria-modal="true"
       aria-labelledby="user-guide-title"
     >
       <div
         id="user-guide-modal-container"
-        className="bg-white dark:bg-slate-950 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-5xl overflow-hidden flex flex-col max-h-[92vh]"
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-slate-950 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-4xl h-full overflow-hidden flex flex-col animate-drawer-slide-in print:max-w-none print:h-auto print:border-none print:shadow-none"
       >
         {/* Top Header */}
         <header className="bg-slate-900 dark:bg-slate-950 text-white px-5 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 shrink-0">

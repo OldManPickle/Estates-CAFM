@@ -64,13 +64,17 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-xs overflow-y-auto animate-fadeIn"
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn print:bg-white print:static"
       role="dialog"
       aria-modal="true"
     >
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-3xl overflow-hidden my-auto animate-scaleUp print:border-none print:shadow-none print:max-w-full">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-2xl h-full flex flex-col overflow-hidden animate-drawer-slide-in print:border-none print:shadow-none print:max-w-full print:h-auto"
+      >
         {/* Header */}
-        <div className="bg-slate-900 text-white p-5 flex items-center justify-between border-b border-slate-800 print:bg-white print:text-black">
+        <div className="bg-slate-900 text-white p-5 flex items-center justify-between border-b border-slate-800 shrink-0 print:bg-white print:text-black">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-blue-600/20 border border-blue-500/40 text-blue-400 flex items-center justify-center shrink-0">
               <PhoneCall className="w-5 h-5" />
@@ -114,7 +118,7 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
         </div>
 
         {/* Content Body */}
-        <div className="p-5 sm:p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5 print:overflow-visible">
           {/* Full Labeled Horizontal Job Status Stepper */}
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 px-4 py-3.5 space-y-2.5">
             <JobStatusStepper

@@ -198,6 +198,10 @@ service cloud.firestore {
         && (!('maintenanceNotes' in data) || (data.maintenanceNotes is string && data.maintenanceNotes.size() <= 2000))
         && (!('clocOwner' in data) || (data.clocOwner is string && data.clocOwner.size() <= 128))
         && (!('maintenanceLogs' in data) || data.maintenanceLogs is list)
+        && (!('auditReviewStatus' in data) || data.auditReviewStatus in ['none', 'watchlist', 'under_review', 'replace_planned', 'resolved'])
+        && (!('auditReviewNote' in data) || (data.auditReviewNote is string && data.auditReviewNote.size() <= 1000))
+        && (!('auditReviewedAt' in data) || (data.auditReviewedAt is string && data.auditReviewedAt.size() <= 64))
+        && (!('auditReviewedBy' in data) || (data.auditReviewedBy is string && data.auditReviewedBy.size() <= 128))
         && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
         && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
         && (!('orgId' in data) || (data.orgId is string && data.orgId.size() <= 64));

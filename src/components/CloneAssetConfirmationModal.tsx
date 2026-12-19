@@ -134,14 +134,16 @@ export const CloneAssetConfirmationModal: React.FC<CloneAssetConfirmationModalPr
   return (
     <div 
       id="clone-asset-modal-overlay"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/75 dark:bg-slate-950/80 backdrop-blur-xs overflow-y-auto animate-fadeIn"
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn"
       role="dialog"
       aria-modal="true"
       aria-labelledby="clone-asset-modal-title"
     >
       <div 
         id="clone-asset-modal"
-        className="bg-white dark:bg-slate-900 rounded-lg shadow-2xl border-2 border-slate-300 dark:border-slate-700 w-full max-w-2xl overflow-hidden flex flex-col my-auto animate-scaleUp"
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-2xl h-full overflow-hidden flex flex-col animate-drawer-slide-in"
       >
         {/* Header */}
         <div className="bg-blue-900 dark:bg-blue-950 text-white px-5 py-4 flex items-center justify-between border-b-2 border-blue-950 dark:border-slate-800 shrink-0">
@@ -176,7 +178,8 @@ export const CloneAssetConfirmationModal: React.FC<CloneAssetConfirmationModalPr
         </div>
 
         {/* Modal Form Content */}
-        <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-5 text-xs text-slate-700 dark:text-slate-300">
+        <form onSubmit={handleSubmit} className="flex-1 flex flex-col overflow-hidden text-xs text-slate-700 dark:text-slate-300">
+          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
           
           {/* Options Card */}
           <div className="bg-slate-50 dark:bg-slate-800/60 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-4 space-y-3.5">
@@ -291,8 +294,10 @@ export const CloneAssetConfirmationModal: React.FC<CloneAssetConfirmationModalPr
             </div>
           </div>
 
+          </div>
+
           {/* Action Buttons */}
-          <div className="pt-3 border-t-2 border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+          <div className="px-5 sm:px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 flex items-center justify-between gap-3 shrink-0">
             <button
               type="button"
               id="btn-cancel-clone"

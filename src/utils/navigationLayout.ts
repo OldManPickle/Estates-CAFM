@@ -4,6 +4,7 @@ export type NavSectionId =
   | 'ppm-schedule'
   | 'reactive'
   | 'callouts'
+  | 'audit-trail'
   | 'my-jobs'
   | 'risk-intelligence'
   | 'contractors'
@@ -78,6 +79,14 @@ export const NAV_SECTIONS: NavSectionDefinition[] = [
     description: 'Contractor Callouts Log & Ongoing Defect Tracking',
     category: 'Operations',
     buttonId: 'view-callouts-btn',
+    accentTone: 'rose',
+  },
+  {
+    id: 'audit-trail',
+    defaultLabel: 'Maintenance & Callout Audit Trail',
+    description: 'Visual problem-asset ranking across PPM logs, Callouts & Reactives',
+    category: 'Compliance & Suppliers',
+    buttonId: 'view-audit-trail-btn',
     accentTone: 'rose',
   },
   {
@@ -177,6 +186,7 @@ export const DEFAULT_MAIN_BAR_IDS: NavSectionId[] = [
 
 export const DEFAULT_DROPDOWN_IDS: NavSectionId[] = [
   'callouts',
+  'audit-trail',
   'my-jobs',
   'risk-intelligence',
   'contractors',
@@ -207,6 +217,7 @@ export function createCompactNavigationLayout(): NavigationLayoutConfig {
     main: ['home', 'table', 'ppm-schedule', 'reactive', 'helpdesk'],
     dropdown: [
       'callouts',
+      'audit-trail',
       'my-jobs',
       'risk-intelligence',
       'contractors',

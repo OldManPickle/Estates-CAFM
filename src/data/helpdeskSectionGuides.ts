@@ -7,6 +7,7 @@ export type HelpdeskSectionId =
   | 'ppm-schedule'
   | 'reactive'
   | 'callouts'
+  | 'audit-trail'
   | 'my-jobs'
   | 'risk-intelligence'
   | 'contractors'
@@ -929,6 +930,139 @@ export const HELPDESK_SECTION_GUIDES: HelpdeskSectionGuide[] = [
             { label: 'Emergency', detail: 'Immediate life safety or critical plant outage', selected: true, tone: 'rose' },
             { label: 'Urgent', detail: 'Same-day / 24-hour SLA response', tone: 'amber' },
             { label: 'Routine', detail: 'Standard scheduled repair window' },
+          ],
+        },
+      },
+    ],
+  },
+
+  // =========================================================================
+  // 6B. MAINTENANCE & CALLOUT AUDIT TRAIL
+  // =========================================================================
+  {
+    id: 'audit-trail',
+    title: 'Maintenance & Callout Audit Trail',
+    shortTitle: 'Maintenance Audit Trail',
+    category: 'Compliance & Suppliers',
+    liveNavTarget: 'audit-trail',
+    tagline: 'Visually rank repeat-fault problem assets across PPM logs, Contractor Callouts, and In-House Reactives.',
+    overview:
+      'Maintenance & Callout Audit Trail aggregates every completed PPM maintenance log, external Contractor Callout, and In-House Reactive Breakdown onto a single visual ledger. Spot which plant items absorb the highest volume of unplanned work, drill into their chronological history, assign persistent Watchlist or Replace Planned review flags with manager notes, and export CSV evidence for CapEx reviews.',
+    whoUsesIt: 'Estates Directors, Facilities Managers, and Asset Lifecycle Planners',
+    keyOutcomes: [
+      'Identify repeat-offender problem assets immediately using transparent 0–100 Problem Scores and stacked hotspot charts',
+      'Compare unplanned fault volume (Callouts + Reactives) against routine PPM maintenance across buildings and systems',
+      'Flag assets for Watchlist, Under Review, or Replace Planned with persistent manager notes and one-click CSV audit exports',
+    ],
+    controls: [
+      {
+        id: 'audit-time-window-and-export',
+        name: 'Time Window Selector & Export CSV Button',
+        kind: 'Segmented Tabs',
+        locationLabel: 'Maintenance & Callout Audit Trail · Header Bar',
+        whatItDoes:
+          'Scopes all Problem Scores, stacked charts, building fault hotspots, and table rows to All Time, Last 30 Days, Last 90 Days, or Last 12 Months, and exports the filtered ranking directly to CSV.',
+        howToUse: [
+          'Select "Last 90 Days" or "Last 12 Months" to focus on recent recurring faults rather than legacy closed issues.',
+          'Review the updated KPI strip showing Assets With Work, Total Work Events, Problem Assets (Score ≥ 40), and Flagged For Review.',
+          'Click "Export CSV" to download a date-stamped audit spreadsheet for estates committee or capital replacement papers.',
+        ],
+        screenshot: {
+          windowPath: 'Estates CAFM / More / Maintenance & Callout Audit Trail',
+          caption: 'Switch the audit time window or download a filtered CSV ranking report.',
+          calloutText: 'Scope the audit window and export filtered problem-asset rankings',
+          rowItems: [
+            { label: 'All Time', kind: 'tab', active: true },
+            { label: 'Last 30 Days', kind: 'tab' },
+            { label: 'Last 90 Days', kind: 'tab', target: true, tone: 'primary' },
+            { label: 'Last 12 Months', kind: 'tab' },
+            { label: 'Export CSV (42)', kind: 'button', tone: 'slate', icon: 'download' },
+          ],
+        },
+      },
+      {
+        id: 'audit-hotspot-chart-and-buildings',
+        name: 'Top 10 Problem Assets Chart & Building Fault Concentration',
+        kind: 'Interactive Matrix',
+        locationLabel: 'Maintenance & Callout Audit Trail · Visual Analytics Row',
+        whatItDoes:
+          'Plots the top 10 highest-work assets in a stacked horizontal bar chart (Crimson = Callouts, Amber = In-House Reactives, Green = PPM Logs) alongside a clickable Building Fault Concentration panel.',
+        howToUse: [
+          'Hover over any bar in the Top 10 chart to inspect its exact Problem Score and Callout / Reactive / PPM split.',
+          'Click any bar to open that asset’s slide-out Audit Timeline & Review Management drawer immediately.',
+          'Click any building row on the right (or any Watchlist / Under Review / Replace card) to cross-filter the entire audit table.',
+        ],
+        screenshot: {
+          windowPath: 'Estates CAFM / Maintenance & Callout Audit Trail · Visual Hotspots',
+          caption: 'Click any hotspot bar or building tile to drill straight into problem plant.',
+          calloutText: 'Interactive hotspot chart + building fault concentration',
+          rowItems: [
+            { label: 'Problem Assets (≥40)', kind: 'button', tone: 'rose', icon: 'alert', target: true },
+            { label: 'Flagged For Review', kind: 'button', tone: 'amber', icon: 'shield' },
+            { label: 'Building Filter: London House', kind: 'button', tone: 'blue', icon: 'building' },
+          ],
+        },
+      },
+      {
+        id: 'audit-filters-and-ranking',
+        name: 'Audit Search, Building/System, Review Status & Rank By Dropdowns',
+        kind: 'Dropdown Menu',
+        locationLabel: 'Maintenance & Callout Audit Trail · Filter Toolbar',
+        whatItDoes:
+          'Filters the ranked ledger by search text, Building, System, Work Type (All Work / Faults Only / Callouts / Reactives / PPM Logs), and Review Flag status, and changes the ranking order.',
+        howToUse: [
+          'Switch "Rank:" between Problem Score (weights emergency/open faults highest), Highest Total Work, Most Faults, or Most Recent Work.',
+          'Click "Faults Only" to hide routine PPM-only assets and focus purely on breakdowns and contractor callouts.',
+          'Tick "Include zero-work assets" if you also want to verify which physical plant items have zero recorded maintenance activity.',
+        ],
+        screenshot: {
+          windowPath: 'Estates CAFM / Maintenance & Callout Audit Trail · Filters',
+          caption: 'Combine search, building/system filters, work-type tabs, and ranking order.',
+          calloutText: 'Switch ranking mode to surface problem assets by score or volume',
+          rowItems: [
+            { label: 'Search asset code, description, note...', kind: 'input', icon: 'search' },
+            { label: 'All Buildings', kind: 'select' },
+            { label: 'All Review Statuses', kind: 'select' },
+            { label: 'Rank: Problem Score', kind: 'select', active: true, target: true, tone: 'primary' },
+          ],
+          dropdownTitle: 'Rank Audited Assets By',
+          dropdownOptions: [
+            { label: 'Problem Score (0–100)', detail: 'Prioritizes repeat, urgent, and unresolved faults', selected: true, tone: 'rose' },
+            { label: 'Highest Total Work', detail: 'Ranks by combined Callouts + Reactives + PPMs', tone: 'amber' },
+            { label: 'Most Faults (Callouts + Reactives)', detail: 'Excludes routine PPMs from ranking order', tone: 'rose' },
+            { label: 'Most Recent Work', detail: 'Shows assets touched most recently at the top', tone: 'blue' },
+          ],
+        },
+      },
+      {
+        id: 'audit-review-flag-and-drawer',
+        name: 'Inline Review Status Dropdown, Timeline Drawer & 1-Click Escalation',
+        kind: 'Dropdown Menu',
+        locationLabel: 'Maintenance & Callout Audit Trail · Table Rows & Slide-Out Drawer',
+        whatItDoes:
+          'Lets managers assign a persistent review status (Watchlist, Under Review, Replace Planned, Resolved) directly from any table row, or open the slide-out Audit Timeline Drawer to log CapEx notes, inspect the chronological work feed, log a callout, or open the Asset Passport.',
+        howToUse: [
+          'Use the inline Review Status dropdown on any row to flag a problem asset in one click—changes sync automatically and log to the Change Log.',
+          'Click "Timeline" (or the asset code) to inspect the Problem Score breakdown, add detailed manager review notes, and read every Callout, Reactive, and PPM entry chronologically.',
+          'Click "Callout" or the Passport icon to escalate a new specialist visit or inspect full asset documentation immediately.',
+        ],
+        screenshot: {
+          windowPath: 'Estates CAFM / Maintenance & Callout Audit Trail · Row Actions',
+          caption: 'Update review status inline or open the unified timeline drawer.',
+          calloutText: 'Flag problem assets for Watchlist, Under Review, or Replace Planned',
+          rowItems: [
+            { label: 'Review: Replace Planned', kind: 'select', active: true, target: true, tone: 'rose' },
+            { label: 'Timeline', kind: 'button', tone: 'slate', icon: 'history' },
+            { label: 'Callout', kind: 'button', tone: 'rose', icon: 'phone' },
+            { label: 'Passport', kind: 'button', tone: 'default', icon: 'external' },
+          ],
+          dropdownTitle: 'Asset Audit Review Status',
+          dropdownOptions: [
+            { label: 'Unflagged', detail: 'Standard monitoring' },
+            { label: 'Watchlist', detail: 'Monitor recurring faults over next 30–90 days', tone: 'amber' },
+            { label: 'Under Review', detail: 'Root-cause engineering investigation active', tone: 'amber' },
+            { label: 'Replace Planned', detail: 'Targeted for capital replacement / overhaul', selected: true, tone: 'rose' },
+            { label: 'Resolved', detail: 'Root cause fixed and verified', tone: 'emerald' },
           ],
         },
       },

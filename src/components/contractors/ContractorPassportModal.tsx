@@ -80,14 +80,16 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
   return (
     <div
       id="contractor-passport-modal-backdrop"
-      className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex justify-end animate-fadeIn"
       role="dialog"
       aria-modal="true"
       aria-labelledby="contractor-passport-title"
     >
       <div
         id="contractor-passport-dialog"
-        className="bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-700 rounded-xl shadow-2xl max-w-3xl w-full max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-150 overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl max-w-2xl w-full h-full flex flex-col animate-drawer-slide-in overflow-hidden"
       >
         {/* Modal Header */}
         <div className="bg-slate-900 text-white px-5 py-4 flex items-center justify-between border-b-2 border-slate-800 shrink-0">

@@ -327,14 +327,18 @@ export const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
   return (
     <div
       id="restore-backup-modal-backdrop"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-xs overscroll-contain"
+      onClick={() => {
+        if (!isRestoring) onClose();
+      }}
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-labelledby="restore-backup-modal-title"
     >
       <div
         id="restore-backup-modal-container"
-        className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden text-slate-900 dark:text-slate-100"
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-2xl h-full flex flex-col overflow-hidden animate-drawer-slide-in text-slate-900 dark:text-slate-100"
       >
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 bg-white dark:bg-slate-900">

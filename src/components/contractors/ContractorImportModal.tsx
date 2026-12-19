@@ -113,15 +113,19 @@ export const ContractorImportModal: React.FC<ContractorImportModalProps> = ({
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs overflow-y-auto animate-fadeIn"
+      onClick={handleResetAndClose}
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn"
       role="dialog"
       aria-modal="true"
       aria-labelledby="import-contractors-modal-title"
     >
-      <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border-2 border-slate-200 dark:border-slate-700 w-full max-w-2xl overflow-hidden my-6">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-3xl h-full flex flex-col overflow-hidden animate-drawer-slide-in"
+      >
         
         {/* Modal Header */}
-        <div className="bg-blue-900 text-white px-6 py-4 flex items-center justify-between border-b-2 border-blue-950">
+        <div className="bg-blue-900 text-white px-6 py-4 flex items-center justify-between border-b-2 border-blue-950 shrink-0">
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-lg bg-blue-800 text-white font-bold shrink-0">
               <UploadCloud className="w-5 h-5" />
@@ -146,7 +150,7 @@ export const ContractorImportModal: React.FC<ContractorImportModalProps> = ({
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 space-y-5 text-xs">
+        <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
 
           {/* Download Template Strip */}
           <div className="bg-slate-50 dark:bg-slate-800/60 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">

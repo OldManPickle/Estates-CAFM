@@ -351,12 +351,16 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
   if (!isOpen || !asset) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/70 dark:bg-slate-950/85 backdrop-blur-xs overflow-y-auto animate-fadeIn">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn"
+    >
       <div 
-        className={`bg-white dark:bg-slate-900 rounded-lg shadow-2xl border-2 border-slate-300 dark:border-slate-700 w-full overflow-hidden flex flex-col transition-all duration-200 ${
+        onClick={(e) => e.stopPropagation()}
+        className={`bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full h-full overflow-hidden flex flex-col animate-drawer-slide-in transition-[max-width] duration-200 ${
           isMaximized 
-            ? 'fixed inset-2 sm:inset-4 max-w-none h-[calc(100vh-1rem)] sm:h-[calc(100vh-2rem)]' 
-            : 'max-w-4xl max-h-[90vh] my-auto'
+            ? 'max-w-none' 
+            : 'max-w-3xl'
         }`}
       >
         

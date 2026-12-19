@@ -31,6 +31,7 @@ import {
   CalendarRange,
   History,
   KeyRound,
+  ClipboardCheck,
   ClipboardList,
   UserCog,
   Sun,
@@ -91,8 +92,8 @@ interface HeaderProps {
   onCloneSelected?: () => void;
   onCompleteSelectedPpms?: () => void;
   selectedCount: number;
-  activeView: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'helpdesk' | 'customize-nav';
-  setActiveView: (view: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'helpdesk' | 'customize-nav') => void;
+  activeView: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'helpdesk' | 'customize-nav';
+  setActiveView: (view: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'helpdesk' | 'customize-nav') => void;
   navigationLayout?: NavigationLayoutConfig;
   lastSaved?: Date;
   saveStatus?: 'saved' | 'saving';
@@ -124,7 +125,7 @@ interface HeaderProps {
   onRetryCloudSync?: () => void;
   isDemoMode?: boolean;
   onExitDemo?: () => void;
-  highlightedTourView?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'my-jobs' | 'data-hub' | 'helpdesk' | 'customize-nav' | 'changelog' | null;
+  highlightedTourView?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'my-jobs' | 'data-hub' | 'helpdesk' | 'customize-nav' | 'changelog' | null;
   onOpenOccupantPortal?: (mode?: 'report' | 'track') => void;
   onOpenEngineerMobile?: () => void;
   onOpenCommandPalette?: () => void;
@@ -326,6 +327,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         );
       case 'callouts':
         return <PhoneCall className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-rose-500'}`} />;
+      case 'audit-trail':
+        return <ClipboardCheck className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-rose-600 dark:text-rose-400'}`} />;
       case 'my-jobs':
         return <ClipboardList className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : activeOrange}`} />;
       case 'risk-intelligence':
@@ -352,6 +355,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
       case 'reactive':
         return 'bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-400';
       case 'callouts':
+      case 'audit-trail':
         return 'bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400';
       case 'risk-intelligence':
         return 'bg-cyan-50 dark:bg-cyan-950/70 text-cyan-700 dark:text-cyan-400';

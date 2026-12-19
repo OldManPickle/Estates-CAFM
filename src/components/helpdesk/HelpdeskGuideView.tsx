@@ -6,6 +6,7 @@ import {
   Building2,
   CalendarRange,
   CheckCircle2,
+  ClipboardCheck,
   ClipboardList,
   Compass,
   Database,
@@ -62,6 +63,8 @@ function renderSectionIcon(id: HelpdeskSectionId, className = 'w-4 h-4 shrink-0'
       return <Wrench className={className} />;
     case 'callouts':
       return <PhoneCall className={className} />;
+    case 'audit-trail':
+      return <ClipboardCheck className={className} />;
     case 'my-jobs':
       return <ClipboardList className={className} />;
     case 'risk-intelligence':

@@ -28,6 +28,13 @@ export interface MaintenanceLogEntry {
   createdAt?: string; // ISO Timestamp
 }
 
+export type AssetAuditReviewStatus =
+  | 'none'
+  | 'watchlist'
+  | 'under_review'
+  | 'replace_planned'
+  | 'resolved';
+
 export interface AssetItem {
   id: string; // Unique identifier or asset code
   assetCode: string;
@@ -58,6 +65,12 @@ export interface AssetItem {
   
   // Historical Maintenance Logs
   maintenanceLogs?: MaintenanceLogEntry[];
+
+  // Maintenance & Callout Audit Trail Review Fields
+  auditReviewStatus?: AssetAuditReviewStatus;
+  auditReviewNote?: string;
+  auditReviewedAt?: string;
+  auditReviewedBy?: string;
   
   updatedAt?: string;
 }

@@ -60,14 +60,18 @@ export const DeletePpmScheduleModal: React.FC<DeletePpmScheduleModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex justify-end animate-fadeIn"
+    >
       <div 
-        className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-lg w-full border border-slate-200 dark:border-slate-700 overflow-hidden transform transition-all animate-in fade-in zoom-in-95 duration-150"
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-slate-900 shadow-2xl max-w-xl w-full h-full border-l border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden animate-drawer-slide-in"
         role="dialog"
         aria-modal="true"
       >
         {/* Header */}
-        <div className="bg-gradient-to-r from-rose-50 via-white to-rose-50/40 dark:from-rose-950/60 dark:via-slate-900 dark:to-rose-950/30 p-5 border-b border-rose-100 dark:border-rose-900/50 flex items-start justify-between">
+        <div className="bg-gradient-to-r from-rose-50 via-white to-rose-50/40 dark:from-rose-950/60 dark:via-slate-900 dark:to-rose-950/30 p-5 border-b border-rose-100 dark:border-rose-900/50 flex items-start justify-between shrink-0">
           <div className="flex items-center gap-3">
             <div className="p-2.5 bg-rose-600 text-white rounded-xl shadow-xs shrink-0">
               <Trash2 className="w-5 h-5 text-white" />
@@ -94,7 +98,7 @@ export const DeletePpmScheduleModal: React.FC<DeletePpmScheduleModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto p-6 space-y-5">
           {/* Warning Banner */}
           <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 rounded-xl p-4 flex items-start gap-3">
             <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />

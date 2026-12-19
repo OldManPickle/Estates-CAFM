@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue, Suspense, useCallback } from 'react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
-import { AssetItem, BackupSectionKey, CompanyMemberRole, CompanyRecord, FilterState, PPMFrequency, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
+import { AssetAuditReviewStatus, AssetItem, BackupSectionKey, CompanyMemberRole, CompanyRecord, FilterState, PPMFrequency, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
 import { 
   loadStoredAssets, 
   saveAssetsToStorage, 
@@ -272,6 +272,7 @@ const ReactiveBreakdownView = lazyWithRetry(() => import('./components/reactive/
 const NavigationCustomizerView = lazyWithRetry(() => import('./components/settings/NavigationCustomizerView').then((m) => ({ default: m.NavigationCustomizerView })));
 const EngineerMobilePage = lazyWithRetry(() => import('./components/reactive/EngineerMobilePage').then((m) => ({ default: m.EngineerMobilePage })));
 const CalloutLogView = lazyWithRetry(() => import('./components/callouts/CalloutLogView').then((m) => ({ default: m.CalloutLogView })));
+const MaintenanceAuditTrailView = lazyWithRetry(() => import('./components/audit/MaintenanceAuditTrailView').then((m) => ({ default: m.MaintenanceAuditTrailView })));
 const PersonalJobTrackerView = lazyWithRetry(() => import('./components/personal-jobs/PersonalJobTrackerView').then((m) => ({ default: m.PersonalJobTrackerView })));
 const ChangeLogView = lazyWithRetry(() => import('./components/changelog/ChangeLogView').then((m) => ({ default: m.ChangeLogView })));
 const DataHubView = lazyWithRetry(() => import('./components/DataHubView').then((m) => ({ default: m.DataHubView })));
@@ -396,6 +397,7 @@ export default function App() {
     | 'contractors'
     | 'reactive'
     | 'callouts'
+    | 'audit-trail'
     | 'my-jobs'
     | 'data-hub'
     | 'changelog'
@@ -1546,6 +1548,7 @@ export default function App() {
         activeView === 'table' ||
         activeView === 'reactive' ||
         activeView === 'callouts' ||
+        activeView === 'audit-trail' ||
         activeView === 'data-hub' ||
         isEngineerMobileOpen ||
         isNewCalloutOpen ||
@@ -1608,6 +1611,7 @@ export default function App() {
       (activeView === 'home' ||
         activeView === 'reactive' ||
         activeView === 'callouts' ||
+        activeView === 'audit-trail' ||
         isEngineerMobileOpen)
   );
 
@@ -3771,6 +3775,50 @@ export default function App() {
       `Asset ${sanitizedAsset.assetCode} Updated`,
       `PPM: ${sanitizedAsset.ppmFrequency} • ${sanitizedAsset.assignedTo || 'Unassigned'} • Tier: ${sanitizedAsset.sfg20Tier}`,
       { assetCode: sanitizedAsset.assetCode, userName: currentIdentity, skipPersistence: isDemoMode }
+    );
+    setSessionChanges((prev) => [logged, ...prev]);
+  };
+
+  // Update Maintenance & Callout Audit Trail Review Flag & Manager Note
+  const handleUpdateAssetAuditReview = (
+    asset: AssetItem,
+    auditReviewStatus: AssetAuditReviewStatus,
+    auditReviewNote: string
+  ) => {
+    if (!requireAuthOrDemo('update problem-asset review flags')) return;
+    const nowIso = new Date().toISOString();
+    const cleanedNote = auditReviewNote.trim().slice(0, 1000);
+    const updatedAsset: AssetItem = {
+      ...asset,
+      auditReviewStatus,
+      auditReviewNote: cleanedNote,
+      auditReviewedAt: nowIso,
+      auditReviewedBy: currentIdentity,
+      updatedAt: nowIso,
+    };
+
+    setAssets((prev) => prev.map((a) => (a.id === updatedAsset.id ? updatedAsset : a)));
+
+    if (!isDemoMode && user) {
+      saveAssetToCloud(updatedAsset, currentIdentity).catch((err) => {
+        console.error('Cloud save audit review error:', err);
+        setCloudSyncStatus('error');
+        setCloudErrorMessage(err instanceof Error ? err.message : String(err));
+      });
+    }
+
+    const statusLabelMap: Record<AssetAuditReviewStatus, string> = {
+      none: 'Unflagged',
+      watchlist: 'Watchlist',
+      under_review: 'Under Review',
+      replace_planned: 'Replace Planned',
+      resolved: 'Resolved',
+    };
+    const logged = recordSessionChange(
+      'update',
+      `Audit Review Flag Updated: ${updatedAsset.assetCode}`,
+      `Status: ${statusLabelMap[auditReviewStatus]}${cleanedNote ? ` • Note: ${cleanedNote}` : ''}`,
+      { assetCode: updatedAsset.assetCode, userName: currentIdentity, skipPersistence: isDemoMode }
     );
     setSessionChanges((prev) => [logged, ...prev]);
   };
@@ -6479,6 +6527,21 @@ export default function App() {
                 setCalloutInitialSubTab('log');
                 setCalloutInitialQrAssetId(null);
               }}
+            />
+          ) : activeView === 'audit-trail' ? (
+            <MaintenanceAuditTrailView
+              key={`audit-trail-${activeCompanyId}`}
+              assets={assets}
+              callouts={linkedCallouts}
+              reactiveJobs={effectiveReactiveJobs}
+              activeCompanyName={activeCompanyDisplayName}
+              onUpdateAssetReview={handleUpdateAssetAuditReview}
+              onLogCalloutForAsset={(asset) => {
+                setPreselectedAssetIdForCallout(asset.id);
+                setIsNewCalloutOpen(true);
+              }}
+              onOpenAssetPassport={handleOpenAssetPassport}
+              onOpenCalloutDetail={handleOpenCalloutDetail}
             />
           ) : activeView === 'contractors' ? (
             <>

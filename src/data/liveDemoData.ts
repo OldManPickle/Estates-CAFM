@@ -820,8 +820,87 @@ export function buildGoodenoughDemoBundle(
   const normalizedCallouts = normalizeCalloutsList(callouts).callouts;
   const normalizedReactiveJobs = normalizeReactiveJobsList(reactiveJobs).jobs;
 
+  // Enrich top repeat-fault assets in the JAM College demo with realistic historical
+  // PPM maintenance logs and initial manager audit review flags so the
+  // Maintenance & Callout Audit Trail immediately highlights actionable hotspots.
+  const faultCountsByAssetId = new Map<string, number>();
+  for (const c of normalizedCallouts) {
+    if (c.assetId) {
+      faultCountsByAssetId.set(c.assetId, (faultCountsByAssetId.get(c.assetId) || 0) + 1);
+    }
+  }
+  for (const j of normalizedReactiveJobs) {
+    if (j.assetId) {
+      faultCountsByAssetId.set(j.assetId, (faultCountsByAssetId.get(j.assetId) || 0) + 1);
+    }
+  }
+  const rankedHotspotIds = Array.from(faultCountsByAssetId.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([id]) => id);
+
+  const demoReviewPresets: Array<{
+    status: 'replace_planned' | 'under_review' | 'watchlist';
+    note: string;
+    reviewer: string;
+  }> = [
+    {
+      status: 'replace_planned',
+      note: 'Recurring fault callouts over the last 90 days — capital replacement proposal queued for Estates Committee.',
+      reviewer: 'Marcus Reid (Estates Manager)',
+    },
+    {
+      status: 'under_review',
+      note: 'Root-cause contractor inspection booked to verify control sensor drift and spares availability.',
+      reviewer: 'Hannah Clarke (Compliance Lead)',
+    },
+    {
+      status: 'watchlist',
+      note: 'Monitoring recurring reactive attendance over next 60 days before escalating to major overhaul.',
+      reviewer: 'Devon Patel (Lead HVAC Engineer)',
+    },
+  ];
+
+  const enrichedAssets = normalizedAssets.map((asset) => {
+    const hotspotRank = rankedHotspotIds.indexOf(asset.id);
+    if (hotspotRank === -1 || hotspotRank > 5) return asset;
+
+    const existingLogs = Array.isArray(asset.maintenanceLogs) ? asset.maintenanceLogs : [];
+    const supplementedLogs =
+      existingLogs.length >= 2
+        ? existingLogs
+        : [
+            ...existingLogs,
+            {
+              id: `demo-ppm-hist-${asset.id}-1`,
+              completedDate: formatOffsetDate(-(28 + hotspotRank * 7)),
+              notes: 'Completed scheduled SFG20 service; minor wear observed on actuation assembly — flagged for monitoring.',
+              performedBy: asset.assignedTo || 'In-House Estates Team',
+              workOrderNumber: `WO-2026-${4020 + hotspotRank}`,
+              conditionFound: hotspotRank < 2 ? 'Follow-up Required' : 'Remediated',
+            },
+            {
+              id: `demo-ppm-hist-${asset.id}-2`,
+              completedDate: formatOffsetDate(-(95 + hotspotRank * 9)),
+              notes: 'Quarterly preventative inspection, safety interlock verification, and calibration test completed.',
+              performedBy: asset.assignedTo || 'In-House Estates Team',
+              workOrderNumber: `WO-2025-${3890 + hotspotRank}`,
+              conditionFound: 'Satisfactory',
+            },
+          ];
+
+    const preset = hotspotRank < demoReviewPresets.length ? demoReviewPresets[hotspotRank] : null;
+    return {
+      ...asset,
+      maintenanceLogs: supplementedLogs,
+      auditReviewStatus: asset.auditReviewStatus || preset?.status,
+      auditReviewNote: asset.auditReviewNote || preset?.note,
+      auditReviewedAt: asset.auditReviewedAt || (preset ? formatOffsetDate(-(3 + hotspotRank * 4)) : undefined),
+      auditReviewedBy: asset.auditReviewedBy || preset?.reviewer,
+    };
+  });
+
   return {
-    assets: normalizedAssets,
+    assets: enrichedAssets,
     contractors,
     callouts: normalizedCallouts,
     reactiveJobs: normalizedReactiveJobs,

@@ -230,7 +230,7 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
   return (
     <div
       id="complete-ppm-modal-overlay"
-      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-5 bg-slate-950/65 backdrop-blur-xs overflow-y-auto"
+      className="fixed inset-0 z-[60] flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !isSubmitting) {
           onClose();
@@ -242,10 +242,10 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="complete-ppm-modal-title"
-        className="w-full max-w-2xl max-h-[92vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl flex flex-col overflow-hidden my-auto text-slate-900 dark:text-slate-100"
+        className="w-full max-w-2xl h-full bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-drawer-slide-in text-slate-900 dark:text-slate-100"
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 bg-slate-50/70 dark:bg-slate-950/50">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 bg-slate-50/70 dark:bg-slate-950/50 shrink-0">
           <div className="flex items-start gap-3 min-w-0">
             <div className="p-2 rounded-lg bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-400 shrink-0">
               <CalendarCheck2 className="w-5 h-5" />
@@ -282,7 +282,7 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
-          <div className="p-5 overflow-y-auto space-y-4">
+          <div className="flex-1 p-5 overflow-y-auto space-y-4">
             {/* Next Due Date Calculation Mode Toggle */}
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div>

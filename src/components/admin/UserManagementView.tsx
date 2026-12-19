@@ -770,15 +770,15 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
       {/* Add User Modal */}
       {isAddModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-fadeIn overscroll-contain"
+          className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn overscroll-contain"
           onClick={handleCloseAddModal}
         >
           <div
-            className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden animate-scaleUp"
+            className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-lg h-full flex flex-col overflow-hidden animate-drawer-slide-in"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
                   Add User to {companyDisplayName}
@@ -799,7 +799,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
             </div>
 
             {/* Modal Form */}
-            <form onSubmit={handleSubmitAddUser} className="p-5 space-y-4 overflow-y-auto">
+            <form onSubmit={handleSubmitAddUser} className="flex-1 p-5 space-y-4 overflow-y-auto">
               {formError && (
                 <div className="flex items-start gap-2 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs font-medium text-rose-800 dark:text-rose-200">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />

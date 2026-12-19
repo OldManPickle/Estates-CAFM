@@ -249,11 +249,17 @@ export const QRStickerModal: React.FC<QRStickerModalProps> = ({
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/75 dark:bg-slate-950/85 backdrop-blur-xs overflow-y-auto animate-fadeIn print:p-0 print:bg-white print:static">
-        <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border-2 border-slate-200 dark:border-slate-700 w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden animate-scaleUp print:border-none print:shadow-none print:max-h-none print:max-w-none print:w-full print:rounded-none print:bg-white">
+      <div
+        onClick={onClose}
+        className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn print:p-0 print:bg-white print:static"
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-4xl h-full flex flex-col overflow-hidden animate-drawer-slide-in print:border-none print:shadow-none print:max-h-none print:max-w-none print:w-full print:h-auto print:rounded-none print:bg-white"
+        >
           {/* Modal Header (Hidden on Print) */}
           <div
-            className="px-5 py-4 flex items-center justify-between gap-3 border-b border-black/15 print:hidden"
+            className="px-5 py-4 flex items-center justify-between gap-3 border-b border-black/15 shrink-0 print:hidden"
             style={
               stickerMode === 'fault_portal' && effectiveBranding
                 ? { backgroundColor: headerBg, color: headerText }
