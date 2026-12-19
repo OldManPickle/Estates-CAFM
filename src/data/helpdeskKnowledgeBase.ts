@@ -156,7 +156,7 @@ export const KNOWLEDGE_BASE_CATEGORIES: KnowledgeBaseCategory[] = [
     id: 'quick-start',
     title: 'Quick Start & Navigation',
     shortTitle: 'Quick Start',
-    description: 'Home dashboard, compact 5-tab bar, Ctrl+K command search, universal slide-over sidebars, and guided tour.',
+    description: 'Home dashboard, compact 5-tab bar, universal slide-over sidebars, and guided tour.',
     iconKey: 'compass',
   },
   {
@@ -251,25 +251,6 @@ export const KNOWLEDGE_BASE_ARTICLES: KnowledgeBaseArticle[] = [
     ],
     targetAction: 'open_customize_nav',
     secondaryAction: 'open_home',
-  },
-  {
-    id: 'qs-command-palette',
-    categoryId: 'quick-start',
-    title: 'Instant Ctrl+K / ⌘K Global Search, Recent Items & Quick Actions',
-    summary:
-      'Search across Assets, Contractor Callouts, In-House Reactives, Contractors, Recently Viewed records, and Manager Quick Actions from any screen in milliseconds.',
-    keywords: ['ctrl+k', 'cmd+k', 'command palette', 'global search', 'recent items', 'quick actions', 'shortcut', 'keyboard'],
-    steps: [
-      'Press Ctrl+K (Windows/Linux) or ⌘K (Mac)—or click the Search… ⌘K button in the top bar—from anywhere in the app.',
-      'Before typing, reopen your Recently Viewed assets, callouts, and contractors or trigger one-click actions such as Filter Overdue Statutory PPMs or Open Maintenance & Callout Audit Trail.',
-      'Type any asset code, building, defect, or contractor name and use the scope tabs (All, Assets, Callouts, Reactives, Contractors, Actions) to narrow results immediately.',
-      'On matching asset rows, click Done PPM or Log Callout inline without even opening the Asset Register first.',
-    ],
-    tips: [
-      'Use ↑ and ↓ arrow keys with Enter to navigate hands-free, and press Esc to dismiss the palette.',
-    ],
-    targetAction: 'open_register',
-    secondaryAction: 'open_audit_trail',
   },
   {
     id: 'qs-slideover-drawers',
@@ -386,7 +367,7 @@ export const KNOWLEDGE_BASE_ARTICLES: KnowledgeBaseArticle[] = [
       'Rank every asset that has had work done across PPM logs, Contractor Callouts, and In-House Reactives using transparent 0–100 Problem Scores, hotspot charts, review flags, and CSV export.',
     keywords: ['audit trail', 'maintenance audit', 'problem asset', 'problem score', 'hotspot', 'watchlist', 'under review', 'replace planned', 'capex', 'csv', 'repeat fault'],
     steps: [
-      'Open More ▾ → Maintenance & Callout Audit Trail (or click Audit Trail on Home, or press Ctrl+K and search "Audit Trail").',
+      'Open More ▾ → Maintenance & Callout Audit Trail (or click Audit Trail directly from Home).',
       'Choose a Time Window (All Time, Last 30 Days, Last 90 Days, or Last 12 Months) and inspect the Top 10 Problem Assets stacked bar chart alongside the Building Fault Concentration panel.',
       'Filter by Building, System, Work Type (All Work, Faults Only, Callouts, Reactives, PPM Logs), or Review Status, and rank by Problem Score, Highest Total Work, Most Faults, or Most Recent Work.',
       'Set persistent review flags (Watchlist, Under Review, Replace Planned, Resolved) directly in the table, click Timeline to open the slide-over Audit Timeline sidebar for manager CapEx notes and 1-click Callout/Passport links, or click Export CSV for committee papers.',
@@ -796,7 +777,7 @@ export function getContextStarterPrompts(activeView?: string): string[] {
     default:
       return [
         'How do I spot repeat-fault problem assets in Maintenance & Callout Audit Trail?',
-        'How do I use Ctrl+K global search and the slide-over inspection sidebars?',
+        'How do the universal slide-over inspection sidebars work across modules?',
         'How do SFG20 compliance tiers and BSRIA risk scores work?',
       ];
   }

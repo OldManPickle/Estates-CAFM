@@ -417,7 +417,7 @@ export const HelpdeskGuideView: React.FC<HelpdeskGuideViewProps> = ({
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search any section, button, dropdown menu, or update (e.g. Audit Trail, Sidebar, Ctrl+K, SFG20, QR, Export)..."
+                      placeholder="Search any section, button, dropdown menu, or update (e.g. Audit Trail, Sidebar, SFG20, QR, Export)..."
                       className="w-full pl-10 pr-9 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-colors"
                     />
                     {searchQuery && (
@@ -476,7 +476,7 @@ export const HelpdeskGuideView: React.FC<HelpdeskGuideViewProps> = ({
                       </p>
                     </div>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <button
                       type="button"
                       onClick={() => handleOpenSection('audit-trail')}
@@ -507,25 +507,6 @@ export const HelpdeskGuideView: React.FC<HelpdeskGuideViewProps> = ({
                         </div>
                         <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
                           Consistent right-hand inspection &amp; edit panels across all modules with Esc stack closing and full-width toggle.
-                        </p>
-                      </div>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                        <span>Read guide</span>
-                        <ArrowRight className="w-3 h-3" />
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleOpenSection('top-bar', 'topbar-global-search')}
-                      className="group text-left p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-white dark:hover:bg-slate-900 transition-colors cursor-pointer flex flex-col justify-between gap-2"
-                    >
-                      <div className="space-y-1">
-                        <div className="text-xs font-semibold text-slate-900 dark:text-white group-hover:text-[#EA580C] dark:group-hover:text-orange-400 transition-colors">
-                          Ctrl+K Global Command Palette
-                        </div>
-                        <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
-                          Search across Assets, Callouts, Reactives, Contractors, Recent Items, and inline Done PPM / Callout actions.
                         </p>
                       </div>
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">

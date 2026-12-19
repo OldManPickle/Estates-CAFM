@@ -264,7 +264,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                 </h1>
 
                 <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
-                  Manage every plant asset, rolling 12-month SFG20 PPM schedule, reactive breakdown dispatch, contractor callout, and Maintenance Audit Trail—with instant Ctrl+K global search and consistent slide-over inspection sidebars across every module.
+                  Manage every plant asset, rolling 12-month SFG20 PPM schedule, reactive breakdown dispatch, contractor callout, and Maintenance Audit Trail—with consistent slide-over inspection sidebars across every module.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -291,8 +291,6 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
 
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400 pt-1">
                   <span>Zero-login interactive sandbox</span>
-                  <span aria-hidden="true">·</span>
-                  <span>Ctrl+K instant command search</span>
                   <span aria-hidden="true">·</span>
                   <span>6-digit PIN engineer mobile access</span>
                   <span aria-hidden="true">·</span>
@@ -545,7 +543,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                       Spot problem plant early, inspect in slide-over sidebars, and export board packs in one click
                     </h3>
                     <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                      Every module opens records in a consistent right-hand slide-over sidebar so managers never lose table context. Rank repeat-fault equipment in the Maintenance &amp; Callout Audit Trail, search everything via Ctrl+K, and export committee-ready CSV, Excel, and PDF packs.
+                      Every module opens records in a consistent right-hand slide-over sidebar so managers never lose table context. Rank repeat-fault equipment in the Maintenance &amp; Callout Audit Trail and export committee-ready CSV, Excel, and PDF packs in one click.
                     </p>
                     <ul className="space-y-2 text-sm text-slate-700 dark:text-slate-300 pt-1">
                       <li className="flex items-start gap-2.5">
@@ -558,7 +556,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                       </li>
                       <li className="flex items-start gap-2.5">
                         <CheckCircle2 className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
-                        <span>Compact 5-tab top navigation, Ctrl+K global command palette, clickable BSRIA heatmaps, and cloud backups</span>
+                        <span>Compact 5-tab customizable navigation, clickable BSRIA heatmaps, and cloud recovery snapshots</span>
                       </li>
                     </ul>
                   </div>
@@ -632,7 +630,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
               Walk through the live JAM College estate right now.
             </h2>
             <p className="text-base text-slate-300 max-w-2xl mx-auto leading-relaxed">
-              Test every module—from Ctrl+K command search, slide-over Asset Passports, and 12-Month PPM Schedules to Reactive Breakdowns, Contractor Callouts, and the Maintenance &amp; Callout Audit Trail—before onboarding your own sites.
+              Test every module—from slide-over Asset Passports and 12-Month PPM Schedules to Reactive Breakdowns, Contractor Callouts, and the Maintenance &amp; Callout Audit Trail—before onboarding your own sites.
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-4 pt-3">

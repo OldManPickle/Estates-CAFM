@@ -56,7 +56,7 @@ const MODULE_SPECS: ModuleSpec[] = [
     whyEasier:
       'Instead of clicking through five modules every morning, sign off overdue plant, inspect open breakdowns, or call a 24/7 contractor straight from Home.',
     capabilities: [
-      'Compact 5-tab top bar with customizable More menu and instant Ctrl+K global search & quick actions',
+      'Compact 5-tab top bar with customizable More menu and unified + Create quick actions',
       'Tabbed “Needs Attention Today” queue with 1-click PPM sign-off and slide-over Asset Passport access',
       'Building-by-building compliance bars that jump straight into filtered register rows',
       'Always-ready 24/7 servicing contacts and rapid shortcuts for Audit Trail, PDF packs, and SOP guides',

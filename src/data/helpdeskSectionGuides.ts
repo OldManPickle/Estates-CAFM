@@ -223,37 +223,6 @@ export const HELPDESK_SECTION_GUIDES: HelpdeskSectionGuide[] = [
         },
       },
       {
-        id: 'topbar-global-search',
-        name: 'Global Search & Command Palette (Ctrl+K / ⌘K)',
-        kind: 'Search & Filter',
-        locationLabel: 'Top Bar · Right Action Cluster (or press Ctrl+K / ⌘K)',
-        whatItDoes:
-          'Instantly searches across every Asset, Contractor Callout, In-House Reactive Job, Contractor, Recently Viewed record, and Manager Quick Action from any screen—with inline Done PPM and Log Callout shortcuts right on matching asset rows.',
-        howToUse: [
-          'Press Ctrl+K (Windows/Linux) or ⌘K (Mac), or click "Search… ⌘K" in the top bar.',
-          'Before typing, reopen Recently Viewed assets/callouts/contractors or trigger one-click actions like Filter Overdue Statutory PPMs.',
-          'Type any asset code, building, fault, or contractor name; use ↑↓ and Enter to jump straight there, or click Done PPM / Callout directly on any asset result.',
-        ],
-        tip: 'Use the scope tabs (All, Assets, Callouts, Reactives, Contractors, Actions) to narrow results immediately.',
-        screenshot: {
-          windowPath: 'Estates CAFM · Global Command Palette (⌘K)',
-          caption: 'Instant cross-module search with Recently Viewed records and 1-click PPM & Callout shortcuts.',
-          calloutText: 'Click Search… ⌘K or press Ctrl+K from any screen',
-          rowItems: [
-            { label: 'Engineer Mobile', kind: 'button', tone: 'teal', icon: 'smartphone' },
-            { label: 'Search… ⌘K', kind: 'input', icon: 'search', target: true },
-            { label: 'Create', kind: 'select', tone: 'primary', icon: 'plus' },
-          ],
-          dropdownTitle: 'Command Palette · Instant Cross-Module Results',
-          dropdownOptions: [
-            { label: 'BLR-LH-01 · Primary Boiler', detail: 'London House · Inline actions: Done PPM · Log Callout', selected: true, tone: 'amber' },
-            { label: 'Filter Overdue Statutory PPMs', detail: 'Jump directly to overdue SFG20 statutory plant', tone: 'rose' },
-            { label: 'Open 24/7 Emergency Contractors', detail: 'Trade-filtered out-of-hours dispatch directory', tone: 'blue' },
-            { label: 'Recently Viewed Assets & Callouts', detail: 'Reopen your last inspected records in one click' },
-          ],
-        },
-      },
-      {
         id: 'topbar-new-asset-and-mobile',
         name: 'Unified + Create Menu & Engineer Mobile Button',
         kind: 'Dropdown Menu',
@@ -271,7 +240,6 @@ export const HELPDESK_SECTION_GUIDES: HelpdeskSectionGuide[] = [
           calloutText: 'Unified + Create dropdown for all core records',
           rowItems: [
             { label: 'Engineer Mobile', kind: 'button', tone: 'teal', icon: 'smartphone' },
-            { label: 'Search… ⌘K', kind: 'input', icon: 'search' },
             { label: 'Create', kind: 'select', tone: 'primary', icon: 'plus', target: true },
             { label: 'Data', kind: 'select', icon: 'database' },
           ],
@@ -586,7 +554,7 @@ export const HELPDESK_SECTION_GUIDES: HelpdeskSectionGuide[] = [
         whatItDoes:
           'Every physical asset row gives one-click access to its right-hand slide-over Asset Passport sidebar, instant PPM completion sign-off (Done), pre-linked Contractor Callout logging (Phone icon), slide-over Edit drawer, and printable QR Sticker.',
         howToUse: [
-          'Click the Asset Code or row to open the full slide-over Asset Passport sidebar (with Maximize toggle and automatic Recently Viewed tracking in ⌘K).',
+          'Click the Asset Code or row to open the full slide-over Asset Passport sidebar (with Maximize toggle).',
           'Click "Done" to record PPM service completion in a slide-over sign-off panel and auto-roll the next due date forward.',
           'Click the rose Phone icon to log a Contractor Callout with this exact asset, building, and servicing contractor pre-filled.',
           'Use Generate QR or Edit to print plant-room labels or update specifications without losing your filtered table.',

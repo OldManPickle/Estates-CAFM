@@ -51,7 +51,7 @@ const WORKFLOW_COMPARISONS: WorkflowComparisonItem[] = [
       'Wait for paginated table postback to render results',
     ],
     estatesSteps: [
-      'Press Ctrl+K from any screen (or click Statutory / Overdue in the filter toolbar)',
+      'Click Statutory or Overdue directly in the filter toolbar',
       'Matching assets filter instantaneously with zero reloads',
       'Click any row to inspect its slide-over Asset Passport without leaving the register',
     ],
@@ -117,7 +117,7 @@ const WORKFLOW_COMPARISONS: WorkflowComparisonItem[] = [
       'Chase separate notes to record Watchlist or CapEx replacement decisions',
     ],
     estatesSteps: [
-      'Open Maintenance & Callout Audit Trail from More ▾ or Ctrl+K',
+      'Open Maintenance & Callout Audit Trail from Home or the More ▾ menu',
       'Review ranked 0–100 Problem Scores and the Top 10 stacked hotspot chart immediately',
       'Flag Watchlist / Replace Planned inline, inspect the slide-over timeline, and export CSV',
     ],

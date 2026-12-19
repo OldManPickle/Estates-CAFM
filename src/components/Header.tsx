@@ -128,11 +128,9 @@ interface HeaderProps {
   highlightedTourView?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'my-jobs' | 'data-hub' | 'helpdesk' | 'customize-nav' | 'changelog' | null;
   onOpenOccupantPortal?: (mode?: 'report' | 'track') => void;
   onOpenEngineerMobile?: () => void;
-  onOpenCommandPalette?: () => void;
   onOpenNewCallout?: () => void;
   onOpenNewPersonalJob?: () => void;
   onOpenEmergencyDirectory?: () => void;
-  recentItemsCount?: number;
 }
 
 export const Header: React.FC<HeaderProps> = React.memo(({
@@ -196,11 +194,9 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   highlightedTourView = null,
   onOpenOccupantPortal,
   onOpenEngineerMobile,
-  onOpenCommandPalette,
   onOpenNewCallout,
   onOpenNewPersonalJob,
   onOpenEmergencyDirectory,
-  recentItemsCount = 0,
 }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCompanySwitcherOpen, setIsCompanySwitcherOpen] = useState(false);
@@ -957,33 +953,6 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 <Smartphone className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
                 <span className="hidden xl:inline">Engineer Mobile</span>
                 <span className="xl:hidden">Mobile</span>
-              </button>
-            )}
-
-            {/* Instant Global Search & Command Palette Trigger (Ctrl+K / ⌘K) */}
-            {onOpenCommandPalette && (
-              <button
-                id="header-global-search-btn"
-                type="button"
-                onClick={() => {
-                  setIsMoreMenuOpen(false);
-                  setIsDropdownOpen(false);
-                  setIsCompanySwitcherOpen(false);
-                  setIsQuickCreateOpen(false);
-                  onOpenCommandPalette();
-                }}
-                className="inline-flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                title={
-                  recentItemsCount > 0
-                    ? `Search Assets, PPMs, Callouts, Reactives & ${recentItemsCount} recent items (Ctrl+K)`
-                    : 'Search Assets, PPMs, Callouts, Reactives & Contractors (Ctrl+K)'
-                }
-              >
-                <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-400 shrink-0" />
-                <span className="hidden xl:inline text-slate-500 dark:text-slate-400">Search…</span>
-                <kbd className="font-mono text-[10px] font-semibold px-1.5 py-0.2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
-                  ⌘K
-                </kbd>
               </button>
             )}
 
