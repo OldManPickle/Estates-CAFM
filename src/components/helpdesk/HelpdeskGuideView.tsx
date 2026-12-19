@@ -417,7 +417,7 @@ export const HelpdeskGuideView: React.FC<HelpdeskGuideViewProps> = ({
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search any section, button, dropdown menu, or task (e.g. QR, SFG20, PO, PIN, Export)..."
+                      placeholder="Search any section, button, dropdown menu, or update (e.g. Audit Trail, Sidebar, Ctrl+K, SFG20, QR, Export)..."
                       className="w-full pl-10 pr-9 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-900 transition-colors"
                     />
                     {searchQuery && (
@@ -459,6 +459,102 @@ export const HelpdeskGuideView: React.FC<HelpdeskGuideViewProps> = ({
                   })}
                 </div>
               </header>
+
+              {/* Recent Platform Updates Quick-Jump Strip */}
+              {!normalizedQuery && selectedCategory === 'All' && (
+                <section
+                  aria-label="Recent platform updates"
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3.5"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div>
+                      <h2 className="text-xs font-semibold uppercase tracking-wider text-[#EA580C] dark:text-orange-400">
+                        Recent Platform Updates
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Jump straight to annotated guides for the newest workflow upgrades across Estates CAFM.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenSection('audit-trail')}
+                      className="group text-left p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-white dark:hover:bg-slate-900 transition-colors cursor-pointer flex flex-col justify-between gap-2"
+                    >
+                      <div className="space-y-1">
+                        <div className="text-xs font-semibold text-slate-900 dark:text-white group-hover:text-[#EA580C] dark:group-hover:text-orange-400 transition-colors">
+                          Maintenance &amp; Callout Audit Trail
+                        </div>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
+                          Rank repeat-fault problem plant across PPMs, Callouts &amp; Reactives with 0–100 scores, flags, and CSV export.
+                        </p>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                        <span>Read guide</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleOpenSection('top-bar', 'topbar-slideover-shell')}
+                      className="group text-left p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-white dark:hover:bg-slate-900 transition-colors cursor-pointer flex flex-col justify-between gap-2"
+                    >
+                      <div className="space-y-1">
+                        <div className="text-xs font-semibold text-slate-900 dark:text-white group-hover:text-[#EA580C] dark:group-hover:text-orange-400 transition-colors">
+                          Universal Slide-Over Sidebars
+                        </div>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
+                          Consistent right-hand inspection &amp; edit panels across all modules with Esc stack closing and full-width toggle.
+                        </p>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                        <span>Read guide</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleOpenSection('top-bar', 'topbar-global-search')}
+                      className="group text-left p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-white dark:hover:bg-slate-900 transition-colors cursor-pointer flex flex-col justify-between gap-2"
+                    >
+                      <div className="space-y-1">
+                        <div className="text-xs font-semibold text-slate-900 dark:text-white group-hover:text-[#EA580C] dark:group-hover:text-orange-400 transition-colors">
+                          Ctrl+K Global Command Palette
+                        </div>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
+                          Search across Assets, Callouts, Reactives, Contractors, Recent Items, and inline Done PPM / Callout actions.
+                        </p>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                        <span>Read guide</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleOpenSection('top-bar', 'topbar-more-menu')}
+                      className="group text-left p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-white dark:hover:bg-slate-900 transition-colors cursor-pointer flex flex-col justify-between gap-2"
+                    >
+                      <div className="space-y-1">
+                        <div className="text-xs font-semibold text-slate-900 dark:text-white group-hover:text-[#EA580C] dark:group-hover:text-orange-400 transition-colors">
+                          Compact 5-Tab Bar &amp; + Create
+                        </div>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
+                          Streamlined 5-tab default navigation, grouped More menu, unified + Create button, and drag-and-drop customizer.
+                        </p>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                        <span>Read guide</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </span>
+                    </button>
+                  </div>
+                </section>
+              )}
 
               {/* Direct Control Matches When Searching */}
               {normalizedQuery && matchingControlResults.length > 0 && (

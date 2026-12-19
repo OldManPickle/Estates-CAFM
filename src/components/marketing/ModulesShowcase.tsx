@@ -3,6 +3,7 @@ import {
   ArrowRight,
   CheckCircle2,
   ClipboardList,
+  ClipboardCheck,
   CalendarClock,
   ShieldCheck,
   Users,
@@ -13,6 +14,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { GoodenoughDemoBundle } from '../../data/liveDemoData';
+import { buildMaintenanceAuditSummaries } from '../../utils/maintenanceAuditTrail';
 
 type DemoTargetView =
   | 'home'
@@ -22,6 +24,7 @@ type DemoTargetView =
   | 'contractors'
   | 'reactive'
   | 'callouts'
+  | 'audit-trail'
   | 'my-jobs'
   | 'changelog';
 
@@ -53,10 +56,10 @@ const MODULE_SPECS: ModuleSpec[] = [
     whyEasier:
       'Instead of clicking through five modules every morning, sign off overdue plant, inspect open breakdowns, or call a 24/7 contractor straight from Home.',
     capabilities: [
-      '4 executive KPI tiles (Statutory Compliance %, Overdue PPMs, Active Callouts, My Open Jobs)',
-      'Tabbed “Needs Attention Today” queue with 1-click PPM sign-off and direct Asset Passport access',
+      'Compact 5-tab top bar with customizable More menu and instant Ctrl+K global search & quick actions',
+      'Tabbed “Needs Attention Today” queue with 1-click PPM sign-off and slide-over Asset Passport access',
       'Building-by-building compliance bars that jump straight into filtered register rows',
-      'Always-ready 24/7 servicing contacts and rapid shortcuts for PDF audit packs and SOP guides',
+      'Always-ready 24/7 servicing contacts and rapid shortcuts for Audit Trail, PDF packs, and SOP guides',
     ],
     ctaLabel: 'Open Home Overview in Live Demo',
     icon: LayoutDashboard,
@@ -65,16 +68,16 @@ const MODULE_SPECS: ModuleSpec[] = [
     id: 'table',
     number: '02',
     shortLabel: 'Asset Register',
-    title: '02. Asset Register, QR Passports & Bulk Tools',
+    title: '02. Asset Register, Slide-Over Passports & Bulk Tools',
     summary:
       'Replace fragile spreadsheets with one searchable, multi-building plant register carrying SFG20 compliance tiers, BSRIA risk scores, manufacturer data, and full maintenance history.',
     whyEasier:
-      'Filter across 6 dimensions in one bar, clone identical equipment in seconds, batch-edit rows together, and generate printable plant-room QR stickers without add-on modules.',
+      'Filter across 6 dimensions in one bar, inspect or edit any asset inside a consistent right-hand slide-over sidebar without losing your table view, and batch-edit or clone equipment in seconds.',
     capabilities: [
       'Instant multi-facet filtering by building, system, SFG20 tier, BSRIA risk, contractor, or overdue status',
-      'One-click Asset Passports with single-asset PDF export and printable A4 QR sticker sheets',
-      'Create, clone, and batch-edit multiple plant assets or import existing spreadsheets',
-      'Direct PPM sign-off from the table plus filtered Excel, CSV, and PDF audit exports',
+      'Universal right-hand slide-over Asset Passports with expand-to-full-width toggle and printable A4 QR stickers',
+      'Inline Done PPM and Log Callout row shortcuts plus bulk edit, clone, and smart spreadsheet import',
+      'Consistent side-panel inspection across Assets, Contractors, PPMs, Reactives, and Callouts',
     ],
     ctaLabel: 'Open Asset Register in Live Demo',
     icon: ClipboardList,
@@ -170,14 +173,32 @@ const MODULE_SPECS: ModuleSpec[] = [
     icon: PhoneCall,
   },
   {
-    id: 'my-jobs',
+    id: 'audit-trail',
     number: '08',
+    shortLabel: 'Audit Trail',
+    title: '08. Maintenance & Callout Audit Trail (Problem Asset Radar)',
+    summary:
+      'Unite every PPM service log, Contractor Callout, and In-House Reactive Breakdown on one visual ledger that automatically ranks repeat-fault problem plant from 0 to 100.',
+    whyEasier:
+      'Spot failing boilers, lifts, or chillers in seconds via a stacked hotspot chart, flag assets for Watchlist or Replace Planned inline, inspect the full timeline in a slide-over sidebar, and export CSV evidence for CapEx reviews.',
+    capabilities: [
+      'Aggregates PPM logs, Contractor Callouts, and In-House Reactives into transparent 0–100 Problem Scores',
+      'Interactive Top 10 Problem Assets stacked hotspot chart and clickable Building Fault Concentration panel',
+      'Inline Watchlist, Under Review, and Replace Planned status flags with persistent manager notes',
+      'Slide-over Audit Timeline sidebar with 1-click Callout escalation, Asset Passport link, and CSV export',
+    ],
+    ctaLabel: 'Open Maintenance Audit Trail in Live Demo',
+    icon: ClipboardCheck,
+  },
+  {
+    id: 'my-jobs',
+    number: '09',
     shortLabel: 'My Jobs',
-    title: '08. My Jobs 4-Stage Visual Kanban Board',
+    title: '09. My Jobs 4-Stage Visual Kanban Board',
     summary:
       'Give every estates engineer and manager a calm, visual 4-stage Kanban board to create, run, and complete daily tasks without drowning in tables.',
     whyEasier:
-      'Move tasks smoothly across Aware → Started → Ongoing → Completed with one-click stage controls, linked plant passports, and automatic completion timestamps.',
+      'Move tasks smoothly across Aware → Started → Ongoing → Completed with one-click stage controls, linked slide-over plant passports, and automatic completion timestamps.',
     capabilities: [
       'Clean 4-column workflow board (Aware, Started, Ongoing, Completed) built for daily execution',
       'Link tasks directly to JAM College buildings and plant assets for one-click passport inspection',
@@ -189,15 +210,15 @@ const MODULE_SPECS: ModuleSpec[] = [
   },
   {
     id: 'changelog',
-    number: '09',
-    shortLabel: 'Audit & Standards',
-    title: '09. Audit Change Log, Standards & Cloud Governance',
+    number: '10',
+    shortLabel: 'Governance & Logs',
+    title: '10. Audit Change Log, Standards & Cloud Governance',
     summary:
       'Maintain complete statutory accountability with an immutable company-scoped Change Log, built-in SFG20 & BSRIA guides, team SOPs, and cloud backup snapshots.',
     whyEasier:
-      'Every edit, PPM sign-off, and callout dispatch is logged automatically with user attribution and timestamps—no manual audit spreadsheets required.',
+      'Every edit, PPM sign-off, audit flag, and callout dispatch is logged automatically with user attribution and timestamps—no manual audit spreadsheets required.',
     capabilities: [
-      'Real-time timestamped Change Log capturing creations, edits, PPM completions, and exports',
+      'Real-time timestamped Change Log capturing creations, edits, PPM completions, review flags, and exports',
       'Built-in SFG20 & BSRIA Risk Standards guide plus interactive Estates SOP user handbook',
       'Company-isolated workspaces with Admin, Manager, Engineer & Standard roles plus 6-digit staff PINs',
       'Point-in-time cloud backup snapshots with section-level or full-estate recovery',
@@ -284,6 +305,16 @@ export const ModulesShowcase: React.FC<ModulesShowcaseProps> = ({
     const reactiveOngoing = demoBundle.reactiveJobs.filter((j) => j.status === 'ongoing');
     const reactiveCompleted = demoBundle.reactiveJobs.filter((j) => j.status === 'completed');
 
+    const auditSummaries = buildMaintenanceAuditSummaries({
+      assets: demoBundle.assets,
+      callouts: demoBundle.callouts,
+      reactiveJobs: demoBundle.reactiveJobs,
+      timeWindow: 'all',
+    });
+    const auditProblemAssetsCount = auditSummaries.filter((s) => s.problemScore >= 40).length;
+    const auditTotalEvents = auditSummaries.reduce((sum, s) => sum + s.totalWorkCount, 0);
+    const auditTopHotspots = auditSummaries.slice(0, 4);
+
     return {
       physicalAssets,
       statutoryCount,
@@ -301,6 +332,10 @@ export const ModulesShowcase: React.FC<ModulesShowcaseProps> = ({
       reactiveReported,
       reactiveOngoing,
       reactiveCompleted,
+      auditSummariesCount: auditSummaries.length,
+      auditProblemAssetsCount,
+      auditTotalEvents,
+      auditTopHotspots,
     };
   }, [demoBundle]);
 
@@ -736,6 +771,98 @@ export const ModulesShowcase: React.FC<ModulesShowcaseProps> = ({
           </div>
         );
 
+      case 'audit-trail': {
+        const maxWork = Math.max(
+          1,
+          ...stats.auditTopHotspots.map((s) => s.totalWorkCount)
+        );
+        return (
+          <div className="space-y-5">
+            <div className="grid grid-cols-3 gap-3">
+              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+                <div className="text-xs text-slate-500 dark:text-slate-400">Assets Audited</div>
+                <div className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-1">
+                  {stats.auditSummariesCount}
+                </div>
+              </div>
+              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+                <div className="text-xs text-slate-500 dark:text-slate-400">Problem Plant</div>
+                <div className="text-2xl font-bold font-mono tabular-nums text-rose-700 dark:text-rose-400 mt-1">
+                  {stats.auditProblemAssetsCount}
+                </div>
+              </div>
+              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+                <div className="text-xs text-slate-500 dark:text-slate-400">Total Events</div>
+                <div className="text-2xl font-bold font-mono tabular-nums text-[#EA580C] dark:text-orange-400 mt-1">
+                  {stats.auditTotalEvents}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                  Top Ranked Problem Assets (PPM + Callouts + Reactives)
+                </span>
+                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                  Score / 100
+                </span>
+              </div>
+              {stats.auditTopHotspots.map((item) => {
+                const calloutPct = Math.round((item.calloutCount / maxWork) * 100);
+                const reactivePct = Math.round((item.reactiveCount / maxWork) * 100);
+                const ppmPct = Math.round((item.ppmLogCount / maxWork) * 100);
+                return (
+                  <div
+                    key={item.asset.id}
+                    className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-mono text-xs font-bold text-slate-900 dark:text-white mr-2">
+                          {item.asset.assetCode}
+                        </span>
+                        <span className="text-xs text-slate-700 dark:text-slate-300 truncate">
+                          {item.asset.assetDescription}
+                        </span>
+                      </div>
+                      <span
+                        className={`font-mono text-xs font-bold tabular-nums shrink-0 ${
+                          item.problemScore >= 65
+                            ? 'text-rose-700 dark:text-rose-400'
+                            : item.problemScore >= 40
+                            ? 'text-amber-700 dark:text-amber-400'
+                            : 'text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        {item.problemScore} · {item.severityBand}
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
+                      {calloutPct > 0 && (
+                        <div className="h-full bg-rose-600" style={{ width: `${calloutPct}%` }} />
+                      )}
+                      {reactivePct > 0 && (
+                        <div className="h-full bg-amber-500" style={{ width: `${reactivePct}%` }} />
+                      )}
+                      {ppmPct > 0 && (
+                        <div className="h-full bg-emerald-600" style={{ width: `${ppmPct}%` }} />
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                      <span>{item.asset.building}</span>
+                      <span>
+                        {item.calloutCount} callouts · {item.reactiveCount} reactives · {item.ppmLogCount} PPM
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      }
+
       case 'changelog': {
         const recentLogs = demoBundle.changeLogs.slice(0, 4);
         return (
@@ -785,13 +912,13 @@ export const ModulesShowcase: React.FC<ModulesShowcaseProps> = ({
         {/* Heading */}
         <div className="max-w-3xl space-y-3">
           <p className="text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
-            Complete Platform · All 9 JAM College Sections
+            Complete Platform · All 10 JAM College Sections
           </p>
           <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
             Everything your estates team runs daily—from one calm vantage point.
           </h2>
           <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-            Preview all 9 modules below using real JAM College assets, schedules, reactive breakdowns, callouts, jobs, and audit logs—then click any section to launch the interactive Guided Walkthrough right there.
+            Preview all 10 modules below using real JAM College assets, schedules, reactive breakdowns, callouts, problem-asset audit rankings, jobs, and governance logs—then click any section to launch the interactive Guided Walkthrough right there.
           </p>
         </div>
 
@@ -891,8 +1018,8 @@ export const ModulesShowcase: React.FC<ModulesShowcaseProps> = ({
           </div>
         </div>
 
-        {/* All Modules Quick Index Grid (Balanced 3x3 for 9 Modules) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
+        {/* All Modules Quick Index Grid (Balanced 2x5 for 10 Modules) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 pt-2">
           {MODULE_SPECS.map((mod) => {
             const isSelected = mod.id === activeId;
             return (
@@ -900,7 +1027,7 @@ export const ModulesShowcase: React.FC<ModulesShowcaseProps> = ({
                 key={mod.id}
                 type="button"
                 onClick={() => setActiveId(mod.id)}
-                className={`text-left p-5 rounded-xl border transition-colors cursor-pointer space-y-2 ${
+                className={`text-left p-4 rounded-xl border transition-colors cursor-pointer space-y-2 ${
                   isSelected
                     ? 'border-[#0F172A] dark:border-orange-500 bg-white dark:bg-slate-900'
                     : 'border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/50 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-white dark:hover:bg-slate-900'

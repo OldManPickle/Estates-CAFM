@@ -4,6 +4,7 @@ import { STANDARD_ASSET_SYSTEMS, toNaturalLanguageSystem, getSystemCoverage, isU
 import { SFG20_CODES, getSFG20Meaning, getSFG20Code, inferSFG20Frequency } from '../utils/sfg20Codes';
 import { calculateDefaultNextDueDate } from '../utils/dateUtils';
 import { ConfirmationDialog } from './ConfirmationDialog';
+import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import { 
   X, 
   Calendar, 
@@ -340,22 +341,15 @@ export const AssetCreationWindowModal: React.FC<AssetCreationWindowModalProps> =
   if (!isOpen) return null;
 
   return (
-    <div 
-      id="new-asset-window-overlay"
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="new-asset-window-title"
-    >
-      <div 
-        id="new-asset-window"
-        onClick={(e) => e.stopPropagation()}
-        className={`bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full h-full overflow-hidden flex flex-col animate-drawer-slide-in transition-[max-width] duration-200 ${
-          isMaximized 
-            ? 'max-w-none' 
-            : 'max-w-3xl'
-        }`}
+    <>
+      <SlideOverDrawer
+        id="new-asset-window-overlay"
+        panelId="new-asset-window"
+        size="3xl"
+        isMaximized={isMaximized}
+        closeOnEscape={!pendingConfirmation}
+        ariaLabelledBy="new-asset-window-title"
+        onClose={onClose}
       >
         
         {/* Window Title Bar - Bold CAFM Header */}
@@ -1230,7 +1224,7 @@ export const AssetCreationWindowModal: React.FC<AssetCreationWindowModalProps> =
 
         </form>
 
-      </div>
+      </SlideOverDrawer>
 
       {/* Reusable Confirmation Dialog for Asset Registration */}
       <ConfirmationDialog<AssetItem>
@@ -1246,6 +1240,6 @@ export const AssetCreationWindowModal: React.FC<AssetCreationWindowModalProps> =
         confirmLabel="Confirm & Register into Database"
         cancelLabel="Review & Edit"
       />
-    </div>
+    </>
   );
 };

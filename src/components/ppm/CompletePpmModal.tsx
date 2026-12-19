@@ -23,6 +23,7 @@ import {
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { AssignedTeamBadge } from './AssignedTeamBadge';
 import { JobStatusStepper } from '../shared/JobStatusStepper';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 
 interface CompletePpmModalProps {
   target: PpmCompletionTarget | null;
@@ -228,22 +229,18 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
   const selectedCount = selectedIds.size;
 
   return (
-    <div
+    <SlideOverDrawer
       id="complete-ppm-modal-overlay"
-      className="fixed inset-0 z-[60] flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !isSubmitting) {
-          onClose();
-        }
-      }}
+      panelId="complete-ppm-modal-card"
+      size="2xl"
+      zIndexClass="z-[60]"
+      closeOnBackdropClick={!isSubmitting}
+      closeOnEscape={!isSubmitting}
+      lockBodyScroll={false}
+      ariaLabelledBy="complete-ppm-modal-title"
+      panelClassName="text-slate-900 dark:text-slate-100"
+      onClose={onClose}
     >
-      <div
-        id="complete-ppm-modal-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="complete-ppm-modal-title"
-        className="w-full max-w-2xl h-full bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-drawer-slide-in text-slate-900 dark:text-slate-100"
-      >
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 bg-slate-50/70 dark:bg-slate-950/50 shrink-0">
           <div className="flex items-start gap-3 min-w-0">
@@ -699,7 +696,6 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
             </div>
           </div>
         </form>
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 };

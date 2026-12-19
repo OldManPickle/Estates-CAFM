@@ -6,6 +6,7 @@ import { ConfirmationDialog } from './ConfirmationDialog';
 import { findMatchingContractor, doesAssetMatchContractor } from '../utils/storage';
 import { getCalloutsForAsset } from '../utils/calloutAssetLink';
 import { isInHouseCallout } from '../utils/calloutStorage';
+import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import { 
   X, 
   Calendar, 
@@ -351,17 +352,13 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
   if (!isOpen || !asset) return null;
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn"
-    >
-      <div 
-        onClick={(e) => e.stopPropagation()}
-        className={`bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full h-full overflow-hidden flex flex-col animate-drawer-slide-in transition-[max-width] duration-200 ${
-          isMaximized 
-            ? 'max-w-none' 
-            : 'max-w-3xl'
-        }`}
+    <>
+      <SlideOverDrawer
+        size="3xl"
+        isMaximized={isMaximized}
+        closeOnEscape={!isConfirmModalOpen}
+        ariaLabel={`Edit Asset ${formData.assetCode || ''}`}
+        onClose={onClose}
       >
         
         {/* Window Title Bar - Bold CAFM Header */}
@@ -1987,7 +1984,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
 
         </form>
 
-      </div>
+      </SlideOverDrawer>
 
       {/* Reusable Confirmation Dialog with Before/After Diff */}
       <ConfirmationDialog<AssetItem>
@@ -2006,7 +2003,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
         confirmLabel="YES, Apply Changes"
         cancelLabel="NO, Return to Editing"
       />
-    </div>
+    </>
   );
 };
 

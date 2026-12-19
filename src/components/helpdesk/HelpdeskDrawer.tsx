@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import {
   BookOpen,
   Clock,
@@ -14,6 +14,7 @@ import { HelpdeskController } from '../../hooks/useHelpdesk';
 import { getCategoryById, getViewFriendlyName } from '../../data/helpdeskKnowledgeBase';
 import { HelpdeskChatPanel } from './HelpdeskChatPanel';
 import { HelpdeskKnowledgeBase } from './HelpdeskKnowledgeBase';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 
 interface HelpdeskDrawerProps {
   helpdesk: HelpdeskController;
@@ -41,18 +42,6 @@ export const HelpdeskDrawer: React.FC<HelpdeskDrawerProps> = ({
   onExecuteAction,
   onOpenFullHelpdesk,
 }) => {
-  // Close on Escape when drawer is open
-  useEffect(() => {
-    if (!helpdesk.isDrawerOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        helpdesk.closeDrawer();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [helpdesk]);
-
   // Hide floating launcher when already on the dedicated full Helpdesk tab
   const showLauncher = activeView !== 'helpdesk' && !helpdesk.isDrawerOpen;
   const viewLabel = getViewFriendlyName(activeView);
@@ -74,23 +63,15 @@ export const HelpdeskDrawer: React.FC<HelpdeskDrawerProps> = ({
       )}
 
       {/* Slide-over Floating Drawer */}
-      {helpdesk.isDrawerOpen && (
-        <div
-          className="no-print fixed inset-0 z-50 flex justify-end"
-          role="dialog"
-          aria-modal="true"
-          aria-label="AI Helpdesk & Knowledge Base"
-        >
-          {/* Subtle backdrop */}
-          <div
-            className="fixed inset-0 bg-slate-950/30 dark:bg-slate-950/60 backdrop-blur-[1px]"
-            onClick={helpdesk.closeDrawer}
-          />
-
-          {/* Drawer surface */}
-          <aside className="relative z-10 w-full sm:w-[440px] max-w-full h-full bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col">
+      <SlideOverDrawer
+        isOpen={helpdesk.isDrawerOpen}
+        onClose={helpdesk.closeDrawer}
+        size="sm"
+        ariaLabel="AI Helpdesk & Knowledge Base"
+        backdropClassName="no-print bg-slate-950/30 dark:bg-slate-950/60"
+      >
             {/* Top Bar */}
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <HelpCircle className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0" />
@@ -289,9 +270,7 @@ export const HelpdeskDrawer: React.FC<HelpdeskDrawerProps> = ({
                 </div>
               )}
             </div>
-          </aside>
-        </div>
-      )}
+      </SlideOverDrawer>
     </>
   );
 };

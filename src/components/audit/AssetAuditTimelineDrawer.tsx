@@ -19,6 +19,7 @@ import {
   formatDurationCompact,
   formatShortUkDate,
 } from '../../utils/maintenanceAuditTrail';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 
 interface AssetAuditTimelineDrawerProps {
   summary: AssetAuditSummary | null;
@@ -78,17 +79,6 @@ export const AssetAuditTimelineDrawer: React.FC<AssetAuditTimelineDrawerProps> =
     setJustSaved(false);
   }, [summary?.asset.id, summary?.reviewStatus, summary?.reviewNote]);
 
-  useEffect(() => {
-    if (!summary) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [summary, onClose]);
-
   const filteredTimeline = useMemo(() => {
     if (!summary) return [];
     if (timelineFilter === 'all') return summary.timeline;
@@ -110,19 +100,13 @@ export const AssetAuditTimelineDrawer: React.FC<AssetAuditTimelineDrawerProps> =
   };
 
   return (
-    <div
+    <SlideOverDrawer
       id="audit-asset-drawer-backdrop"
-      className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex justify-end animate-fadeIn"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Maintenance Audit Trail for ${asset.assetCode}`}
-      onClick={onClose}
+      panelId="audit-asset-drawer-panel"
+      size="2xl"
+      ariaLabel={`Maintenance Audit Trail for ${asset.assetCode}`}
+      onClose={onClose}
     >
-      <div
-        id="audit-asset-drawer-panel"
-        className="w-full max-w-2xl bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 h-full flex flex-col shadow-2xl overflow-hidden animate-drawer-slide-in"
-        onClick={(e) => e.stopPropagation()}
-      >
         {/* Top Header */}
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4 bg-slate-50/70 dark:bg-slate-950/60">
           <div className="min-w-0">
@@ -505,7 +489,6 @@ export const AssetAuditTimelineDrawer: React.FC<AssetAuditTimelineDrawerProps> =
             )}
           </div>
         </div>
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 };

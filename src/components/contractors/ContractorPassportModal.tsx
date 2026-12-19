@@ -22,6 +22,7 @@ import {
 import { ContractorSupplier, AssetItem } from '../../types';
 import { doesAssetMatchContractor } from '../../utils/storage';
 import { isAssetPpmDueOrOverdue, isAssetPpmOverdue } from '../../utils/ppmCompletion';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 
 interface ContractorPassportModalProps {
   isOpen: boolean;
@@ -78,19 +79,13 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
   }
 
   return (
-    <div
+    <SlideOverDrawer
       id="contractor-passport-modal-backdrop"
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex justify-end animate-fadeIn"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="contractor-passport-title"
+      panelId="contractor-passport-dialog"
+      size="2xl"
+      ariaLabelledBy="contractor-passport-title"
+      onClose={onClose}
     >
-      <div
-        id="contractor-passport-dialog"
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl max-w-2xl w-full h-full flex flex-col animate-drawer-slide-in overflow-hidden"
-      >
         {/* Modal Header */}
         <div className="bg-slate-900 text-white px-5 py-4 flex items-center justify-between border-b-2 border-slate-800 shrink-0">
           <div className="flex items-center gap-3">
@@ -480,7 +475,6 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 };

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import {
   Cloud,
   CheckCircle2,
@@ -700,18 +701,14 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   );
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex justify-end animate-fadeIn"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="cloud-sync-modal-title"
+    <SlideOverDrawer
+      panelId="cloud-sync-modal"
+      size="4xl"
+      closeOnEscape={!isPurgeModalOpen && !restoreConfirmSnapshot}
+      ariaLabelledBy="cloud-sync-modal-title"
+      panelClassName="text-slate-900 dark:text-slate-100"
+      onClose={onClose}
     >
-      <div
-        id="cloud-sync-modal"
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl max-w-4xl w-full h-full flex flex-col overflow-hidden animate-drawer-slide-in text-slate-900 dark:text-slate-100"
-      >
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 bg-white dark:bg-slate-900">
           <div className="flex items-center gap-3 min-w-0">
@@ -1672,7 +1669,6 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
             </div>
           </div>
         )}
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 };

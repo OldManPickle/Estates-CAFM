@@ -19,6 +19,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { AssetItem, CompanyMemberRole, ManagedTeamMember } from '../../types';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import {
   EngineerActor,
   PAUSE_REASON_PRESETS,
@@ -259,17 +260,11 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
   );
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex justify-end animate-fadeIn"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="reactive-job-detail-title"
+    <SlideOverDrawer
+      size="2xl"
+      ariaLabelledBy="reactive-job-detail-title"
+      onClose={onClose}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-2xl h-full overflow-hidden flex flex-col animate-drawer-slide-in"
-      >
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0">
@@ -873,7 +868,6 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 };

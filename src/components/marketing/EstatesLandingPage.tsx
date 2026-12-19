@@ -31,6 +31,7 @@ export type LandingDemoTargetView =
   | 'contractors'
   | 'reactive'
   | 'callouts'
+  | 'audit-trail'
   | 'my-jobs'
   | 'data-hub'
   | 'customize-nav'
@@ -190,7 +191,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                 onClick={() => setMobileMenuOpen(false)}
                 className="py-2 hover:text-slate-950 dark:hover:text-white"
               >
-                All 9 Modules
+                All 10 Modules
               </a>
               <a
                 href="#field-proof"
@@ -263,7 +264,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                 </h1>
 
                 <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
-                  Manage every plant asset, rolling 12-month SFG20 PPM schedule, reactive breakdown dispatch, contractor callout, and QR asset passport from one fast workspace built for estates directors and plant-room engineers.
+                  Manage every plant asset, rolling 12-month SFG20 PPM schedule, reactive breakdown dispatch, contractor callout, and Maintenance Audit Trail—with instant Ctrl+K global search and consistent slide-over inspection sidebars across every module.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -290,6 +291,8 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
 
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400 pt-1">
                   <span>Zero-login interactive sandbox</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Ctrl+K instant command search</span>
                   <span aria-hidden="true">·</span>
                   <span>6-digit PIN engineer mobile access</span>
                   <span aria-hidden="true">·</span>
@@ -403,7 +406,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
 
               <button
                 type="button"
-                onClick={() => handleLaunchTour('reactive')}
+                onClick={() => handleLaunchTour('audit-trail')}
                 className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer"
               >
                 <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-950 dark:text-white">
@@ -413,7 +416,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   Reactive &amp; Callout Logs
                 </div>
                 <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  QR reporting to engineer sign-off
+                  Ranked in Maintenance Audit Trail
                 </div>
               </button>
             </div>
@@ -426,7 +429,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
           onLaunchDemoAtView={(view) => handleLaunchTour(view)}
         />
 
-        {/* 3. COMPLETE PLATFORM — Interactive 9-Module Live-Data Showcase */}
+        {/* 3. COMPLETE PLATFORM — Interactive 10-Module Live-Data Showcase */}
         <ModulesShowcase
           demoBundle={demoBundle}
           onLaunchDemoAtView={(view) => handleLaunchTour(view)}
@@ -539,34 +542,42 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                       02 · Multi-Building Compliance &amp; Audit Readiness
                     </p>
                     <h3 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white">
-                      SFG20 schedules, BSRIA risk matrices, and board packs in one click
+                      Spot problem plant early, inspect in slide-over sidebars, and export board packs in one click
                     </h3>
                     <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                      Isolate each organisation in its own dedicated cloud workspace with role-based permissions, automated change logs, point-in-time backups, and instant PDF/Excel exports formatted for insurers and committees.
+                      Every module opens records in a consistent right-hand slide-over sidebar so managers never lose table context. Rank repeat-fault equipment in the Maintenance &amp; Callout Audit Trail, search everything via Ctrl+K, and export committee-ready CSV, Excel, and PDF packs.
                     </p>
                     <ul className="space-y-2 text-sm text-slate-700 dark:text-slate-300 pt-1">
                       <li className="flex items-start gap-2.5">
                         <CheckCircle2 className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
-                        <span>Rolling 12-month PPM schedules with contractor-group batch sign-off</span>
+                        <span>Maintenance &amp; Callout Audit Trail ranking problem assets across PPMs, Callouts &amp; Reactives with 0–100 risk scores</span>
                       </li>
                       <li className="flex items-start gap-2.5">
                         <CheckCircle2 className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
-                        <span>Clickable Building × BSRIA risk heatmaps with instant register drill-down</span>
+                        <span>Universal slide-over inspection sidebars across every register, contractor, PPM, and callout screen</span>
                       </li>
                       <li className="flex items-start gap-2.5">
                         <CheckCircle2 className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
-                        <span>Immutable audit Change Log, built-in SOP guides, and cloud recovery snapshots</span>
+                        <span>Compact 5-tab top navigation, Ctrl+K global command palette, clickable BSRIA heatmaps, and cloud backups</span>
                       </li>
                     </ul>
                   </div>
 
-                  <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
+                  <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-x-5 gap-y-2">
+                    <button
+                      type="button"
+                      onClick={() => handleLaunchTour('audit-trail')}
+                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#EA580C] dark:text-orange-400 hover:text-[#C2410C] dark:hover:text-orange-300 transition-colors cursor-pointer"
+                    >
+                      <span>Explore Maintenance Audit Trail</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleLaunchTour('ppm-schedule')}
-                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#EA580C] dark:text-orange-400 hover:text-[#C2410C] dark:hover:text-orange-300 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer"
                     >
-                      <span>Explore 12-Month PPM &amp; Risk Tools</span>
+                      <span>12-Month PPM &amp; Risk Tools</span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   </div>
@@ -621,7 +632,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
               Walk through the live JAM College estate right now.
             </h2>
             <p className="text-base text-slate-300 max-w-2xl mx-auto leading-relaxed">
-              Test every module—from Asset Passports and 12-Month PPM Schedules to Reactive Breakdowns, Contractor Callouts, and Audit Logs—before onboarding your own sites.
+              Test every module—from Ctrl+K command search, slide-over Asset Passports, and 12-Month PPM Schedules to Reactive Breakdowns, Contractor Callouts, and the Maintenance &amp; Callout Audit Trail—before onboarding your own sites.
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-4 pt-3">

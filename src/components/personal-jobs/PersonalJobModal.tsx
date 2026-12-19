@@ -18,6 +18,7 @@ import {
   PersonalJobStage,
 } from '../../types';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import { isUnassignedBuilding } from '../../utils/assetSystems';
 import { JobStatusStepper } from '../shared/JobStatusStepper';
 
@@ -183,14 +184,12 @@ export const PersonalJobModal: React.FC<PersonalJobModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn overscroll-contain"
-      onClick={onClose}
+    <SlideOverDrawer
+      size="xl"
+      lockBodyScroll={false}
+      ariaLabel={jobToEdit ? 'Edit Personal Job' : 'New Personal Job'}
+      onClose={onClose}
     >
-      <div
-        className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-xl h-full flex flex-col overflow-hidden animate-drawer-slide-in"
-        onClick={(e) => e.stopPropagation()}
-      >
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
           <div>
@@ -509,7 +508,6 @@ export const PersonalJobModal: React.FC<PersonalJobModalProps> = ({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 };

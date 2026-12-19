@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { CalloutRecord, CalloutStatus, ManagedTeamMember } from '../../types';
 import { isInHouseCallout } from '../../utils/calloutStorage';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 
 interface UpdateCalloutModalProps {
   isOpen: boolean;
@@ -157,16 +158,11 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
   };
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn"
-      role="dialog"
-      aria-modal="true"
+    <SlideOverDrawer
+      size="2xl"
+      ariaLabel={`Update Callout ${callout.referenceNumber}`}
+      onClose={onClose}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-2xl h-full flex flex-col overflow-hidden animate-drawer-slide-in"
-      >
         {/* Header */}
         <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white p-5 flex items-center justify-between border-b border-slate-800 shrink-0">
           <div>
@@ -520,7 +516,6 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 };

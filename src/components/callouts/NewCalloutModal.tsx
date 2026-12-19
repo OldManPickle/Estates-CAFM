@@ -20,6 +20,7 @@ import {
   CalloutAssignmentType,
   ManagedTeamMember,
 } from '../../types';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import {
   generateNextCalloutReference,
   IN_HOUSE_CONTRACTOR_ID,
@@ -246,16 +247,11 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
   };
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn"
-      role="dialog"
-      aria-modal="true"
+    <SlideOverDrawer
+      size="2xl"
+      ariaLabel="Log Maintenance Callout"
+      onClose={onClose}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-2xl h-full flex flex-col overflow-hidden animate-drawer-slide-in"
-      >
         {/* Header */}
         <div className="bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 text-white p-5 flex items-center justify-between border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-3">
@@ -693,8 +689,7 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 };
 

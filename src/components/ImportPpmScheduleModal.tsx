@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import {
   X,
   UploadCloud,
@@ -159,14 +160,11 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
   });
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn"
+    <SlideOverDrawer
+      size="3xl"
+      ariaLabel="Import PPM Schedule"
+      onClose={onClose}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-3xl h-full flex flex-col overflow-hidden animate-drawer-slide-in"
-      >
         
         {/* Header */}
         <div className="bg-rose-950 text-white px-6 py-4 flex items-center justify-between border-b-2 border-rose-900 shrink-0">
@@ -609,8 +607,6 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
             )}
           </div>
         </div>
-
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 };

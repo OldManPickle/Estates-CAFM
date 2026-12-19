@@ -23,6 +23,7 @@ interface LiveSpeedSandboxProps {
       | 'risk-intelligence'
       | 'contractors'
       | 'callouts'
+      | 'audit-trail'
       | 'my-jobs'
       | 'changelog'
   ) => void;
@@ -35,7 +36,7 @@ interface WorkflowComparisonItem {
   label: string;
   legacySteps: string[];
   estatesSteps: string[];
-  estatesTargetView: 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors';
+  estatesTargetView: 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'audit-trail';
   estatesCtaLabel: string;
 }
 
@@ -50,9 +51,9 @@ const WORKFLOW_COMPARISONS: WorkflowComparisonItem[] = [
       'Wait for paginated table postback to render results',
     ],
     estatesSteps: [
-      'Click Statutory or Overdue directly in the filter toolbar',
-      'Matching assets filter instantaneously in your browser',
-      'Click any row for its full Asset Passport or export immediately',
+      'Press Ctrl+K from any screen (or click Statutory / Overdue in the filter toolbar)',
+      'Matching assets filter instantaneously with zero reloads',
+      'Click any row to inspect its slide-over Asset Passport without leaving the register',
     ],
     estatesTargetView: 'table',
     estatesCtaLabel: 'Try Asset Register Live',
@@ -105,6 +106,23 @@ const WORKFLOW_COMPARISONS: WorkflowComparisonItem[] = [
     ],
     estatesTargetView: 'contractors',
     estatesCtaLabel: 'Try Contractors Directory Live',
+  },
+  {
+    id: 'spot-problem-assets',
+    label: 'Spot repeat-fault problem plant',
+    legacySteps: [
+      'Export separate spreadsheets for PPM completions, callouts, and reactive tickets',
+      'Manually reconcile asset codes with VLOOKUPs in Excel',
+      'Build pivot tables to guess which boilers or lifts are failing most',
+      'Chase separate notes to record Watchlist or CapEx replacement decisions',
+    ],
+    estatesSteps: [
+      'Open Maintenance & Callout Audit Trail from More ▾ or Ctrl+K',
+      'Review ranked 0–100 Problem Scores and the Top 10 stacked hotspot chart immediately',
+      'Flag Watchlist / Replace Planned inline, inspect the slide-over timeline, and export CSV',
+    ],
+    estatesTargetView: 'audit-trail',
+    estatesCtaLabel: 'Try Maintenance Audit Trail Live',
   },
 ];
 

@@ -6,6 +6,7 @@ import { generateQrDataUrl, getAssetScanUrl } from '../utils/qrCodeGenerator';
 import { findMatchingContractor } from '../utils/storage';
 import { BRAND_ICON_SRC, BRAND_NAME } from '../utils/branding';
 import { getCalloutsForAsset } from '../utils/calloutAssetLink';
+import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import {
   X,
   QrCode,
@@ -167,16 +168,15 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
   };
 
   return (
-    <div
+    <SlideOverDrawer
       id="asset-passport-modal-overlay"
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn print:bg-white"
+      panelId="asset-passport-modal-card"
+      size="4xl"
+      ariaLabel={`Asset Passport for ${asset.assetCode}`}
+      onClose={onClose}
+      backdropClassName="print:bg-white"
+      panelClassName="print:bg-white text-slate-900 dark:text-slate-100 print:text-slate-900"
     >
-      <div 
-        id="asset-passport-modal-card"
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 print:bg-white shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-4xl h-full flex flex-col overflow-hidden animate-drawer-slide-in text-slate-900 dark:text-slate-100 print:text-slate-900"
-      >
         {/* Top Header */}
         <div
           id="asset-passport-modal-header"
@@ -965,7 +965,6 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
           </div>
         </div>
 
-      </div>
-    </div>
+      </SlideOverDrawer>
   );
 };

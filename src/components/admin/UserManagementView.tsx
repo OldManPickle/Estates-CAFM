@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { CompanyMemberRole, CompanyRecord, ManagedTeamMember } from '../../types';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import {
   formatCompanyMemberRoleLabel,
   formatTeamUsernameFromName,
@@ -768,15 +769,14 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
       </div>
 
       {/* Add User Modal */}
-      {isAddModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn overscroll-contain"
-          onClick={handleCloseAddModal}
-        >
-          <div
-            className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-lg h-full flex flex-col overflow-hidden animate-drawer-slide-in"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <SlideOverDrawer
+        isOpen={isAddModalOpen}
+        onClose={handleCloseAddModal}
+        closeOnBackdropClick={!isSubmitting}
+        closeOnEscape={!isSubmitting}
+        size="lg"
+        ariaLabel={`Add User to ${companyDisplayName}`}
+      >
             {/* Modal Header */}
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
               <div>
@@ -1025,9 +1025,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </SlideOverDrawer>
     </section>
   );
 };

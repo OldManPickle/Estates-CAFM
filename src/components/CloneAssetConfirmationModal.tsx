@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { AssetItem, PPMFrequency } from '../types';
+import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import { 
   X, 
   Copy, 
@@ -132,19 +133,13 @@ export const CloneAssetConfirmationModal: React.FC<CloneAssetConfirmationModalPr
   };
 
   return (
-    <div 
+    <SlideOverDrawer
       id="clone-asset-modal-overlay"
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="clone-asset-modal-title"
+      panelId="clone-asset-modal"
+      size="2xl"
+      ariaLabelledBy="clone-asset-modal-title"
+      onClose={onClose}
     >
-      <div 
-        id="clone-asset-modal"
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-2xl h-full overflow-hidden flex flex-col animate-drawer-slide-in"
-      >
         {/* Header */}
         <div className="bg-blue-900 dark:bg-blue-950 text-white px-5 py-4 flex items-center justify-between border-b-2 border-blue-950 dark:border-slate-800 shrink-0">
           <div className="flex items-center gap-2.5">
@@ -318,7 +313,6 @@ export const CloneAssetConfirmationModal: React.FC<CloneAssetConfirmationModalPr
           </div>
 
         </form>
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 };

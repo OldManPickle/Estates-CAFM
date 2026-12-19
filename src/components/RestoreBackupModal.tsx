@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import {
   CloudDownload,
   AlertTriangle,
@@ -325,21 +326,17 @@ export const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
   };
 
   return (
-    <div
+    <SlideOverDrawer
       id="restore-backup-modal-backdrop"
-      onClick={() => {
-        if (!isRestoring) onClose();
-      }}
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn overscroll-contain"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="restore-backup-modal-title"
+      panelId="restore-backup-modal-container"
+      size="2xl"
+      closeOnBackdropClick={!isRestoring}
+      closeOnEscape={!isRestoring}
+      lockBodyScroll={false}
+      ariaLabelledBy="restore-backup-modal-title"
+      panelClassName="text-slate-900 dark:text-slate-100"
+      onClose={onClose}
     >
-      <div
-        id="restore-backup-modal-container"
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-2xl h-full flex flex-col overflow-hidden animate-drawer-slide-in text-slate-900 dark:text-slate-100"
-      >
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 bg-white dark:bg-slate-900">
           <div className="flex items-center gap-3 min-w-0">
@@ -808,7 +805,6 @@ export const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
             Cancel
           </button>
         </div>
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 };

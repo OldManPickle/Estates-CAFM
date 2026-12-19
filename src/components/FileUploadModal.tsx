@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { AssetItem } from '../types';
+import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import {
   AssetColumnMapping,
   AssetImportMode,
@@ -275,14 +276,11 @@ export const FileUploadModal: React.FC<FileUploadModalProps> = ({
   );
 
   return (
-    <div
-      onClick={handleClose}
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn"
+    <SlideOverDrawer
+      size="4xl"
+      ariaLabel="CAFM Asset Register Import Wizard"
+      onClose={handleClose}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-4xl h-full flex flex-col overflow-hidden animate-drawer-slide-in"
-      >
         {/* Header */}
         <div className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -1107,7 +1105,6 @@ export const FileUploadModal: React.FC<FileUploadModalProps> = ({
             )}
           </div>
         </div>
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 };

@@ -10,6 +10,7 @@ import {
 } from '../../types/reactiveJob';
 import { PUBLIC_FAULT_CATEGORIES } from '../../services/tenantPortalService';
 import { formatCompanyMemberRoleLabel, normalizeCompanyMemberRole } from '../../utils/userAuth';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 
 const SELF_ASSIGN_VALUE = '__self__';
 
@@ -188,17 +189,13 @@ export const NewReactiveJobModal: React.FC<NewReactiveJobModalProps> = ({
   };
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex justify-end animate-fadeIn"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="new-reactive-job-title"
+    <SlideOverDrawer
+      size="xl"
+      closeOnBackdropClick={!isSubmitting}
+      closeOnEscape={!isSubmitting}
+      ariaLabelledBy="new-reactive-job-title"
+      onClose={onClose}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-xl h-full flex flex-col overflow-hidden animate-drawer-slide-in"
-      >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
@@ -465,7 +462,6 @@ export const NewReactiveJobModal: React.FC<NewReactiveJobModalProps> = ({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 };

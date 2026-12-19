@@ -22,6 +22,7 @@ import {
 import { BRAND_ICON_SRC, BRAND_NAME } from '../utils/branding';
 import { BrandedPublicPortalPage } from './portal/BrandedPublicPortalPage';
 import { sanitizeDocId } from '../utils/storage';
+import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import {
   X,
   Printer,
@@ -249,14 +250,18 @@ export const QRStickerModal: React.FC<QRStickerModalProps> = ({
 
   return (
     <>
-      <div
-        onClick={onClose}
-        className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn print:p-0 print:bg-white print:static"
+      <SlideOverDrawer
+        size="4xl"
+        closeOnEscape={!previewAsset}
+        ariaLabel={
+          stickerMode === 'fault_portal'
+            ? 'Branded Fault Reporting QR Stickers'
+            : 'Engineer Asset Passport QR Tags'
+        }
+        backdropClassName="print:p-0 print:bg-white print:static"
+        panelClassName="print:border-none print:shadow-none print:max-h-none print:max-w-none print:w-full print:h-auto print:rounded-none print:bg-white"
+        onClose={onClose}
       >
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-4xl h-full flex flex-col overflow-hidden animate-drawer-slide-in print:border-none print:shadow-none print:max-h-none print:max-w-none print:w-full print:h-auto print:rounded-none print:bg-white"
-        >
           {/* Modal Header (Hidden on Print) */}
           <div
             className="px-5 py-4 flex items-center justify-between gap-3 border-b border-black/15 shrink-0 print:hidden"
@@ -666,8 +671,7 @@ export const QRStickerModal: React.FC<QRStickerModalProps> = ({
               </button>
             </div>
           </div>
-        </div>
-      </div>
+      </SlideOverDrawer>
 
       {/* Interactive Live Customer Portal Preview Overlay */}
       {previewAsset && previewContext && effectiveBranding && (

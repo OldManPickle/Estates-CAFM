@@ -15,6 +15,7 @@ import {
   Replace
 } from 'lucide-react';
 import { ContractorSupplier } from '../../types';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import { 
   parseContractorsFile, 
   ContractorParseResult, 
@@ -112,17 +113,11 @@ export const ContractorImportModal: React.FC<ContractorImportModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div 
-      onClick={handleResetAndClose}
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="import-contractors-modal-title"
+    <SlideOverDrawer
+      size="3xl"
+      ariaLabelledBy="import-contractors-modal-title"
+      onClose={handleResetAndClose}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-3xl h-full flex flex-col overflow-hidden animate-drawer-slide-in"
-      >
         
         {/* Modal Header */}
         <div className="bg-blue-900 text-white px-6 py-4 flex items-center justify-between border-b-2 border-blue-950 shrink-0">
@@ -503,8 +498,6 @@ export const ContractorImportModal: React.FC<ContractorImportModalProps> = ({
             </button>
           )}
         </div>
-
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 };

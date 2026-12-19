@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { AssetItem, CalloutRecord } from '../../types';
 import { isInHouseCallout } from '../../utils/calloutStorage';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import {
   JobStatusStepper,
   getCalloutStepperStatus,
@@ -63,16 +64,13 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
       : undefined;
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn print:bg-white print:static"
-      role="dialog"
-      aria-modal="true"
+    <SlideOverDrawer
+      size="2xl"
+      ariaLabel={`Callout Record ${callout.referenceNumber}`}
+      backdropClassName="print:bg-white print:static"
+      panelClassName="print:border-none print:shadow-none print:max-w-full print:h-auto"
+      onClose={onClose}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-2xl h-full flex flex-col overflow-hidden animate-drawer-slide-in print:border-none print:shadow-none print:max-w-full print:h-auto"
-      >
         {/* Header */}
         <div className="bg-slate-900 text-white p-5 flex items-center justify-between border-b border-slate-800 shrink-0 print:bg-white print:text-black">
           <div className="flex items-center gap-3">
@@ -445,7 +443,6 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 };

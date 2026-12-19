@@ -3,6 +3,7 @@ import { SFG20Tier, BSRIARisk, PPMFrequency, AssetStatus, ContractorSupplier } f
 import { STANDARD_ASSET_SYSTEMS, toNaturalLanguageSystem, getSystemCoverage, isUnassignedBuilding } from '../utils/assetSystems';
 import { SFG20_CODES, formatSFG20Label } from '../utils/sfg20Codes';
 import { ChangeConfirmationModal, FieldChangeDiff } from './ChangeConfirmationModal';
+import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import { 
   X, 
   CheckSquare, 
@@ -172,13 +173,12 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-xl h-full flex flex-col overflow-hidden animate-drawer-slide-in"
+    <>
+      <SlideOverDrawer
+        size="xl"
+        closeOnEscape={!isConfirmModalOpen}
+        ariaLabel="Batch Update Assets"
+        onClose={onClose}
       >
         
         {/* Header - Bold Typography */}
@@ -605,7 +605,7 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
 
         </form>
 
-      </div>
+      </SlideOverDrawer>
 
       {/* Change Confirmation Modal */}
       <ChangeConfirmationModal
@@ -619,6 +619,6 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
         confirmLabel={`YES, Apply to ${selectedCount} Assets`}
         cancelLabel="NO, Return to Form"
       />
-    </div>
+    </>
   );
 };

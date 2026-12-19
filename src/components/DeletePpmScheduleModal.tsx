@@ -10,6 +10,7 @@ import {
   CheckSquare
 } from 'lucide-react';
 import { AssetItem } from '../types';
+import { SlideOverDrawer } from './shared/SlideOverDrawer';
 
 export interface DeletePpmScheduleModalProps {
   isOpen: boolean;
@@ -60,16 +61,13 @@ export const DeletePpmScheduleModal: React.FC<DeletePpmScheduleModalProps> = ({
   };
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex justify-end animate-fadeIn"
+    <SlideOverDrawer
+      size="xl"
+      closeOnBackdropClick={!isDeleting}
+      closeOnEscape={!isDeleting}
+      ariaLabel="Delete Existing PPM Schedule"
+      onClose={onClose}
     >
-      <div 
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 shadow-2xl max-w-xl w-full h-full border-l border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden animate-drawer-slide-in"
-        role="dialog"
-        aria-modal="true"
-      >
         {/* Header */}
         <div className="bg-gradient-to-r from-rose-50 via-white to-rose-50/40 dark:from-rose-950/60 dark:via-slate-900 dark:to-rose-950/30 p-5 border-b border-rose-100 dark:border-rose-900/50 flex items-start justify-between shrink-0">
           <div className="flex items-center gap-3">
@@ -249,7 +247,6 @@ export const DeletePpmScheduleModal: React.FC<DeletePpmScheduleModalProps> = ({
             <span>{isDeleting ? 'Deleting Schedule...' : `Delete Schedule (${targetCount} Assets)`}</span>
           </button>
         </div>
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 };

@@ -192,10 +192,10 @@ export const HELPDESK_SECTION_GUIDES: HelpdeskSectionGuide[] = [
         kind: 'Dropdown Menu',
         locationLabel: 'Top Bar · Center Navigation Strip',
         whatItDoes:
-          'Keeps the top bar uncluttered with 5 core tabs by default (Home, Asset Register, PPM Schedule, In-House Reactives, Helpdesk) while grouping Contractor Callouts, My Jobs, Risk & Compliance, Contractors, Occupant Fault Portal, Data Hub, Change Log, Users, and Companies inside More ▾.',
+          'Keeps the top bar uncluttered with 5 core tabs by default (Home, Asset Register, PPM Schedule, In-House Reactives, Helpdesk) while grouping Contractor Callouts, Maintenance & Callout Audit Trail, My Jobs, Risk & Compliance, Contractors, Occupant Fault Portal, Data Hub, Change Log, Users, and Companies inside More ▾.',
         howToUse: [
           'Use the 5 pinned tabs for daily operations and Helpdesk lookup.',
-          'Click "More ▾" to open Contractor Callouts, My Jobs, Risk & Compliance, Contractors, or admin sections; active secondary views display their label right on the trigger.',
+          'Click "More ▾" to open Contractor Callouts, Maintenance & Callout Audit Trail, My Jobs, Risk & Compliance, Contractors, or admin sections; active secondary views display their label right on the trigger.',
           'Click "Customize Navigation" at the bottom of the menu to drag any section between the Main Bar, More dropdown, or Hidden list.',
         ],
         tip: 'Your custom tab order saves automatically to your browser profile.',
@@ -214,10 +214,10 @@ export const HELPDESK_SECTION_GUIDES: HelpdeskSectionGuide[] = [
           dropdownTitle: 'More Sections',
           dropdownOptions: [
             { label: 'Contractor Callouts', detail: 'Specialist callout log & ongoing defects', tone: 'rose' },
+            { label: 'Maintenance & Callout Audit Trail', detail: 'Problem-asset hotspot chart, 0–100 scores & review flags', tone: 'amber' },
             { label: 'My Jobs', detail: '4-stage personal Kanban job board' },
             { label: 'Risk & Compliance', detail: 'BSRIA matrix & SFG20 compliance analytics', tone: 'teal' },
             { label: 'Contractors & Suppliers', detail: 'Servicing vendor directory & 24/7 SLA contacts', tone: 'blue' },
-            { label: 'Data Hub & Change Log', detail: 'Scoped exports, templates & audit stream', tone: 'blue' },
             { label: 'Customize Navigation', detail: 'Drag & drop tabs between Main Bar & More menu', selected: true },
           ],
         },
@@ -345,6 +345,31 @@ export const HELPDESK_SECTION_GUIDES: HelpdeskSectionGuide[] = [
           ],
         },
       },
+      {
+        id: 'topbar-slideover-shell',
+        name: 'Universal Slide-Over Inspection Sidebars (All Modules)',
+        kind: 'Interactive Matrix',
+        locationLabel: 'Global Workspace · Right-Hand Side-Panel Shell',
+        whatItDoes:
+          'Every inspection and edit window across Estates CAFM—including Asset Passports, Maintenance Audit Timelines, Contractor Profiles, PPM Sign-Offs, Reactive Breakdowns, Contractor Callouts, QR Sticker Studio, Guides, and Admin forms—opens as a consistent full-height right-hand slide-over sidebar so your underlying register and filters remain visible.',
+        howToUse: [
+          'Click any asset, contractor, callout, breakdown, or audit row to open its full-height inspection sidebar from the right edge.',
+          'Use the Expand / Restore button in wide passport headers whenever you want full-screen width for detailed logs or tables.',
+          'Press Esc to close only the topmost open sidebar when chaining across panels (e.g., Audit Timeline → Asset Passport → Edit Asset), or click outside on the shaded backdrop (drag-safe so highlighting text will never accidentally close it).',
+        ],
+        tip: 'Background scrolling locks automatically while a sidebar is open and restores smoothly once all sidebars close.',
+        screenshot: {
+          windowPath: 'Estates CAFM · Universal Slide-Over Inspection Sidebar',
+          caption: 'Consistent right-hand side-panel shell across Assets, Audit Trail, PPMs, Reactives, Callouts & Contractors.',
+          calloutText: 'Inspect or edit any record without losing your filtered register view',
+          rowItems: [
+            { label: 'Asset Passport', kind: 'button', tone: 'blue', icon: 'eye', target: true },
+            { label: 'Audit Timeline', kind: 'button', tone: 'amber', icon: 'history' },
+            { label: 'Contractor Detail', kind: 'button', tone: 'teal', icon: 'users' },
+            { label: 'Esc / Close', kind: 'button', icon: 'check' },
+          ],
+        },
+      },
     ],
   },
 
@@ -369,23 +394,26 @@ export const HELPDESK_SECTION_GUIDES: HelpdeskSectionGuide[] = [
     controls: [
       {
         id: 'home-workspace-mode',
-        name: 'Home Workspace Mode Switcher',
+        name: 'Home Mode Switcher, Audit Trail & 24/7 Emergency Header',
         kind: 'Segmented Tabs',
         locationLabel: 'Home · Top Header Toolbar',
         whatItDoes:
-          'Switches the Home canvas between Executive Summary (board-level compliance KPIs, SFG20 breakdown, completion charts) and Daily Operations (live reactives, urgent callouts, and upcoming PPM actions).',
+          'Switches the Home canvas between Work Queue (calm daily dispatch across PPMs, reactives, callouts, and My Jobs) and Charts & Insights (executive compliance ring, risk donuts, and 12-month PPM workload), with direct top-bar buttons for Maintenance & Callout Audit Trail and 24/7 Emergency Contacts.',
         howToUse: [
-          'Click "Executive" to review estate-wide compliance rate, statutory risk counts, and monthly PPM progress.',
-          'Click "Operations" to focus on today’s active breakdowns, open callouts, and immediate engineer priorities.',
+          'Stay in "Work Queue" to action today’s due PPMs, active breakdowns, open callouts, and personal tasks.',
+          'Switch to "Charts & Insights" for board-level compliance gauges, building progress bars, and Quick Workspace Tools.',
+          'Click "Audit Trail" to inspect repeat-fault problem assets immediately, or "24/7 Emergency" to open the slide-over emergency hotline directory.',
         ],
         screenshot: {
           windowPath: 'Estates CAFM / Home Overview',
-          caption: 'Toggle between Executive KPI view and Daily Operations dispatch view.',
-          calloutText: 'Switch Home dashboard perspective',
+          caption: 'Toggle between Work Queue and Charts & Insights, or jump straight to Audit Trail or 24/7 Emergency.',
+          calloutText: 'Switch Home mode or open Audit Trail & Emergency Contacts',
           rowItems: [
-            { label: 'Executive Overview', kind: 'tab', active: true, target: true, icon: 'layout' },
-            { label: 'Daily Operations', kind: 'tab', icon: 'wrench' },
+            { label: 'Work Queue', kind: 'tab', active: true, target: true, icon: 'layout' },
+            { label: 'Charts & Insights', kind: 'tab', icon: 'wrench' },
             { label: 'All Buildings', kind: 'select', icon: 'building' },
+            { label: 'Audit Trail', kind: 'button', tone: 'amber', icon: 'history' },
+            { label: '24/7 Emergency', kind: 'button', tone: 'rose', icon: 'shield' },
           ],
         },
       },
@@ -406,9 +434,9 @@ export const HELPDESK_SECTION_GUIDES: HelpdeskSectionGuide[] = [
           caption: 'Filter all Home KPIs and priority queues to one building.',
           calloutText: 'Select a site to scope all dashboard metrics',
           rowItems: [
-            { label: 'Executive Overview', kind: 'tab', active: true },
+            { label: 'Work Queue', kind: 'tab', active: true },
             { label: 'All Buildings', kind: 'select', target: true, icon: 'building' },
-            { label: 'Log Breakdown', kind: 'button', tone: 'teal', icon: 'plus' },
+            { label: 'Audit Trail', kind: 'button', tone: 'amber', icon: 'history' },
           ],
           dropdownTitle: 'Filter by Building',
           dropdownOptions: [
@@ -421,25 +449,25 @@ export const HELPDESK_SECTION_GUIDES: HelpdeskSectionGuide[] = [
       },
       {
         id: 'home-kpi-drilldown',
-        name: 'Interactive KPI & Priority Drill-Down Cards',
+        name: 'Interactive KPI Cards & Quick Workspace Tools',
         kind: 'Button',
-        locationLabel: 'Home · Metric Grid & Priority Panels',
+        locationLabel: 'Home · Metric Grid & Quick Workspace Tools Panel',
         whatItDoes:
-          'Each KPI summary card (Statutory Compliance, Overdue PPMs, Open In-House Reactives, Active Contractor Callouts) acts as a live shortcut that opens the target view with matching filters pre-applied.',
+          'Each KPI summary card (Statutory Compliance, PPM Schedule Health, Active Contractor Callouts, My Jobs) drills straight into the matching filtered screen, while Quick Workspace Tools provides 1-click links to PPM Calendar, Risk Heatmap, PDF Audit Pack, Contractors, Audit Trail, Helpdesk Guides, Standards, and SOP Guide.',
         howToUse: [
-          'Click "Overdue PPMs" to jump straight to Asset Register / PPM Schedule filtered to overdue items.',
-          'Click "In-House Reactives" to open the Breakdown Board focused on open jobs.',
-          'Use Quick Action buttons (Log Breakdown, Log Callout, Register Asset) to create work directly from Home.',
+          'Click "Overdue PPMs" or any building bar to jump straight to pre-filtered register or PPM rows.',
+          'Click any asset or callout row to inspect it inside the right-hand slide-over sidebar without leaving Home.',
+          'Use Quick Workspace Tools on the bottom right of Charts & Insights to launch Audit Trail, Helpdesk Guides, or PDF Audit Packs in one click.',
         ],
         screenshot: {
           windowPath: 'Estates CAFM / Home Overview',
-          caption: 'Metric tiles and quick actions navigate directly into filtered queues.',
-          calloutText: 'Click any KPI tile to drill into the live filtered list',
+          caption: 'Metric tiles and Quick Workspace Tools navigate directly into live filtered modules.',
+          calloutText: 'Click any KPI tile or Quick Tool to jump straight in',
           rowItems: [
             { label: 'Overdue PPMs (4)', kind: 'button', tone: 'rose', icon: 'alert', target: true },
-            { label: 'In-House Reactives (9)', kind: 'button', tone: 'teal', icon: 'wrench' },
-            { label: 'Active Callouts (6)', kind: 'button', tone: 'amber', icon: 'phone' },
-            { label: 'Statutory Assets (112)', kind: 'button', tone: 'emerald', icon: 'shield' },
+            { label: 'Audit Trail', kind: 'button', tone: 'amber', icon: 'history' },
+            { label: 'Helpdesk Guides', kind: 'button', tone: 'blue', icon: 'book' },
+            { label: 'PDF Audit Pack', kind: 'button', tone: 'emerald', icon: 'file' },
           ],
         },
       },
@@ -556,12 +584,12 @@ export const HELPDESK_SECTION_GUIDES: HelpdeskSectionGuide[] = [
         kind: 'Button',
         locationLabel: 'Asset Register · Table Rows',
         whatItDoes:
-          'Every physical asset row gives one-click access to its full Asset Passport, instant PPM completion sign-off (Done), pre-linked Contractor Callout logging (Phone icon), technical Edit window, and printable QR Sticker.',
+          'Every physical asset row gives one-click access to its right-hand slide-over Asset Passport sidebar, instant PPM completion sign-off (Done), pre-linked Contractor Callout logging (Phone icon), slide-over Edit drawer, and printable QR Sticker.',
         howToUse: [
-          'Click the Asset Code or row to open the full Asset Passport (automatically saved to your Recently Viewed list in ⌘K).',
-          'Click "Done" to record PPM service completion and auto-roll the next due date forward.',
+          'Click the Asset Code or row to open the full slide-over Asset Passport sidebar (with Maximize toggle and automatic Recently Viewed tracking in ⌘K).',
+          'Click "Done" to record PPM service completion in a slide-over sign-off panel and auto-roll the next due date forward.',
           'Click the rose Phone icon to log a Contractor Callout with this exact asset, building, and servicing contractor pre-filled.',
-          'Use Generate QR or Edit to print plant-room labels or update specifications.',
+          'Use Generate QR or Edit to print plant-room labels or update specifications without losing your filtered table.',
         ],
         screenshot: {
           windowPath: 'Estates CAFM / Asset Register · Row Quick Actions',
@@ -1040,11 +1068,11 @@ export const HELPDESK_SECTION_GUIDES: HelpdeskSectionGuide[] = [
         kind: 'Dropdown Menu',
         locationLabel: 'Maintenance & Callout Audit Trail · Table Rows & Slide-Out Drawer',
         whatItDoes:
-          'Lets managers assign a persistent review status (Watchlist, Under Review, Replace Planned, Resolved) directly from any table row, or open the slide-out Audit Timeline Drawer to log CapEx notes, inspect the chronological work feed, log a callout, or open the Asset Passport.',
+          'Lets managers assign a persistent review status (Watchlist, Under Review, Replace Planned, Resolved) directly from any table row, or open the universal right-hand slide-over Audit Timeline sidebar to log CapEx notes, inspect the chronological work feed, log a callout, or chain directly into the Asset Passport sidebar.',
         howToUse: [
           'Use the inline Review Status dropdown on any row to flag a problem asset in one click—changes sync automatically and log to the Change Log.',
-          'Click "Timeline" (or the asset code) to inspect the Problem Score breakdown, add detailed manager review notes, and read every Callout, Reactive, and PPM entry chronologically.',
-          'Click "Callout" or the Passport icon to escalate a new specialist visit or inspect full asset documentation immediately.',
+          'Click "Timeline" (or the asset code) to open the right-hand slide-over sidebar showing the Problem Score breakdown, manager CapEx notes, and every Callout, Reactive, and PPM entry chronologically.',
+          'Click "Callout" or the Passport icon to escalate a new specialist visit or inspect full asset documentation—press Esc anytime to close the topmost sidebar cleanly.',
         ],
         screenshot: {
           windowPath: 'Estates CAFM / Maintenance & Callout Audit Trail · Row Actions',

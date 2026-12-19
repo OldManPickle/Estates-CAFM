@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ContractorSupplier } from '../../types';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import { 
   X, 
   PhoneCall, 
@@ -57,18 +58,13 @@ export const EmergencyDirectoryModal: React.FC<EmergencyDirectoryModalProps> = (
     });
 
   return (
-    <div 
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex justify-end animate-fadeIn"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="emergency-directory-title"
+    <SlideOverDrawer
+      panelId="emergency-directory-container"
+      size="3xl"
+      ariaLabelledBy="emergency-directory-title"
+      panelClassName="border-red-400/70 dark:border-red-900/80"
+      onClose={onClose}
     >
-      <div 
-        id="emergency-directory-container"
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 border-l border-red-400/70 dark:border-red-900/80 shadow-2xl max-w-3xl w-full h-full flex flex-col animate-drawer-slide-in overflow-hidden"
-      >
         {/* Header - Distinct High Visibility Alert Styling */}
         <div className="bg-red-900 text-white px-5 py-4 flex items-center justify-between border-b-2 border-red-800 shrink-0">
           <div className="flex items-center gap-3">
@@ -241,7 +237,6 @@ export const EmergencyDirectoryModal: React.FC<EmergencyDirectoryModalProps> = (
             Close Directory
           </button>
         </div>
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 };

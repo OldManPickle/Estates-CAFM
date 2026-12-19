@@ -16,6 +16,7 @@ import {
   Hash
 } from 'lucide-react';
 import { ConfirmationDialog } from '../ConfirmationDialog';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 
 interface ContractorModalProps {
   isOpen: boolean;
@@ -180,17 +181,13 @@ export const ContractorModal: React.FC<ContractorModalProps> = ({
   };
 
   return (
-    <div 
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex justify-end animate-fadeIn"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="contractor-modal-title"
-    >
-      <div 
-        id="contractor-modal-container"
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl max-w-2xl w-full h-full flex flex-col animate-drawer-slide-in overflow-hidden"
+    <>
+      <SlideOverDrawer
+        panelId="contractor-modal-container"
+        size="2xl"
+        closeOnEscape={!isConfirmModalOpen}
+        ariaLabelledBy="contractor-modal-title"
+        onClose={onClose}
       >
         {/* Modal Header */}
         <div className="bg-slate-900 text-white px-5 py-4 flex items-center justify-between border-b-2 border-slate-800 shrink-0">
@@ -540,7 +537,7 @@ export const ContractorModal: React.FC<ContractorModalProps> = ({
             </button>
           </div>
         </form>
-      </div>
+      </SlideOverDrawer>
 
       {/* Reusable Confirmation Dialog for Contractor Persistence */}
       <ConfirmationDialog<ContractorSupplier>
@@ -556,6 +553,6 @@ export const ContractorModal: React.FC<ContractorModalProps> = ({
         confirmLabel={targetContractor ? 'YES, Apply Changes' : 'Confirm & Register Contractor'}
         cancelLabel="NO, Return to Form"
       />
-    </div>
+    </>
   );
 };

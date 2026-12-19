@@ -43,6 +43,12 @@ export const HELPDESK_ACTIONS: Record<HelpdeskActionId, HelpdeskActionMeta> = {
     description: 'Shared external contractor callout register, monthly trends, and QR Sticker Studio',
     categoryId: 'work-orders',
   },
+  open_audit_trail: {
+    id: 'open_audit_trail',
+    label: 'Open Maintenance & Callout Audit Trail',
+    description: 'Rank repeat-fault problem assets across PPMs, Callouts & Reactives, flag Watchlist/Replace, and export CSV',
+    categoryId: 'asset-management',
+  },
   open_my_jobs: {
     id: 'open_my_jobs',
     label: 'Open My Jobs',
@@ -78,6 +84,12 @@ export const HELPDESK_ACTIONS: Record<HelpdeskActionId, HelpdeskActionMeta> = {
     label: 'Open Change Log',
     description: 'Shared CAFM audit trail of asset edits, sign-offs, and imports',
     categoryId: 'admin-backups',
+  },
+  open_customize_nav: {
+    id: 'open_customize_nav',
+    label: 'Customize Navigation',
+    description: 'Drag and drop tabs between the compact Main Bar, More menu, and Hidden list',
+    categoryId: 'quick-start',
   },
   open_users: {
     id: 'open_users',
@@ -144,14 +156,14 @@ export const KNOWLEDGE_BASE_CATEGORIES: KnowledgeBaseCategory[] = [
     id: 'quick-start',
     title: 'Quick Start & Navigation',
     shortTitle: 'Quick Start',
-    description: 'Home dashboard, main navigation tabs, More menu, theme switcher, and guided tour.',
+    description: 'Home dashboard, compact 5-tab bar, Ctrl+K command search, universal slide-over sidebars, and guided tour.',
     iconKey: 'compass',
   },
   {
     id: 'asset-management',
     title: 'Asset Management',
     shortTitle: 'Asset Management',
-    description: 'Asset Register, adding assets, collapsible filters, bulk actions, passports, and QR labels.',
+    description: 'Asset Register, Maintenance & Callout Audit Trail, filters, bulk actions, slide-over passports, and QR labels.',
     iconKey: 'layers',
   },
   {
@@ -224,21 +236,59 @@ export const KNOWLEDGE_BASE_ARTICLES: KnowledgeBaseArticle[] = [
   {
     id: 'qs-navigation-header',
     categoryId: 'quick-start',
-    title: 'Navigating Top Tabs, More Menu, Data Menu & Theme Toggle',
+    title: 'Compact 5-Tab Bar, More Menu, + Create & Customize Navigation',
     summary:
-      'Understand where every section lives across the main workspace tabs, the grouped More menu, the 2-column Data menu, and header controls.',
-    keywords: ['navigation', 'header', 'tabs', 'more menu', 'dark mode', 'light mode', 'theme', 'pwa', 'install'],
+      'Keep your top navigation clean with 5 pinned daily tabs, grouped secondary modules under More ▾, a unified + Create menu, and drag-and-drop navigation customization.',
+    keywords: ['navigation', 'header', 'tabs', '5-tab', 'more menu', 'customize navigation', 'create', 'dark mode', 'light mode', 'theme'],
     steps: [
-      'Main workspace tabs cover daily operations: Home, Asset Register, PPM Schedule, In-House Reactives, Contractor Callouts, My Jobs, and Helpdesk.',
-      'Open the More ▾ menu for Risk & Compliance, Contractors & Suppliers, Occupant Fault Portal, Change Log, and Admin views (Users and Companies).',
-      'Open Data ▾ for quick Excel/CSV imports, templates, one-click Statutory & Overdue packs, QR sticker sheets, and the Full Data Hub.',
-      'Use the Sun/Moon toggle in the top right to switch cleanly between Light Mode and Dark Mode anytime, or click Standards / SOP / Tour for reference tools.',
+      'By default, 5 high-frequency tabs stay pinned in the top bar: Home, Asset Register, PPM Schedule, In-House Reactives, and Helpdesk.',
+      'Open the More ▾ menu for Contractor Callouts, Maintenance & Callout Audit Trail, My Jobs, Risk & Compliance, Contractors & Suppliers, Occupant Fault Portal, Data Hub, Change Log, and Admin views (Users and Companies).',
+      'Click Customize Navigation at the bottom of More ▾ to drag any section between the Main Bar, More dropdown, or Hidden list—saved automatically to your profile.',
+      'Use the orange + Create ▾ menu to register a New Plant Asset, Log a Contractor Callout, Add a Personal Job, or open the 24/7 Emergency Directory from any screen.',
     ],
     tips: [
       'Super Admins can also use the Company Switcher next to the brand title to jump between isolated multi-company workspaces.',
     ],
-    targetAction: 'open_home',
-    secondaryAction: 'open_sop',
+    targetAction: 'open_customize_nav',
+    secondaryAction: 'open_home',
+  },
+  {
+    id: 'qs-command-palette',
+    categoryId: 'quick-start',
+    title: 'Instant Ctrl+K / ⌘K Global Search, Recent Items & Quick Actions',
+    summary:
+      'Search across Assets, Contractor Callouts, In-House Reactives, Contractors, Recently Viewed records, and Manager Quick Actions from any screen in milliseconds.',
+    keywords: ['ctrl+k', 'cmd+k', 'command palette', 'global search', 'recent items', 'quick actions', 'shortcut', 'keyboard'],
+    steps: [
+      'Press Ctrl+K (Windows/Linux) or ⌘K (Mac)—or click the Search… ⌘K button in the top bar—from anywhere in the app.',
+      'Before typing, reopen your Recently Viewed assets, callouts, and contractors or trigger one-click actions such as Filter Overdue Statutory PPMs or Open Maintenance & Callout Audit Trail.',
+      'Type any asset code, building, defect, or contractor name and use the scope tabs (All, Assets, Callouts, Reactives, Contractors, Actions) to narrow results immediately.',
+      'On matching asset rows, click Done PPM or Log Callout inline without even opening the Asset Register first.',
+    ],
+    tips: [
+      'Use ↑ and ↓ arrow keys with Enter to navigate hands-free, and press Esc to dismiss the palette.',
+    ],
+    targetAction: 'open_register',
+    secondaryAction: 'open_audit_trail',
+  },
+  {
+    id: 'qs-slideover-drawers',
+    categoryId: 'quick-start',
+    title: 'Universal Slide-Over Inspection Sidebars Across Every Module',
+    summary:
+      'Inspect and edit any Asset Passport, Contractor, Callout, Reactive job, PPM sign-off, Audit Timeline, or admin record in a consistent right-hand slide-over sidebar without losing table context.',
+    keywords: ['sidebar', 'slide-over', 'drawer', 'side panel', 'inspect', 'escape', 'maximize', 'expand', 'backdrop'],
+    steps: [
+      'Click any record in Asset Register, Maintenance Audit Trail, PPM Schedule, In-House Reactives, Contractor Callouts, Contractors, My Jobs, or Admin tables to slide open its full-height inspection or edit panel on the right.',
+      'Your underlying register, filters, and scroll position stay visible on the left while you inspect or update the record.',
+      'On wide passports and forms, use the Maximize/Restore button in the sidebar header to toggle full-width viewing when inspecting dense tables or maintenance logs.',
+      'Close the active sidebar anytime by clicking X, clicking outside on the shaded backdrop (text drag-selection is drag-safe and will not accidentally dismiss), or pressing Esc to close the topmost drawer cleanly.',
+    ],
+    tips: [
+      'When you chain from one drawer to another (for example, Audit Timeline → Asset Passport → Edit Asset), pressing Esc closes only the topmost panel step by step.',
+    ],
+    targetAction: 'open_register',
+    secondaryAction: 'open_audit_trail',
   },
   {
     id: 'qs-guided-tour-demo',
@@ -315,17 +365,36 @@ export const KNOWLEDGE_BASE_ARTICLES: KnowledgeBaseArticle[] = [
   {
     id: 'am-passport-history-qr',
     categoryId: 'asset-management',
-    title: 'Asset Passports, Unified Maintenance History & Plant-Room QR Stickers',
+    title: 'Slide-Over Asset Passports, Unified Maintenance History & Plant-Room QR Stickers',
     summary:
-      'Inspect an asset’s complete lifetime audit trail (PPM sign-offs + reactive callouts) and print scannable QR stickers for plant rooms.',
-    keywords: ['passport', 'asset card', 'maintenance history', 'completion log', 'audit trail', 'qr sticker', 'print', 'callout badge'],
+      'Inspect an asset’s complete lifetime audit trail (PPM sign-offs + reactive callouts) in a slide-over sidebar and print scannable QR stickers for plant rooms.',
+    keywords: ['passport', 'asset card', 'sidebar', 'slide-over', 'maintenance history', 'completion log', 'audit trail', 'qr sticker', 'print', 'callout badge'],
     steps: [
-      'Click any Asset Code in the Asset Register (or click a linked Asset Code inside Contractor Callouts) to open its Asset Passport card.',
-      'Review live compliance status, servicing contractor contact details, permits, and the Reactive Callout Audit Trail.',
+      'Click any Asset Code in the Asset Register (or click a linked Asset Code inside Contractor Callouts or Maintenance Audit Trail) to open its slide-over Asset Passport sidebar.',
+      'Review live compliance status, servicing contractor contact details, permits, and the Reactive Callout Audit Trail without losing your register filters.',
       'Open the Maintenance History & Completion Log tab on an asset to see one unified chronological timeline of PPM Sign-Offs and Reactive Callouts, filterable by All, Callouts, or PPM.',
       'To label physical plant, open Data ▾ → QR Stickers (or select assets first) to print crisp A4 plant-room QR sticker sheets.',
     ],
     targetAction: 'open_qr_stickers',
+    secondaryAction: 'open_register',
+  },
+  {
+    id: 'am-maintenance-audit-trail',
+    categoryId: 'asset-management',
+    title: 'Spotting Problem Plant with the Maintenance & Callout Audit Trail',
+    summary:
+      'Rank every asset that has had work done across PPM logs, Contractor Callouts, and In-House Reactives using transparent 0–100 Problem Scores, hotspot charts, review flags, and CSV export.',
+    keywords: ['audit trail', 'maintenance audit', 'problem asset', 'problem score', 'hotspot', 'watchlist', 'under review', 'replace planned', 'capex', 'csv', 'repeat fault'],
+    steps: [
+      'Open More ▾ → Maintenance & Callout Audit Trail (or click Audit Trail on Home, or press Ctrl+K and search "Audit Trail").',
+      'Choose a Time Window (All Time, Last 30 Days, Last 90 Days, or Last 12 Months) and inspect the Top 10 Problem Assets stacked bar chart alongside the Building Fault Concentration panel.',
+      'Filter by Building, System, Work Type (All Work, Faults Only, Callouts, Reactives, PPM Logs), or Review Status, and rank by Problem Score, Highest Total Work, Most Faults, or Most Recent Work.',
+      'Set persistent review flags (Watchlist, Under Review, Replace Planned, Resolved) directly in the table, click Timeline to open the slide-over Audit Timeline sidebar for manager CapEx notes and 1-click Callout/Passport links, or click Export CSV for committee papers.',
+    ],
+    tips: [
+      'Every review-status change and manager note persists automatically to the asset record and logs an entry in the company Change Log.',
+    ],
+    targetAction: 'open_audit_trail',
     secondaryAction: 'open_register',
   },
 
@@ -712,6 +781,12 @@ export function getContextStarterPrompts(activeView?: string): string[] {
         'How do I bulk import or export our Contractors & Suppliers list?',
         'How do contractor assignments connect to the PPM Schedule?',
       ];
+    case 'audit-trail':
+      return [
+        'How is the 0–100 Problem Score calculated in Maintenance & Callout Audit Trail?',
+        'How do I flag a repeat-fault asset for Watchlist or Replace Planned?',
+        'How do I export the filtered problem-asset ranking to CSV?',
+      ];
     case 'data-hub':
       return [
         'How does Smart Merge import avoid duplicate asset codes?',
@@ -720,9 +795,9 @@ export function getContextStarterPrompts(activeView?: string): string[] {
       ];
     default:
       return [
-        'How do I log a breakdown or callout?',
+        'How do I spot repeat-fault problem assets in Maintenance & Callout Audit Trail?',
+        'How do I use Ctrl+K global search and the slide-over inspection sidebars?',
         'How do SFG20 compliance tiers and BSRIA risk scores work?',
-        'How do I import assets or export a statutory compliance pack?',
       ];
   }
 }
@@ -739,6 +814,8 @@ export function getViewFriendlyName(activeView?: string): string {
       return 'In-House Reactives';
     case 'callouts':
       return 'Contractor Callouts';
+    case 'audit-trail':
+      return 'Maintenance & Callout Audit Trail';
     case 'my-jobs':
       return 'My Jobs';
     case 'risk-intelligence':
@@ -749,6 +826,8 @@ export function getViewFriendlyName(activeView?: string): string {
       return 'Data Hub';
     case 'changelog':
       return 'Change Log';
+    case 'customize-nav':
+      return 'Customize Navigation';
     case 'users':
       return 'User Management';
     case 'companies':

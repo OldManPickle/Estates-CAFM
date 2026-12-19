@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import {
   X,
   Zap,
@@ -220,17 +221,12 @@ export const FrameworkGuideModal: React.FC<FrameworkGuideModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] overflow-hidden animate-fadeIn"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="standards-modal-title"
+    <SlideOverDrawer
+      size="3xl"
+      ariaLabelledBy="standards-modal-title"
+      panelClassName="dark:bg-slate-950"
+      onClose={onClose}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-950 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-3xl h-full flex flex-col overflow-hidden animate-drawer-slide-in"
-      >
         {/* Header */}
         <header className="bg-slate-900 dark:bg-slate-950 text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-4 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -810,7 +806,6 @@ export const FrameworkGuideModal: React.FC<FrameworkGuideModalProps> = ({
             Understood &amp; Close
           </button>
         </footer>
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 };

@@ -21,6 +21,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { CompanyRecord, CompanyStatus } from '../../types';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import type {
   ExpandNonJamAssetsResult,
   ProvisionedCompanyPinUser,
@@ -962,15 +963,14 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
       />
 
       {/* Create Company Modal */}
-      {isCreateOpen && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn overscroll-contain"
-          onClick={() => !isSubmitting && setIsCreateOpen(false)}
-        >
-          <div
-            className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-xl h-full flex flex-col overflow-hidden animate-drawer-slide-in"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <SlideOverDrawer
+        isOpen={isCreateOpen}
+        onClose={() => setIsCreateOpen(false)}
+        closeOnBackdropClick={!isSubmitting}
+        closeOnEscape={!isSubmitting}
+        size="xl"
+        ariaLabel="Create New Company Workspace"
+      >
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
@@ -1205,20 +1205,17 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </SlideOverDrawer>
 
       {/* Edit Company Modal */}
-      {editingCompany && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-[1px] animate-fadeIn overscroll-contain"
-          onClick={() => !isUpdating && setEditingCompany(null)}
-        >
-          <div
-            className="bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 w-full max-w-lg h-full flex flex-col overflow-hidden animate-drawer-slide-in"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <SlideOverDrawer
+        isOpen={Boolean(editingCompany)}
+        onClose={() => setEditingCompany(null)}
+        closeOnBackdropClick={!isUpdating}
+        closeOnEscape={!isUpdating}
+        size="lg"
+        ariaLabel="Edit Company Settings"
+      >
             <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Edit Company Settings
@@ -1317,9 +1314,7 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </SlideOverDrawer>
     </section>
   );
 };
