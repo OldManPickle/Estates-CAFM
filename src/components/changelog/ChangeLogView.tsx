@@ -2,23 +2,15 @@ import React, { useState, useMemo } from 'react';
 import {
   History,
   Search,
-  Download,
   FileSpreadsheet,
   FileText,
   Trash2,
-  Filter,
   CheckCircle2,
   Calendar,
   Clock,
-  User,
-  PlusCircle,
-  Edit3,
   AlertTriangle,
-  RotateCcw,
   ExternalLink,
   X,
-  Layers,
-  ArrowRight
 } from 'lucide-react';
 import { AssetItem, ManagedTeamMember, SessionChangeLogEntry } from '../../types';
 import { getUserInitials, parseUserAttribution } from '../../utils/userAuth';

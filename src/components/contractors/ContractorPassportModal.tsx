@@ -2,9 +2,7 @@ import React, { useState } from 'react';
 import { 
   Building2, 
   X, 
-  Phone, 
   PhoneCall, 
-  Mail, 
   User, 
   MapPin, 
   ShieldCheck, 
@@ -16,7 +14,6 @@ import {
   CheckCircle2,
   Edit3, 
   Layers, 
-  ArrowRight,
   ExternalLink
 } from 'lucide-react';
 import { ContractorSupplier, AssetItem } from '../../types';
@@ -61,7 +58,6 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
   );
 
   const isSuspended = contractor.status === 'Suspended';
-  const isInactive = contractor.status === 'Inactive';
 
   // Check insurance expiry
   let insuranceStatus: 'valid' | 'expiring_soon' | 'expired' | 'unknown' = 'unknown';

@@ -1,6 +1,6 @@
 import React from 'react';
 import { ContractorSupplier } from '../../types';
-import { AlertTriangle, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Trash2 } from 'lucide-react';
 
 interface ContractorDeleteConfirmModalProps {
   contractor: ContractorSupplier | null;

@@ -17,6 +17,7 @@ import {
   Wrench,
   User as UserIcon,
   Users,
+  Eye,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { CompanyMemberRole, CompanyRecord, ManagedTeamMember } from '../../types';
@@ -44,6 +45,10 @@ interface UserManagementViewProps {
   currentUser: User | null;
   isAdmin: boolean;
   isSuperAdmin?: boolean;
+  canImpersonateUsers?: boolean;
+  impersonatedMemberId?: string | null;
+  onImpersonateUser?: (member: ManagedTeamMember) => void;
+  onExitImpersonation?: () => void;
   activeCompany?: CompanyRecord | null;
   teamMembers: ManagedTeamMember[];
   onAddUser: (
@@ -70,6 +75,10 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
   currentUser,
   isAdmin,
   isSuperAdmin = false,
+  canImpersonateUsers = false,
+  impersonatedMemberId = null,
+  onImpersonateUser,
+  onExitImpersonation,
   activeCompany,
   teamMembers,
   onAddUser,
@@ -725,6 +734,30 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                           </div>
                         ) : (
                           <div className="inline-flex items-center justify-end gap-1.5">
+                            {canImpersonateUsers && onImpersonateUser && member.status !== 'suspended' && (
+                              impersonatedMemberId === member.id && onExitImpersonation ? (
+                                <button
+                                  type="button"
+                                  onClick={onExitImpersonation}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg transition cursor-pointer whitespace-nowrap"
+                                  title={`Currently testing as ${member.name} — Click to return to Super Admin`}
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  <span>Exit Test</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => onImpersonateUser(member)}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800 rounded-lg transition cursor-pointer whitespace-nowrap"
+                                  title={`Switch to ${member.name}'s view for testing`}
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>Test As</span>
+                                </button>
+                              )
+                            )}
+
                             {onUpdateUserRole && !isSelf && (
                               <select
                                 value={memberRole}

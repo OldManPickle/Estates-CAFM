@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { AssetItem, SFG20Tier, BSRIARisk, PPMFrequency, AssetStatus, MaintenanceLogEntry, ContractorSupplier, CalloutRecord } from '../types';
 import { STANDARD_ASSET_SYSTEMS, toNaturalLanguageSystem, getSystemCoverage, isUnassignedBuilding } from '../utils/assetSystems';
-import { SFG20_CODES, getSFG20Meaning, getSFG20Code, formatSFG20Label, inferSFG20Frequency, getSFG20FrequencyExplanation } from '../utils/sfg20Codes';
+import { SFG20_CODES, getSFG20Meaning, getSFG20Code, inferSFG20Frequency } from '../utils/sfg20Codes';
 import { ConfirmationDialog } from './ConfirmationDialog';
 import { findMatchingContractor, doesAssetMatchContractor } from '../utils/storage';
 import { getCalloutsForAsset } from '../utils/calloutAssetLink';
@@ -16,14 +16,9 @@ import {
   CheckCircle2, 
   Maximize2, 
   Minimize2, 
-  Layers, 
-  Building, 
-  MapPin, 
   Wrench, 
   Tag, 
-  FileText, 
   AlertTriangle,
-  Flame,
   Check,
   History,
   Plus,

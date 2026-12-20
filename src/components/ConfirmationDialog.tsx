@@ -6,12 +6,6 @@ import {
   X, 
   ShieldAlert, 
   Sparkles, 
-  Layers, 
-  Building2, 
-  Wrench, 
-  Phone, 
-  Calendar,
-  CheckCircle2
 } from 'lucide-react';
 
 export interface FieldChangeDiff {

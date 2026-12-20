@@ -78,7 +78,9 @@ import {
   X, 
   Check, 
   QrCode,
-  CloudDownload
+  CloudDownload,
+  Eye,
+  ArrowLeftRight
 } from 'lucide-react';
 import { Header } from './components/Header';
 import { FooterClock } from './components/FooterClock';
@@ -131,6 +133,7 @@ import {
   DEFAULT_MANAGED_TEAM_MEMBERS,
   extractPinCompanyId,
   extractPinUsername,
+  formatCompanyMemberRoleLabel,
   getDefaultEngineersForCompany,
   getFormattedUserIdentity,
   getPortalAccessRole,
@@ -141,6 +144,7 @@ import {
   isSuperAdminUser,
   isTeamMembersRosterCleared,
   loadStoredTeamMembers,
+  normalizeCompanyMemberRole,
   saveTeamMembersToStorage,
   setTeamMembersRosterCleared,
   sortTeamMembers,
@@ -577,6 +581,8 @@ export default function App() {
   const [lastCloudSyncTime, setLastCloudSyncTime] = useState<Date | null>(null);
   const [isCloudSyncModalOpen, setIsCloudSyncModalOpen] = useState<boolean>(false);
   const [cloudErrorMessage, setCloudErrorMessage] = useState<string | null>(null);
+  // Super Admin in-memory "Switch User" testing state (never persisted to storage)
+  const [impersonatedMember, setImpersonatedMember] = useState<ManagedTeamMember | null>(null);
 
   // Computed count of assets currently configured with PPM schedules
   const localPpmCount = useMemo(
@@ -618,22 +624,65 @@ export default function App() {
   useBodyScrollLock(isAnyModalOpen);
 
   // Identity & Multi-Tenant Role helpers
-  const isSuperAdmin = !isDemoMode && isSuperAdminUser(user);
-  const portalRole = isDemoMode ? 'guest' : getPortalAccessRole(user, userMembership);
+  // isRealSuperAdmin reflects the authenticated Firebase Super Admin and controls
+  // tenant scope readiness and access to the Switch User testing toolbar.
+  const isRealSuperAdmin = !isDemoMode && isSuperAdminUser(user);
+  const activeImpersonatedMember = useMemo<ManagedTeamMember | null>(() => {
+    if (!isRealSuperAdmin || !impersonatedMember) return null;
+    if (impersonatedMember.companyId && impersonatedMember.companyId !== activeCompanyId) {
+      return null;
+    }
+    const liveMatch = teamMembers.find((m) => m.id === impersonatedMember.id);
+    if (liveMatch) {
+      return liveMatch.status === 'suspended' ? null : liveMatch;
+    }
+    if (hasLoadedTeamMembersFromCloud) {
+      return null;
+    }
+    return impersonatedMember.status === 'suspended' ? null : impersonatedMember;
+  }, [isRealSuperAdmin, impersonatedMember, activeCompanyId, teamMembers, hasLoadedTeamMembersFromCloud]);
+  const isImpersonating = Boolean(activeImpersonatedMember);
+
+  const portalRole = isDemoMode
+    ? 'guest'
+    : activeImpersonatedMember
+    ? normalizeCompanyMemberRole(activeImpersonatedMember.role)
+    : getPortalAccessRole(user, userMembership);
+  const isSuperAdmin = isRealSuperAdmin && !activeImpersonatedMember;
   const isAdmin = !isDemoMode && (portalRole === 'super_admin' || portalRole === 'company_admin');
-  const canManageJobs = isDemoMode || isManagerOrAdminUser(user, userMembership);
-  const userRoleLabel = isDemoMode ? 'Live Sandbox' : getUserRoleLabel(user, userMembership);
-  const currentIdentity = isDemoMode
-    ? DEMO_USER_DISPLAY_NAME
-    : user
-    ? getFormattedUserIdentity(user, userMembership)
-    : 'Estates Staff';
+  const canManageJobs =
+    isDemoMode ||
+    (activeImpersonatedMember
+      ? portalRole === 'company_admin' || portalRole === 'manager'
+      : isManagerOrAdminUser(user, userMembership));
+  const userRoleLabel = isDemoMode
+    ? 'Live Sandbox'
+    : activeImpersonatedMember
+    ? formatCompanyMemberRoleLabel(normalizeCompanyMemberRole(activeImpersonatedMember.role))
+    : getUserRoleLabel(user, userMembership);
   const currentUserDisplayName = isDemoMode
     ? DEMO_USER_DISPLAY_NAME
+    : activeImpersonatedMember
+    ? activeImpersonatedMember.name
     : user
     ? getUserDisplayName(user)
     : 'Estates Staff';
+  const currentIdentity = isDemoMode
+    ? DEMO_USER_DISPLAY_NAME
+    : activeImpersonatedMember
+    ? `${activeImpersonatedMember.name} (${userRoleLabel} · Super Admin Test)`
+    : user
+    ? getFormattedUserIdentity(user, userMembership)
+    : 'Estates Staff';
   const currentEngineerActor = useMemo<EngineerActor>(() => {
+    if (activeImpersonatedMember) {
+      return {
+        uid: activeImpersonatedMember.authUid,
+        id: activeImpersonatedMember.id,
+        username: activeImpersonatedMember.username,
+        name: activeImpersonatedMember.name,
+      };
+    }
     const pinUsername = !isDemoMode && user && isPinUser(user) ? extractPinUsername(user) : null;
     const matchedMember = teamMembers.find(
       (m) =>
@@ -646,7 +695,14 @@ export default function App() {
       username: matchedMember?.username || pinUsername || undefined,
       name: currentUserDisplayName,
     };
-  }, [isDemoMode, user, teamMembers, currentUserDisplayName]);
+  }, [activeImpersonatedMember, isDemoMode, user, teamMembers, currentUserDisplayName]);
+
+  // Isolated owner key for Personal Jobs so Super Admin testing never alters real cloud personal jobs
+  const effectivePersonalJobsOwnerUid = isDemoMode
+    ? DEMO_USER_ID
+    : activeImpersonatedMember
+    ? `impersonated_${activeCompanyId}_${activeImpersonatedMember.id}`
+    : user?.uid;
 
   // Merge stored/cloud reactive jobs with any in-house-assigned maintenance callouts so
   // every breakdown assigned to an in-house engineer automatically appears in Reactive & Engineer Mobile.
@@ -728,7 +784,7 @@ export default function App() {
   // briefly seeing another company's cached data before their authoritative companyId is bound.
   const isCompanyScopeReady = useMemo(() => {
     if (!user) return false;
-    if (isSuperAdmin) return true;
+    if (isRealSuperAdmin) return true;
     if (isPinUser(user)) {
       const pinCid = extractPinCompanyId(user);
       return Boolean(pinCid && pinCid === activeCompanyId);
@@ -739,7 +795,7 @@ export default function App() {
         userMembership.status === 'active' &&
         userMembership.companyId === activeCompanyId
     );
-  }, [user, isSuperAdmin, activeCompanyId, hasLoadedMembership, userMembership]);
+  }, [user, isRealSuperAdmin, activeCompanyId, hasLoadedMembership, userMembership]);
 
   // Live JAM College Interactive Demo bundle & real-time showcase metrics
   const liveDemoBundle = useMemo(
@@ -880,13 +936,14 @@ export default function App() {
 
   const handleSwitchCompany = useCallback(
     (nextCompanyId: string, navigateToRegister = true) => {
-      if (!isSuperAdmin) return;
+      if (!isRealSuperAdmin) return;
+      setImpersonatedMember(null);
       hydrateCompanyLocalState(nextCompanyId, user?.uid);
       if (navigateToRegister) {
         setActiveView('table');
       }
     },
-    [isSuperAdmin, hydrateCompanyLocalState, user?.uid]
+    [isRealSuperAdmin, hydrateCompanyLocalState, user?.uid]
   );
 
   // Test connection on boot
@@ -920,6 +977,7 @@ export default function App() {
         }
       } else {
         // Immediately wipe in-memory tenant state on sign-out so zero records can bleed across sessions
+        setImpersonatedMember(null);
         setUserMembership(null);
         setHasLoadedMembership(false);
         setActiveCompanyRecord(null);
@@ -953,8 +1011,8 @@ export default function App() {
 
   // Super Admin: bootstrap default primary company, seed 3 sample companies once, provision PIN 123456 users, & sync companies quota-efficiently
   useEffect(() => {
-    if (!user || !isSuperAdmin || cloudSyncStatus === 'quota_exceeded') {
-      if (!isSuperAdmin) {
+    if (!user || !isRealSuperAdmin || cloudSyncStatus === 'quota_exceeded') {
+      if (!isRealSuperAdmin) {
         setCompanies([]);
         setProvisionedPinUsers([]);
       }
@@ -1114,13 +1172,13 @@ export default function App() {
         isUnsubscribed = true;
       };
     }
-  }, [user?.uid, isSuperAdmin, activeView === 'companies', cloudSyncStatus === 'quota_exceeded']);
+  }, [user?.uid, isRealSuperAdmin, activeView === 'companies', cloudSyncStatus === 'quota_exceeded']);
 
   // Non-Super-Admin users: subscribe to /user_memberships/{uid} & lock strictly to their assigned company
   useEffect(() => {
     const uid = user?.uid;
-    if (!uid || isSuperAdmin || cloudSyncStatus === 'quota_exceeded') {
-      if (isSuperAdmin) {
+    if (!uid || isRealSuperAdmin || cloudSyncStatus === 'quota_exceeded') {
+      if (isRealSuperAdmin) {
         setUserMembership(null);
         setHasLoadedMembership(true);
       }
@@ -1170,11 +1228,11 @@ export default function App() {
       isUnsubscribed = true;
       unsubMembership();
     };
-  }, [user?.uid, isSuperAdmin, activeCompanyId, hydrateCompanyLocalState, cloudSyncStatus === 'quota_exceeded']);
+  }, [user?.uid, isRealSuperAdmin, activeCompanyId, hydrateCompanyLocalState, cloudSyncStatus === 'quota_exceeded']);
 
   // Fetch active company metadata for non-Super-Admin users (and verify company is not suspended)
   useEffect(() => {
-    if (!user || isSuperAdmin || !activeCompanyId || cloudSyncStatus === 'quota_exceeded') return;
+    if (!user || isRealSuperAdmin || !activeCompanyId || cloudSyncStatus === 'quota_exceeded') return;
     let cancelled = false;
 
     fetchCompanyById(activeCompanyId)
@@ -1205,15 +1263,16 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [user?.uid, isSuperAdmin, activeCompanyId, cloudSyncStatus === 'quota_exceeded']);
+  }, [user?.uid, isRealSuperAdmin, activeCompanyId, cloudSyncStatus === 'quota_exceeded']);
 
   // On-demand Team Members roster subscription (scoped strictly to activeCompanyId)
-  // Quota optimization: attach live listener only when viewing Users tab or for PIN sessions
+  // Quota optimization: attach live listener when needed or for Super Admin user switching
   // (Cloud Sync modal counts are fetched via lightweight getCountFromServer in Effect #5)
   const shouldSyncTeamMembers = Boolean(
     user?.uid &&
       cloudSyncStatus !== 'quota_exceeded' &&
-      (activeView === 'home' ||
+      (isRealSuperAdmin ||
+        activeView === 'home' ||
         activeView === 'users' ||
         activeView === 'reactive' ||
         isEngineerMobileOpen ||
@@ -1797,18 +1856,22 @@ export default function App() {
 
   // 6. Local cache load for Private Personal Jobs whenever signed-in user or company changes
   useEffect(() => {
-    const ownerUid = user?.uid;
-    if (!ownerUid) {
-      setPersonalJobs([]);
-      setIsPersonalJobModalOpen(false);
-      setPersonalJobToEdit(null);
+    const ownerUid = effectivePersonalJobsOwnerUid;
+    if (!ownerUid || isDemoMode) {
+      if (!isDemoMode) {
+        setPersonalJobs([]);
+        setIsPersonalJobModalOpen(false);
+        setPersonalJobToEdit(null);
+      }
       return;
     }
 
     let cancelled = false;
     const targetCompanyId = activeCompanyId;
     const cached = loadPersonalJobsForUser(ownerUid, targetCompanyId);
-    if (cached.some((j) => j.id.startsWith('JOB-EX-'))) {
+    if (isImpersonating) {
+      setPersonalJobs(cached);
+    } else if (cached.some((j) => j.id.startsWith('JOB-EX-'))) {
       markPersonalJobExamplesSeeded(ownerUid, targetCompanyId);
       setPersonalJobs(cached);
     } else if (targetCompanyId === DEFAULT_COMPANY_ID && !hasSeededPersonalJobExamples(ownerUid, targetCompanyId)) {
@@ -1833,11 +1896,12 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [user?.uid, activeCompanyId]);
+  }, [effectivePersonalJobsOwnerUid, activeCompanyId, isDemoMode, isImpersonating]);
 
   // 7. On-demand ownerUid-isolated subscription for Personal Job Tracker (scoped to activeCompanyId)
   const shouldSyncPersonalJobs = Boolean(
     user?.uid &&
+      !isImpersonating &&
       isCompanyScopeReady &&
       cloudSyncStatus !== 'quota_exceeded' &&
       (activeView === 'home' || activeView === 'my-jobs' || isPersonalJobModalOpen)
@@ -2432,6 +2496,7 @@ export default function App() {
         setSessionChanges((prev) => [logged, ...prev]);
       }
       await logoutUser();
+      setImpersonatedMember(null);
       setUser(null);
       setUserMembership(null);
       setHasLoadedMembership(false);
@@ -5478,7 +5543,7 @@ export default function App() {
     linkedAssetCode?: string;
     linkedBuilding?: string;
   }) => {
-    const ownerUid = isDemoMode ? DEMO_USER_ID : user?.uid;
+    const ownerUid = effectivePersonalJobsOwnerUid;
     if (!ownerUid) return;
     const nowIso = new Date().toISOString();
     const existing = jobData.id ? personalJobs.find((j) => j.id === jobData.id) : undefined;
@@ -5516,7 +5581,7 @@ export default function App() {
       return sorted;
     });
 
-    if (!isDemoMode && user && cloudSyncStatus !== 'quota_exceeded') {
+    if (!isDemoMode && !isImpersonating && user && cloudSyncStatus !== 'quota_exceeded') {
       savePersonalJobToCloud(jobRecord, ownerUid).catch((err) => {
         if (isFirestoreQuotaError(err)) {
           setCloudSyncStatus('quota_exceeded');
@@ -5528,7 +5593,7 @@ export default function App() {
   };
 
   const handleMovePersonalJobStage = (jobId: string, nextStage: PersonalJobStage) => {
-    const ownerUid = isDemoMode ? DEMO_USER_ID : user?.uid;
+    const ownerUid = effectivePersonalJobsOwnerUid;
     if (!ownerUid) return;
     const target = personalJobs.find((j) => j.id === jobId && j.ownerUid === ownerUid);
     if (!target || target.stage === nextStage) return;
@@ -5549,7 +5614,7 @@ export default function App() {
       return sorted;
     });
 
-    if (!isDemoMode && user && cloudSyncStatus !== 'quota_exceeded') {
+    if (!isDemoMode && !isImpersonating && user && cloudSyncStatus !== 'quota_exceeded') {
       savePersonalJobToCloud(updatedJob, ownerUid).catch((err) => {
         if (isFirestoreQuotaError(err)) {
           setCloudSyncStatus('quota_exceeded');
@@ -5561,7 +5626,7 @@ export default function App() {
   };
 
   const handleDeletePersonalJob = (jobId: string) => {
-    const ownerUid = isDemoMode ? DEMO_USER_ID : user?.uid;
+    const ownerUid = effectivePersonalJobsOwnerUid;
     if (!ownerUid) return;
     setPersonalJobs((prev) => {
       const updated = prev.filter((j) => j.id !== jobId);
@@ -5571,7 +5636,7 @@ export default function App() {
       return updated;
     });
 
-    if (!isDemoMode && user && cloudSyncStatus !== 'quota_exceeded') {
+    if (!isDemoMode && !isImpersonating && user && cloudSyncStatus !== 'quota_exceeded') {
       deletePersonalJobFromCloud(jobId).catch((err) => {
         if (isFirestoreQuotaError(err)) {
           setCloudSyncStatus('quota_exceeded');
@@ -5584,7 +5649,7 @@ export default function App() {
 
   const handleAddExamplePersonalJobs = async () => {
     if (!requireAuthOrDemo('add example personal jobs')) return;
-    const ownerUid = isDemoMode ? DEMO_USER_ID : user?.uid;
+    const ownerUid = effectivePersonalJobsOwnerUid;
     if (!ownerUid) return;
     if (!isDemoMode) {
       markPersonalJobExamplesSeeded(ownerUid);
@@ -5607,7 +5672,7 @@ export default function App() {
       return sorted;
     });
 
-    if (!isDemoMode && user && cloudSyncStatus !== 'quota_exceeded') {
+    if (!isDemoMode && !isImpersonating && user && cloudSyncStatus !== 'quota_exceeded') {
       seedPersonalJobsToCloud(examples, ownerUid).catch((err) => {
         if (isFirestoreQuotaError(err)) {
           setCloudSyncStatus('quota_exceeded');
@@ -5632,6 +5697,7 @@ export default function App() {
       demoEnteredWithCloudRef.current = Boolean(jamDemoShowcase);
       const targetView: LandingDemoTargetView = initialView || 'home';
       const matchingStepIndex = DEMO_TOUR_STEPS.findIndex((s) => s.targetView === targetView);
+      setImpersonatedMember(null);
       setIsDemoMode(true);
       setTeamMembers(sortTeamMembers(DEFAULT_MANAGED_TEAM_MEMBERS));
       setAssets(bundle.assets);
@@ -5957,7 +6023,11 @@ export default function App() {
   );
 
   // Per-User Navigation Bar Customization State (persisted locally per user/demo scope)
-  const navLayoutScopeKey = isDemoMode ? 'demo' : user?.uid || 'guest';
+  const navLayoutScopeKey = isDemoMode
+    ? 'demo'
+    : activeImpersonatedMember
+    ? `impersonated_${activeCompanyId}_${activeImpersonatedMember.id}`
+    : user?.uid || 'guest';
   const [navigationLayout, setNavigationLayout] = useState<NavigationLayoutConfig>(() =>
     loadNavigationLayout(navLayoutScopeKey)
   );
@@ -5985,6 +6055,25 @@ export default function App() {
         : undefined,
     [isDemoMode, user, isSuperAdmin, handleSwitchCompany]
   );
+
+  // Super Admin "Switch User" Testing Mode Handlers (in-memory only, strictly gated to real Super Admin)
+  const handleStartImpersonation = useCallback(
+    (member: ManagedTeamMember) => {
+      if (!isRealSuperAdmin || isDemoMode || member.status === 'suspended') return;
+      const targetRole = normalizeCompanyMemberRole(member.role);
+      setImpersonatedMember(member);
+      setActiveView((prev) => {
+        if (prev === 'companies') return 'home';
+        if (prev === 'users' && targetRole !== 'company_admin') return 'home';
+        return prev;
+      });
+    },
+    [isRealSuperAdmin, isDemoMode]
+  );
+
+  const handleExitImpersonation = useCallback(() => {
+    setImpersonatedMember(null);
+  }, []);
 
   const handleOpenCloudSyncModal = useCallback(() => {
     if (blockIfDemo('manage cloud sync and backups')) return;
@@ -6217,6 +6306,12 @@ export default function App() {
         personalJobsOpenCount={personalJobsOpenCount}
         isAdmin={isAdmin}
         isSuperAdmin={Boolean(!isDemoMode && user && isSuperAdmin)}
+        isRealSuperAdmin={isRealSuperAdmin}
+        impersonatedMember={activeImpersonatedMember}
+        teamMembers={teamMembers}
+        currentUserDisplayName={currentUserDisplayName}
+        onImpersonateUser={isRealSuperAdmin ? handleStartImpersonation : undefined}
+        onExitImpersonation={isRealSuperAdmin ? handleExitImpersonation : undefined}
         userRoleLabel={userRoleLabel}
         teamMembersCount={teamMembers.length}
         activeCompany={activeCompany}
@@ -6243,6 +6338,71 @@ export default function App() {
         onOpenNewPersonalJob={() => handleOpenNewPersonalJob('aware')}
         onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
       />
+
+      {/* Persistent Super Admin User-Testing Banner */}
+      {isRealSuperAdmin && activeImpersonatedMember && (
+        <div
+          id="superadmin-impersonation-banner"
+          role="status"
+          aria-live="polite"
+          className="bg-amber-50 dark:bg-amber-950/80 border-b border-amber-300 dark:border-amber-800/80 text-amber-950 dark:text-amber-100"
+        >
+          <div className="max-w-[1920px] mx-auto px-3 sm:px-5 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="p-1.5 rounded-lg bg-amber-600 text-white shrink-0">
+                <Eye className="w-3.5 h-3.5" />
+              </div>
+              <div className="min-w-0 text-xs leading-snug">
+                <span className="font-bold tracking-tight">Testing View:</span>{' '}
+                <span className="font-semibold">{activeImpersonatedMember.name}</span>{' '}
+                <span className="text-amber-800 dark:text-amber-300">
+                  (@{activeImpersonatedMember.username} · {userRoleLabel}
+                  {activeCompany?.name ? ` · ${activeCompany.name}` : ''})
+                </span>
+                <span className="hidden xl:inline text-amber-800/90 dark:text-amber-300/90">
+                  {' '}— Permissions, navigation &amp; engineer workflows mirror this user. Your Super Admin session stays active.
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {teamMembers.filter((m) => m.status !== 'suspended').length > 1 && (
+                <label className="inline-flex items-center gap-1.5 text-xs">
+                  <ArrowLeftRight className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
+                  <span className="sr-only">Switch to another test user</span>
+                  <select
+                    id="impersonation-banner-user-select"
+                    value={activeImpersonatedMember.id}
+                    onChange={(e) => {
+                      const next = teamMembers.find((m) => m.id === e.target.value);
+                      if (next) handleStartImpersonation(next);
+                    }}
+                    className="h-7 px-2 text-xs font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-amber-300 dark:border-amber-700 rounded-md focus:outline-none focus:border-amber-600 cursor-pointer max-w-[200px]"
+                  >
+                    {teamMembers
+                      .filter((m) => m.status !== 'suspended')
+                      .map((member) => (
+                        <option key={member.id} value={member.id}>
+                          {member.name} ({formatCompanyMemberRoleLabel(normalizeCompanyMemberRole(member.role))})
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
+
+              <button
+                id="exit-impersonation-btn"
+                type="button"
+                onClick={handleExitImpersonation}
+                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold text-white bg-amber-700 hover:bg-amber-800 dark:bg-amber-600 dark:hover:bg-amber-500 rounded-md transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Return to Super Admin</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <main className="flex-1 max-w-[1920px] w-full mx-auto px-3 sm:px-5 lg:px-8 py-4 sm:py-6">
         {/* Quota Exceeded Friendly Banner */}
@@ -6603,6 +6763,10 @@ export default function App() {
               currentUser={user}
               isAdmin={isAdmin || isDemoMode}
               isSuperAdmin={Boolean(!isDemoMode && user && isSuperAdmin)}
+              canImpersonateUsers={isRealSuperAdmin}
+              impersonatedMemberId={activeImpersonatedMember?.id ?? null}
+              onImpersonateUser={isRealSuperAdmin ? handleStartImpersonation : undefined}
+              onExitImpersonation={isRealSuperAdmin ? handleExitImpersonation : undefined}
               activeCompany={activeCompany}
               teamMembers={teamMembers}
               onAddUser={handleAddTeamMember}
@@ -6644,7 +6808,7 @@ export default function App() {
               layout={navigationLayout}
               onChangeLayout={handleChangeNavigationLayout}
               onDone={handleCloseNavigationCustomizer}
-              currentUserDisplayName={isDemoMode ? DEMO_USER_DISPLAY_NAME : getUserDisplayName(user)}
+              currentUserDisplayName={currentUserDisplayName}
               isAdmin={isAdmin}
               isSuperAdmin={Boolean(!isDemoMode && user && isSuperAdmin)}
               isDemoMode={isDemoMode}

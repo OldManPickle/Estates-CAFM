@@ -43,12 +43,3 @@ export function unlockBodyScroll(): void {
   }
 }
 
-export function resetBodyScrollLock(): void {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return;
-
-  activeModalCount = 0;
-  document.body.style.overflow = originalBodyOverflow;
-  document.documentElement.style.overflow = originalHtmlOverflow;
-  document.body.style.paddingRight = originalBodyPaddingRight;
-  document.body.classList.remove('modal-open');
-}

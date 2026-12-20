@@ -63,24 +63,6 @@ function resolveCriticalityTier(asset: AssetItem): {
 }
 
 /**
- * Calculates ISO week from a given YYYY-MM-DD date string
- */
-function getIsoWeek(dateStr: string): number | null {
-  try {
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return null;
-    const dateObj = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-    const dayNum = dateObj.getUTCDay() || 7;
-    dateObj.setUTCDate(dateObj.getUTCDate() + 4 - dayNum);
-    const yearStart = new Date(Date.UTC(dateObj.getUTCFullYear(), 0, 1));
-    const week = Math.ceil(((dateObj.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-    return Math.min(52, Math.max(1, week));
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Converts CAFM AssetItem array into the 52-week PPM Compliance Matrix dataset
  */
 export function convertAssetsToPpmComplianceMatrix(

@@ -4,13 +4,7 @@ import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import { 
   X, 
   Copy, 
-  Check, 
-  AlertCircle, 
-  Layers, 
-  Calendar, 
-  Tag, 
   Sparkles,
-  Building,
   CheckCircle2
 } from 'lucide-react';
 

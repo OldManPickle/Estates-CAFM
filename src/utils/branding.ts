@@ -11,6 +11,3 @@ export const BRAND_ICON_SRC = '/brand-icon.png';
 /** Cleanly framed full brand lockup (emblem + "ESTATES CAFM — FACILITY MANAGEMENT SOFTWARE") */
 export const BRAND_LOGO_FULL_SRC = '/brand-logo-full.png';
 
-/** Original uploaded master artwork */
-export const BRAND_LOGO_ORIGINAL_SRC =
-  '/assets/aistudio/image_606acf0f-32a9-4d87-a09e-60d9401d200e_d82a1b48.jpg';

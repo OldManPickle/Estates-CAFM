@@ -7,16 +7,12 @@ import { ConfirmationDialog } from './ConfirmationDialog';
 import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import { 
   X, 
-  Calendar, 
   Clock, 
   ShieldAlert, 
   User, 
   CheckCircle2, 
   Maximize2, 
   Minimize2, 
-  Building, 
-  MapPin, 
-  Wrench, 
   Tag, 
   AlertTriangle,
   Check,
@@ -24,9 +20,6 @@ import {
   QrCode,
   Sparkles,
   RefreshCw,
-  Layers,
-  FileCheck2,
-  FileText
 } from 'lucide-react';
 
 export interface AssetCreationWindowModalProps {

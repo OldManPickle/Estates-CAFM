@@ -1,4 +1,4 @@
-import { AssetItem, PPMFrequency, PPMGroupCategory, PPMTaskRecord, SFG20Tier } from '../types';
+import { AssetItem, PPMFrequency, PPMGroupCategory, PPMTaskRecord } from '../types';
 import { parseScheduleDate, getIsoWeekNum } from './dateUtils';
 
 /**
@@ -696,98 +696,6 @@ export function generateAnnualPpmSchedule(
     }
     return a.asset_code.localeCompare(b.asset_code);
   });
-}
-
-/**
- * Calculates calendar load statistics for the 12 months & 52 weeks
- */
-export interface ScheduleLoadStats {
-  totalTasks: number;
-  statutoryCount: number;
-  mandatoryCount: number;
-  discretionaryCount: number;
-  totalEstimatedHours: number;
-  categoryDistribution: Record<PPMGroupCategory, number>;
-  monthlyDistribution: number[]; // 12 numbers
-  monthlyHours: number[]; // 12 numbers
-  busiestMonth: { monthIndex: number; count: number; hours: number };
-  lightestMonth: { monthIndex: number; count: number; hours: number };
-  loadLevelingScore: number; // 0 to 100 (higher = smoother distribution)
-}
-
-export function calculateScheduleLoadStats(tasks: PPMTaskRecord[]): ScheduleLoadStats {
-  const categoryDistribution: Record<PPMGroupCategory, number> = {} as any;
-  ALL_PPM_GROUP_CATEGORIES.forEach((cat) => {
-    categoryDistribution[cat] = 0;
-  });
-
-  const monthlyDistribution = new Array(12).fill(0);
-  const monthlyHours = new Array(12).fill(0);
-
-  let statutoryCount = 0;
-  let mandatoryCount = 0;
-  let discretionaryCount = 0;
-  let totalEstimatedHours = 0;
-
-  tasks.forEach((t) => {
-    if (t.sfg20_tier === 'Statutory') statutoryCount++;
-    else if (t.sfg20_tier === 'Mandatory') mandatoryCount++;
-    else discretionaryCount++;
-
-    const hours = t.estimated_hours || 2;
-    totalEstimatedHours += hours;
-
-    const cat = t.group_category as PPMGroupCategory;
-    if (categoryDistribution[cat] !== undefined) {
-      categoryDistribution[cat]++;
-    }
-
-    const mIdx = Math.max(0, Math.min(11, t.scheduled_month - 1));
-    monthlyDistribution[mIdx]++;
-    monthlyHours[mIdx] += hours;
-  });
-
-  // Find busiest and lightest
-  let busiestMonth = { monthIndex: 0, count: 0, hours: 0 };
-  let lightestMonth = { monthIndex: 0, count: Infinity, hours: Infinity };
-
-  monthlyDistribution.forEach((count, idx) => {
-    if (count > busiestMonth.count) {
-      busiestMonth = { monthIndex: idx, count, hours: monthlyHours[idx] };
-    }
-    if (count < lightestMonth.count) {
-      lightestMonth = { monthIndex: idx, count, hours: monthlyHours[idx] };
-    }
-  });
-
-  if (lightestMonth.count === Infinity) {
-    lightestMonth = { monthIndex: 0, count: 0, hours: 0 };
-  }
-
-  // Standard Deviation of monthly task count
-  const avgMonthly = tasks.length / 12;
-  const variance =
-    monthlyDistribution.reduce((acc, c) => acc + Math.pow(c - avgMonthly, 2), 0) / 12;
-  const stdDev = Math.sqrt(variance);
-  // Higher score = smoother calendar distribution (max 100)
-  const loadLevelingScore = Math.max(
-    0,
-    Math.min(100, Math.round(100 - (avgMonthly > 0 ? (stdDev / avgMonthly) * 45 : 0)))
-  );
-
-  return {
-    totalTasks: tasks.length,
-    statutoryCount,
-    mandatoryCount,
-    discretionaryCount,
-    totalEstimatedHours: Math.round(totalEstimatedHours),
-    categoryDistribution,
-    monthlyDistribution,
-    monthlyHours: monthlyHours.map((h) => Math.round(h)),
-    busiestMonth,
-    lightestMonth,
-    loadLevelingScore,
-  };
 }
 
 /**

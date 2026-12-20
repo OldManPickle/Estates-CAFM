@@ -1,18 +1,13 @@
 import React, { useState } from 'react';
 import { 
   X, 
-  Wrench, 
-  Clock, 
   Calendar, 
   CheckCircle2, 
   AlertTriangle, 
   UserCheck, 
-  ArrowRight,
   ShieldCheck,
   FileText,
   Package,
-  Layers,
-  HelpCircle
 } from 'lucide-react';
 import { CalloutRecord, CalloutStatus, ManagedTeamMember } from '../../types';
 import { isInHouseCallout } from '../../utils/calloutStorage';

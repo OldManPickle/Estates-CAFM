@@ -4,12 +4,9 @@ import {
   Trash2, 
   AlertTriangle, 
   CalendarRange, 
-  Check, 
-  ShieldAlert,
   Filter,
   CheckSquare
 } from 'lucide-react';
-import { AssetItem } from '../types';
 import { SlideOverDrawer } from './shared/SlideOverDrawer';
 
 export interface DeletePpmScheduleModalProps {
@@ -39,7 +36,6 @@ export const DeletePpmScheduleModal: React.FC<DeletePpmScheduleModalProps> = ({
     return 'all';
   });
   const [resetFrequency, setResetFrequency] = useState<boolean>(false);
-  const [confirmText, setConfirmText] = useState<string>('');
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
   if (!isOpen) return null;

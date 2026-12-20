@@ -9,7 +9,6 @@ import {
   BookOpen, 
   TableProperties, 
   ShieldCheck, 
-  Zap, 
   FileText, 
   FileCheck2, 
   ChevronDown, 
@@ -17,14 +16,12 @@ import {
   FileSpreadsheet, 
   Check, 
   CheckCircle2,
-  HardDrive, 
   QrCode, 
   Plus, 
   Copy, 
   Users, 
   PhoneCall,
   Cloud, 
-  LogIn, 
   LogOut, 
   Database,
   Activity,
@@ -45,19 +42,24 @@ import {
   Wrench,
   SlidersHorizontal,
   LifeBuoy,
+  ArrowLeftRight,
+  Eye,
+  X,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { PWAInstallButton } from './pwa/PWAInstallButton';
 import { BRAND_ICON_SRC, BRAND_NAME } from '../utils/branding';
 import { DEFAULT_COMPANY_ID } from '../utils/companyContext';
 import { 
+  formatCompanyMemberRoleLabel,
   getUserInitials, 
   getUserDisplayName, 
   getUserRoleLabel, 
-  isPinUser 
+  isPinUser,
+  normalizeCompanyMemberRole,
 } from '../utils/userAuth';
 import { ThemeMode } from '../utils/theme';
-import { CompanyRecord } from '../types';
+import { CompanyRecord, ManagedTeamMember } from '../types';
 import {
   NAV_SECTION_MAP,
   NavigationLayoutConfig,
@@ -109,6 +111,12 @@ interface HeaderProps {
   personalJobsOpenCount?: number;
   isAdmin?: boolean;
   isSuperAdmin?: boolean;
+  isRealSuperAdmin?: boolean;
+  impersonatedMember?: ManagedTeamMember | null;
+  teamMembers?: ManagedTeamMember[];
+  currentUserDisplayName?: string;
+  onImpersonateUser?: (member: ManagedTeamMember) => void;
+  onExitImpersonation?: () => void;
   userRoleLabel?: string;
   teamMembersCount?: number;
   activeCompany?: CompanyRecord | null;
@@ -175,6 +183,12 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   personalJobsOpenCount = 0,
   isAdmin = false,
   isSuperAdmin = false,
+  isRealSuperAdmin = false,
+  impersonatedMember = null,
+  teamMembers = [],
+  currentUserDisplayName,
+  onImpersonateUser,
+  onExitImpersonation,
   userRoleLabel,
   teamMembersCount = 0,
   activeCompany,
@@ -202,11 +216,14 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   const [isCompanySwitcherOpen, setIsCompanySwitcherOpen] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [isQuickCreateOpen, setIsQuickCreateOpen] = useState(false);
+  const [isUserSwitcherOpen, setIsUserSwitcherOpen] = useState(false);
   const [companySearch, setCompanySearch] = useState('');
+  const [userSwitchSearch, setUserSwitchSearch] = useState('');
   const dropdownRef = useRef<HTMLDivElement>(null);
   const companySwitcherRef = useRef<HTMLDivElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const quickCreateRef = useRef<HTMLDivElement>(null);
+  const userSwitcherRef = useRef<HTMLDivElement>(null);
 
   const formattedSavedTime = lastSaved
     ? lastSaved.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -217,6 +234,23 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         `${c.name} ${c.code}`.toLowerCase().includes(companySearch.trim().toLowerCase())
       )
     : companies;
+
+  const activeSwitchableMembers = teamMembers.filter((m) => m.status !== 'suspended');
+  const filteredSwitchableMembers = userSwitchSearch.trim()
+    ? activeSwitchableMembers.filter((m) => {
+        const roleLabel = formatCompanyMemberRoleLabel(normalizeCompanyMemberRole(m.role));
+        return `${m.name} ${m.username} ${roleLabel} ${m.jobTitle || ''}`
+          .toLowerCase()
+          .includes(userSwitchSearch.trim().toLowerCase());
+      })
+    : activeSwitchableMembers;
+
+  const getInitialsForLabel = (label: string): string => {
+    const parts = label.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'U';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  };
 
   // Close dropdowns on outside click or Escape key
   useEffect(() => {
@@ -233,6 +267,9 @@ export const Header: React.FC<HeaderProps> = React.memo(({
       if (quickCreateRef.current && !quickCreateRef.current.contains(event.target as Node)) {
         setIsQuickCreateOpen(false);
       }
+      if (userSwitcherRef.current && !userSwitcherRef.current.contains(event.target as Node)) {
+        setIsUserSwitcherOpen(false);
+      }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -240,6 +277,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         setIsCompanySwitcherOpen(false);
         setIsMoreMenuOpen(false);
         setIsQuickCreateOpen(false);
+        setIsUserSwitcherOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -1633,13 +1671,25 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                     id="user-profile-btn"
                     type="button"
                     onClick={onOpenCloudSync}
-                    className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-blue-50/80 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200 dark:border-blue-800 transition cursor-pointer"
-                    title={`${getUserDisplayName(user)} (${getUserRoleLabel(user)}${user.email ? ' • ' + user.email : ''})`}
+                    className={`flex items-center gap-2 px-2.5 py-1 rounded-lg border transition cursor-pointer ${
+                      impersonatedMember
+                        ? 'bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/50 border-amber-300 dark:border-amber-700'
+                        : 'bg-blue-50/80 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/50 border-blue-200 dark:border-blue-800'
+                    }`}
+                    title={
+                      impersonatedMember
+                        ? `Testing as ${impersonatedMember.name} (${userRoleLabel || formatCompanyMemberRoleLabel(normalizeCompanyMemberRole(impersonatedMember.role))}) · Super Admin session active`
+                        : `${currentUserDisplayName || getUserDisplayName(user)} (${userRoleLabel || getUserRoleLabel(user)}${user.email ? ' • ' + user.email : ''})`
+                    }
                   >
-                    {user.photoURL ? (
+                    {impersonatedMember ? (
+                      <div className="w-5 h-5 rounded-full bg-amber-600 text-white text-[10px] font-black flex items-center justify-center shrink-0">
+                        {getInitialsForLabel(impersonatedMember.name)}
+                      </div>
+                    ) : user.photoURL ? (
                       <img
                         src={user.photoURL}
-                        alt={getUserDisplayName(user)}
+                        alt={currentUserDisplayName || getUserDisplayName(user)}
                         className="w-5 h-5 rounded-full border border-blue-300 dark:border-blue-700 object-cover"
                         referrerPolicy="no-referrer"
                       />
@@ -1649,18 +1699,202 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                       </div>
                     )}
                     <div className="text-left hidden sm:block">
-                      <span className="text-xs font-bold text-blue-950 dark:text-blue-100 block max-w-[130px] truncate leading-tight">
-                        {getUserDisplayName(user)}
+                      <span className={`text-xs font-bold block max-w-[130px] truncate leading-tight ${
+                        impersonatedMember
+                          ? 'text-amber-950 dark:text-amber-100'
+                          : 'text-blue-950 dark:text-blue-100'
+                      }`}>
+                        {impersonatedMember ? impersonatedMember.name : currentUserDisplayName || getUserDisplayName(user)}
                       </span>
                       <span className={`text-[9px] font-semibold block leading-tight ${
-                        isSuperAdmin || isAdmin
+                        impersonatedMember
+                          ? 'text-amber-700 dark:text-amber-300'
+                          : isSuperAdmin || isAdmin
                           ? 'text-emerald-700 dark:text-emerald-400'
                           : 'text-blue-700 dark:text-blue-300'
                       }`}>
-                        {userRoleLabel || (isPinUser(user) ? 'Standard User' : getUserRoleLabel(user))}
+                        {impersonatedMember
+                          ? `Test: ${userRoleLabel || formatCompanyMemberRoleLabel(normalizeCompanyMemberRole(impersonatedMember.role))}`
+                          : userRoleLabel || (isPinUser(user) ? 'Standard User' : getUserRoleLabel(user))}
                       </span>
                     </div>
                   </button>
+
+                  {/* Super Admin Only: Switch User for Testing */}
+                  {isRealSuperAdmin && onImpersonateUser && (
+                    <div className="relative" ref={userSwitcherRef}>
+                      <button
+                        id="header-switch-user-btn"
+                        type="button"
+                        onClick={() => {
+                          setIsUserSwitcherOpen((prev) => !prev);
+                          setUserSwitchSearch('');
+                        }}
+                        aria-expanded={isUserSwitcherOpen}
+                        aria-haspopup="menu"
+                        className={`inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                          impersonatedMember
+                            ? 'bg-amber-600 text-white border-amber-700 hover:bg-amber-700'
+                            : isUserSwitcherOpen
+                            ? 'bg-slate-900 text-white border-slate-900 dark:bg-blue-700 dark:border-blue-600'
+                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                        }`}
+                        title={
+                          impersonatedMember
+                            ? `Testing as ${impersonatedMember.name} — Click to switch test user or return to Super Admin`
+                            : 'Switch User (Super Admin Testing Mode)'
+                        }
+                      >
+                        <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
+                        <span className="hidden 2xl:inline">
+                          {impersonatedMember ? 'Switch' : 'Test As'}
+                        </span>
+                      </button>
+
+                      {isUserSwitcherOpen && (
+                        <div
+                          id="header-switch-user-menu"
+                          role="menu"
+                          className="absolute right-0 mt-2 w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-50 overflow-hidden"
+                        >
+                          <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                                <Eye className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                                <span>Switch User (Testing)</span>
+                              </div>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                {activeCompany?.name || 'Current Workspace'} · {activeSwitchableMembers.length} active user{activeSwitchableMembers.length === 1 ? '' : 's'}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setIsUserSwitcherOpen(false)}
+                              className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-md cursor-pointer"
+                              aria-label="Close switch user menu"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          {impersonatedMember && onExitImpersonation && (
+                            <div className="p-2 bg-amber-50/90 dark:bg-amber-950/50 border-b border-amber-200 dark:border-amber-800/80">
+                              <button
+                                id="header-exit-impersonation-btn"
+                                type="button"
+                                onClick={() => {
+                                  onExitImpersonation();
+                                  setIsUserSwitcherOpen(false);
+                                }}
+                                className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                              >
+                                <span className="inline-flex items-center gap-1.5 truncate">
+                                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                                  <span className="truncate">Return to Super Admin</span>
+                                </span>
+                                <span className="text-[10px] font-medium text-amber-100 shrink-0">
+                                  {getUserDisplayName(user)}
+                                </span>
+                              </button>
+                            </div>
+                          )}
+
+                          <div className="p-2 border-b border-slate-100 dark:border-slate-800">
+                            <div className="relative">
+                              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              <input
+                                type="text"
+                                value={userSwitchSearch}
+                                onChange={(e) => setUserSwitchSearch(e.target.value)}
+                                placeholder="Filter by name, handle, or role..."
+                                className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
+                            {filteredSwitchableMembers.length === 0 ? (
+                              <div className="px-4 py-6 text-center">
+                                <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                                  {activeSwitchableMembers.length === 0
+                                    ? 'No company users found'
+                                    : 'No users match your search'}
+                                </p>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                                  {activeSwitchableMembers.length === 0
+                                    ? 'Add team members in the Users tab to test their roles.'
+                                    : 'Try a different name, username, or role.'}
+                                </p>
+                              </div>
+                            ) : (
+                              filteredSwitchableMembers.map((member) => {
+                                const normalizedRole = normalizeCompanyMemberRole(member.role);
+                                const roleText = formatCompanyMemberRoleLabel(normalizedRole);
+                                const isSelected = impersonatedMember?.id === member.id;
+                                const roleTone =
+                                  normalizedRole === 'company_admin'
+                                    ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800'
+                                    : normalizedRole === 'manager'
+                                    ? 'text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800'
+                                    : normalizedRole === 'engineer'
+                                    ? 'text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/60 border-teal-200 dark:border-teal-800'
+                                    : 'text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700';
+
+                                return (
+                                  <button
+                                    key={member.id}
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      onImpersonateUser(member);
+                                      setIsUserSwitcherOpen(false);
+                                    }}
+                                    className={`w-full px-3 py-2.5 text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
+                                      isSelected
+                                        ? 'bg-amber-50 dark:bg-amber-950/40'
+                                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/70'
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                      <div className={`w-7 h-7 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
+                                        isSelected
+                                          ? 'bg-amber-600 text-white'
+                                          : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                                      }`}>
+                                        {getInitialsForLabel(member.name)}
+                                      </div>
+                                      <div className="min-w-0">
+                                        <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                          {member.name}
+                                        </div>
+                                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                          @{member.username}
+                                          {member.jobTitle ? ` · ${member.jobTitle}` : ''}
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <span className={`px-1.5 py-0.5 text-[10px] font-semibold rounded border ${roleTone}`}>
+                                        {roleText}
+                                      </span>
+                                      {isSelected && (
+                                        <Check className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                                      )}
+                                    </div>
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
+
+                          <div className="px-3.5 py-2 bg-slate-50 dark:bg-slate-950/70 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+                            UI permissions &amp; engineer workflows mirror the selected user without signing you out.
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <button
                     id="header-signout-btn"
                     type="button"

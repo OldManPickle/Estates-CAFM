@@ -36,7 +36,6 @@ import { getUserDisplayName, getUserRoleLabel } from '../utils/userAuth';
 import {
   AssetItem,
   BackupSectionKey,
-  BackupType,
   CalloutRecord,
   ContractorSupplier,
   DatabaseSnapshot,

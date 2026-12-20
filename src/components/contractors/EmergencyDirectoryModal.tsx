@@ -4,15 +4,10 @@ import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import { 
   X, 
   PhoneCall, 
-  AlertTriangle, 
-  Building2, 
-  ShieldAlert, 
   Search, 
-  Phone, 
   User, 
   Copy, 
   Check, 
-  ExternalLink 
 } from 'lucide-react';
 
 interface EmergencyDirectoryModalProps {

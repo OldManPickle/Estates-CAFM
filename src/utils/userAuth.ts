@@ -19,13 +19,6 @@ const LAST_ACTIVITY_STORAGE_KEY = 'jam_college_cafm_last_activity_v1';
 const TEAM_MEMBERS_STORAGE_KEY = 'jam_college_cafm_team_members_v1';
 const TEAM_MEMBERS_CLEARED_KEY = 'jam_college_cafm_team_members_cleared_v1';
 
-export const COMPANY_MEMBER_ROLES: CompanyMemberRole[] = [
-  'company_admin',
-  'manager',
-  'engineer',
-  'standard',
-];
-
 export const normalizeCompanyMemberRole = (role: unknown): CompanyMemberRole => {
   if (role === 'company_admin' || role === 'manager' || role === 'engineer' || role === 'standard') {
     return role;
@@ -594,29 +587,6 @@ export const getPortalAccessRole = (
     return normalizeCompanyMemberRole(TEAM_MEMBERS[pinHandle].role);
   }
   return 'standard';
-};
-
-/**
- * Returns user role: 'admin' (Super Admin or Company Admin), 'standard' for non-admin company members, or 'guest'
- */
-export const getUserRole = (
-  user: User | null,
-  membership?: UserMembershipRecord | null
-): 'admin' | 'standard' | 'guest' => {
-  const effective = getPortalAccessRole(user, membership);
-  if (effective === 'super_admin' || effective === 'company_admin') return 'admin';
-  if (effective === 'manager' || effective === 'engineer' || effective === 'standard') return 'standard';
-  return 'guest';
-};
-
-/**
- * Checks whether the current user has administrative privileges (Super Admin or Company Admin)
- */
-export const isAdminUser = (
-  user: User | null,
-  membership?: UserMembershipRecord | null
-): boolean => {
-  return getUserRole(user, membership) === 'admin';
 };
 
 /**

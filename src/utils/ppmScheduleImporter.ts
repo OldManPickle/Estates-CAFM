@@ -1,8 +1,8 @@
 import * as XLSX from 'xlsx';
-import { AssetItem, PPMFrequency, AssetStatus, SFG20Tier, BSRIARisk } from '../types';
+import { AssetItem, PPMFrequency, AssetStatus, SFG20Tier } from '../types';
 import { toNaturalLanguageSystem } from './assetSystems';
 import { inferSFG20Tier, inferBSRIARisk, checkIsVirtualParent } from './excelParser';
-import { inferSFG20Code, inferSFG20Frequency, getSFG20Code, getSFG20Meaning } from './sfg20Codes';
+import { inferSFG20Code, getSFG20Code, getSFG20Meaning } from './sfg20Codes';
 import { convertAssetsToPpmComplianceMatrix } from './ppmComplianceAdapter';
 import {
   parseScheduleDate,

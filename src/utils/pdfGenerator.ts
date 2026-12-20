@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { AssetItem, SFG20Tier, BSRIARisk } from '../types';
+import { AssetItem } from '../types';
 import { toNaturalLanguageSystem, getSystemCoverage } from './assetSystems';
 import { getSFG20Meaning, getSFG20Code } from './sfg20Codes';
 

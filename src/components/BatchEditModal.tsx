@@ -1,14 +1,13 @@
 import React, { useState, useMemo } from 'react';
 import { SFG20Tier, BSRIARisk, PPMFrequency, AssetStatus, ContractorSupplier } from '../types';
 import { STANDARD_ASSET_SYSTEMS, toNaturalLanguageSystem, getSystemCoverage, isUnassignedBuilding } from '../utils/assetSystems';
-import { SFG20_CODES, formatSFG20Label } from '../utils/sfg20Codes';
+import { SFG20_CODES } from '../utils/sfg20Codes';
 import { ChangeConfirmationModal, FieldChangeDiff } from './ChangeConfirmationModal';
 import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import { 
   X, 
   CheckSquare, 
   CheckCircle2, 
-  Layers,
   Activity,
   Briefcase,
   Phone,

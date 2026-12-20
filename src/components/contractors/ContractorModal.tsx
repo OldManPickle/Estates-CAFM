@@ -9,8 +9,6 @@ import {
   User, 
   ShieldCheck, 
   AlertTriangle, 
-  FileText, 
-  Calendar, 
   MapPin, 
   Check, 
   Hash

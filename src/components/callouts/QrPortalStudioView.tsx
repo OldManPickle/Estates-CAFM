@@ -10,7 +10,6 @@ import {
   Image as ImageIcon,
   Layers,
   Loader2,
-  MapPin,
   Palette,
   Plus,
   Printer,

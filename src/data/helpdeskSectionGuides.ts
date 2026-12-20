@@ -1611,6 +1611,28 @@ export const HELPDESK_SECTION_GUIDES: HelpdeskSectionGuide[] = [
           ],
         },
       },
+      {
+        id: 'users-superadmin-test-as',
+        name: 'Switch User / Test As (Platform Super Admin)',
+        kind: 'Button',
+        locationLabel: 'Top Header User Cluster & Users · Row Actions',
+        whatItDoes:
+          'Allows the Platform Super Admin to preview the workspace as any active company user (Company Admin, Manager, Engineer, or Standard User) to verify role permissions, navigation menus, and engineer workflows without signing out.',
+        howToUse: [
+          'Click "Test As" on any user row in the Users table, or open the Switch User button next to your profile in the top header.',
+          'An amber Testing View banner stays visible at the top showing the active test user, with a quick dropdown to jump between users.',
+          'Click "Return to Super Admin" at any time to restore full Super Admin access immediately.',
+        ],
+        screenshot: {
+          windowPath: 'Estates CAFM / Header & Users · Testing View',
+          caption: 'Preview any team member role with one-click return to Super Admin.',
+          calloutText: 'Switch between active company users without signing out',
+          rowItems: [
+            { label: 'Test As', kind: 'button', tone: 'amber', target: true },
+            { label: 'Return to Super Admin', kind: 'button', tone: 'blue' },
+          ],
+        },
+      },
     ],
   },
 

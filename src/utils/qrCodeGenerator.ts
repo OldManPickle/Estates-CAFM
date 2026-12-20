@@ -33,26 +33,6 @@ export async function generateQrDataUrl(text: string, size = 300): Promise<strin
 }
 
 /**
- * Generate a QR Code as an SVG string.
- */
-export async function generateQrSvg(text: string): Promise<string> {
-  try {
-    return await QRCode.toString(text, {
-      type: 'svg',
-      margin: 1,
-      color: {
-        dark: '#0f172a',
-        light: '#ffffff',
-      },
-      errorCorrectionLevel: 'M',
-    });
-  } catch (err) {
-    console.error('Failed to generate QR SVG', err);
-    return '';
-  }
-}
-
-/**
  * Render a high-resolution Asset Tag Sticker on an HTML5 canvas and return a downloadable PNG data URL.
  */
 export async function renderAssetStickerPng(asset: AssetItem): Promise<string> {

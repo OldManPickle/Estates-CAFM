@@ -3,7 +3,6 @@ import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import {
   X,
   UploadCloud,
-  FileSpreadsheet,
   AlertCircle,
   CheckCircle2,
   CalendarRange,
@@ -11,7 +10,6 @@ import {
   ArrowRight,
   ShieldCheck,
   Search,
-  Filter,
   Check,
   RefreshCw,
   PlusCircle,
@@ -23,7 +21,6 @@ import {
   applyPpmScheduleImport,
   downloadSamplePpmScheduleTemplate,
   PpmScheduleImportResult,
-  ScheduleRowDiff,
 } from '../utils/ppmScheduleImporter';
 import { AssetItem } from '../types';
 

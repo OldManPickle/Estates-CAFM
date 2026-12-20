@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AssetItem, SFG20Tier, BSRIARisk, ContractorSupplier, CalloutRecord } from '../types';
-import { toNaturalLanguageSystem, getSystemCoverage } from '../utils/assetSystems';
+import { toNaturalLanguageSystem } from '../utils/assetSystems';
 import { getSFG20Meaning, getSFG20Code, inferSFG20Frequency, getSFG20FrequencyExplanation } from '../utils/sfg20Codes';
 import { generateQrDataUrl, getAssetScanUrl } from '../utils/qrCodeGenerator';
 import { findMatchingContractor } from '../utils/storage';
@@ -27,7 +27,6 @@ import {
   ExternalLink,
   ShieldCheck,
   Flame,
-  Zap,
   Info,
   CalendarCheck2,
   Building2,

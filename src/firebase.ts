@@ -8,8 +8,6 @@ import {
   User,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
-  fetchSignInMethodsForEmail,
-  updatePassword,
 } from 'firebase/auth';
 import {
   getFirestore,
@@ -250,20 +248,6 @@ export async function loginWithGoogle(): Promise<User> {
 }
 
 /**
- * Check whether a team member account has already created a PIN
- */
-export async function checkUserHasPin(selectedUser: string, companyId?: string): Promise<boolean> {
-  const syntheticEmail = buildPinSyntheticEmail(selectedUser, companyId);
-  try {
-    const methods = await fetchSignInMethodsForEmail(auth, syntheticEmail);
-    return methods.length > 0;
-  } catch (error) {
-    console.warn('Could not check user sign-in methods:', error);
-    return false;
-  }
-}
-
-/**
  * Identifies expected user-facing Firebase Auth errors (e.g., invalid PIN,
  * uncreated account under Email Enumeration Protection, duplicate account,
  * or rate limiting) so they are surfaced cleanly in the sign-in UI rather than
@@ -327,21 +311,6 @@ export async function loginWithPin(
     if (!isExpectedPinAuthError(error)) {
       console.error('Failed to sign in with PIN:', error);
     }
-    throw error;
-  }
-}
-
-/**
- * Update security PIN for current authenticated team member
- */
-export async function updateCurrentPin(newPin: string): Promise<void> {
-  if (!auth.currentUser) {
-    throw new Error('No user is currently signed in to update PIN.');
-  }
-  try {
-    await updatePassword(auth.currentUser, newPin);
-  } catch (error: unknown) {
-    console.error('Failed to update PIN:', error);
     throw error;
   }
 }
@@ -1328,69 +1297,6 @@ export function applyComplianceRiskItemsToAssets(
       updatedAt: nowIso,
     };
   });
-}
-
-export function subscribeToPpmSchedules(
-  onData: (schedules: PpmScheduleItem[]) => void,
-  onError?: (error: Error) => void,
-  companyId?: string
-): Unsubscribe {
-  const cid = resolveCompanyId(companyId);
-  const ppmQuery = query(companyCollectionRef(PPM_SCHEDULES_PATH, cid), limit(1500));
-  return onSnapshot(
-    ppmQuery,
-    (snapshot) => {
-      if (isCloudPurgeInProgress(cid)) {
-        return;
-      }
-      const items: PpmScheduleItem[] = [];
-      snapshot.forEach((docSnap) => {
-        items.push(docSnap.data() as PpmScheduleItem);
-      });
-      onData(items);
-    },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.GET, companyPathLabel(PPM_SCHEDULES_PATH, cid));
-      } catch (handled) {
-        if (onError) {
-          onError(handled instanceof Error ? handled : new Error(String(handled)));
-        }
-      }
-    }
-  );
-}
-
-export async function savePpmScheduleItemToCloud(
-  item: PpmScheduleItem,
-  companyId?: string
-): Promise<void> {
-  const cid = resolveCompanyId(companyId);
-  const safeId = sanitizeDocId(item.id || item.assetId);
-  const docRef = companyDocRef(PPM_SCHEDULES_PATH, safeId, cid);
-  const payload = cleanForFirestore({
-    ...item,
-    id: safeId,
-    updatedAt: item.updatedAt || new Date().toISOString(),
-    updatedBy: auth.currentUser?.email || 'Estates Team',
-    orgId: cid,
-  });
-  try {
-    await setDoc(docRef, payload, { merge: true });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `${companyPathLabel(PPM_SCHEDULES_PATH, cid)}/${safeId}`);
-  }
-}
-
-export async function deletePpmScheduleFromCloud(scheduleId: string, companyId?: string): Promise<void> {
-  const cid = resolveCompanyId(companyId);
-  const safeId = sanitizeDocId(scheduleId);
-  const docRef = companyDocRef(PPM_SCHEDULES_PATH, safeId, cid);
-  try {
-    await deleteDoc(docRef);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `${companyPathLabel(PPM_SCHEDULES_PATH, cid)}/${safeId}`);
-  }
 }
 
 export async function seedPpmSchedulesToCloud(
