@@ -18,6 +18,7 @@ import {
   PhoneCall,
   Plus,
   ShieldAlert,
+  Target,
   Users,
 } from 'lucide-react';
 import {
@@ -32,6 +33,7 @@ import {
   SummaryStats,
 } from '../../types';
 import { buildRolling12MonthPpmSchedule } from '../../utils/monthlyPpmSchedule';
+import { isAssetInactiveForPpm } from '../../utils/ppmCompletion';
 import { toNaturalLanguageSystem } from '../../utils/assetSystems';
 import { buildAssetLookupIndex, findAssetForCallout } from '../../utils/calloutAssetLink';
 import { formatDateUk } from '../ppm/ppmScheduleTypes';
@@ -119,6 +121,22 @@ const BSRIA_RANK: Record<BSRIARisk, number> = {
   Low: 1,
 };
 
+const PPM_SLA_TARGET_STORAGE_KEY = 'estates_cafm_ppm_sla_target_pct_v1';
+const PPM_SLA_TARGET_PRESETS = [90, 95, 98, 100] as const;
+
+function loadStoredPpmSlaTarget(): number {
+  if (typeof window === 'undefined') return 95;
+  try {
+    const raw = Number(window.localStorage.getItem(PPM_SLA_TARGET_STORAGE_KEY));
+    if (PPM_SLA_TARGET_PRESETS.includes(raw as (typeof PPM_SLA_TARGET_PRESETS)[number])) {
+      return raw;
+    }
+  } catch {
+    // ignore storage read errors
+  }
+  return 95;
+}
+
 function getDateState(iso?: string): 'overdue' | 'due_soon' | 'on_track' | 'unscheduled' {
   if (!iso || iso === 'Unscheduled') return 'unscheduled';
   const parsed = new Date(iso);
@@ -182,6 +200,18 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   const [selectedBuilding, setSelectedBuilding] = useState<string>('ALL');
   const [breakdownMode, setBreakdownMode] = useState<BreakdownMode>('bsria');
   const [attentionTab, setAttentionTab] = useState<AttentionTab>('overdue');
+  const [slaTargetPct, setSlaTargetPct] = useState<number>(() => loadStoredPpmSlaTarget());
+
+  const handleSlaTargetChange = (nextTarget: number) => {
+    setSlaTargetPct(nextTarget);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(PPM_SLA_TARGET_STORAGE_KEY, String(nextTarget));
+      } catch {
+        // ignore storage write errors
+      }
+    }
+  };
 
   const todayFormatted = useMemo(() => {
     return new Date().toLocaleDateString('en-GB', {
@@ -248,6 +278,46 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
       overduePct,
     };
   }, [physicalAssets]);
+
+  // On-time PPM completion SLA metrics (scoped to active scheduled physical assets)
+  const ppmSlaMetrics = useMemo(() => {
+    let scheduledCount = 0;
+    let onTimeCount = 0;
+    let overdueCount = 0;
+    let dueSoonCount = 0;
+
+    for (const asset of physicalAssets) {
+      if (isAssetInactiveForPpm(asset) || asset.ppmFrequency === 'None') continue;
+      const state = getDateState(asset.nextDueDate);
+      if (state === 'unscheduled') continue;
+      scheduledCount += 1;
+      if (state === 'overdue') {
+        overdueCount += 1;
+      } else {
+        onTimeCount += 1;
+        if (state === 'due_soon') dueSoonCount += 1;
+      }
+    }
+
+    const onTimePct =
+      scheduledCount > 0 ? Math.round((onTimeCount / scheduledCount) * 1000) / 10 : 100;
+    const deltaPct = Math.round((onTimePct - slaTargetPct) * 10) / 10;
+    const requiredOnTimeForTarget = Math.ceil((slaTargetPct / 100) * scheduledCount);
+    const neededToMeetTarget = Math.max(0, requiredOnTimeForTarget - onTimeCount);
+    const status: 'met' | 'near' | 'below' =
+      onTimePct >= slaTargetPct ? 'met' : onTimePct >= slaTargetPct - 5 ? 'near' : 'below';
+
+    return {
+      scheduledCount,
+      onTimeCount,
+      overdueCount,
+      dueSoonCount,
+      onTimePct,
+      deltaPct,
+      neededToMeetTarget,
+      status,
+    };
+  }, [physicalAssets, slaTargetPct]);
 
   // Overdue items prioritized by Statutory first, then BSRIA Risk Critical -> Low, then oldest due date
   const overdueItems = useMemo(() => {
@@ -635,6 +705,194 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
               <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
               <span>24/7 Emergency</span>
             </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Visual PPM On-Time Completion SLA Target Progress Bar */}
+      <section
+        id="home-ppm-sla-bar"
+        aria-label="PPM on-time completion SLA target progress"
+        className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-5 py-4"
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div
+              className={`p-2 rounded-lg shrink-0 ${
+                ppmSlaMetrics.status === 'met'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400'
+                  : ppmSlaMetrics.status === 'near'
+                  ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400'
+                  : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400'
+              }`}
+            >
+              <Target className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+                  PPM On-Time Completion SLA
+                </h2>
+                {selectedBuilding !== 'ALL' && (
+                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    · {selectedBuilding}
+                  </span>
+                )}
+                <span
+                  className={`text-xs font-semibold ${
+                    ppmSlaMetrics.status === 'met'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : ppmSlaMetrics.status === 'near'
+                      ? 'text-amber-700 dark:text-amber-400'
+                      : 'text-rose-700 dark:text-rose-400'
+                  }`}
+                >
+                  ·{' '}
+                  {ppmSlaMetrics.status === 'met'
+                    ? 'On Target'
+                    : ppmSlaMetrics.status === 'near'
+                    ? 'Near SLA Threshold'
+                    : 'Below SLA Target'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
+                {ppmSlaMetrics.onTimeCount} / {ppmSlaMetrics.scheduledCount} scheduled PPMs on time
+                {ppmSlaMetrics.overdueCount > 0 ? ` · ${ppmSlaMetrics.overdueCount} overdue` : ' · 0 overdue'}
+                {statutoryStats.total > 0
+                  ? ` · Statutory ${statutoryStats.rate.toFixed(1)}% (${statutoryStats.compliant}/${statutoryStats.total})`
+                  : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3 sm:gap-4 shrink-0">
+            <div className="flex items-baseline gap-2 font-mono tabular-nums">
+              <span
+                id="home-ppm-sla-actual-pct"
+                className={`text-2xl font-bold leading-none ${
+                  ppmSlaMetrics.status === 'met'
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : ppmSlaMetrics.status === 'near'
+                    ? 'text-amber-700 dark:text-amber-400'
+                    : 'text-rose-700 dark:text-rose-400'
+                }`}
+              >
+                {ppmSlaMetrics.onTimePct.toFixed(1)}%
+              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                / {slaTargetPct}% target
+              </span>
+            </div>
+
+            <div className="inline-flex items-center gap-1.5 text-xs">
+              <label
+                htmlFor="home-ppm-sla-target-select"
+                className="text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap"
+              >
+                SLA Target:
+              </label>
+              <select
+                id="home-ppm-sla-target-select"
+                value={slaTargetPct}
+                onChange={(e) => handleSlaTargetChange(Number(e.target.value))}
+                className="h-7 px-2 text-xs font-semibold font-mono tabular-nums bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-600 cursor-pointer"
+              >
+                {PPM_SLA_TARGET_PRESETS.map((preset) => (
+                  <option key={preset} value={preset}>
+                    {preset}%
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              id="home-ppm-sla-action-btn"
+              type="button"
+              onClick={
+                ppmSlaMetrics.overdueCount > 0
+                  ? onFilterOverdueInRegister
+                  : () => onNavigateView('ppm-schedule')
+              }
+              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-[#EA580C] dark:hover:text-orange-400 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span>
+                {ppmSlaMetrics.overdueCount > 0
+                  ? `Review ${ppmSlaMetrics.overdueCount} Overdue`
+                  : 'Open PPM Schedule'}
+              </span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Visual Progress Track with Target Threshold Marker */}
+        <div className="mt-4 pt-3.5 relative">
+          <div
+            className="absolute top-0 -translate-x-1/2 text-[10px] font-mono font-bold tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap select-none"
+            style={{ left: `${Math.min(96, Math.max(4, slaTargetPct))}%` }}
+          >
+            SLA {slaTargetPct}%
+          </div>
+
+          <div
+            role="progressbar"
+            aria-label="On-time PPM completion percentage against SLA target"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(ppmSlaMetrics.onTimePct)}
+            aria-valuetext={`${ppmSlaMetrics.onTimePct.toFixed(1)}% on-time PPM completion against ${slaTargetPct}% SLA target`}
+            className="relative h-3 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-visible"
+          >
+            <div className="h-full w-full rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${
+                  ppmSlaMetrics.status === 'met'
+                    ? 'bg-emerald-600 dark:bg-emerald-500'
+                    : ppmSlaMetrics.status === 'near'
+                    ? 'bg-amber-500 dark:bg-amber-400'
+                    : 'bg-rose-600 dark:bg-rose-500'
+                }`}
+                style={{ width: `${Math.min(100, Math.max(0, ppmSlaMetrics.onTimePct))}%` }}
+              />
+            </div>
+
+            {/* Target Threshold Indicator Line */}
+            <div
+              aria-hidden="true"
+              className="absolute -top-1 -bottom-1 w-0.5 bg-slate-900 dark:bg-white rounded-full shadow-2xs pointer-events-none"
+              style={{ left: `${slaTargetPct}%` }}
+            />
+          </div>
+
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-3">
+              <span>0%</span>
+              <span>50%</span>
+              <span>100%</span>
+            </div>
+            <div className="font-sans text-xs">
+              {ppmSlaMetrics.scheduledCount === 0 ? (
+                <span>No scheduled PPM assets in current scope</span>
+              ) : ppmSlaMetrics.status === 'met' ? (
+                <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                  {ppmSlaMetrics.deltaPct > 0
+                    ? `+${ppmSlaMetrics.deltaPct.toFixed(1)}% above ${slaTargetPct}% SLA target`
+                    : `Meeting ${slaTargetPct}% SLA target`}
+                </span>
+              ) : (
+                <span
+                  className={`font-semibold ${
+                    ppmSlaMetrics.status === 'near'
+                      ? 'text-amber-700 dark:text-amber-400'
+                      : 'text-rose-700 dark:text-rose-400'
+                  }`}
+                >
+                  {Math.abs(ppmSlaMetrics.deltaPct).toFixed(1)}% below target · Complete{' '}
+                  {ppmSlaMetrics.neededToMeetTarget} overdue PPM
+                  {ppmSlaMetrics.neededToMeetTarget === 1 ? '' : 's'} to reach {slaTargetPct}%
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </section>
