@@ -59,7 +59,7 @@ const RootRouter: React.FC = () => {
   }, []);
 
   // Completely isolated white-labeled public reporting shell:
-  // hides the internal CAFM sidebar, engineer login, and all other tenants.
+  // hides the internal CAFM top navigation bar, engineer login, and all other tenants.
   if (portalRoute) {
     return (
       <Suspense fallback={<RootLoadingFallback />}>

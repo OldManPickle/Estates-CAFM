@@ -846,14 +846,12 @@ html:has(body.modal-open) {
     font-size: 11pt !important;
   }
 
-  /* Always hide app chrome, navigation, sidebars, and non-printable controls */
+  /* Always hide app chrome, top navigation, and non-printable controls */
   header,
   footer,
   nav,
   aside,
-  .sidebar,
   [role="navigation"],
-  [data-sidebar],
   .no-print,
   #btn-print-qr-stickers,
   #import-export-dropdown-btn,
