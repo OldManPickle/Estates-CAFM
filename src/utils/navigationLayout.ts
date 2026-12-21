@@ -161,10 +161,10 @@ export const NAV_SECTIONS: NavSectionDefinition[] = [
   {
     id: 'helpdesk',
     defaultLabel: 'Helpdesk',
-    description: 'Interactive section guides, button references & annotated UI screenshots',
+    description: 'Ask natural-language questions, guided control highlights & section references',
     category: 'Governance & Admin',
     buttonId: 'view-helpdesk-btn',
-    accentTone: 'blue',
+    accentTone: 'orange',
   },
 ];
 

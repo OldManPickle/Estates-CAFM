@@ -380,7 +380,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
       case 'companies':
         return <Building2 className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-indigo-400'}`} />;
       case 'helpdesk':
-        return <LifeBuoy className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : isActive ? 'text-blue-300' : 'text-blue-400'}`} />;
+        return <LifeBuoy className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-orange-400'}`} />;
     }
   };
 

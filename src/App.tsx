@@ -259,6 +259,7 @@ import {
   withTimeout,
 } from './firebase';
 import { AiHelpdeskDrawer } from './components/helpdesk/AiHelpdeskDrawer';
+import { useHelpdeskChat } from './components/helpdesk/HelpdeskChatPanel';
 import { AiSpotlightOverlay } from './components/helpdesk/AiSpotlightOverlay';
 import { getAiHelpdeskActionById } from './data/aiHelpdeskCatalog';
 import type {
@@ -6524,18 +6525,15 @@ export default function App() {
     setActiveView('callouts');
   }, []);
 
-  // AI Helpdesk & Guided Spotlight Navigator State
+  // Helpdesk Guided Navigator & Live Button Spotlight State
   const [isAiHelpdeskOpen, setIsAiHelpdeskOpen] = useState(false);
-  const [aiHelpdeskPendingPrompt, setAiHelpdeskPendingPrompt] = useState<string | null>(null);
   const [activeAiSpotlight, setActiveAiSpotlight] = useState<ActiveAiSpotlight | null>(null);
 
-  const handleOpenAiHelpdesk = useCallback((initialPrompt?: string) => {
-    setActiveAiSpotlight(null);
-    setIsAiHelpdeskOpen(true);
-    if (initialPrompt && initialPrompt.trim()) {
-      setAiHelpdeskPendingPrompt(initialPrompt.trim());
+  useEffect(() => {
+    if (activeView === 'helpdesk' && isAiHelpdeskOpen) {
+      setIsAiHelpdeskOpen(false);
     }
-  }, []);
+  }, [activeView, isAiHelpdeskOpen]);
 
   const aiHelpdeskWorkspaceContext = useMemo<AiHelpdeskWorkspaceContext>(() => {
     const today = new Date().toISOString().split('T')[0];
@@ -6718,6 +6716,22 @@ export default function App() {
       handleHeaderSetActiveView,
     ]
   );
+
+  const handleDismissSpotlight = useCallback(() => {
+    setActiveAiSpotlight(null);
+  }, []);
+
+  const handleCollapseHelpdeskDrawer = useCallback(() => {
+    setIsAiHelpdeskOpen(false);
+  }, []);
+
+  const helpdeskChatController = useHelpdeskChat({
+    workspaceContext: aiHelpdeskWorkspaceContext,
+    findMatchingAssets: findMatchingAssetsForAiHelpdesk,
+    onExecuteAction: handleExecuteAiHelpdeskAction,
+    onResetSpotlight: handleDismissSpotlight,
+    onCollapseDrawer: handleCollapseHelpdeskDrawer,
+  });
 
   if (isAuthChecking) {
     return (
@@ -7355,7 +7369,7 @@ export default function App() {
               isAdmin={isAdmin}
               isSuperAdmin={Boolean(!isDemoMode && user && isSuperAdmin)}
               isDemoMode={isDemoMode}
-              onOpenAiHelpdesk={handleOpenAiHelpdesk}
+              helpdeskController={helpdeskChatController}
             />
           ) : activeView === 'customize-nav' ? (
             <NavigationCustomizerView
@@ -8120,22 +8134,24 @@ export default function App() {
         </div>
       )}
 
-      {/* AI Helpdesk Guided Navigator & Live Button Spotlight */}
+      {/* Unified Floating Helpdesk Drawer & Live Button Spotlight */}
       {!isEngineerMobileOpen && (
         <>
-          <AiHelpdeskDrawer
-            isOpen={isAiHelpdeskOpen}
-            onOpenChange={setIsAiHelpdeskOpen}
-            workspaceContext={aiHelpdeskWorkspaceContext}
-            findMatchingAssets={findMatchingAssetsForAiHelpdesk}
-            onExecuteAction={handleExecuteAiHelpdeskAction}
-            pendingPrompt={aiHelpdeskPendingPrompt}
-            onConsumePendingPrompt={() => setAiHelpdeskPendingPrompt(null)}
-          />
+          {activeView !== 'helpdesk' && (
+            <AiHelpdeskDrawer
+              isOpen={isAiHelpdeskOpen}
+              onOpenChange={setIsAiHelpdeskOpen}
+              controller={helpdeskChatController}
+            />
+          )}
           <AiSpotlightOverlay
             spotlight={activeAiSpotlight}
-            onDismiss={() => setActiveAiSpotlight(null)}
-            onReopenAssistant={() => setIsAiHelpdeskOpen(true)}
+            onDismiss={handleDismissSpotlight}
+            onReopenAssistant={() => {
+              if (activeView !== 'helpdesk') {
+                setIsAiHelpdeskOpen(true);
+              }
+            }}
           />
         </>
       )}
