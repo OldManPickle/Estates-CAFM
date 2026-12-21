@@ -337,8 +337,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
 
   const renderSectionIcon = (id: NavSectionId, isActive: boolean, forDropdown = false): React.ReactNode => {
     const activeOrange = isActive
-      ? 'text-[#EA580C] dark:text-orange-400'
-      : 'text-slate-500 dark:text-slate-400';
+      ? 'text-orange-400'
+      : 'text-slate-400';
 
     switch (id) {
       case 'home':
@@ -354,33 +354,33 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               forDropdown
                 ? ''
                 : isActive
-                ? 'text-teal-700 dark:text-teal-400'
-                : 'text-teal-600 dark:text-teal-400'
+                ? 'text-teal-300'
+                : 'text-teal-400'
             }`}
           />
         );
       case 'callouts':
-        return <PhoneCall className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-rose-500'}`} />;
+        return <PhoneCall className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-rose-400'}`} />;
       case 'audit-trail':
-        return <ClipboardCheck className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-rose-600 dark:text-rose-400'}`} />;
+        return <ClipboardCheck className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-rose-400'}`} />;
       case 'my-jobs':
         return <ClipboardList className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : activeOrange}`} />;
       case 'risk-intelligence':
-        return <Activity className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-cyan-600 dark:text-cyan-400'}`} />;
+        return <Activity className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-cyan-400'}`} />;
       case 'contractors':
-        return <Users className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-blue-600 dark:text-blue-400'}`} />;
+        return <Users className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-blue-400'}`} />;
       case 'occupant-portal':
-        return <Smartphone className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-[#EA580C] dark:text-orange-400'}`} />;
+        return <Smartphone className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-orange-400'}`} />;
       case 'data-hub':
-        return <Database className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-blue-600 dark:text-blue-400'}`} />;
+        return <Database className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-blue-400'}`} />;
       case 'changelog':
-        return <History className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-blue-600 dark:text-blue-400'}`} />;
+        return <History className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-blue-400'}`} />;
       case 'users':
-        return <UserCog className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-emerald-600 dark:text-emerald-400'}`} />;
+        return <UserCog className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-emerald-400'}`} />;
       case 'companies':
-        return <Building2 className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-indigo-600 dark:text-indigo-400'}`} />;
+        return <Building2 className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-indigo-400'}`} />;
       case 'helpdesk':
-        return <LifeBuoy className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : isActive ? 'text-blue-700 dark:text-blue-400' : 'text-blue-600 dark:text-blue-400'}`} />;
+        return <LifeBuoy className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : isActive ? 'text-blue-300' : 'text-blue-400'}`} />;
     }
   };
 
@@ -448,7 +448,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   );
 
   return (
-    <header className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/90 dark:border-slate-800 sticky top-0 z-30 shadow-2xs transition-colors duration-150">
+    <header className="bg-slate-900 dark:bg-[#020617] backdrop-blur-md border-b border-slate-800 dark:border-slate-800/90 sticky top-0 z-30 shadow-md shadow-slate-950/20 dark:shadow-black/50 transition-colors duration-150">
       <div className="max-w-[1920px] w-full mx-auto px-3 sm:px-5 lg:px-8 py-2.5 sm:py-3">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           
@@ -458,10 +458,10 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               <img
                 src={BRAND_ICON_SRC}
                 alt={BRAND_NAME}
-                className="h-9 w-9 rounded-lg object-contain p-0.5 shadow-2xs shrink-0 border border-slate-200 dark:border-slate-700 bg-white"
+                className="h-9 w-9 rounded-lg object-contain p-0.5 shadow-2xs shrink-0 border border-slate-700 bg-white"
               />
               <div className="flex items-center gap-2">
-                <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
+                <h1 className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap">
                   {BRAND_NAME}
                 </h1>
                 {user && isSuperAdmin && onSwitchCompany ? (
@@ -475,7 +475,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                         setIsCompanySwitcherOpen((prev) => !prev);
                         setCompanySearch('');
                       }}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-blue-900 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded-lg transition cursor-pointer max-w-[220px]"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-blue-200 bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 rounded-lg transition cursor-pointer max-w-[220px]"
                       title="Switch isolated company workspace (Super Admin)"
                     >
                       {activeCompany?.id === DEFAULT_COMPANY_ID ? (
@@ -486,10 +486,10 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                           className="w-4 h-4 rounded-xs object-contain bg-white p-0.5 shrink-0"
                         />
                       ) : (
-                        <Building2 className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
+                        <Building2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />
                       )}
                       <span className="truncate">{activeCompany?.name || 'Primary Workspace'}</span>
-                      <ChevronDown className={`w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0 transition-transform ${isCompanySwitcherOpen ? 'rotate-180' : ''}`} />
+                      <ChevronDown className={`w-3.5 h-3.5 text-blue-400 shrink-0 transition-transform ${isCompanySwitcherOpen ? 'rotate-180' : ''}`} />
                     </button>
 
                     {isCompanySwitcherOpen && (
@@ -574,18 +574,18 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   </div>
                 ) : isDemoMode && activeCompany ? (
                   <div
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-blue-900 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 rounded-lg max-w-[230px]"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-blue-200 bg-blue-950/70 border border-blue-800/80 rounded-lg max-w-[230px]"
                     title="JAM College Interactive Live Demo (Read-Only)"
                   >
-                    <Building2 className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
+                    <Building2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />
                     <span className="truncate">{activeCompany.name}</span>
                   </div>
                 ) : user && activeCompany ? (
                   <div
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg max-w-[200px]"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-slate-200 bg-slate-800/90 border border-slate-700 rounded-lg max-w-[200px]"
                     title={`Isolated Company Workspace: ${activeCompany.name}`}
                   >
-                    <Building2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                    <Building2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />
                     <span className="truncate">{activeCompany.name}</span>
                   </div>
                 ) : null}
@@ -600,8 +600,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 id="storage-saved-status-badge"
                 className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors ${
                   saveStatus === 'saving'
-                    ? 'bg-blue-50 dark:bg-blue-950/70 border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-300'
-                    : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    ? 'bg-blue-950/80 border-blue-800 text-blue-200'
+                    : 'bg-slate-800/85 border-slate-700 text-slate-200'
                 }`}
                 title="Browser local storage is synchronized with every asset modification."
               >
@@ -609,15 +609,15 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   <>
                     <span className="relative flex h-2 w-2">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-600"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
                     </span>
-                    <span className="text-blue-900 dark:text-blue-300 font-medium text-[11px]">Saving...</span>
+                    <span className="text-blue-200 font-medium text-[11px]">Saving...</span>
                   </>
                 ) : (
                   <>
-                    <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400 stroke-[2.5]" />
-                    <span className="text-slate-600 dark:text-slate-300 text-[11px]">
-                      Saved <span className="text-slate-400 dark:text-slate-500 font-normal">({formattedSavedTime})</span>
+                    <Check className="w-3 h-3 text-emerald-400 stroke-[2.5]" />
+                    <span className="text-slate-200 text-[11px]">
+                      Saved <span className="text-slate-400 font-normal">({formattedSavedTime})</span>
                     </span>
                   </>
                 )}
@@ -630,22 +630,22 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 onClick={onOpenCloudSync}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer ${
                   user && cloudSyncStatus === 'connected'
-                    ? 'bg-emerald-50/70 dark:bg-emerald-950/70 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/60'
+                    ? 'bg-emerald-950/70 border-emerald-800/80 text-emerald-200 hover:bg-emerald-900/60'
                     : cloudSyncStatus === 'syncing'
-                    ? 'bg-blue-50/70 dark:bg-blue-950/70 border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-300 hover:bg-blue-100/80 dark:hover:bg-blue-900/60'
+                    ? 'bg-blue-950/70 border-blue-800/80 text-blue-200 hover:bg-blue-900/60'
                     : cloudSyncStatus === 'quota_exceeded'
-                    ? 'bg-amber-50/80 dark:bg-amber-950/70 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60'
+                    ? 'bg-amber-950/70 border-amber-800/80 text-amber-200 hover:bg-amber-900/60'
                     : cloudSyncStatus === 'error'
-                    ? 'bg-red-50/70 dark:bg-rose-950/70 border-red-200 dark:border-rose-800 text-red-900 dark:text-rose-300 hover:bg-red-100/80 dark:hover:bg-rose-900/60'
-                    : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                    ? 'bg-rose-950/70 border-rose-800/80 text-rose-200 hover:bg-rose-900/60'
+                    : 'bg-slate-800/85 border-slate-700 text-slate-300 hover:bg-slate-700'
                 }`}
                 title="Click to view Firebase Cloud DB real-time sync status and controls"
               >
-                <Cloud className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                <Cloud className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 {user && cloudSyncStatus === 'connected' ? (
                   <>
-                    <span className="h-2 w-2 rounded-full bg-emerald-500"></span>
-                    <span className="text-emerald-900 dark:text-emerald-300 font-medium">
+                    <span className="h-2 w-2 rounded-full bg-emerald-400"></span>
+                    <span className="text-emerald-200 font-medium">
                       Cloud Live {user ? `• ${getUserDisplayName(user)}` : ''}
                     </span>
                   </>
@@ -653,19 +653,19 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   <>
                     <span className="relative flex h-2 w-2">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-600"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
                     </span>
-                    <span className="text-blue-900 dark:text-blue-300 font-medium">Syncing...</span>
+                    <span className="text-blue-200 font-medium">Syncing...</span>
                   </>
                 ) : cloudSyncStatus === 'quota_exceeded' ? (
                   <>
-                    <span className="h-2 w-2 rounded-full bg-amber-500"></span>
-                    <span className="text-amber-900 dark:text-amber-300 font-bold">Local Mode (Quota Exceeded)</span>
+                    <span className="h-2 w-2 rounded-full bg-amber-400"></span>
+                    <span className="text-amber-200 font-bold">Local Mode (Quota Exceeded)</span>
                   </>
                 ) : cloudSyncStatus === 'error' ? (
                   <div className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-red-500"></span>
-                    <span className="text-red-800 dark:text-rose-300 font-medium">Sync Timeout</span>
+                    <span className="h-2 w-2 rounded-full bg-rose-400"></span>
+                    <span className="text-rose-200 font-medium">Sync Timeout</span>
                     {onRetryCloudSync && (
                       <button
                         type="button"
@@ -673,7 +673,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                           e.stopPropagation();
                           onRetryCloudSync();
                         }}
-                        className="ml-1 px-1.5 py-0.5 rounded bg-red-100 hover:bg-red-200 dark:bg-rose-900/60 dark:hover:bg-rose-800/80 text-[10px] font-bold text-red-800 dark:text-rose-200 transition cursor-pointer"
+                        className="ml-1 px-1.5 py-0.5 rounded bg-rose-900/70 hover:bg-rose-800 text-[10px] font-bold text-rose-100 transition cursor-pointer"
                         title="Retry cloud connection"
                       >
                         Retry
@@ -682,8 +682,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   </div>
                 ) : (
                   <>
-                    <span className="h-2 w-2 rounded-full bg-amber-500"></span>
-                    <span className="text-slate-600 dark:text-slate-400 font-medium">Cloud: Offline</span>
+                    <span className="h-2 w-2 rounded-full bg-amber-400"></span>
+                    <span className="text-slate-300 font-medium">Cloud: Offline</span>
                   </>
                 )}
               </button>
@@ -695,7 +695,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           <div className="flex flex-wrap items-center gap-2">
             
             {/* View Switcher: User-Customizable Main Bar Tabs + Grouped More Menu */}
-            <div className="header-nav-buttons bg-slate-100/90 dark:bg-slate-800/90 p-0.5 rounded-lg flex items-center gap-0.5 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300">
+            <div className="header-nav-buttons bg-slate-950/70 dark:bg-slate-900/90 p-0.5 rounded-lg flex items-center gap-0.5 border border-slate-700/80 dark:border-slate-800 text-xs font-medium text-slate-300">
               {visibleMainIds.map((id) => {
                 const def = NAV_SECTION_MAP[id];
                 const label = getNavSectionLabel(id, effectiveNavLayout.customLabels);
@@ -706,29 +706,29 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 const countChipClass =
                   id === 'reactive'
                     ? isActive
-                      ? 'bg-teal-700 text-white'
-                      : 'bg-teal-100 dark:bg-teal-950 text-teal-800 dark:text-teal-300'
+                      ? 'bg-teal-600 text-white'
+                      : 'bg-teal-950/90 text-teal-300'
                     : id === 'callouts'
                     ? isActive
                       ? 'bg-rose-500 text-white'
-                      : 'bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300'
+                      : 'bg-rose-950/90 text-rose-300'
                     : isActive
-                    ? 'bg-slate-900 dark:bg-slate-700 text-white'
-                    : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300';
+                    ? 'bg-slate-700 text-white'
+                    : 'bg-slate-800 text-slate-300';
 
                 const activeBadgeOuterClass =
                   id === 'reactive'
-                    ? 'bg-teal-600/15 dark:bg-teal-400/20'
+                    ? 'bg-teal-400/20'
                     : id === 'callouts'
-                    ? 'bg-rose-500/15 dark:bg-rose-400/20'
-                    : 'bg-orange-500/15 dark:bg-orange-400/20';
+                    ? 'bg-rose-400/20'
+                    : 'bg-orange-400/20';
 
                 const activeBadgeInnerClass =
                   id === 'reactive'
-                    ? 'bg-teal-700 dark:bg-teal-400'
+                    ? 'bg-teal-400'
                     : id === 'callouts'
-                    ? 'bg-rose-500 dark:bg-rose-400'
-                    : 'bg-[#EA580C] dark:bg-orange-400';
+                    ? 'bg-rose-400'
+                    : 'bg-orange-400';
 
                 return (
                   <button
@@ -739,9 +739,9 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                     onClick={() => handleSelectNavSection(id)}
                     className={`header-nav-tab relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md cursor-pointer whitespace-nowrap shrink-0 ${
                       isActive
-                        ? 'header-nav-tab-active bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90 font-semibold'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-slate-700/50'
-                    } ${isTourHighlighted ? 'z-10 text-[#EA580C] dark:text-orange-400' : ''}`}
+                        ? 'header-nav-tab-active bg-slate-800 text-white shadow-xs ring-1 ring-slate-600/90 font-semibold'
+                        : 'text-slate-300 hover:text-white hover:bg-slate-800/75'
+                    } ${isTourHighlighted ? 'z-10 text-orange-400' : ''}`}
                     title={getSectionTooltip(id)}
                   >
                     {renderSectionIcon(id, isActive, false)}
@@ -790,11 +790,11 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   aria-haspopup="menu"
                   className={`header-nav-tab relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md cursor-pointer whitespace-nowrap shrink-0 ${
                     activeMoreTriggerMeta
-                      ? 'header-nav-tab-active bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90 font-semibold'
+                      ? 'header-nav-tab-active bg-slate-800 text-white shadow-xs ring-1 ring-slate-600/90 font-semibold'
                       : isMoreMenuOpen
-                      ? 'bg-white/75 dark:bg-slate-900/75 text-slate-900 dark:text-white'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-slate-700/50'
-                  } ${isTourHighlightingMore ? 'z-10 text-[#EA580C] dark:text-orange-400' : ''}`}
+                      ? 'bg-slate-800/90 text-white'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-800/75'
+                  } ${isTourHighlightingMore ? 'z-10 text-orange-400' : ''}`}
                   title={
                     visibleDropdownIds.length > 0
                       ? 'Additional sections & Customize Navigation'
@@ -808,27 +808,27 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                       <span
                         key={`more-badge-${activeView}`}
                         aria-hidden="true"
-                        className="header-nav-active-badge inline-flex items-center justify-center w-2.5 h-2.5 rounded-full bg-orange-500/15 dark:bg-orange-400/20 shrink-0"
+                        className="header-nav-active-badge inline-flex items-center justify-center w-2.5 h-2.5 rounded-full bg-orange-400/20 shrink-0"
                       >
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#EA580C] dark:bg-orange-400" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-orange-400" />
                       </span>
                       <span
                         key={`more-bar-${activeView}`}
                         aria-hidden="true"
-                        className="header-nav-active-bar pointer-events-none absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full bg-[#EA580C] dark:bg-orange-400"
+                        className="header-nav-active-bar pointer-events-none absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full bg-orange-400"
                       />
                     </>
                   ) : visibleDropdownIds.length > 0 ? (
                     <span>More</span>
                   ) : (
                     <>
-                      <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       <span>Customize</span>
                     </>
                   )}
                   {visibleDropdownIds.length > 0 && (
                     <ChevronDown
-                      className={`w-3.5 h-3.5 text-slate-400 dark:text-slate-400 shrink-0 transition-transform duration-150 ${
+                      className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-150 ${
                         isMoreMenuOpen ? 'rotate-180' : ''
                       }`}
                     />
@@ -942,7 +942,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
 
             {/* Batch Edit, Complete PPM & Clone when items selected */}
             {selectedCount > 0 && (
-              <div className="flex items-center gap-1.5 bg-blue-50/70 dark:bg-slate-800 border border-blue-200/80 dark:border-slate-700 rounded-lg p-0.5">
+              <div className="flex items-center gap-1.5 bg-slate-800 border border-slate-700 rounded-lg p-0.5">
                 {onCompleteSelectedPpms && (
                   <button
                     id="header-complete-ppm-btn"
@@ -960,7 +960,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   <button
                     id="header-clone-btn"
                     onClick={onCloneSelected}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 rounded-md transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-emerald-100 bg-emerald-900/80 hover:bg-emerald-800 rounded-md transition-colors cursor-pointer"
                     title={`Duplicate & clone ${selectedCount} selected asset${selectedCount > 1 ? 's' : ''}`}
                   >
                     <Copy className="w-3.5 h-3.5" />
@@ -971,7 +971,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 <button
                   id="batch-edit-btn"
                   onClick={onOpenBatchEdit}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors shadow-2xs cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors shadow-2xs cursor-pointer"
                 >
                   <CheckSquare className="w-3.5 h-3.5" />
                   <span>Batch Edit ({selectedCount})</span>
@@ -985,10 +985,10 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 id="header-engineer-mobile-btn"
                 type="button"
                 onClick={onOpenEngineerMobile}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 hover:bg-teal-100 dark:hover:bg-teal-900/60 border border-teal-200 dark:border-teal-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-teal-200 bg-teal-950/70 hover:bg-teal-900/70 border border-teal-800/80 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 title="Open mobile-friendly Engineer Breakdown Console (saveable to phone)"
               >
-                <Smartphone className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+                <Smartphone className="w-3.5 h-3.5 text-teal-400" />
                 <span className="hidden xl:inline">Engineer Mobile</span>
                 <span className="xl:hidden">Mobile</span>
               </button>
@@ -1145,15 +1145,15 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 }}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors shadow-2xs cursor-pointer whitespace-nowrap shrink-0 border ${
                   activeView === 'data-hub' || isDropdownOpen
-                    ? 'text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800'
-                    : 'text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border-slate-200 dark:border-slate-700'
+                    ? 'text-blue-200 bg-blue-950/80 border-blue-700'
+                    : 'text-slate-200 bg-slate-800 hover:bg-slate-700 border-slate-700'
                 }`}
                 aria-expanded={isDropdownOpen}
                 aria-haspopup="true"
               >
-                <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
                 <span>Data</span>
-                <ChevronDown className={`w-3.5 h-3.5 text-slate-400 dark:text-slate-400 transition-transform duration-150 ${isDropdownOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 ${isDropdownOpen ? 'rotate-180' : ''}`} />
               </button>
 
               {/* Wide 2-Column Inline Data Menu */}
@@ -1571,14 +1571,14 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             </div>
 
             {/* Reference Guides Toolbar */}
-            <div className="hidden sm:flex items-center bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg p-0.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+            <div className="hidden sm:flex items-center bg-slate-800/90 border border-slate-700 rounded-lg p-0.5 text-xs font-medium text-slate-300">
               <button
                 id="framework-guide-btn"
                 onClick={onOpenFrameworkGuide}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-700 rounded-md transition-all cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-slate-300 hover:text-white hover:bg-slate-700 rounded-md transition-all cursor-pointer"
                 title="View CLOC & PLR Operational Framework and SFG20 Guidelines"
               >
-                <BookOpen className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                <BookOpen className="w-3.5 h-3.5 text-slate-400" />
                 <span>Standards</span>
               </button>
 
@@ -1588,10 +1588,10 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   data-testid="sop-guide-btn"
                   type="button"
                   onClick={onOpenUserGuide}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-700 rounded-md transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-slate-300 hover:text-white hover:bg-slate-700 rounded-md transition-all cursor-pointer"
                   title="Open Standard Operating Procedure (SOP) & Technical User Guide"
                 >
-                  <FileText className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                  <FileText className="w-3.5 h-3.5 text-slate-400" />
                   <span>SOP</span>
                 </button>
               )}
@@ -1604,13 +1604,13 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition-colors duration-100 cursor-pointer whitespace-nowrap shrink-0 ${
                     isGuidedTourOpen
                       ? 'bg-[#EA580C] text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-700'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-700'
                   }`}
                   title="Launch interactive 6-step Guided Walkthrough"
                 >
                   <Compass
                     className={`w-3.5 h-3.5 ${
-                      isGuidedTourOpen ? 'text-white' : 'text-[#EA580C] dark:text-orange-400'
+                      isGuidedTourOpen ? 'text-white' : 'text-orange-400'
                     }`}
                   />
                   <span>Tour</span>
@@ -1627,14 +1627,14 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 id="theme-toggle-btn"
                 type="button"
                 onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
-                className="p-1.5 text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors shadow-2xs cursor-pointer"
+                className="p-1.5 text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors shadow-2xs cursor-pointer"
                 title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
                 aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               >
                 {theme === 'dark' ? (
                   <Sun className="w-4 h-4 text-amber-400" />
                 ) : (
-                  <Moon className="w-4 h-4 text-slate-600" />
+                  <Moon className="w-4 h-4 text-slate-200" />
                 )}
               </button>
             )}
@@ -1644,25 +1644,25 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               <button
                 id="reset-defaults-btn"
                 onClick={onReset}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-sky-800 dark:text-sky-300 hover:text-sky-950 dark:hover:text-sky-100 bg-sky-50 dark:bg-sky-950/70 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-300 dark:border-sky-800 rounded-lg transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-95"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-sky-200 hover:text-white bg-sky-950/70 hover:bg-sky-900/70 border border-sky-800/80 rounded-lg transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-95"
                 title="Restore from Latest Online Cloud Backup (or Baseline Register)"
               >
-                <CloudDownload className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
+                <CloudDownload className="w-3.5 h-3.5 text-sky-400" />
                 <span className="hidden xl:inline">Restore Cloud Backup</span>
               </button>
             )}
 
             {/* User Account Profile & Dual Sign-in */}
-            <div className="flex items-center gap-1.5 pl-1.5 border-l border-slate-200 dark:border-slate-700">
+            <div className="flex items-center gap-1.5 pl-1.5 border-l border-slate-700/80">
               {isDemoMode ? (
                 <button
                   id="header-exit-demo-btn"
                   type="button"
                   onClick={onExitDemo}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-100 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   title="Exit Live Demo and return to Sign In"
                 >
-                  <LogOut className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                  <LogOut className="w-3.5 h-3.5 text-slate-400" />
                   <span>Sign In</span>
                 </button>
               ) : user ? (
@@ -1673,8 +1673,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                     onClick={onOpenCloudSync}
                     className={`flex items-center gap-2 px-2.5 py-1 rounded-lg border transition cursor-pointer ${
                       impersonatedMember
-                        ? 'bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/50 border-amber-300 dark:border-amber-700'
-                        : 'bg-blue-50/80 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/50 border-blue-200 dark:border-blue-800'
+                        ? 'bg-amber-950/75 hover:bg-amber-900/70 border-amber-700'
+                        : 'bg-slate-800/90 hover:bg-slate-700/90 border-slate-700'
                     }`}
                     title={
                       impersonatedMember
@@ -1690,28 +1690,28 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                       <img
                         src={user.photoURL}
                         alt={currentUserDisplayName || getUserDisplayName(user)}
-                        className="w-5 h-5 rounded-full border border-blue-300 dark:border-blue-700 object-cover"
+                        className="w-5 h-5 rounded-full border border-slate-600 object-cover"
                         referrerPolicy="no-referrer"
                       />
                     ) : (
-                      <div className="w-5 h-5 rounded-full bg-blue-800 dark:bg-blue-700 text-white text-[10px] font-black flex items-center justify-center">
+                      <div className="w-5 h-5 rounded-full bg-blue-700 text-white text-[10px] font-black flex items-center justify-center">
                         {getUserInitials(user)}
                       </div>
                     )}
                     <div className="text-left hidden sm:block">
                       <span className={`text-xs font-bold block max-w-[130px] truncate leading-tight ${
                         impersonatedMember
-                          ? 'text-amber-950 dark:text-amber-100'
-                          : 'text-blue-950 dark:text-blue-100'
+                          ? 'text-amber-100'
+                          : 'text-white'
                       }`}>
                         {impersonatedMember ? impersonatedMember.name : currentUserDisplayName || getUserDisplayName(user)}
                       </span>
                       <span className={`text-[9px] font-semibold block leading-tight ${
                         impersonatedMember
-                          ? 'text-amber-700 dark:text-amber-300'
+                          ? 'text-amber-300'
                           : isSuperAdmin || isAdmin
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : 'text-blue-700 dark:text-blue-300'
+                          ? 'text-emerald-400'
+                          : 'text-blue-300'
                       }`}>
                         {impersonatedMember
                           ? `Test: ${userRoleLabel || formatCompanyMemberRoleLabel(normalizeCompanyMemberRole(impersonatedMember.role))}`
@@ -1734,10 +1734,10 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                         aria-haspopup="menu"
                         className={`inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
                           impersonatedMember
-                            ? 'bg-amber-600 text-white border-amber-700 hover:bg-amber-700'
+                            ? 'bg-amber-600 text-white border-amber-500 hover:bg-amber-700'
                             : isUserSwitcherOpen
-                            ? 'bg-slate-900 text-white border-slate-900 dark:bg-blue-700 dark:border-blue-600'
-                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                            ? 'bg-blue-700 text-white border-blue-600'
+                            : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
                         }`}
                         title={
                           impersonatedMember
@@ -1899,7 +1899,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                     id="header-signout-btn"
                     type="button"
                     onClick={onSignOut}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
+                    className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-rose-950/60 rounded-lg transition-colors cursor-pointer"
                     title="Sign Out of CAFM Session"
                   >
                     <LogOut className="w-4 h-4" />
@@ -1910,10 +1910,10 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   id="header-signin-btn"
                   type="button"
                   onClick={onSignIn}
-                  className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-bold text-blue-900 dark:text-blue-200 bg-white dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-blue-950/60 border border-blue-300 dark:border-blue-700 rounded-lg transition-all shadow-2xs hover:shadow-xs cursor-pointer active:scale-95"
+                  className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-bold text-blue-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-all shadow-2xs hover:shadow-xs cursor-pointer active:scale-95"
                   title="Sign in with your 6-digit PIN as a Team Member or with Google for Admin access"
                 >
-                  <KeyRound className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                  <KeyRound className="w-3.5 h-3.5 text-blue-400" />
                   <span>Sign In</span>
                 </button>
               )}

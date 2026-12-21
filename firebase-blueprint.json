@@ -748,7 +748,7 @@
     },
     "PersonalJob": {
       "title": "PersonalJob",
-      "description": "Private per-user personal job item isolated to the authenticated ownerUid across Aware, Started, Ongoing, and Completed stages",
+      "description": "Per-user job item in My Jobs isolated to its owner (via ownerUid or ownerMemberId) and optionally created/tracked by an assigning manager or admin (via assignedByUid)",
       "type": "object",
       "properties": {
         "id": {
@@ -757,15 +757,43 @@
           "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Unique personal job identifier"
         },
+        "companyId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owning company workspace ID"
+        },
         "ownerUid": {
           "type": "string",
           "maxLength": 128,
-          "description": "Immutable Firebase Auth UID of the owning team member"
+          "description": "Firebase Auth UID of the owning team member (or member_<memberId> placeholder until first sign-in)"
         },
         "ownerName": {
           "type": "string",
           "maxLength": 128,
           "description": "Display name of the owning team member"
+        },
+        "ownerMemberId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Optional team_members document ID of the owning team member for manager-assigned jobs"
+        },
+        "ownerUsername": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9._\\-]+$",
+          "description": "Optional lowercase sign-in handle of the owning team member"
+        },
+        "assignedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional Firebase Auth UID of the manager or admin who assigned this job to another user"
+        },
+        "assignedByName": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional display name of the manager or admin who assigned this job"
         },
         "title": {
           "type": "string",

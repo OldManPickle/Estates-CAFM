@@ -15,9 +15,13 @@ import {
   AlertTriangle,
   Shuffle,
   GripVertical,
+  UserPlus,
+  UserCheck,
+  User,
 } from 'lucide-react';
 import {
   AssetItem,
+  ManagedTeamMember,
   PersonalJob,
   PersonalJobPriority,
   PersonalJobStage,
@@ -31,9 +35,13 @@ import { JobStatusStepper } from '../shared/JobStatusStepper';
 
 interface PersonalJobTrackerViewProps {
   jobs: PersonalJob[];
+  assignedJobs?: PersonalJob[];
   assets: AssetItem[];
+  teamMembers?: ManagedTeamMember[];
+  canManageJobs?: boolean;
   currentUserDisplayName: string;
   onOpenNewJob: (stage?: PersonalJobStage) => void;
+  onOpenAssignJob?: (stage?: PersonalJobStage, preselectedMemberId?: string | null) => void;
   onOpenEditJob: (job: PersonalJob) => void;
   onMoveJobStage: (jobId: string, nextStage: PersonalJobStage) => void;
   onDeleteJob: (jobId: string) => void;
@@ -130,15 +138,21 @@ function formatDueDateLabel(dueDate?: string, isCompleted?: boolean): {
 
 export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
   jobs,
+  assignedJobs = [],
   assets,
+  teamMembers = [],
+  canManageJobs = false,
   currentUserDisplayName,
   onOpenNewJob,
+  onOpenAssignJob,
   onOpenEditJob,
   onMoveJobStage,
   onDeleteJob,
   onOpenLinkedAsset,
   onAddExampleJobs,
 }) => {
+  const [boardMode, setBoardMode] = useState<'mine' | 'assigned'>('mine');
+  const [assigneeFilter, setAssigneeFilter] = useState<string>('all');
   const [stageFilter, setStageFilter] = useState<'all' | PersonalJobStage>('all');
   const [priorityFilter, setPriorityFilter] = useState<'all' | PersonalJobPriority>('all');
   const [dueFilter, setDueFilter] = useState<PersonalJobDueFilter>('all');
@@ -155,12 +169,49 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
   const landingTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    if (!canManageJobs && boardMode === 'assigned') {
+      setBoardMode('mine');
+      setAssigneeFilter('all');
+    }
+  }, [canManageJobs, boardMode]);
+
+  useEffect(() => {
     return () => {
       if (landingTimerRef.current !== null) {
         window.clearTimeout(landingTimerRef.current);
       }
     };
   }, []);
+
+  const isAssignedView = canManageJobs && boardMode === 'assigned';
+  const activeJobs = isAssignedView ? assignedJobs : jobs;
+
+  const assigneeFilterOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const job of assignedJobs) {
+      const key = job.ownerMemberId || job.ownerUid;
+      if (key && job.ownerName) {
+        map.set(key, job.ownerName);
+      }
+    }
+    for (const member of teamMembers) {
+      if (member.status === 'suspended') continue;
+      if (!map.has(member.id)) {
+        map.set(member.id, member.name);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [assignedJobs, teamMembers]);
+
+  const handleOpenAddForStage = (stage: PersonalJobStage) => {
+    if (isAssignedView && onOpenAssignJob) {
+      onOpenAssignJob(stage, assigneeFilter !== 'all' ? assigneeFilter : null);
+      return;
+    }
+    onOpenNewJob(stage);
+  };
 
   const triggerMoveWithLandingAnimation = (jobId: string, targetStage: PersonalJobStage) => {
     onMoveJobStage(jobId, targetStage);
@@ -189,13 +240,13 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
       ongoing: 0,
       completed: 0,
     };
-    for (const job of jobs) {
+    for (const job of activeJobs) {
       if (counts[job.stage] !== undefined) {
         counts[job.stage] += 1;
       }
     }
     return counts;
-  }, [jobs]);
+  }, [activeJobs]);
 
   const openJobsCount = stageCounts.aware + stageCounts.started + stageCounts.ongoing;
   const hasActiveFilters =
@@ -203,6 +254,7 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
     priorityFilter !== 'all' ||
     dueFilter !== 'all' ||
     buildingFilter !== '' ||
+    (isAssignedView && assigneeFilter !== 'all') ||
     searchQuery.trim() !== '';
 
   const handleResetFilters = () => {
@@ -210,6 +262,7 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
     setPriorityFilter('all');
     setDueFilter('all');
     setBuildingFilter('');
+    setAssigneeFilter('all');
     setSearchQuery('');
   };
 
@@ -218,7 +271,11 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
     const now = new Date();
     const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
 
-    return jobs.filter((job) => {
+    return activeJobs.filter((job) => {
+      if (isAssignedView && assigneeFilter !== 'all') {
+        const jobAssigneeKey = job.ownerMemberId || job.ownerUid;
+        if (jobAssigneeKey !== assigneeFilter) return false;
+      }
       if (priorityFilter !== 'all' && job.priority !== priorityFilter) return false;
       if (stageFilter !== 'all' && job.stage !== stageFilter) return false;
       if (dueFilter !== 'all') {
@@ -239,6 +296,8 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
           job.notes || '',
           job.linkedAssetCode || '',
           job.linkedBuilding || '',
+          job.ownerName || '',
+          job.assignedByName || '',
         ]
           .join(' ')
           .toLowerCase();
@@ -246,7 +305,7 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
       }
       return true;
     });
-  }, [jobs, priorityFilter, stageFilter, dueFilter, buildingFilter, searchQuery]);
+  }, [activeJobs, isAssignedView, assigneeFilter, priorityFilter, stageFilter, dueFilter, buildingFilter, searchQuery]);
 
   const visibleStages = useMemo(() => {
     if (stageFilter === 'all') return STAGES;
@@ -270,8 +329,8 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
 
   const draggedJobStage = useMemo(() => {
     if (!draggedJobId) return null;
-    return jobs.find((j) => j.id === draggedJobId)?.stage ?? null;
-  }, [draggedJobId, jobs]);
+    return activeJobs.find((j) => j.id === draggedJobId)?.stage ?? null;
+  }, [draggedJobId, activeJobs]);
 
   const handleDragStart = (e: React.DragEvent, jobId: string) => {
     setDraggedJobId(jobId);
@@ -308,7 +367,7 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
     setDraggedJobId(null);
     setDragOverStage(null);
     if (!droppedId) return;
-    const job = jobs.find((j) => j.id === droppedId);
+    const job = activeJobs.find((j) => j.id === droppedId);
     if (job && job.stage !== targetStage) {
       triggerMoveWithLandingAnimation(job.id, targetStage);
     }
@@ -409,6 +468,29 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
               <span aria-hidden="true">·</span>
               <span className="truncate max-w-[150px] text-slate-600 dark:text-slate-300">
                 {job.linkedBuilding}
+              </span>
+            </>
+          )}
+
+          {isAssignedView && job.ownerName && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1 font-medium text-blue-700 dark:text-blue-400 truncate max-w-[160px]">
+                <User className="w-3 h-3 shrink-0" />
+                <span className="truncate">For {job.ownerName}</span>
+              </span>
+            </>
+          )}
+
+          {!isAssignedView && job.assignedByName && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span
+                className="inline-flex items-center gap-1 font-medium text-blue-700 dark:text-blue-400 truncate max-w-[180px]"
+                title={`Assigned to your My Jobs by ${job.assignedByName}`}
+              >
+                <UserCheck className="w-3 h-3 shrink-0" />
+                <span className="truncate">Assigned by {job.assignedByName}</span>
               </span>
             </>
           )}
@@ -522,27 +604,38 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
   return (
     <section className="space-y-4">
       {/* Top Header Strip */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
-                Personal Job Tracker
+                {isAssignedView ? 'Assigned Team Jobs' : 'Personal Job Tracker'}
               </h2>
               <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
-                <Lock className="w-3.5 h-3.5 text-slate-400" />
-                <span>Private to {currentUserDisplayName}</span>
+                {isAssignedView ? (
+                  <>
+                    <UserPlus className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <span>Added to teammates&apos; My Jobs</span>
+                  </>
+                ) : (
+                  <>
+                    <Lock className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Private to {currentUserDisplayName}</span>
+                  </>
+                )}
                 <span>·</span>
                 <span className="font-mono tabular-nums">{openJobsCount} open</span>
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Organize your individual tasks across Aware, Started, Ongoing, and Completed. Invisible to other staff and excluded from the shared Change Log.
+              {isAssignedView
+                ? 'Track tasks you added into other team members\' My Jobs boards. Other users\' private self-created tasks remain hidden.'
+                : 'Organize your individual tasks and manager-assigned items across Aware, Started, Ongoing, and Completed.'}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
-            {onAddExampleJobs && (
+            {!isAssignedView && onAddExampleJobs && (
               <button
                 id="add-example-personal-jobs-btn"
                 type="button"
@@ -554,21 +647,88 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
                 <span>Add Examples</span>
               </button>
             )}
-            <button
-              id="new-personal-job-btn"
-              type="button"
-              onClick={() => onOpenNewJob(stageFilter === 'all' ? 'aware' : stageFilter)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition shadow-2xs cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-4 h-4 stroke-[2.25]" />
-              <span>New Personal Job</span>
-            </button>
+            {canManageJobs && onOpenAssignJob && (
+              <button
+                id="assign-personal-job-btn"
+                type="button"
+                onClick={() =>
+                  onOpenAssignJob(
+                    stageFilter === 'all' ? 'aware' : stageFilter,
+                    isAssignedView && assigneeFilter !== 'all' ? assigneeFilter : null
+                  )
+                }
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition shadow-2xs cursor-pointer whitespace-nowrap shrink-0 ${
+                  isAssignedView
+                    ? 'text-white bg-blue-700 hover:bg-blue-800'
+                    : 'text-blue-700 dark:text-blue-300 bg-blue-50/70 dark:bg-blue-950/40 hover:bg-blue-100/80 dark:hover:bg-blue-950/70 border border-blue-200 dark:border-blue-800'
+                }`}
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>Assign to User</span>
+              </button>
+            )}
+            {!isAssignedView && (
+              <button
+                id="new-personal-job-btn"
+                type="button"
+                onClick={() => onOpenNewJob(stageFilter === 'all' ? 'aware' : stageFilter)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition shadow-2xs cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-4 h-4 stroke-[2.25]" />
+                <span>New Personal Job</span>
+              </button>
+            )}
           </div>
         </div>
+
+        {/* Manager / Admin Board Switcher: My Jobs vs Assigned by Me */}
+        {canManageJobs && (
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div
+              className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg"
+              role="tablist"
+              aria-label="Personal jobs scope"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!isAssignedView}
+                onClick={() => {
+                  setBoardMode('mine');
+                  setAssigneeFilter('all');
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer whitespace-nowrap ${
+                  !isAssignedView
+                    ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                <span>My Jobs</span>
+                <span className="font-mono tabular-nums text-[11px] opacity-75">{jobs.length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={isAssignedView}
+                onClick={() => setBoardMode('assigned')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer whitespace-nowrap ${
+                  isAssignedView
+                    ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                <span>Assigned by Me</span>
+                <span className="font-mono tabular-nums text-[11px] opacity-75">
+                  {assignedJobs.length}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Filter Toolbar */}
-      {jobs.length > 0 && (
+      {activeJobs.length > 0 && (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           {/* Stage Filter Tabs */}
           <div
@@ -587,7 +747,7 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
-              All Stages <span className="font-mono tabular-nums ml-1 text-[11px] opacity-75">{jobs.length}</span>
+              All Stages <span className="font-mono tabular-nums ml-1 text-[11px] opacity-75">{activeJobs.length}</span>
             </button>
             {STAGES.map((stage) => {
               const isSelected = stageFilter === stage.id;
@@ -636,6 +796,22 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
                 </button>
               )}
             </div>
+
+            {isAssignedView && (
+              <select
+                value={assigneeFilter}
+                onChange={(e) => setAssigneeFilter(e.target.value)}
+                aria-label="Filter by assigned team member"
+                className="px-3 py-1.5 text-xs font-medium bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-600 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <option value="all">All Assignees</option>
+                {assigneeFilterOptions.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.name}
+                  </option>
+                ))}
+              </select>
+            )}
 
             <select
               value={priorityFilter}
@@ -691,35 +867,52 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
       )}
 
       {/* First-Time Empty State */}
-      {jobs.length === 0 ? (
+      {activeJobs.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center">
           <div className="mx-auto w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 mb-3">
-            <ClipboardList className="w-5 h-5" />
+            {isAssignedView ? <UserPlus className="w-5 h-5" /> : <ClipboardList className="w-5 h-5" />}
           </div>
           <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-            Your Personal Job Tracker is empty
+            {isAssignedView
+              ? 'No jobs assigned to team members yet'
+              : 'Your Personal Job Tracker is empty'}
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-1 leading-relaxed">
-            Capture day-to-day Estates follow-ups, inspections, and personal reminders across Aware, Started, Ongoing, and Completed. Only you can view or manage items here.
+            {isAssignedView
+              ? 'Assign follow-ups, site checks, or action items directly into a team member\'s My Jobs board and monitor progress across Aware, Started, Ongoing, and Completed.'
+              : 'Capture day-to-day Estates follow-ups, inspections, and personal reminders across Aware, Started, Ongoing, and Completed. Only you can view or manage your self-created items here.'}
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => onOpenNewJob('aware')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition shadow-2xs cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add First Job</span>
-            </button>
-            {onAddExampleJobs && (
+            {isAssignedView && onOpenAssignJob ? (
               <button
                 type="button"
-                onClick={onAddExampleJobs}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg transition cursor-pointer"
+                onClick={() => onOpenAssignJob('aware', null)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition shadow-2xs cursor-pointer"
               >
-                <Shuffle className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                <span>Add Example Jobs</span>
+                <UserPlus className="w-4 h-4" />
+                <span>Assign First Job</span>
               </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onOpenNewJob('aware')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition shadow-2xs cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add First Job</span>
+                </button>
+                {onAddExampleJobs && (
+                  <button
+                    type="button"
+                    onClick={onAddExampleJobs}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg transition cursor-pointer"
+                  >
+                    <Shuffle className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                    <span>Add Example Jobs</span>
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -774,12 +967,12 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => onOpenNewJob(stage.id)}
+                    onClick={() => handleOpenAddForStage(stage.id)}
                     className="group/add inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 rounded-md transition-all duration-150 active:scale-[0.97] cursor-pointer whitespace-nowrap shrink-0"
-                    title={`Add job to ${stage.label}`}
+                    title={isAssignedView ? `Assign job to ${stage.label}` : `Add job to ${stage.label}`}
                   >
                     <Plus className="w-3.5 h-3.5 transition-transform duration-150 group-hover/add:rotate-90" />
-                    <span>Add</span>
+                    <span>{isAssignedView ? 'Assign' : 'Add'}</span>
                   </button>
                 </div>
 
@@ -809,10 +1002,10 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
                     {!hasActiveFilters && (
                       <button
                         type="button"
-                        onClick={() => onOpenNewJob(stage.id)}
+                        onClick={() => handleOpenAddForStage(stage.id)}
                         className="mt-2 text-xs font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
                       >
-                        + Add to {stage.label}
+                        {isAssignedView ? `+ Assign to ${stage.label}` : `+ Add to ${stage.label}`}
                       </button>
                     )}
                   </div>
@@ -835,7 +1028,7 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
 
       {/* Visual My Jobs Analytics Dashboard (mirrors Maintenance Completion Rate Breakdown) */}
       <PersonalJobsDashboard
-        jobs={jobs}
+        jobs={activeJobs}
         stageFilter={stageFilter}
         priorityFilter={priorityFilter}
         dueFilter={dueFilter}

@@ -85,6 +85,36 @@ service cloud.firestore {
       return canAdminCompany(cid) || isManagerOf(cid);
     }
 
+    function isTeamMemberInCompany(cid, memberId) {
+      return isValidId(memberId)
+        && (cid == 'goodenough'
+          ? exists(/databases/$(database)/documents/team_members/$(memberId))
+          : exists(/databases/$(database)/documents/companies/$(cid)/team_members/$(memberId)));
+    }
+
+    function isPersonalJobOwnerInCompany(data, cid) {
+      return data.ownerUid == request.auth.uid
+        || (hasMembershipDoc()
+          && myMembership().status == 'active'
+          && myMembership().companyId == cid
+          && 'ownerMemberId' in data
+          && data.ownerMemberId == myMembership().memberId);
+    }
+
+    function isPersonalJobAssignerInCompany(data, cid) {
+      return canManageCompanyJobs(cid)
+        && 'assignedByUid' in data
+        && data.assignedByUid == request.auth.uid;
+    }
+
+    function personalJobAssignmentMetadataUnchanged(prev, next) {
+      return next.ownerUid == prev.ownerUid
+        && (('ownerMemberId' in prev) ? ('ownerMemberId' in next && next.ownerMemberId == prev.ownerMemberId) : !('ownerMemberId' in next))
+        && (('ownerUsername' in prev) ? ('ownerUsername' in next && next.ownerUsername == prev.ownerUsername) : !('ownerUsername' in next))
+        && (('assignedByUid' in prev) ? ('assignedByUid' in next && next.assignedByUid == prev.assignedByUid) : !('assignedByUid' in next))
+        && (('assignedByName' in prev) ? ('assignedByName' in next && next.assignedByName == prev.assignedByName) : !('assignedByName' in next));
+    }
+
     function expectedPinEmail(username, cid) {
       return cid == 'goodenough'
         ? (username + '@ppm-tracker.local')
@@ -403,7 +433,8 @@ service cloud.firestore {
           'id', 'ownerUid', 'ownerName', 'title', 'stage', 'priority', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'companyId', 'ownerUid', 'ownerName', 'title', 'stage', 'priority',
+          'id', 'companyId', 'ownerUid', 'ownerName', 'ownerMemberId', 'ownerUsername',
+          'assignedByUid', 'assignedByName', 'title', 'stage', 'priority',
           'dueDate', 'notes', 'linkedAssetId', 'linkedAssetCode', 'linkedBuilding',
           'createdAt', 'updatedAt', 'completedAt'
         ])
@@ -416,6 +447,10 @@ service cloud.firestore {
         && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
         && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
         && (!('companyId' in data) || isValidCompanyId(data.companyId))
+        && (!('ownerMemberId' in data) || isValidId(data.ownerMemberId))
+        && (!('ownerUsername' in data) || (data.ownerUsername is string && data.ownerUsername.size() >= 2 && data.ownerUsername.size() <= 64 && data.ownerUsername.matches('^[a-z0-9._\\-]+$')))
+        && (!('assignedByUid' in data) || (data.assignedByUid is string && data.assignedByUid.size() >= 1 && data.assignedByUid.size() <= 128))
+        && (!('assignedByName' in data) || (data.assignedByName is string && data.assignedByName.size() >= 1 && data.assignedByName.size() <= 128))
         && (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 32))
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000))
         && (!('linkedAssetId' in data) || (data.linkedAssetId is string && data.linkedAssetId.size() <= 128))
@@ -828,24 +863,46 @@ service cloud.firestore {
       match /personal_jobs/{jobId} {
         allow get: if canAccessCompany(companyId)
           && isValidId(jobId)
-          && existing().ownerUid == request.auth.uid;
+          && (isPersonalJobOwnerInCompany(existing(), companyId)
+            || isPersonalJobAssignerInCompany(existing(), companyId));
         allow list: if canAccessCompany(companyId)
-          && existing().ownerUid == request.auth.uid;
+          && (existing().ownerUid == request.auth.uid
+            || (hasMembershipDoc()
+              && myMembership().status == 'active'
+              && myMembership().companyId == companyId
+              && existing().ownerMemberId == myMembership().memberId)
+            || (canManageCompanyJobs(companyId)
+              && existing().assignedByUid == request.auth.uid));
         allow create: if canAccessCompany(companyId)
           && isValidId(jobId)
           && isValidPersonalJob(incoming())
           && incoming().id == jobId
-          && incoming().ownerUid == request.auth.uid;
+          && (!('companyId' in incoming()) || incoming().companyId == companyId)
+          && ((incoming().ownerUid == request.auth.uid && !('assignedByUid' in incoming()))
+            || (canManageCompanyJobs(companyId)
+              && 'assignedByUid' in incoming()
+              && incoming().assignedByUid == request.auth.uid
+              && 'assignedByName' in incoming()
+              && 'ownerMemberId' in incoming()
+              && isTeamMemberInCompany(companyId, incoming().ownerMemberId)));
         allow update: if canAccessCompany(companyId)
           && isValidId(jobId)
           && isValidPersonalJob(incoming())
-          && existing().ownerUid == request.auth.uid
-          && incoming().ownerUid == existing().ownerUid
           && incoming().id == existing().id
-          && incoming().createdAt == existing().createdAt;
+          && incoming().createdAt == existing().createdAt
+          && (!('companyId' in incoming()) || incoming().companyId == companyId)
+          && ((isPersonalJobOwnerInCompany(existing(), companyId)
+              && personalJobAssignmentMetadataUnchanged(existing(), incoming()))
+            || (isPersonalJobAssignerInCompany(existing(), companyId)
+              && 'assignedByUid' in incoming()
+              && incoming().assignedByUid == existing().assignedByUid
+              && 'assignedByName' in incoming()
+              && 'ownerMemberId' in incoming()
+              && isTeamMemberInCompany(companyId, incoming().ownerMemberId)));
         allow delete: if canAccessCompany(companyId)
           && isValidId(jobId)
-          && existing().ownerUid == request.auth.uid;
+          && (isPersonalJobOwnerInCompany(existing(), companyId)
+            || isPersonalJobAssignerInCompany(existing(), companyId));
       }
 
       // Company-scoped team roster (readable once Company Code resolves companyId; admin-only mutations)
@@ -1012,24 +1069,46 @@ service cloud.firestore {
     match /personal_jobs/{jobId} {
       allow get: if canAccessCompany('goodenough')
         && isValidId(jobId)
-        && existing().ownerUid == request.auth.uid;
+        && (isPersonalJobOwnerInCompany(existing(), 'goodenough')
+          || isPersonalJobAssignerInCompany(existing(), 'goodenough'));
       allow list: if canAccessCompany('goodenough')
-        && existing().ownerUid == request.auth.uid;
+        && (existing().ownerUid == request.auth.uid
+          || (hasMembershipDoc()
+            && myMembership().status == 'active'
+            && myMembership().companyId == 'goodenough'
+            && existing().ownerMemberId == myMembership().memberId)
+          || (canManageCompanyJobs('goodenough')
+            && existing().assignedByUid == request.auth.uid));
       allow create: if canAccessCompany('goodenough')
         && isValidId(jobId)
         && isValidPersonalJob(incoming())
         && incoming().id == jobId
-        && incoming().ownerUid == request.auth.uid;
+        && (!('companyId' in incoming()) || incoming().companyId == 'goodenough')
+        && ((incoming().ownerUid == request.auth.uid && !('assignedByUid' in incoming()))
+          || (canManageCompanyJobs('goodenough')
+            && 'assignedByUid' in incoming()
+            && incoming().assignedByUid == request.auth.uid
+            && 'assignedByName' in incoming()
+            && 'ownerMemberId' in incoming()
+            && isTeamMemberInCompany('goodenough', incoming().ownerMemberId)));
       allow update: if canAccessCompany('goodenough')
         && isValidId(jobId)
         && isValidPersonalJob(incoming())
-        && existing().ownerUid == request.auth.uid
-        && incoming().ownerUid == existing().ownerUid
         && incoming().id == existing().id
-        && incoming().createdAt == existing().createdAt;
+        && incoming().createdAt == existing().createdAt
+        && (!('companyId' in incoming()) || incoming().companyId == 'goodenough')
+        && ((isPersonalJobOwnerInCompany(existing(), 'goodenough')
+            && personalJobAssignmentMetadataUnchanged(existing(), incoming()))
+          || (isPersonalJobAssignerInCompany(existing(), 'goodenough')
+            && 'assignedByUid' in incoming()
+            && incoming().assignedByUid == existing().assignedByUid
+            && 'assignedByName' in incoming()
+            && 'ownerMemberId' in incoming()
+            && isTeamMemberInCompany('goodenough', incoming().ownerMemberId)));
       allow delete: if canAccessCompany('goodenough')
         && isValidId(jobId)
-        && existing().ownerUid == request.auth.uid;
+        && (isPersonalJobOwnerInCompany(existing(), 'goodenough')
+          || isPersonalJobAssignerInCompany(existing(), 'goodenough'));
     }
 
     match /team_members/{memberId} {

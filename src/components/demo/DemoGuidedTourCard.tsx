@@ -83,7 +83,7 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
 }) => {
   // Always open collapsed as an unobtrusive interactive floating tab so the site is never covered
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
-  const [dockSide, setDockSide] = useState<'right' | 'left'>('right');
+  const [dockPosition, setDockPosition] = useState<'center' | 'left'>('center');
   const [anchorRect, setAnchorRect] = useState<AnchorRect | null>(null);
 
   const step = steps[currentStepIndex];
@@ -192,8 +192,8 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
   };
 
   const dockPositionClass =
-    dockSide === 'right'
-      ? 'right-3 sm:right-5 left-3 sm:left-auto'
+    dockPosition === 'center'
+      ? 'left-1/2 -translate-x-1/2'
       : 'left-3 sm:left-5 right-3 sm:right-auto';
 
   return (
@@ -212,11 +212,13 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
         />
       )}
 
-      {/* Docked Interactive Floating Tab (bottom edge — never covers the workspace) */}
+      {/* Docked Interactive Floating Tab (bottom centre — stays clear of the bottom-right AI Helpdesk button) */}
       <aside
         aria-label="JAM College interactive guided tour tab"
         className={`fixed bottom-0 ${dockPositionClass} z-40 flex flex-col animate-fadeIn ${
-          isExpanded ? 'sm:w-[410px] max-h-[72vh]' : 'sm:w-auto sm:max-w-[92vw]'
+          isExpanded
+            ? 'w-[calc(100vw-1.5rem)] sm:w-[410px] max-h-[72vh]'
+            : 'w-[calc(100vw-1.5rem)] sm:w-auto sm:max-w-[calc(100vw-14rem)]'
         }`}
       >
         {!isExpanded ? (
@@ -348,12 +350,12 @@ export const DemoGuidedTourCard: React.FC<DemoGuidedTourCardProps> = ({
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setDockSide((prev) => (prev === 'right' ? 'left' : 'right'))}
-                  aria-label={dockSide === 'right' ? 'Dock tab to bottom left' : 'Dock tab to bottom right'}
-                  title={dockSide === 'right' ? 'Move tab to bottom-left' : 'Move tab to bottom-right'}
+                  onClick={() => setDockPosition((prev) => (prev === 'center' ? 'left' : 'center'))}
+                  aria-label={dockPosition === 'center' ? 'Dock tab to bottom left' : 'Dock tab to bottom centre'}
+                  title={dockPosition === 'center' ? 'Move tab to bottom-left' : 'Move tab to bottom-centre'}
                   className="hidden sm:inline-flex p-1 text-slate-300 hover:text-white hover:bg-slate-800 rounded transition-colors cursor-pointer"
                 >
-                  {dockSide === 'right' ? (
+                  {dockPosition === 'center' ? (
                     <PanelLeft className="w-3.5 h-3.5" />
                   ) : (
                     <PanelRight className="w-3.5 h-3.5" />

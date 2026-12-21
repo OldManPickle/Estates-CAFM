@@ -373,6 +373,10 @@ export interface PersonalJob {
   id: string;
   ownerUid: string;
   ownerName: string;
+  ownerMemberId?: string; // Sanitized team_members doc ID for reliable manager-to-user delivery
+  ownerUsername?: string; // Lowercase login handle of the owning team member
+  assignedByUid?: string; // Firebase Auth UID of the manager/admin who assigned this job
+  assignedByName?: string; // Display name of the manager/admin who assigned this job
   companyId?: string;
   title: string;
   stage: PersonalJobStage;

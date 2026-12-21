@@ -10,9 +10,12 @@ import {
   Calendar,
   AlertCircle,
   Check,
+  UserPlus,
+  UserCheck,
 } from 'lucide-react';
 import {
   AssetItem,
+  ManagedTeamMember,
   PersonalJob,
   PersonalJobPriority,
   PersonalJobStage,
@@ -20,6 +23,8 @@ import {
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import { isUnassignedBuilding } from '../../utils/assetSystems';
+import { formatCompanyMemberRoleLabel, normalizeCompanyMemberRole } from '../../utils/userAuth';
+import { sanitizeDocId } from '../../utils/storage';
 import { JobStatusStepper } from '../shared/JobStatusStepper';
 
 interface PersonalJobModalProps {
@@ -35,12 +40,19 @@ interface PersonalJobModalProps {
     linkedAssetId?: string;
     linkedAssetCode?: string;
     linkedBuilding?: string;
+    assigneeMemberId?: string;
   }) => void;
   jobToEdit?: PersonalJob | null;
   defaultStage?: PersonalJobStage;
   assets: AssetItem[];
   buildings: string[];
   currentUserDisplayName: string;
+  canAssignToOthers?: boolean;
+  teamMembers?: ManagedTeamMember[];
+  currentUserUid?: string | null;
+  currentMemberId?: string | null;
+  defaultAssignToOthers?: boolean;
+  defaultAssigneeMemberId?: string | null;
 }
 
 const STAGES: { value: PersonalJobStage; label: string }[] = [
@@ -51,6 +63,7 @@ const STAGES: { value: PersonalJobStage; label: string }[] = [
 ];
 
 const PRIORITIES: PersonalJobPriority[] = ['Low', 'Medium', 'High', 'Urgent'];
+const PICK_ASSIGNEE_SENTINEL = '__PICK_ASSIGNEE__';
 
 export const PersonalJobModal: React.FC<PersonalJobModalProps> = ({
   isOpen,
@@ -61,6 +74,12 @@ export const PersonalJobModal: React.FC<PersonalJobModalProps> = ({
   assets,
   buildings,
   currentUserDisplayName,
+  canAssignToOthers = false,
+  teamMembers = [],
+  currentUserUid,
+  currentMemberId,
+  defaultAssignToOthers = false,
+  defaultAssigneeMemberId = null,
 }) => {
   useBodyScrollLock(isOpen);
 
@@ -72,9 +91,55 @@ export const PersonalJobModal: React.FC<PersonalJobModalProps> = ({
   const [linkedBuilding, setLinkedBuilding] = useState('');
   const [linkedAssetId, setLinkedAssetId] = useState('');
   const [linkedAssetCode, setLinkedAssetCode] = useState('');
+  const [assigneeMemberId, setAssigneeMemberId] = useState('');
   const [assetSearchQuery, setAssetSearchQuery] = useState('');
   const [showAssetPicker, setShowAssetPicker] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const activeTeamMembers = useMemo(
+    () =>
+      teamMembers
+        .filter((m) => m.status !== 'suspended')
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [teamMembers]
+  );
+
+  const normalizedCurrentMemberId = currentMemberId ? sanitizeDocId(currentMemberId) : '';
+  const normalizedCurrentName = currentUserDisplayName.trim().toLowerCase();
+
+  const isMemberSelf = (member: ManagedTeamMember): boolean => {
+    if (normalizedCurrentMemberId && sanitizeDocId(member.id) === normalizedCurrentMemberId) {
+      return true;
+    }
+    if (currentUserUid && member.authUid && member.authUid === currentUserUid) {
+      return true;
+    }
+    if (normalizedCurrentName && member.name.trim().toLowerCase() === normalizedCurrentName) {
+      return true;
+    }
+    return false;
+  };
+
+  const otherTeamMembers = useMemo(
+    () => activeTeamMembers.filter((m) => !isMemberSelf(m)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeTeamMembers, normalizedCurrentMemberId, currentUserUid, normalizedCurrentName]
+  );
+
+  const isEditingJobAssignedByMe = Boolean(
+    jobToEdit &&
+      jobToEdit.assignedByUid &&
+      currentUserUid &&
+      jobToEdit.assignedByUid === currentUserUid
+  );
+  const isEditingJobAssignedToMe = Boolean(
+    jobToEdit && jobToEdit.assignedByName && !isEditingJobAssignedByMe
+  );
+  const showAssigneeField = Boolean(
+    canAssignToOthers &&
+      (!jobToEdit || isEditingJobAssignedByMe) &&
+      (otherTeamMembers.length > 0 || isEditingJobAssignedByMe)
+  );
 
   useEffect(() => {
     if (!isOpen) return;
@@ -91,6 +156,18 @@ export const PersonalJobModal: React.FC<PersonalJobModalProps> = ({
       setLinkedBuilding(jobToEdit.linkedBuilding || '');
       setLinkedAssetId(jobToEdit.linkedAssetId || '');
       setLinkedAssetCode(jobToEdit.linkedAssetCode || '');
+
+      if (jobToEdit.assignedByUid && currentUserUid && jobToEdit.assignedByUid === currentUserUid) {
+        const matched = activeTeamMembers.find(
+          (m) =>
+            (jobToEdit.ownerMemberId && sanitizeDocId(m.id) === sanitizeDocId(jobToEdit.ownerMemberId)) ||
+            (jobToEdit.ownerUid && m.authUid === jobToEdit.ownerUid) ||
+            m.name.toLowerCase().trim() === (jobToEdit.ownerName || '').toLowerCase().trim()
+        );
+        setAssigneeMemberId(matched ? matched.id : jobToEdit.ownerMemberId || '');
+      } else {
+        setAssigneeMemberId('');
+      }
     } else {
       setTitle('');
       setStage(defaultStage);
@@ -100,8 +177,46 @@ export const PersonalJobModal: React.FC<PersonalJobModalProps> = ({
       setLinkedBuilding('');
       setLinkedAssetId('');
       setLinkedAssetCode('');
+
+      if (canAssignToOthers && defaultAssignToOthers && otherTeamMembers.length > 0) {
+        const preselected = defaultAssigneeMemberId
+          ? otherTeamMembers.find(
+              (m) =>
+                m.id === defaultAssigneeMemberId ||
+                sanitizeDocId(m.id) === sanitizeDocId(defaultAssigneeMemberId)
+            )
+          : undefined;
+        setAssigneeMemberId(preselected ? preselected.id : PICK_ASSIGNEE_SENTINEL);
+      } else {
+        setAssigneeMemberId('');
+      }
     }
-  }, [isOpen, jobToEdit, defaultStage]);
+  }, [
+    isOpen,
+    jobToEdit,
+    defaultStage,
+    canAssignToOthers,
+    defaultAssignToOthers,
+    defaultAssigneeMemberId,
+    currentUserUid,
+    activeTeamMembers,
+    otherTeamMembers,
+  ]);
+
+  const selectedAssigneeMember = useMemo(() => {
+    if (!assigneeMemberId || assigneeMemberId === PICK_ASSIGNEE_SENTINEL) return null;
+    return (
+      activeTeamMembers.find(
+        (m) => m.id === assigneeMemberId || sanitizeDocId(m.id) === sanitizeDocId(assigneeMemberId)
+      ) || null
+    );
+  }, [assigneeMemberId, activeTeamMembers]);
+
+  const isAssigningToAnotherUser = Boolean(
+    canAssignToOthers &&
+      selectedAssigneeMember &&
+      (!isMemberSelf(selectedAssigneeMember) || isEditingJobAssignedByMe)
+  );
 
   const availableBuildings = useMemo(() => {
     const set = new Set<string>();
@@ -168,6 +283,10 @@ export const PersonalJobModal: React.FC<PersonalJobModalProps> = ({
       setError('Job title must be 200 characters or fewer.');
       return;
     }
+    if (showAssigneeField && assigneeMemberId === PICK_ASSIGNEE_SENTINEL) {
+      setError('Please select a team member to assign this job to, or choose Myself.');
+      return;
+    }
 
     onSave({
       id: jobToEdit?.id,
@@ -179,31 +298,60 @@ export const PersonalJobModal: React.FC<PersonalJobModalProps> = ({
       linkedAssetId: linkedAssetId.trim() || undefined,
       linkedAssetCode: linkedAssetCode.trim() || undefined,
       linkedBuilding: linkedBuilding.trim() || undefined,
+      assigneeMemberId:
+        showAssigneeField && assigneeMemberId && assigneeMemberId !== PICK_ASSIGNEE_SENTINEL
+          ? assigneeMemberId
+          : undefined,
     });
     onClose();
   };
+
+  const modalTitle = jobToEdit
+    ? isEditingJobAssignedByMe
+      ? 'Edit Assigned Job'
+      : 'Edit Personal Job'
+    : isAssigningToAnotherUser || assigneeMemberId === PICK_ASSIGNEE_SENTINEL
+    ? 'Assign Job to Team Member'
+    : 'New Personal Job';
+
+  const submitLabel = jobToEdit
+    ? 'Save Changes'
+    : isAssigningToAnotherUser && selectedAssigneeMember
+    ? `Assign to ${selectedAssigneeMember.name.split(' ')[0]}`
+    : assigneeMemberId === PICK_ASSIGNEE_SENTINEL
+    ? 'Assign Job'
+    : 'Add Personal Job';
 
   return (
     <SlideOverDrawer
       size="xl"
       lockBodyScroll={false}
-      ariaLabel={jobToEdit ? 'Edit Personal Job' : 'New Personal Job'}
+      ariaLabel={modalTitle}
       onClose={onClose}
     >
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
-                {jobToEdit ? 'Edit Personal Job' : 'New Personal Job'}
+                {modalTitle}
               </h2>
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                <Lock className="w-3 h-3" />
-                <span>Private to {currentUserDisplayName}</span>
-              </span>
+              {isAssigningToAnotherUser && selectedAssigneeMember ? (
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 dark:text-blue-400">
+                  <UserPlus className="w-3 h-3" />
+                  <span>For {selectedAssigneeMember.name}</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  <Lock className="w-3 h-3" />
+                  <span>Private to {currentUserDisplayName}</span>
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Tracked only in your personal workspace and excluded from the shared Change Log.
+              {isAssigningToAnotherUser && selectedAssigneeMember
+                ? `Added directly into ${selectedAssigneeMember.name}'s My Jobs board and tracked in your Assigned by Me view.`
+                : 'Tracked only in your personal workspace and excluded from the shared Change Log.'}
             </p>
           </div>
           <button
@@ -238,6 +386,74 @@ export const PersonalJobModal: React.FC<PersonalJobModalProps> = ({
             </div>
           )}
 
+          {/* Read-only attribution notice when editing a job assigned to the current user by a manager */}
+          {isEditingJobAssignedToMe && jobToEdit?.assignedByName && (
+            <div className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/80 text-xs text-blue-900 dark:text-blue-200">
+              <UserCheck className="w-4 h-4 shrink-0 text-blue-700 dark:text-blue-400" />
+              <span>
+                Assigned to your <strong className="font-semibold">My Jobs</strong> board by{' '}
+                <strong className="font-semibold">{jobToEdit.assignedByName}</strong>.
+              </span>
+            </div>
+          )}
+
+          {/* Manager / Admin Assignee Selector */}
+          {showAssigneeField && (
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label
+                  htmlFor="personal-job-assignee"
+                  className="text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  Add To Board <span className="text-rose-600">*</span>
+                </label>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {isEditingJobAssignedByMe ? 'Reassign within team' : 'Personal or team member'}
+                </span>
+              </div>
+              <div className="relative">
+                <UserPlus className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <select
+                  id="personal-job-assignee"
+                  value={assigneeMemberId}
+                  onChange={(e) => {
+                    setAssigneeMemberId(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  className="w-full pl-9 pr-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600/30 focus:border-blue-600 transition cursor-pointer"
+                >
+                  {assigneeMemberId === PICK_ASSIGNEE_SENTINEL && (
+                    <option value={PICK_ASSIGNEE_SENTINEL}>Select a team member...</option>
+                  )}
+                  {!isEditingJobAssignedByMe && (
+                    <option value="">Myself ({currentUserDisplayName} · Private)</option>
+                  )}
+                  {otherTeamMembers.length > 0 && (
+                    <optgroup label="Team Members' My Jobs">
+                      {otherTeamMembers.map((member) => {
+                        const roleLabel = formatCompanyMemberRoleLabel(
+                          normalizeCompanyMemberRole(member.role)
+                        );
+                        return (
+                          <option key={member.id} value={member.id}>
+                            {member.name} · {roleLabel}
+                          </option>
+                        );
+                      })}
+                    </optgroup>
+                  )}
+                  {isEditingJobAssignedByMe &&
+                    selectedAssigneeMember &&
+                    isMemberSelf(selectedAssigneeMember) && (
+                      <option value={selectedAssigneeMember.id}>
+                        {selectedAssigneeMember.name} (You)
+                      </option>
+                    )}
+                </select>
+              </div>
+            </div>
+          )}
+
           {/* Job Title */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
@@ -256,7 +472,7 @@ export const PersonalJobModal: React.FC<PersonalJobModalProps> = ({
               type="text"
               required
               maxLength={200}
-              autoFocus
+              autoFocus={!defaultAssignToOthers}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g., Follow up BMS sensor calibration in main plant room"
@@ -503,8 +719,14 @@ export const PersonalJobModal: React.FC<PersonalJobModalProps> = ({
               type="submit"
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition shadow-2xs cursor-pointer whitespace-nowrap shrink-0"
             >
-              {jobToEdit ? <Save className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-              <span>{jobToEdit ? 'Save Changes' : 'Add Personal Job'}</span>
+              {jobToEdit ? (
+                <Save className="w-3.5 h-3.5" />
+              ) : isAssigningToAnotherUser || assigneeMemberId === PICK_ASSIGNEE_SENTINEL ? (
+                <UserPlus className="w-3.5 h-3.5" />
+              ) : (
+                <Plus className="w-3.5 h-3.5" />
+              )}
+              <span>{submitLabel}</span>
             </button>
           </div>
         </form>

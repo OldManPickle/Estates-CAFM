@@ -39,6 +39,11 @@ import {
 import {
   loadPersonalJobsForUser,
   savePersonalJobsForUser,
+  loadAssignedPersonalJobsByManager,
+  saveAssignedPersonalJobsByManager,
+  upsertPersonalJobForUserStorage,
+  removePersonalJobFromUserStorage,
+  isPersonalJobOwnedBy,
   sortPersonalJobs,
   hasSeededPersonalJobExamples,
   markPersonalJobExamplesSeeded,
@@ -203,6 +208,7 @@ import {
   subscribeToCallouts,
   subscribeToChangeLogs,
   subscribeToPersonalJobs,
+  subscribeToAssignedPersonalJobs,
   subscribeToTeamMembers,
   saveAssetToCloud,
   deleteAssetFromCloud,
@@ -252,6 +258,15 @@ import {
   clearQuotaCooldown,
   withTimeout,
 } from './firebase';
+import { AiHelpdeskDrawer } from './components/helpdesk/AiHelpdeskDrawer';
+import { AiSpotlightOverlay } from './components/helpdesk/AiSpotlightOverlay';
+import { getAiHelpdeskActionById } from './data/aiHelpdeskCatalog';
+import type {
+  ActiveAiSpotlight,
+  AiHelpdeskAssetMatch,
+  AiHelpdeskPrimaryAction,
+  AiHelpdeskWorkspaceContext,
+} from './services/aiHelpdeskService';
 
 // Lazy-loaded secondary views and modals with automatic retry & stale-chunk recovery
 const FilterToolbar = lazyWithRetry(() => import('./components/FilterToolbar').then((m) => ({ default: m.FilterToolbar })));
@@ -450,9 +465,12 @@ export default function App() {
 
   // Private Per-User Personal Job Tracker State (never logged to shared Change Log)
   const [personalJobs, setPersonalJobs] = useState<PersonalJob[]>([]);
+  const [assignedByMeJobs, setAssignedByMeJobs] = useState<PersonalJob[]>([]);
   const [isPersonalJobModalOpen, setIsPersonalJobModalOpen] = useState<boolean>(false);
   const [personalJobToEdit, setPersonalJobToEdit] = useState<PersonalJob | null>(null);
   const [personalJobDefaultStage, setPersonalJobDefaultStage] = useState<PersonalJobStage>('aware');
+  const [personalJobDefaultAssignMode, setPersonalJobDefaultAssignMode] = useState<boolean>(false);
+  const [personalJobDefaultAssigneeMemberId, setPersonalJobDefaultAssigneeMemberId] = useState<string | null>(null);
 
   // Modals & Passport / QR State
   const [editingAsset, setEditingAsset] = useState<AssetItem | null>(null);
@@ -703,6 +721,21 @@ export default function App() {
     : activeImpersonatedMember
     ? `impersonated_${activeCompanyId}_${activeImpersonatedMember.id}`
     : user?.uid;
+
+  // Active memberId used to receive manager-assigned personal jobs even before authUid is linked
+  const activePersonalJobsMemberId = useMemo<string | undefined>(() => {
+    if (isDemoMode) return undefined;
+    if (activeImpersonatedMember) return sanitizeDocId(activeImpersonatedMember.id);
+    if (
+      userMembership &&
+      userMembership.status === 'active' &&
+      userMembership.companyId === activeCompanyId &&
+      userMembership.memberId
+    ) {
+      return sanitizeDocId(userMembership.memberId);
+    }
+    return undefined;
+  }, [isDemoMode, activeImpersonatedMember, userMembership, activeCompanyId]);
 
   // Merge stored/cloud reactive jobs with any in-house-assigned maintenance callouts so
   // every breakdown assigned to an in-house engineer automatically appears in Reactive & Engineer Mobile.
@@ -1273,8 +1306,10 @@ export default function App() {
       cloudSyncStatus !== 'quota_exceeded' &&
       (isRealSuperAdmin ||
         activeView === 'home' ||
+        activeView === 'my-jobs' ||
         activeView === 'users' ||
         activeView === 'reactive' ||
+        isPersonalJobModalOpen ||
         isEngineerMobileOpen ||
         isNewCalloutOpen ||
         Boolean(calloutToUpdate) ||
@@ -1420,6 +1455,54 @@ export default function App() {
     activeCompanyId,
     teamMembers,
     currentIdentity,
+  ]);
+
+  // Silently ensure Super Admin's matching team_members entry carries their Google authUid so
+  // managers assigning a job to them deliver straight to their My Jobs board.
+  const linkedSuperAdminAuthUidRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (
+      !isRealSuperAdmin ||
+      !user?.uid ||
+      isDemoMode ||
+      !hasLoadedTeamMembersFromCloud ||
+      cloudSyncStatus === 'quota_exceeded'
+    ) {
+      return;
+    }
+    const linkKey = `${activeCompanyId}:${user.uid}`;
+    if (linkedSuperAdminAuthUidRef.current.has(linkKey)) return;
+
+    const userEmail = (user.email || '').trim().toLowerCase();
+    const displayNameLower = currentUserDisplayName.trim().toLowerCase();
+    const matched = teamMembers.find(
+      (m) =>
+        (userEmail && m.email?.trim().toLowerCase() === userEmail) ||
+        (displayNameLower && m.name.trim().toLowerCase() === displayNameLower)
+    );
+    if (!matched) return;
+    linkedSuperAdminAuthUidRef.current.add(linkKey);
+    if (matched.authUid === user.uid) return;
+
+    const updatedMember: ManagedTeamMember = {
+      ...matched,
+      authUid: user.uid,
+      email: matched.email || user.email || undefined,
+      updatedAt: new Date().toISOString(),
+    };
+    saveTeamMemberToCloud(updatedMember, activeCompanyId).catch((err) => {
+      console.warn('Could not link Super Admin authUid on team member record:', err);
+    });
+  }, [
+    isRealSuperAdmin,
+    user?.uid,
+    user?.email,
+    isDemoMode,
+    hasLoadedTeamMembersFromCloud,
+    cloudSyncStatus,
+    activeCompanyId,
+    teamMembers,
+    currentUserDisplayName,
   ]);
 
   // Enforce route guards, self-heal legacy PIN membership on default company, and live access revocation
@@ -1854,12 +1937,13 @@ export default function App() {
     };
   }, [user?.uid, isAdmin, activeCompanyId, cloudSyncStatus === 'quota_exceeded', isCloudSyncModalOpen, isResetConfirmOpen]);
 
-  // 6. Local cache load for Private Personal Jobs whenever signed-in user or company changes
+  // 6. Local cache load for Private Personal Jobs (and manager-assigned jobs) whenever signed-in user or company changes
   useEffect(() => {
     const ownerUid = effectivePersonalJobsOwnerUid;
     if (!ownerUid || isDemoMode) {
       if (!isDemoMode) {
         setPersonalJobs([]);
+        setAssignedByMeJobs([]);
         setIsPersonalJobModalOpen(false);
         setPersonalJobToEdit(null);
       }
@@ -1868,7 +1952,12 @@ export default function App() {
 
     let cancelled = false;
     const targetCompanyId = activeCompanyId;
-    const cached = loadPersonalJobsForUser(ownerUid, targetCompanyId);
+    const cached = loadPersonalJobsForUser(ownerUid, targetCompanyId, activePersonalJobsMemberId);
+    const cachedAssigned = canManageJobs
+      ? loadAssignedPersonalJobsByManager(ownerUid, targetCompanyId)
+      : [];
+    setAssignedByMeJobs(cachedAssigned);
+
     if (isImpersonating) {
       setPersonalJobs(cached);
     } else if (cached.some((j) => j.id.startsWith('JOB-EX-'))) {
@@ -1888,7 +1977,7 @@ export default function App() {
         });
         const sorted = sortPersonalJobs([...cached, ...examples]);
         setPersonalJobs(sorted);
-        savePersonalJobsForUser(ownerUid, sorted, targetCompanyId);
+        savePersonalJobsForUser(ownerUid, sorted, targetCompanyId, activePersonalJobsMemberId);
       });
     } else {
       setPersonalJobs(cached);
@@ -1896,9 +1985,9 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [effectivePersonalJobsOwnerUid, activeCompanyId, isDemoMode, isImpersonating]);
+  }, [effectivePersonalJobsOwnerUid, activePersonalJobsMemberId, activeCompanyId, isDemoMode, isImpersonating, canManageJobs]);
 
-  // 7. On-demand ownerUid-isolated subscription for Personal Job Tracker (scoped to activeCompanyId)
+  // 7. On-demand ownerUid + ownerMemberId subscription for Personal Job Tracker (scoped to activeCompanyId)
   const shouldSyncPersonalJobs = Boolean(
     user?.uid &&
       !isImpersonating &&
@@ -1913,29 +2002,31 @@ export default function App() {
 
     let isUnsubscribed = false;
     const targetCompanyId = activeCompanyId;
+    const memberIdForSync = activePersonalJobsMemberId;
 
     const unsubPersonalJobs = subscribeToPersonalJobs(
       ownerUid,
       (cloudJobs) => {
         if (isUnsubscribed) return;
-        const ownedCloudJobs = cloudJobs.filter((j) => j.ownerUid === ownerUid);
-        setCloudPersonalJobsCount(ownedCloudJobs.length);
+        const ownedCloudJobs = cloudJobs.filter((j) =>
+          isPersonalJobOwnedBy(j, ownerUid, memberIdForSync)
+        );
+        setCloudPersonalJobsCount(ownedCloudJobs.filter((j) => j.ownerUid === ownerUid).length);
 
-        if (ownedCloudJobs.length === 0) {
-          return;
-        }
-
-        const localJobs = loadPersonalJobsForUser(ownerUid, targetCompanyId);
+        const localJobs = loadPersonalJobsForUser(ownerUid, targetCompanyId, memberIdForSync);
         const mergedMap = new Map<string, PersonalJob>();
         for (const item of localJobs) {
-          if (item.ownerUid === ownerUid) mergedMap.set(item.id, item);
+          // Retain unpushed local self-created jobs, while always letting cloud drive manager-assigned jobs
+          if (item.ownerUid === ownerUid && !item.assignedByUid) {
+            mergedMap.set(item.id, item);
+          }
         }
         for (const item of ownedCloudJobs) {
           mergedMap.set(item.id, item);
         }
         const sorted = sortPersonalJobs(Array.from(mergedMap.values()));
         setPersonalJobs(sorted);
-        savePersonalJobsForUser(ownerUid, sorted, targetCompanyId);
+        savePersonalJobsForUser(ownerUid, sorted, targetCompanyId, memberIdForSync);
       },
       (err) => {
         if (isUnsubscribed) return;
@@ -1945,14 +2036,48 @@ export default function App() {
         }
         console.error('Firestore personal jobs subscription error:', err);
       },
-      targetCompanyId
+      targetCompanyId,
+      memberIdForSync
     );
 
     return () => {
       isUnsubscribed = true;
       unsubPersonalJobs();
     };
-  }, [user?.uid, shouldSyncPersonalJobs, activeCompanyId]);
+  }, [user?.uid, activePersonalJobsMemberId, shouldSyncPersonalJobs, activeCompanyId]);
+
+  // 7b. Live subscription for jobs this Manager/Admin assigned into other team members' My Jobs
+  useEffect(() => {
+    const managerUid = user?.uid;
+    if (!managerUid || !canManageJobs || !shouldSyncPersonalJobs) return;
+
+    let isUnsubscribed = false;
+    const targetCompanyId = activeCompanyId;
+
+    const unsubAssigned = subscribeToAssignedPersonalJobs(
+      managerUid,
+      (cloudAssignedJobs) => {
+        if (isUnsubscribed) return;
+        const sorted = sortPersonalJobs(cloudAssignedJobs);
+        setAssignedByMeJobs(sorted);
+        saveAssignedPersonalJobsByManager(managerUid, sorted, targetCompanyId);
+      },
+      (err) => {
+        if (isUnsubscribed) return;
+        if (isFirestoreQuotaError(err)) {
+          setCloudSyncStatus('quota_exceeded');
+          return;
+        }
+        console.warn('Firestore assigned personal jobs subscription error:', err);
+      },
+      targetCompanyId
+    );
+
+    return () => {
+      isUnsubscribed = true;
+      unsubAssigned();
+    };
+  }, [user?.uid, canManageJobs, shouldSyncPersonalJobs, activeCompanyId]);
 
   const handleSignInWithGoogle = async () => {
     try {
@@ -2518,6 +2643,7 @@ export default function App() {
       setCalloutToUpdate(null);
       setIsNewCalloutOpen(false);
       setPersonalJobs([]);
+      setAssignedByMeJobs([]);
       setTenantPublicReports([]);
       setReactiveJobs([]);
       setIsEngineerMobileOpen(false);
@@ -2525,6 +2651,8 @@ export default function App() {
       setCalloutInitialQrAssetId(null);
       setIsPersonalJobModalOpen(false);
       setPersonalJobToEdit(null);
+      setPersonalJobDefaultAssignMode(false);
+      setPersonalJobDefaultAssigneeMemberId(null);
       setActiveView('table');
     } catch (err) {
       console.error('Sign out failed:', err);
@@ -2660,7 +2788,9 @@ export default function App() {
           fetchPpmSchedulesFromCloud(activeCompanyId),
           fetchCalloutsFromCloud(activeCompanyId),
           fetchChangeLogsFromCloud(activeCompanyId),
-          activeUid ? fetchPersonalJobsFromCloud(activeUid, activeCompanyId) : Promise.resolve<PersonalJob[]>([]),
+          activeUid
+            ? fetchPersonalJobsFromCloud(activeUid, activeCompanyId, activePersonalJobsMemberId)
+            : Promise.resolve<PersonalJob[]>([]),
           activeIsAdmin ? fetchTeamMembersFromCloud(activeCompanyId) : Promise.resolve<ManagedTeamMember[] | null>(null),
         ]),
         8000,
@@ -2709,10 +2839,12 @@ export default function App() {
         setCloudChangeLogsCount(cloudLogs.length);
       }
       if (activeUid && Array.isArray(cloudMyJobs)) {
-        const sortedJobs = sortPersonalJobs(cloudMyJobs.filter((j) => j.ownerUid === activeUid));
+        const sortedJobs = sortPersonalJobs(
+          cloudMyJobs.filter((j) => isPersonalJobOwnedBy(j, activeUid, activePersonalJobsMemberId))
+        );
         setPersonalJobs(sortedJobs);
-        savePersonalJobsForUser(activeUid, sortedJobs);
-        setCloudPersonalJobsCount(sortedJobs.length);
+        savePersonalJobsForUser(activeUid, sortedJobs, activeCompanyId, activePersonalJobsMemberId);
+        setCloudPersonalJobsCount(sortedJobs.filter((j) => j.ownerUid === activeUid).length);
       }
       if (activeIsAdmin && Array.isArray(cloudUsers)) {
         const sortedUsers = sortTeamMembers(cloudUsers);
@@ -2979,11 +3111,17 @@ export default function App() {
     setCloudSyncStatus('syncing');
     setCloudErrorMessage(null);
     try {
-      const cloudJobs = await fetchPersonalJobsFromCloud(activeUid);
-      const sorted = sortPersonalJobs(cloudJobs.filter((j) => j.ownerUid === activeUid));
+      const cloudJobs = await fetchPersonalJobsFromCloud(
+        activeUid,
+        activeCompanyId,
+        activePersonalJobsMemberId
+      );
+      const sorted = sortPersonalJobs(
+        cloudJobs.filter((j) => isPersonalJobOwnedBy(j, activeUid, activePersonalJobsMemberId))
+      );
       setPersonalJobs(sorted);
-      savePersonalJobsForUser(activeUid, sorted);
-      setCloudPersonalJobsCount(sorted.length);
+      savePersonalJobsForUser(activeUid, sorted, activeCompanyId, activePersonalJobsMemberId);
+      setCloudPersonalJobsCount(sorted.filter((j) => j.ownerUid === activeUid).length);
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
@@ -5522,13 +5660,35 @@ export default function App() {
     if (!requireAuthOrDemo('add a personal job')) return;
     setPersonalJobToEdit(null);
     setPersonalJobDefaultStage(stage);
+    setPersonalJobDefaultAssignMode(false);
+    setPersonalJobDefaultAssigneeMemberId(null);
+    setIsPersonalJobModalOpen(true);
+  };
+
+  const handleOpenAssignPersonalJob = (
+    stage: PersonalJobStage = 'aware',
+    preselectedMemberId: string | null = null
+  ) => {
+    if (!requireAuthOrDemo('assign a job to a team member')) return;
+    if (!canManageJobs) {
+      handleOpenNewPersonalJob(stage);
+      return;
+    }
+    setPersonalJobToEdit(null);
+    setPersonalJobDefaultStage(stage);
+    setPersonalJobDefaultAssignMode(true);
+    setPersonalJobDefaultAssigneeMemberId(preselectedMemberId);
     setIsPersonalJobModalOpen(true);
   };
 
   const handleOpenEditPersonalJob = (job: PersonalJob) => {
-    if (!requireAuthOrDemo('edit your personal job')) return;
+    if (!requireAuthOrDemo('edit this personal job')) return;
     setPersonalJobToEdit(job);
     setPersonalJobDefaultStage(job.stage);
+    setPersonalJobDefaultAssignMode(
+      Boolean(job.assignedByUid && job.assignedByUid === effectivePersonalJobsOwnerUid)
+    );
+    setPersonalJobDefaultAssigneeMemberId(job.ownerMemberId || null);
     setIsPersonalJobModalOpen(true);
   };
 
@@ -5542,16 +5702,146 @@ export default function App() {
     linkedAssetId?: string;
     linkedAssetCode?: string;
     linkedBuilding?: string;
+    assigneeMemberId?: string;
   }) => {
-    const ownerUid = effectivePersonalJobsOwnerUid;
-    if (!ownerUid) return;
+    const actorUid = effectivePersonalJobsOwnerUid;
+    if (!actorUid) return;
     const nowIso = new Date().toISOString();
-    const existing = jobData.id ? personalJobs.find((j) => j.id === jobData.id) : undefined;
+    const existingOwn = jobData.id ? personalJobs.find((j) => j.id === jobData.id) : undefined;
+    const existingAssigned = jobData.id
+      ? assignedByMeJobs.find((j) => j.id === jobData.id)
+      : undefined;
+    const existing = existingOwn || existingAssigned;
 
-    const jobRecord: PersonalJob = {
-      id: existing ? existing.id : sanitizeDocId(`JOB-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
-      ownerUid,
-      ownerName: currentUserDisplayName,
+    const requestedAssigneeId = jobData.assigneeMemberId?.trim();
+    const targetMember =
+      canManageJobs && requestedAssigneeId
+        ? teamMembers.find(
+            (m) =>
+              m.status !== 'suspended' &&
+              (m.id === requestedAssigneeId || sanitizeDocId(m.id) === sanitizeDocId(requestedAssigneeId))
+          )
+        : undefined;
+
+    const isTargetSelf =
+      !targetMember ||
+      (activePersonalJobsMemberId && sanitizeDocId(targetMember.id) === activePersonalJobsMemberId) ||
+      (targetMember.authUid && targetMember.authUid === actorUid);
+
+    const isAssigningToOther =
+      Boolean(targetMember && canManageJobs) &&
+      (!isTargetSelf || Boolean(existing?.assignedByUid && existing.assignedByUid === actorUid));
+
+    let jobRecord: PersonalJob;
+
+    if (isAssigningToOther && targetMember) {
+      const safeMemberId = sanitizeDocId(targetMember.id);
+      const targetOwnerUid = isDemoMode
+        ? `member_${safeMemberId}`
+        : isImpersonating
+        ? `impersonated_${activeCompanyId}_${targetMember.id}`
+        : targetMember.authUid?.trim() || `member_${safeMemberId}`;
+
+      jobRecord = {
+        id: existing
+          ? existing.id
+          : sanitizeDocId(`JOB-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
+        companyId: activeCompanyId,
+        ownerUid: targetOwnerUid,
+        ownerName: targetMember.name,
+        ownerMemberId: safeMemberId,
+        ownerUsername: targetMember.username.toLowerCase().trim(),
+        assignedByUid: existing?.assignedByUid || actorUid,
+        assignedByName: existing?.assignedByName || currentUserDisplayName,
+        title: jobData.title,
+        stage: jobData.stage,
+        priority: jobData.priority,
+        dueDate: jobData.dueDate,
+        notes: jobData.notes,
+        linkedAssetId: jobData.linkedAssetId,
+        linkedAssetCode: jobData.linkedAssetCode,
+        linkedBuilding: jobData.linkedBuilding,
+        createdAt: existing ? existing.createdAt : nowIso,
+        updatedAt: nowIso,
+        completedAt:
+          jobData.stage === 'completed'
+            ? existing?.stage === 'completed' && existing.completedAt
+              ? existing.completedAt
+              : nowIso
+            : undefined,
+      };
+
+      setAssignedByMeJobs((prev) => {
+        const existsInList = prev.some((j) => j.id === jobRecord.id);
+        const updated = existsInList
+          ? prev.map((j) => (j.id === jobRecord.id ? jobRecord : j))
+          : [jobRecord, ...prev];
+        const sorted = sortPersonalJobs(updated);
+        if (!isDemoMode) {
+          saveAssignedPersonalJobsByManager(actorUid, sorted, activeCompanyId);
+        }
+        return sorted;
+      });
+
+      // If this assigned job also belongs to the current user (e.g., manager reassigned to themselves), mirror in personalJobs
+      const belongsToCurrentUser = isPersonalJobOwnedBy(
+        jobRecord,
+        actorUid,
+        activePersonalJobsMemberId
+      );
+      if (belongsToCurrentUser || existingOwn) {
+        setPersonalJobs((prev) => {
+          const filtered = prev.filter((j) => j.id !== jobRecord.id);
+          const nextList = belongsToCurrentUser ? [jobRecord, ...filtered] : filtered;
+          const sorted = sortPersonalJobs(nextList);
+          if (!isDemoMode) {
+            savePersonalJobsForUser(actorUid, sorted, activeCompanyId, activePersonalJobsMemberId);
+          }
+          return sorted;
+        });
+      }
+
+      if (isImpersonating) {
+        if (existing?.ownerUid && existing.ownerUid !== jobRecord.ownerUid) {
+          removePersonalJobFromUserStorage(
+            existing.ownerUid,
+            jobRecord.id,
+            activeCompanyId,
+            existing.ownerMemberId
+          );
+        }
+        upsertPersonalJobForUserStorage(
+          jobRecord.ownerUid,
+          jobRecord,
+          activeCompanyId,
+          jobRecord.ownerMemberId
+        );
+      }
+
+      if (!isDemoMode && !isImpersonating && user && cloudSyncStatus !== 'quota_exceeded') {
+        savePersonalJobToCloud(jobRecord, jobRecord.ownerUid, activeCompanyId).catch((err) => {
+          if (isFirestoreQuotaError(err)) {
+            setCloudSyncStatus('quota_exceeded');
+            return;
+          }
+          console.error('Cloud save assigned personal job error:', err);
+        });
+      }
+      return;
+    }
+
+    // Saving own personal job (or editing a job assigned to the current user — preserving its original assignment metadata)
+    jobRecord = {
+      id: existing
+        ? existing.id
+        : sanitizeDocId(`JOB-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
+      companyId: existing?.companyId || activeCompanyId,
+      ownerUid: existing ? existing.ownerUid : actorUid,
+      ownerName: existing ? existing.ownerName : currentUserDisplayName,
+      ownerMemberId: existing?.ownerMemberId,
+      ownerUsername: existing?.ownerUsername,
+      assignedByUid: existing?.assignedByUid,
+      assignedByName: existing?.assignedByName,
       title: jobData.title,
       stage: jobData.stage,
       priority: jobData.priority,
@@ -5571,18 +5861,28 @@ export default function App() {
     };
 
     setPersonalJobs((prev) => {
-      const updated = existing
+      const updated = existingOwn
         ? prev.map((j) => (j.id === jobRecord.id ? jobRecord : j))
         : [jobRecord, ...prev];
       const sorted = sortPersonalJobs(updated);
       if (!isDemoMode) {
-        savePersonalJobsForUser(ownerUid, sorted);
+        savePersonalJobsForUser(actorUid, sorted, activeCompanyId, activePersonalJobsMemberId);
       }
       return sorted;
     });
 
+    if (existingAssigned) {
+      setAssignedByMeJobs((prev) => {
+        const sorted = sortPersonalJobs(prev.map((j) => (j.id === jobRecord.id ? jobRecord : j)));
+        if (!isDemoMode) {
+          saveAssignedPersonalJobsByManager(actorUid, sorted, activeCompanyId);
+        }
+        return sorted;
+      });
+    }
+
     if (!isDemoMode && !isImpersonating && user && cloudSyncStatus !== 'quota_exceeded') {
-      savePersonalJobToCloud(jobRecord, ownerUid).catch((err) => {
+      savePersonalJobToCloud(jobRecord, jobRecord.ownerUid, activeCompanyId).catch((err) => {
         if (isFirestoreQuotaError(err)) {
           setCloudSyncStatus('quota_exceeded');
           return;
@@ -5593,9 +5893,15 @@ export default function App() {
   };
 
   const handleMovePersonalJobStage = (jobId: string, nextStage: PersonalJobStage) => {
-    const ownerUid = effectivePersonalJobsOwnerUid;
-    if (!ownerUid) return;
-    const target = personalJobs.find((j) => j.id === jobId && j.ownerUid === ownerUid);
+    const actorUid = effectivePersonalJobsOwnerUid;
+    if (!actorUid) return;
+    const ownTarget = personalJobs.find(
+      (j) => j.id === jobId && isPersonalJobOwnedBy(j, actorUid, activePersonalJobsMemberId)
+    );
+    const assignedTarget = assignedByMeJobs.find(
+      (j) => j.id === jobId && j.assignedByUid === actorUid
+    );
+    const target = ownTarget || assignedTarget;
     if (!target || target.stage === nextStage) return;
 
     const nowIso = new Date().toISOString();
@@ -5606,16 +5912,36 @@ export default function App() {
       completedAt: nextStage === 'completed' ? nowIso : undefined,
     };
 
-    setPersonalJobs((prev) => {
-      const sorted = sortPersonalJobs(prev.map((j) => (j.id === jobId ? updatedJob : j)));
-      if (!isDemoMode) {
-        savePersonalJobsForUser(ownerUid, sorted);
+    if (ownTarget) {
+      setPersonalJobs((prev) => {
+        const sorted = sortPersonalJobs(prev.map((j) => (j.id === jobId ? updatedJob : j)));
+        if (!isDemoMode) {
+          savePersonalJobsForUser(actorUid, sorted, activeCompanyId, activePersonalJobsMemberId);
+        }
+        return sorted;
+      });
+    }
+
+    if (assignedTarget) {
+      setAssignedByMeJobs((prev) => {
+        const sorted = sortPersonalJobs(prev.map((j) => (j.id === jobId ? updatedJob : j)));
+        if (!isDemoMode) {
+          saveAssignedPersonalJobsByManager(actorUid, sorted, activeCompanyId);
+        }
+        return sorted;
+      });
+      if (isImpersonating && updatedJob.ownerUid !== actorUid) {
+        upsertPersonalJobForUserStorage(
+          updatedJob.ownerUid,
+          updatedJob,
+          activeCompanyId,
+          updatedJob.ownerMemberId
+        );
       }
-      return sorted;
-    });
+    }
 
     if (!isDemoMode && !isImpersonating && user && cloudSyncStatus !== 'quota_exceeded') {
-      savePersonalJobToCloud(updatedJob, ownerUid).catch((err) => {
+      savePersonalJobToCloud(updatedJob, updatedJob.ownerUid, activeCompanyId).catch((err) => {
         if (isFirestoreQuotaError(err)) {
           setCloudSyncStatus('quota_exceeded');
           return;
@@ -5626,18 +5952,39 @@ export default function App() {
   };
 
   const handleDeletePersonalJob = (jobId: string) => {
-    const ownerUid = effectivePersonalJobsOwnerUid;
-    if (!ownerUid) return;
+    const actorUid = effectivePersonalJobsOwnerUid;
+    if (!actorUid) return;
+    const assignedTarget = assignedByMeJobs.find((j) => j.id === jobId);
+
     setPersonalJobs((prev) => {
+      if (!prev.some((j) => j.id === jobId)) return prev;
       const updated = prev.filter((j) => j.id !== jobId);
       if (!isDemoMode) {
-        savePersonalJobsForUser(ownerUid, updated);
+        savePersonalJobsForUser(actorUid, updated, activeCompanyId, activePersonalJobsMemberId);
       }
       return updated;
     });
 
+    if (assignedTarget) {
+      setAssignedByMeJobs((prev) => {
+        const updated = prev.filter((j) => j.id !== jobId);
+        if (!isDemoMode) {
+          saveAssignedPersonalJobsByManager(actorUid, updated, activeCompanyId);
+        }
+        return updated;
+      });
+      if (isImpersonating && assignedTarget.ownerUid !== actorUid) {
+        removePersonalJobFromUserStorage(
+          assignedTarget.ownerUid,
+          jobId,
+          activeCompanyId,
+          assignedTarget.ownerMemberId
+        );
+      }
+    }
+
     if (!isDemoMode && !isImpersonating && user && cloudSyncStatus !== 'quota_exceeded') {
-      deletePersonalJobFromCloud(jobId).catch((err) => {
+      deletePersonalJobFromCloud(jobId, activeCompanyId).catch((err) => {
         if (isFirestoreQuotaError(err)) {
           setCloudSyncStatus('quota_exceeded');
           return;
@@ -5652,7 +5999,7 @@ export default function App() {
     const ownerUid = effectivePersonalJobsOwnerUid;
     if (!ownerUid) return;
     if (!isDemoMode) {
-      markPersonalJobExamplesSeeded(ownerUid);
+      markPersonalJobExamplesSeeded(ownerUid, activeCompanyId);
     }
 
     const { generateRandomExamplePersonalJobs } = await import('./data/examplePersonalJobs');
@@ -5667,13 +6014,13 @@ export default function App() {
     setPersonalJobs((prev) => {
       const sorted = sortPersonalJobs([...examples, ...prev]);
       if (!isDemoMode) {
-        savePersonalJobsForUser(ownerUid, sorted);
+        savePersonalJobsForUser(ownerUid, sorted, activeCompanyId, activePersonalJobsMemberId);
       }
       return sorted;
     });
 
     if (!isDemoMode && !isImpersonating && user && cloudSyncStatus !== 'quota_exceeded') {
-      seedPersonalJobsToCloud(examples, ownerUid).catch((err) => {
+      seedPersonalJobsToCloud(examples, ownerUid, activeCompanyId).catch((err) => {
         if (isFirestoreQuotaError(err)) {
           setCloudSyncStatus('quota_exceeded');
           return;
@@ -5705,6 +6052,7 @@ export default function App() {
       setCallouts(bundle.callouts);
       setReactiveJobs(bundle.reactiveJobs);
       setPersonalJobs(bundle.personalJobs);
+      setAssignedByMeJobs([]);
       setSessionChanges(bundle.changeLogs);
       setSelectedIds([]);
       setFilters(INITIAL_FILTERS);
@@ -5737,6 +6085,7 @@ export default function App() {
     setCallouts(bundle.callouts);
     setReactiveJobs(bundle.reactiveJobs);
     setPersonalJobs(bundle.personalJobs);
+    setAssignedByMeJobs([]);
     setSessionChanges(bundle.changeLogs);
     setSelectedIds([]);
     setFilters(INITIAL_FILTERS);
@@ -5774,9 +6123,14 @@ export default function App() {
         seedIfEmpty: activeCompanyId === DEFAULT_COMPANY_ID,
       })
     );
-    setPersonalJobs(user ? loadPersonalJobsForUser(user.uid, activeCompanyId) : []);
+    setPersonalJobs(
+      user ? loadPersonalJobsForUser(user.uid, activeCompanyId, activePersonalJobsMemberId) : []
+    );
+    setAssignedByMeJobs(
+      user && canManageJobs ? loadAssignedPersonalJobsByManager(user.uid, activeCompanyId) : []
+    );
     setSessionChanges(loadSessionChanges(activeCompanyId));
-  }, [activeCompanyId, user]);
+  }, [activeCompanyId, user, activePersonalJobsMemberId, canManageJobs]);
 
   // Guided Tour step selection & interactive showcase shortcuts
   const handleSelectDemoTourStep = useCallback((nextIndex: number) => {
@@ -6169,6 +6523,201 @@ export default function App() {
     setCalloutInitialSubTab('qr-studio');
     setActiveView('callouts');
   }, []);
+
+  // AI Helpdesk & Guided Spotlight Navigator State
+  const [isAiHelpdeskOpen, setIsAiHelpdeskOpen] = useState(false);
+  const [aiHelpdeskPendingPrompt, setAiHelpdeskPendingPrompt] = useState<string | null>(null);
+  const [activeAiSpotlight, setActiveAiSpotlight] = useState<ActiveAiSpotlight | null>(null);
+
+  const handleOpenAiHelpdesk = useCallback((initialPrompt?: string) => {
+    setActiveAiSpotlight(null);
+    setIsAiHelpdeskOpen(true);
+    if (initialPrompt && initialPrompt.trim()) {
+      setAiHelpdeskPendingPrompt(initialPrompt.trim());
+    }
+  }, []);
+
+  const aiHelpdeskWorkspaceContext = useMemo<AiHelpdeskWorkspaceContext>(() => {
+    const today = new Date().toISOString().split('T')[0];
+    const in30Days = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+    let dueSoonCount = 0;
+    let statutoryRedCount = 0;
+    for (let i = 0; i < assets.length; i += 1) {
+      const a = assets[i];
+      if (!a.isVirtualParent && a.nextDueDate && a.nextDueDate >= today && a.nextDueDate <= in30Days) {
+        dueSoonCount += 1;
+      }
+      if (a.sfg20Tier === 'Statutory') {
+        statutoryRedCount += 1;
+      }
+    }
+    const openReactiveCount = effectiveReactiveJobs.reduce(
+      (count, j) => count + (j.status !== 'completed' ? 1 : 0),
+      0
+    );
+    return {
+      activeView,
+      userRoleLabel,
+      isAdmin,
+      isSuperAdmin: Boolean(!isDemoMode && user && isSuperAdmin),
+      canManageJobs,
+      isDemoMode,
+      stats: {
+        totalAssets: assets.length,
+        overdueCount: overdueAssets.length,
+        dueSoonCount,
+        statutoryRedCount,
+        openCalloutsCount: activeCalloutsCount,
+        openReactiveCount,
+        myJobsCount: personalJobsOpenCount,
+      },
+      buildingsSample: buildings.slice(0, 15),
+    };
+  }, [
+    activeView,
+    userRoleLabel,
+    isAdmin,
+    isDemoMode,
+    user,
+    isSuperAdmin,
+    canManageJobs,
+    assets,
+    overdueAssets.length,
+    activeCalloutsCount,
+    effectiveReactiveJobs,
+    personalJobsOpenCount,
+    buildings,
+  ]);
+
+  const findMatchingAssetsForAiHelpdesk = useCallback(
+    (query: string): AiHelpdeskAssetMatch[] => {
+      const normalized = query.toLowerCase();
+      const stopWords = new Set([
+        'the',
+        'and',
+        'for',
+        'how',
+        'what',
+        'where',
+        'when',
+        'find',
+        'show',
+        'take',
+        'open',
+        'help',
+        'with',
+        'from',
+        'that',
+        'this',
+        'asset',
+        'assets',
+        'site',
+        'page',
+        'button',
+        'please',
+        'need',
+      ]);
+      const tokens = normalized
+        .split(/[^a-z0-9-]+/)
+        .filter((token) => token.length >= 2 && !stopWords.has(token));
+
+      const asksOverdue = normalized.includes('overdue') || normalized.includes('late');
+      const asksStatutory = normalized.includes('statutory') || normalized.includes('sfg20');
+      if (tokens.length === 0 && !asksOverdue && !asksStatutory) return [];
+
+      const today = new Date().toISOString().split('T')[0];
+      const scored: Array<{ score: number; match: AiHelpdeskAssetMatch }> = [];
+
+      for (let i = 0; i < assets.length; i += 1) {
+        const a = assets[i];
+        if (a.isVirtualParent) continue;
+        const code = (a.assetCode || '').toLowerCase();
+        const desc = (a.assetDescription || '').toLowerCase();
+        const bldg = (a.building || '').toLowerCase();
+        const loc = (a.location || '').toLowerCase();
+        const sys = (a.assetSystem || '').toLowerCase();
+        const contractor = (a.assignedTo || '').toLowerCase();
+        const isOverdue = Boolean(a.nextDueDate && a.nextDueDate < today);
+
+        let score = 0;
+        for (let t = 0; t < tokens.length; t += 1) {
+          const tok = tokens[t];
+          if (code === tok) score += 12;
+          else if (code.includes(tok)) score += 6;
+          if (desc.includes(tok)) score += 4;
+          if (bldg.includes(tok)) score += 3;
+          if (sys.includes(tok)) score += 3;
+          if (loc.includes(tok)) score += 2;
+          if (contractor.includes(tok)) score += 2;
+        }
+        if (asksOverdue && isOverdue) score += 3;
+        if (asksStatutory && a.sfg20Tier === 'Statutory') score += 2;
+
+        if (score >= 3) {
+          scored.push({
+            score,
+            match: {
+              code: a.assetCode,
+              description: a.assetDescription,
+              building: a.building || 'Unassigned',
+              system: a.assetSystem || 'General',
+              ppmStatus: isOverdue
+                ? `Overdue (${a.nextDueDate})`
+                : a.nextDueDate
+                ? `Next due ${a.nextDueDate}`
+                : 'Unscheduled',
+              contractor: a.assignedTo || 'Unassigned',
+            },
+          });
+        }
+      }
+
+      scored.sort((a, b) => b.score - a.score);
+      return scored.slice(0, 8).map((item) => item.match);
+    },
+    [assets]
+  );
+
+  const handleExecuteAiHelpdeskAction = useCallback(
+    (action: AiHelpdeskPrimaryAction) => {
+      const target = getAiHelpdeskActionById(action.actionId);
+      if (!target) return;
+
+      if (target.requiresSuperAdmin && (!user || !isSuperAdmin || isDemoMode)) return;
+      if (target.requiresAdmin && (!user || !isAdmin || isDemoMode)) return;
+
+      if (target.subBehavior === 'open-occupant-portal') {
+        handleOpenOccupantPortalFromHeader();
+      } else if (target.targetView !== 'current') {
+        handleHeaderSetActiveView(target.targetView);
+      }
+
+      if (target.supportsSearchPrefill && action.searchQuery && action.searchQuery.trim()) {
+        const queryText = action.searchQuery.trim();
+        setFilters({
+          ...INITIAL_FILTERS,
+          searchQuery: queryText,
+        });
+      }
+
+      setActiveAiSpotlight({
+        actionId: target.id,
+        domSelector: target.domSelector,
+        fallbackSelector: target.fallbackSelector,
+        calloutTitle: action.calloutTitle || target.label,
+        calloutInstruction: action.calloutInstruction || target.summary,
+        nonce: Date.now(),
+      });
+    },
+    [
+      user,
+      isSuperAdmin,
+      isAdmin,
+      isDemoMode,
+      handleOpenOccupantPortalFromHeader,
+      handleHeaderSetActiveView,
+    ]
+  );
 
   if (isAuthChecking) {
     return (
@@ -6701,9 +7250,13 @@ export default function App() {
             <PersonalJobTrackerView
               key={`my-jobs-${activeCompanyId}`}
               jobs={personalJobs}
+              assignedJobs={assignedByMeJobs}
               assets={assets}
+              teamMembers={teamMembers}
+              canManageJobs={canManageJobs}
               currentUserDisplayName={currentUserDisplayName}
               onOpenNewJob={handleOpenNewPersonalJob}
+              onOpenAssignJob={handleOpenAssignPersonalJob}
               onOpenEditJob={handleOpenEditPersonalJob}
               onMoveJobStage={handleMovePersonalJobStage}
               onDeleteJob={handleDeletePersonalJob}
@@ -6802,6 +7355,7 @@ export default function App() {
               isAdmin={isAdmin}
               isSuperAdmin={Boolean(!isDemoMode && user && isSuperAdmin)}
               isDemoMode={isDemoMode}
+              onOpenAiHelpdesk={handleOpenAiHelpdesk}
             />
           ) : activeView === 'customize-nav' ? (
             <NavigationCustomizerView
@@ -7401,6 +7955,8 @@ export default function App() {
             onClose={() => {
               setIsPersonalJobModalOpen(false);
               setPersonalJobToEdit(null);
+              setPersonalJobDefaultAssignMode(false);
+              setPersonalJobDefaultAssigneeMemberId(null);
             }}
             onSave={handleSavePersonalJob}
             jobToEdit={personalJobToEdit}
@@ -7408,6 +7964,12 @@ export default function App() {
             assets={assets}
             buildings={buildings}
             currentUserDisplayName={currentUserDisplayName}
+            canAssignToOthers={canManageJobs}
+            teamMembers={teamMembers}
+            currentUserUid={effectivePersonalJobsOwnerUid}
+            currentMemberId={activePersonalJobsMemberId || currentEngineerActor.id}
+            defaultAssignToOthers={personalJobDefaultAssignMode}
+            defaultAssigneeMemberId={personalJobDefaultAssigneeMemberId}
           />
         )}
       </Suspense>
@@ -7556,6 +8118,26 @@ export default function App() {
             />
           </Suspense>
         </div>
+      )}
+
+      {/* AI Helpdesk Guided Navigator & Live Button Spotlight */}
+      {!isEngineerMobileOpen && (
+        <>
+          <AiHelpdeskDrawer
+            isOpen={isAiHelpdeskOpen}
+            onOpenChange={setIsAiHelpdeskOpen}
+            workspaceContext={aiHelpdeskWorkspaceContext}
+            findMatchingAssets={findMatchingAssetsForAiHelpdesk}
+            onExecuteAction={handleExecuteAiHelpdeskAction}
+            pendingPrompt={aiHelpdeskPendingPrompt}
+            onConsumePendingPrompt={() => setAiHelpdeskPendingPrompt(null)}
+          />
+          <AiSpotlightOverlay
+            spotlight={activeAiSpotlight}
+            onDismiss={() => setActiveAiSpotlight(null)}
+            onReopenAssistant={() => setIsAiHelpdeskOpen(true)}
+          />
+        </>
       )}
 
     </div>

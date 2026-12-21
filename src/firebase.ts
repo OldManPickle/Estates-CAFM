@@ -2220,11 +2220,24 @@ function buildPersonalJobPayload(
   const linkedAssetIdTrimmed = job.linkedAssetId?.trim();
   const linkedAssetCodeTrimmed = job.linkedAssetCode?.trim();
   const linkedBuildingTrimmed = job.linkedBuilding?.trim();
+  const ownerMemberIdRaw = job.ownerMemberId?.trim();
+  const safeOwnerMemberId = ownerMemberIdRaw ? sanitizeDocId(ownerMemberIdRaw).slice(0, 128) : undefined;
+  const ownerUsernameRaw = job.ownerUsername?.trim().toLowerCase();
+  const safeOwnerUsername =
+    ownerUsernameRaw && /^[a-z0-9._-]{2,64}$/.test(ownerUsernameRaw)
+      ? ownerUsernameRaw
+      : undefined;
+  const assignedByUidTrimmed = job.assignedByUid?.trim();
+  const assignedByNameTrimmed = job.assignedByName?.trim();
 
   return cleanForFirestore({
     id: safeId,
     ownerUid: ownerUid.slice(0, 128),
     ownerName: (job.ownerName || 'Estates Staff').slice(0, 128),
+    ownerMemberId: safeOwnerMemberId,
+    ownerUsername: safeOwnerUsername,
+    assignedByUid: assignedByUidTrimmed ? assignedByUidTrimmed.slice(0, 128) : undefined,
+    assignedByName: assignedByNameTrimmed ? assignedByNameTrimmed.slice(0, 128) : undefined,
     companyId,
     title: (job.title || 'Untitled Job').trim().slice(0, 200),
     stage: job.stage,
@@ -2247,12 +2260,100 @@ export function subscribeToPersonalJobs(
   ownerUid: string,
   onData: (jobs: PersonalJob[]) => void,
   onError?: (error: Error) => void,
+  companyId?: string,
+  ownerMemberId?: string
+): Unsubscribe {
+  const cid = resolveCompanyId(companyId);
+  const safeMemberId = ownerMemberId?.trim() ? sanitizeDocId(ownerMemberId.trim()) : '';
+
+  const byUidMap = new Map<string, PersonalJob>();
+  const byMemberMap = new Map<string, PersonalJob>();
+
+  const emitMerged = () => {
+    const merged = new Map<string, PersonalJob>();
+    for (const [id, item] of byMemberMap.entries()) {
+      merged.set(id, item);
+    }
+    for (const [id, item] of byUidMap.entries()) {
+      merged.set(id, item);
+    }
+    onData(Array.from(merged.values()));
+  };
+
+  const uidQuery = query(
+    companyCollectionRef(PERSONAL_JOBS_PATH, cid),
+    where('ownerUid', '==', ownerUid),
+    limit(300)
+  );
+
+  const unsubUid = onSnapshot(
+    uidQuery,
+    (snapshot) => {
+      byUidMap.clear();
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data() as PersonalJob;
+        if (data && data.ownerUid === ownerUid) {
+          byUidMap.set(data.id, data);
+        }
+      });
+      emitMerged();
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, companyPathLabel(PERSONAL_JOBS_PATH, cid));
+      } catch (handled) {
+        if (onError) {
+          onError(handled instanceof Error ? handled : new Error(String(handled)));
+        }
+      }
+    }
+  );
+
+  let unsubMember: Unsubscribe | null = null;
+  if (safeMemberId) {
+    const memberQuery = query(
+      companyCollectionRef(PERSONAL_JOBS_PATH, cid),
+      where('ownerMemberId', '==', safeMemberId),
+      limit(300)
+    );
+    unsubMember = onSnapshot(
+      memberQuery,
+      (snapshot) => {
+        byMemberMap.clear();
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data() as PersonalJob;
+          if (data && data.ownerMemberId === safeMemberId) {
+            byMemberMap.set(data.id, data);
+          }
+        });
+        emitMerged();
+      },
+      (error) => {
+        if (isFirestoreQuotaError(error) && onError) {
+          onError(error instanceof Error ? error : new Error(String(error)));
+        } else {
+          console.warn('Firestore member-assigned personal jobs listener notice:', error);
+        }
+      }
+    );
+  }
+
+  return () => {
+    unsubUid();
+    if (unsubMember) unsubMember();
+  };
+}
+
+export function subscribeToAssignedPersonalJobs(
+  assignedByUid: string,
+  onData: (jobs: PersonalJob[]) => void,
+  onError?: (error: Error) => void,
   companyId?: string
 ): Unsubscribe {
   const cid = resolveCompanyId(companyId);
   const q = query(
     companyCollectionRef(PERSONAL_JOBS_PATH, cid),
-    where('ownerUid', '==', ownerUid),
+    where('assignedByUid', '==', assignedByUid),
     limit(300)
   );
   return onSnapshot(
@@ -2261,7 +2362,7 @@ export function subscribeToPersonalJobs(
       const items: PersonalJob[] = [];
       snapshot.forEach((docSnap) => {
         const data = docSnap.data() as PersonalJob;
-        if (data && data.ownerUid === ownerUid) {
+        if (data && data.assignedByUid === assignedByUid) {
           items.push(data);
         }
       });
@@ -2336,9 +2437,11 @@ export async function seedPersonalJobsToCloud(
 
 export async function fetchPersonalJobsFromCloud(
   ownerUid: string,
-  companyId?: string
+  companyId?: string,
+  ownerMemberId?: string
 ): Promise<PersonalJob[]> {
   const cid = resolveCompanyId(companyId);
+  const safeMemberId = ownerMemberId?.trim() ? sanitizeDocId(ownerMemberId.trim()) : '';
   try {
     const q = query(
       companyCollectionRef(PERSONAL_JOBS_PATH, cid),
@@ -2346,14 +2449,34 @@ export async function fetchPersonalJobsFromCloud(
       limit(300)
     );
     const snapshot = await getDocs(q);
-    const items: PersonalJob[] = [];
+    const merged = new Map<string, PersonalJob>();
     snapshot.forEach((docSnap) => {
       const data = docSnap.data() as PersonalJob;
       if (data && data.ownerUid === ownerUid) {
-        items.push(data);
+        merged.set(data.id, data);
       }
     });
-    return items;
+
+    if (safeMemberId) {
+      try {
+        const memberQuery = query(
+          companyCollectionRef(PERSONAL_JOBS_PATH, cid),
+          where('ownerMemberId', '==', safeMemberId),
+          limit(300)
+        );
+        const memberSnap = await getDocs(memberQuery);
+        memberSnap.forEach((docSnap) => {
+          const data = docSnap.data() as PersonalJob;
+          if (data && data.ownerMemberId === safeMemberId && !merged.has(data.id)) {
+            merged.set(data.id, data);
+          }
+        });
+      } catch (memberErr) {
+        console.warn('Could not fetch member-assigned personal jobs:', memberErr);
+      }
+    }
+
+    return Array.from(merged.values());
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, companyPathLabel(PERSONAL_JOBS_PATH, cid));
   }

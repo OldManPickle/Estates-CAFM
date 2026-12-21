@@ -22,7 +22,6 @@ import {
   Lock,
   Menu,
   PhoneCall,
-  RotateCcw,
   SlidersHorizontal,
   Smartphone,
   TableProperties,
@@ -37,9 +36,7 @@ import {
   NavSectionId,
   NavZone,
   createCompactNavigationLayout,
-  createDefaultNavigationLayout,
   getNavSectionLabel,
-  isDefaultNavigationLayout,
   isNavSectionAvailable,
   moveNavSection,
 } from '../../utils/navigationLayout';
@@ -214,8 +211,6 @@ export const NavigationCustomizerView: React.FC<NavigationCustomizerViewProps> =
     return null;
   }, [draggedId, layout]);
 
-  const isDefault = useMemo(() => isDefaultNavigationLayout(layout), [layout]);
-
   const flashNotice = (text: string) => {
     setNoticeText(text);
     if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
@@ -380,16 +375,10 @@ export const NavigationCustomizerView: React.FC<NavigationCustomizerViewProps> =
     setLabelDraft('');
   };
 
-  const handleResetDefault = () => {
-    onChangeLayout(createDefaultNavigationLayout());
-    setEditingLabelId(null);
-    flashNotice('Navigation bar restored to default layout.');
-  };
-
   const handleApplyCompactPreset = () => {
     onChangeLayout(createCompactNavigationLayout());
     setEditingLabelId(null);
-    flashNotice('Applied Compact Bar preset (4 core tabs in Main Bar).');
+    flashNotice('Reset navigation bar (4 core tabs in Main Bar).');
   };
 
   const renderSectionCard = (sectionId: NavSectionId, zone: NavZone, visibleIndex: number, visibleLength: number) => {
@@ -643,19 +632,7 @@ export const NavigationCustomizerView: React.FC<NavigationCustomizerViewProps> =
               title="Pin 4 core sections in the Main Bar and group the rest into More"
             >
               <LayoutPanelTop className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-              <span>Compact Bar</span>
-            </button>
-
-            <button
-              id="nav-reset-default-btn"
-              type="button"
-              disabled={isDefault}
-              onClick={handleResetDefault}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg transition cursor-pointer disabled:opacity-45 disabled:pointer-events-none whitespace-nowrap shrink-0"
-              title="Restore default navigation order and labels"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-              <span>Reset Default</span>
+              <span>Reset</span>
             </button>
 
             <button

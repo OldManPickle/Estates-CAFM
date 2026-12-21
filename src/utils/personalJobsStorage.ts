@@ -62,7 +62,29 @@ export function sortPersonalJobs(jobs: PersonalJob[]): PersonalJob[] {
   });
 }
 
-export function loadPersonalJobsForUser(uid?: string | null, companyId?: string): PersonalJob[] {
+const ASSIGNED_STORAGE_KEY_PREFIX = 'jam_college_cafm_assigned_personal_jobs_v1_';
+
+function getAssignedStorageKey(managerUid: string, companyId?: string): string {
+  const safeUid = managerUid.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return scopedStorageKey(`${ASSIGNED_STORAGE_KEY_PREFIX}${safeUid}`, companyId);
+}
+
+export function isPersonalJobOwnedBy(
+  job: PersonalJob | null | undefined,
+  uid: string,
+  memberId?: string | null
+): boolean {
+  if (!job || typeof job !== 'object') return false;
+  if (job.ownerUid === uid) return true;
+  if (memberId && job.ownerMemberId && job.ownerMemberId === memberId) return true;
+  return false;
+}
+
+export function loadPersonalJobsForUser(
+  uid?: string | null,
+  companyId?: string,
+  memberId?: string | null
+): PersonalJob[] {
   if (!uid || typeof localStorage === 'undefined') return [];
   const cid = companyId || getActiveCompanyId();
   try {
@@ -70,9 +92,8 @@ export function loadPersonalJobsForUser(uid?: string | null, companyId?: string)
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    // Double-check strict ownerUid match even in local storage
     return sortPersonalJobs(
-      parsed.filter((item): item is PersonalJob => Boolean(item && typeof item === 'object' && item.ownerUid === uid))
+      parsed.filter((item): item is PersonalJob => isPersonalJobOwnedBy(item, uid, memberId))
     );
   } catch {
     return [];
@@ -82,15 +103,82 @@ export function loadPersonalJobsForUser(uid?: string | null, companyId?: string)
 export function savePersonalJobsForUser(
   uid: string | null | undefined,
   jobs: PersonalJob[],
-  companyId?: string
+  companyId?: string,
+  memberId?: string | null
 ): void {
   if (!uid || typeof localStorage === 'undefined') return;
   const cid = companyId || getActiveCompanyId();
   try {
-    const scoped = jobs.filter((job) => job.ownerUid === uid);
+    const scoped = jobs.filter((job) => isPersonalJobOwnedBy(job, uid, memberId));
     localStorage.setItem(getStorageKey(uid, cid), JSON.stringify(scoped));
   } catch (err) {
     console.warn('Could not save personal jobs to local storage:', err);
+  }
+}
+
+export function upsertPersonalJobForUserStorage(
+  targetUid: string | null | undefined,
+  job: PersonalJob,
+  companyId?: string,
+  targetMemberId?: string | null
+): void {
+  if (!targetUid || typeof localStorage === 'undefined') return;
+  const cid = companyId || getActiveCompanyId();
+  const existing = loadPersonalJobsForUser(targetUid, cid, targetMemberId);
+  const exists = existing.some((item) => item.id === job.id);
+  const updated = exists
+    ? existing.map((item) => (item.id === job.id ? job : item))
+    : [job, ...existing];
+  savePersonalJobsForUser(targetUid, sortPersonalJobs(updated), cid, targetMemberId);
+}
+
+export function removePersonalJobFromUserStorage(
+  targetUid: string | null | undefined,
+  jobId: string,
+  companyId?: string,
+  targetMemberId?: string | null
+): void {
+  if (!targetUid || typeof localStorage === 'undefined') return;
+  const cid = companyId || getActiveCompanyId();
+  const existing = loadPersonalJobsForUser(targetUid, cid, targetMemberId);
+  const filtered = existing.filter((item) => item.id !== jobId);
+  savePersonalJobsForUser(targetUid, filtered, cid, targetMemberId);
+}
+
+export function loadAssignedPersonalJobsByManager(
+  managerUid?: string | null,
+  companyId?: string
+): PersonalJob[] {
+  if (!managerUid || typeof localStorage === 'undefined') return [];
+  const cid = companyId || getActiveCompanyId();
+  try {
+    const raw = localStorage.getItem(getAssignedStorageKey(managerUid, cid));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return sortPersonalJobs(
+      parsed.filter(
+        (item): item is PersonalJob =>
+          Boolean(item && typeof item === 'object' && item.assignedByUid === managerUid)
+      )
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveAssignedPersonalJobsByManager(
+  managerUid: string | null | undefined,
+  jobs: PersonalJob[],
+  companyId?: string
+): void {
+  if (!managerUid || typeof localStorage === 'undefined') return;
+  const cid = companyId || getActiveCompanyId();
+  try {
+    const scoped = jobs.filter((job) => job.assignedByUid === managerUid);
+    localStorage.setItem(getAssignedStorageKey(managerUid, cid), JSON.stringify(scoped));
+  } catch (err) {
+    console.warn('Could not save manager-assigned personal jobs to local storage:', err);
   }
 }
 
