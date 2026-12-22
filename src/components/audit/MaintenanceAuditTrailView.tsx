@@ -1,14 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import {
   AlertTriangle,
   Building2,
   ClipboardCheck,
@@ -112,15 +103,16 @@ function getReviewSelectToneClass(status: AssetAuditReviewStatus): string {
 }
 
 interface HotspotChartDatum {
+  asset: AssetItem;
   assetId: string;
   assetCode: string;
-  shortLabel: string;
-  description: string;
+  assetName: string;
   building: string;
   callouts: number;
   reactives: number;
   ppmLogs: number;
   totalWork: number;
+  openFaultCount: number;
   problemScore: number;
   severityBand: AssetAuditSummary['severityBand'];
 }
@@ -313,22 +305,24 @@ export const MaintenanceAuditTrailView: React.FC<MaintenanceAuditTrailViewProps>
       .filter((s) => s.totalWorkCount > 0)
       .slice(0, 10)
       .map((s) => ({
+        asset: s.asset,
         assetId: s.asset.id,
         assetCode: s.asset.assetCode,
-        shortLabel:
-          s.asset.assetCode.length > 14
-            ? `${s.asset.assetCode.slice(0, 13)}…`
-            : s.asset.assetCode,
-        description: s.asset.assetDescription,
+        assetName: (s.asset.assetDescription || '').trim() || s.asset.assetCode,
         building: s.asset.building || 'Unassigned',
         callouts: s.calloutCount,
         reactives: s.reactiveCount,
         ppmLogs: s.ppmLogCount,
         totalWork: s.totalWorkCount,
+        openFaultCount: s.openFaultCount,
         problemScore: s.problemScore,
         severityBand: s.severityBand,
       }));
   }, [filteredSummaries]);
+
+  const maxHotspotWork = useMemo(() => {
+    return Math.max(1, ...hotspotChartData.map((d) => d.totalWork));
+  }, [hotspotChartData]);
 
   const maxBuildingWork = useMemo(() => {
     return Math.max(1, ...buildingHotspots.map((b) => b.totalWork));
@@ -572,7 +566,7 @@ export const MaintenanceAuditTrailView: React.FC<MaintenanceAuditTrailViewProps>
                 Top 10 Highest-Work Problem Assets
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Stacked by work stream — click any bar to inspect the full timeline and flag review status.
+                Listed by asset name and stacked by work stream — click any asset or bar to open the asset.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
@@ -601,104 +595,86 @@ export const MaintenanceAuditTrailView: React.FC<MaintenanceAuditTrailViewProps>
               </p>
             </div>
           ) : (
-            <div className="w-full h-[290px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={hotspotChartData}
-                  layout="vertical"
-                  margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
-                  onClick={(state) => {
-                    const activePayload = (
-                      state as { activePayload?: Array<{ payload?: HotspotChartDatum }> }
-                    )?.activePayload;
-                    const clickedId = activePayload?.[0]?.payload?.assetId;
-                    if (clickedId) {
-                      setSelectedAssetId(clickedId);
-                    }
-                  }}
-                >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    horizontal={false}
-                    stroke="rgba(148, 163, 184, 0.22)"
-                  />
-                  <XAxis
-                    type="number"
-                    allowDecimals={false}
-                    tick={{ fontSize: 11, fill: '#64748b' }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="shortLabel"
-                    width={108}
-                    tick={{ fontSize: 11, fill: '#64748b', fontFamily: 'ui-monospace, monospace' }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    cursor={{ fill: 'rgba(148, 163, 184, 0.12)' }}
-                    content={({ active, payload }) => {
-                      if (!active || !payload || payload.length === 0) return null;
-                      const d = payload[0].payload as HotspotChartDatum;
-                      return (
-                        <div className="bg-slate-900 text-white border border-slate-700 rounded-lg px-3 py-2.5 shadow-xl text-xs max-w-xs">
-                          <div className="flex items-center justify-between gap-3">
-                            <span className="font-mono font-bold text-orange-400">{d.assetCode}</span>
-                            <span className="font-mono tabular-nums font-semibold text-rose-300">
-                              Score {d.problemScore}/100 ({d.severityBand})
-                            </span>
-                          </div>
-                          <div className="font-semibold text-white mt-0.5 line-clamp-2">
-                            {d.description}
-                          </div>
-                          <div className="text-[11px] text-slate-400 mt-0.5">{d.building}</div>
-                          <div className="mt-2 pt-2 border-t border-slate-800 grid grid-cols-3 gap-2 font-mono tabular-nums text-[11px]">
-                            <div>
-                              <span className="text-rose-400 font-bold">{d.callouts}</span> Callouts
-                            </div>
-                            <div>
-                              <span className="text-amber-400 font-bold">{d.reactives}</span> Reactives
-                            </div>
-                            <div>
-                              <span className="text-emerald-400 font-bold">{d.ppmLogs}</span> PPMs
-                            </div>
-                          </div>
-                          <div className="mt-1.5 text-[10px] text-slate-400">
-                            Click bar to open timeline &amp; review panel
-                          </div>
+            <div className="space-y-1.5">
+              {hotspotChartData.map((d, index) => {
+                const calloutPct = (d.callouts / maxHotspotWork) * 100;
+                const reactivePct = (d.reactives / maxHotspotWork) * 100;
+                const ppmPct = (d.ppmLogs / maxHotspotWork) * 100;
+
+                return (
+                  <div
+                    key={d.assetId}
+                    className="flex items-center gap-1.5 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 hover:border-blue-300 dark:hover:border-blue-700 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onOpenAssetPassport(d.asset)}
+                      title={`Open asset: ${d.assetName} (${d.assetCode}) — ${d.callouts} callouts, ${d.reactives} reactives, ${d.ppmLogs} PPM logs`}
+                      className="flex-1 min-w-0 text-left px-2.5 py-2 group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-l-lg"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[11px] font-mono tabular-nums font-bold text-slate-400 dark:text-slate-500 w-5 shrink-0">
+                            {String(index + 1).padStart(2, '0')}
+                          </span>
+                          <span className="text-xs font-semibold text-slate-900 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-400 group-hover:underline truncate">
+                            {d.assetName}
+                          </span>
+                          <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 shrink-0 opacity-60 group-hover:opacity-100 transition-opacity" />
                         </div>
-                      );
-                    }}
-                  />
-                  <Bar
-                    dataKey="callouts"
-                    name="Contractor Callouts"
-                    stackId="work"
-                    fill="#DC2626"
-                    barSize={18}
-                    className="cursor-pointer"
-                  />
-                  <Bar
-                    dataKey="reactives"
-                    name="In-House Reactives"
-                    stackId="work"
-                    fill="#D97706"
-                    barSize={18}
-                    className="cursor-pointer"
-                  />
-                  <Bar
-                    dataKey="ppmLogs"
-                    name="PPM Logs"
-                    stackId="work"
-                    fill="#16A34A"
-                    barSize={18}
-                    radius={[0, 4, 4, 0]}
-                    className="cursor-pointer"
-                  />
-                </BarChart>
-              </ResponsiveContainer>
+
+                        <div className="flex items-center gap-2 font-mono tabular-nums text-[11px] shrink-0">
+                          <span className="font-bold text-slate-900 dark:text-white">
+                            {d.totalWork}
+                          </span>
+                          <span className="hidden sm:inline text-slate-400 dark:text-slate-500 text-[10px]">
+                            {d.callouts}C · {d.reactives}R · {d.ppmLogs}P
+                          </span>
+                          <span className={`font-semibold text-[10px] ${getSeverityTextClass(d.severityBand)}`}>
+                            {d.problemScore}/100
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="mt-1.5 pl-7 flex items-center gap-2.5">
+                        <div className="h-2 flex-1 rounded-full bg-slate-200/75 dark:bg-slate-800 overflow-hidden flex">
+                          {calloutPct > 0 && (
+                            <div
+                              className="h-full bg-red-600 dark:bg-rose-500"
+                              style={{ width: `${calloutPct}%` }}
+                            />
+                          )}
+                          {reactivePct > 0 && (
+                            <div
+                              className="h-full bg-amber-500 dark:bg-amber-400"
+                              style={{ width: `${reactivePct}%` }}
+                            />
+                          )}
+                          {ppmPct > 0 && (
+                            <div
+                              className="h-full bg-emerald-600 dark:bg-emerald-500"
+                              style={{ width: `${ppmPct}%` }}
+                            />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[160px] shrink-0">
+                          <span className="font-mono">{d.assetCode}</span> · {d.building}
+                        </span>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAssetId(d.assetId)}
+                      title={`Inspect work timeline for ${d.assetName}`}
+                      aria-label={`Inspect work timeline for ${d.assetName}`}
+                      className="mr-1.5 p-1.5 text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded-md transition cursor-pointer shrink-0"
+                    >
+                      <History className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
