@@ -268,44 +268,63 @@ export function ConfirmationDialog<T extends Record<string, any>>({
         className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border-2 border-slate-300 dark:border-slate-700 w-full max-w-3xl overflow-hidden my-4 flex flex-col max-h-[90vh] animate-scaleUp text-slate-900 dark:text-slate-100"
       >
         {/* Header */}
-        <div className="bg-slate-900 dark:bg-slate-950 text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-3 border-b-2 border-slate-950 dark:border-slate-800 shrink-0">
-          <div className="flex items-center gap-3">
+        <header className="bg-slate-900 dark:bg-slate-950 text-white px-5 py-4 flex items-center justify-between gap-3 border-b border-slate-800 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
             <div
-              className={`p-2 rounded-lg text-white shrink-0 ${
-                isDestructive ? 'bg-rose-700' : isCreateMode ? 'bg-emerald-600' : 'bg-blue-800'
+              className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border ${
+                isDestructive
+                  ? 'bg-rose-600/20 border-rose-500/40 text-rose-300'
+                  : isCreateMode
+                  ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300'
+                  : 'bg-blue-600/20 border-blue-500/40 text-blue-300'
               }`}
             >
               {isDestructive ? (
-                <ShieldAlert className="w-5 h-5" />
+                <ShieldAlert className="w-4 h-4" />
               ) : isCreateMode ? (
-                <Sparkles className="w-5 h-5" />
+                <Sparkles className="w-4 h-4" />
               ) : (
-                <AlertCircle className="w-5 h-5" />
+                <AlertCircle className="w-4 h-4" />
               )}
             </div>
-            <div>
+            <div className="min-w-0">
+              <div
+                className={`text-[11px] font-mono font-semibold ${
+                  isDestructive
+                    ? 'text-rose-400'
+                    : isCreateMode
+                    ? 'text-emerald-300'
+                    : 'text-blue-300'
+                }`}
+              >
+                {isDestructive
+                  ? 'CONFIRM DELETION'
+                  : isCreateMode
+                  ? 'NEW RECORD CONFIRMATION'
+                  : 'CHANGE CONFIRMATION'}
+              </div>
               <h3
                 id="confirmation-dialog-title"
-                className="text-sm sm:text-base font-black tracking-tight uppercase text-white"
+                className="text-base font-bold tracking-tight text-white leading-snug truncate"
               >
                 {modalTitle}
               </h3>
-              <p className="text-xs text-slate-300 dark:text-slate-400 font-medium mt-0.5">
-                {modalSubtitle}
-              </p>
+              {modalSubtitle && (
+                <p className="text-xs text-slate-400 mt-0.5 truncate">{modalSubtitle}</p>
+              )}
             </div>
           </div>
           <button
             type="button"
             onClick={handleClose}
             disabled={isSaving}
-            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+            className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50 shrink-0"
             aria-label="Cancel confirmation"
             title="Cancel and return"
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
+        </header>
 
         {/* Target Entity Banner */}
         <div className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 px-5 sm:px-6 py-2.5 flex items-center justify-between gap-3 shrink-0">

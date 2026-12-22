@@ -6,11 +6,16 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  PhoneCall,
   QrCode,
   ShieldAlert,
 } from 'lucide-react';
-import { AssetItem } from '../../types';
+import { AssetItem, CalloutAssignmentType, CalloutPriority } from '../../types';
 import { ScheduledAssetEntry } from '../../utils/monthlyPpmSchedule';
+import {
+  buildPpmEscalationDescription,
+  evaluateScheduledEntrySla,
+} from '../../utils/ppmSlaUtils';
 import {
   FilteredMonthProjection,
   formatDateUk,
@@ -18,6 +23,7 @@ import {
   getTodayLocalIso,
 } from './ppmScheduleTypes';
 import { AssignedTeamBadge } from './AssignedTeamBadge';
+import { PpmSlaIndicator } from './PpmSlaIndicator';
 import { JobStatusStepper } from '../shared/JobStatusStepper';
 
 interface PpmCalendarGridViewProps {
@@ -32,6 +38,12 @@ interface PpmCalendarGridViewProps {
     groupLabel?: string
   ) => void;
   onCompletePpmDayBatch?: (assets: AssetItem[], label: string, monthId?: string) => void;
+  onEscalatePpmAsset?: (request: {
+    asset: AssetItem;
+    defaultAssignmentType?: CalloutAssignmentType;
+    priority: CalloutPriority;
+    description: string;
+  }) => void;
 }
 
 interface CalendarTaskItem {
@@ -49,6 +61,7 @@ export const PpmCalendarGridView: React.FC<PpmCalendarGridViewProps> = React.mem
   onOpenAssetPassport,
   onCompletePpmAsset,
   onCompletePpmDayBatch,
+  onEscalatePpmAsset,
 }) => {
   const { bucket, groups } = projection;
   const todayIso = useMemo(() => getTodayLocalIso(), []);
@@ -564,7 +577,7 @@ export const PpmCalendarGridView: React.FC<PpmCalendarGridViewProps> = React.mem
                           )}
                         </div>
 
-                        <div className="mt-2">
+                        <div className="mt-2 flex items-center justify-between gap-2 flex-wrap">
                           <JobStatusStepper
                             status={
                               item.entry.isCompletedForMonth
@@ -577,11 +590,12 @@ export const PpmCalendarGridView: React.FC<PpmCalendarGridViewProps> = React.mem
                             isOverdue={!item.entry.isCompletedForMonth && isOverdue}
                             compact
                           />
+                          <PpmSlaIndicator sla={evaluateScheduledEntrySla(item.entry, todayIso)} />
                         </div>
                       </div>
                     </div>
 
-                    <div className="mt-2.5 flex items-center justify-end gap-1.5">
+                    <div className="mt-2.5 flex items-center justify-end flex-wrap gap-1.5">
                       {onCompletePpmAsset && (
                         <button
                           type="button"
@@ -617,6 +631,37 @@ export const PpmCalendarGridView: React.FC<PpmCalendarGridViewProps> = React.mem
                           )}
                         </button>
                       )}
+                      {(() => {
+                        const sla = evaluateScheduledEntrySla(item.entry, todayIso);
+                        if (!onEscalatePpmAsset || item.entry.isCompletedForMonth || !sla.isEscalationCandidate) {
+                          return null;
+                        }
+                        return (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onEscalatePpmAsset({
+                                asset,
+                                defaultAssignmentType:
+                                  item.groupKind === 'in_house' ? 'in_house' : 'contractor',
+                                priority: sla.recommendedPriority,
+                                description: buildPpmEscalationDescription({
+                                  asset,
+                                  frequency: task.task_frequency,
+                                  targetDate: task.target_date,
+                                  sla,
+                                  monthLabel: bucket.fullLabel,
+                                }),
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                            title={`Escalate ${asset.assetCode} (${sla.shortLabel}) to a reactive or contractor job`}
+                          >
+                            <PhoneCall className="w-3 h-3" />
+                            <span>Escalate</span>
+                          </button>
+                        );
+                      })()}
                       <button
                         type="button"
                         onClick={() => onOpenAssetPassport(asset)}

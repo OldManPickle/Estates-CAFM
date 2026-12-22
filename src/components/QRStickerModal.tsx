@@ -667,7 +667,7 @@ export const QRStickerModal: React.FC<QRStickerModalProps> = ({
       {/* Interactive Live Customer Portal Preview Overlay */}
       {previewAsset && previewContext && effectiveBranding && (
         <div className="fixed inset-0 z-[70] bg-slate-950/90 overflow-y-auto print:hidden">
-          <div className="sticky top-0 z-10 bg-slate-900 text-white px-5 py-3 border-b border-slate-800 flex items-center justify-between gap-3">
+          <div className="sticky top-0 z-10 bg-slate-900 dark:bg-slate-950 text-white px-5 py-3 border-b border-slate-800 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-xs min-w-0">
               <span className="font-semibold text-blue-400 shrink-0">Live Preview</span>
               <span className="text-slate-600">·</span>

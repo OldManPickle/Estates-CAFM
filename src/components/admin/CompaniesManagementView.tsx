@@ -471,11 +471,15 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
       if (totalUpdated === 0) {
         setFeedback({
           type: 'success',
-          message: `All ${result.companiesScanned} companies are already aligned for ${result.monthId}: prior PPMs & jobs are complete, current-month items are ongoing, and future schedules are untouched.`,
+          message: `All ${result.companiesScanned} companies are already up to date (${result.ppmWindowLabel}): all scheduled PPMs are marked complete in Maintenance History & Completion Logs.`,
         });
       } else {
         const parts: string[] = [];
-        if (result.totalAssetsUpdated > 0) parts.push(`${result.totalAssetsUpdated} PPM assets`);
+        if (result.totalAssetsUpdated > 0) {
+          parts.push(
+            `${result.totalAssetsUpdated} PPM assets (${result.totalPpmLogsAdded} Maintenance History entries logged)`
+          );
+        }
         if (result.totalCalloutsUpdated > 0) parts.push(`${result.totalCalloutsUpdated} callouts`);
         if (result.totalReactiveJobsUpdated > 0) parts.push(`${result.totalReactiveJobsUpdated} reactive jobs`);
         if (result.totalPublicReportsUpdated > 0) parts.push(`${result.totalPublicReportsUpdated} QR reports`);
@@ -483,7 +487,7 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
 
         setFeedback({
           type: 'success',
-          message: `Updated ${result.companiesUpdated} of ${result.companiesScanned} companies for ${result.monthId} (${parts.join(', ')}): prior items marked complete, current month set to ongoing, future items unchanged.`,
+          message: `Updated ${result.companiesUpdated} of ${result.companiesScanned} companies for ${result.ppmWindowLabel} (${parts.join(', ')}).`,
         });
       }
     } catch (err: unknown) {
@@ -552,11 +556,11 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
                 disabled={isSyncingAllStatus || isExpandingAssets || isSeedingDemo || isProvisioningPins}
                 onClick={handleSyncAllCompaniesStatusClick}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-indigo-800 dark:text-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/50 border border-indigo-300 dark:border-indigo-800 rounded-lg transition cursor-pointer whitespace-nowrap disabled:opacity-60"
-                title="Across all companies: mark prior PPMs and jobs complete, set this month to ongoing, and keep future schedules untouched"
+                title="Across all companies: mark all scheduled PPMs complete from January and log every completion in each asset's Maintenance History & Completion Log"
               >
                 <CheckCircle2 className={`w-3.5 h-3.5 ${isSyncingAllStatus ? 'animate-spin' : ''}`} />
                 <span>
-                  {isSyncingAllStatus ? 'Syncing All Companies...' : 'Sync PPMs & Jobs (All Companies)'}
+                  {isSyncingAllStatus ? 'Syncing All Companies...' : 'Sync PPMs & History (All Companies)'}
                 </span>
               </button>
             )}

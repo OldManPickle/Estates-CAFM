@@ -28,6 +28,8 @@ import {
   sortAuditSummaries,
 } from '../../utils/maintenanceAuditTrail';
 import { AssetAuditTimelineDrawer } from './AssetAuditTimelineDrawer';
+import { AuditFaultAnalyticsCharts } from './AuditFaultAnalyticsCharts';
+import { MonthlyCalloutVolumeChart } from './MonthlyCalloutVolumeChart';
 
 interface MaintenanceAuditTrailViewProps {
   assets: AssetItem[];
@@ -57,7 +59,7 @@ const WORK_TYPE_TABS: Array<{ value: AuditWorkTypeFocus; label: string }> = [
   { value: 'all', label: 'All Work' },
   { value: 'faults', label: 'Faults Only' },
   { value: 'callouts', label: 'Callouts' },
-  { value: 'reactives', label: 'Reactives' },
+  { value: 'reactives', label: 'In-House Jobs' },
   { value: 'ppm', label: 'PPM Logs' },
 ];
 
@@ -100,21 +102,6 @@ function getReviewSelectToneClass(status: AssetAuditReviewStatus): string {
     default:
       return 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300';
   }
-}
-
-interface HotspotChartDatum {
-  asset: AssetItem;
-  assetId: string;
-  assetCode: string;
-  assetName: string;
-  building: string;
-  callouts: number;
-  reactives: number;
-  ppmLogs: number;
-  totalWork: number;
-  openFaultCount: number;
-  problemScore: number;
-  severityBand: AssetAuditSummary['severityBand'];
 }
 
 export const MaintenanceAuditTrailView: React.FC<MaintenanceAuditTrailViewProps> = ({
@@ -299,31 +286,6 @@ export const MaintenanceAuditTrailView: React.FC<MaintenanceAuditTrailViewProps>
     sortMode,
   ]);
 
-  // Top 10 Hotspot Chart Data (reflects current filters & ranking mode)
-  const hotspotChartData: HotspotChartDatum[] = useMemo(() => {
-    return filteredSummaries
-      .filter((s) => s.totalWorkCount > 0)
-      .slice(0, 10)
-      .map((s) => ({
-        asset: s.asset,
-        assetId: s.asset.id,
-        assetCode: s.asset.assetCode,
-        assetName: (s.asset.assetDescription || '').trim() || s.asset.assetCode,
-        building: s.asset.building || 'Unassigned',
-        callouts: s.calloutCount,
-        reactives: s.reactiveCount,
-        ppmLogs: s.ppmLogCount,
-        totalWork: s.totalWorkCount,
-        openFaultCount: s.openFaultCount,
-        problemScore: s.problemScore,
-        severityBand: s.severityBand,
-      }));
-  }, [filteredSummaries]);
-
-  const maxHotspotWork = useMemo(() => {
-    return Math.max(1, ...hotspotChartData.map((d) => d.totalWork));
-  }, [hotspotChartData]);
-
   const maxBuildingWork = useMemo(() => {
     return Math.max(1, ...buildingHotspots.map((b) => b.totalWork));
   }, [buildingHotspots]);
@@ -480,7 +442,7 @@ export const MaintenanceAuditTrailView: React.FC<MaintenanceAuditTrailViewProps>
           <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
             <span className="text-red-700 dark:text-rose-400 font-medium">{kpis.totalCallouts} Callouts</span>
             <span>·</span>
-            <span className="text-amber-700 dark:text-amber-400 font-medium">{kpis.totalReactives} Reactives</span>
+            <span className="text-amber-700 dark:text-amber-400 font-medium">{kpis.totalReactives} In-House</span>
             <span>·</span>
             <span className="text-emerald-700 dark:text-emerald-400 font-medium">{kpis.totalPpms} PPM</span>
           </div>
@@ -553,247 +515,147 @@ export const MaintenanceAuditTrailView: React.FC<MaintenanceAuditTrailViewProps>
         </button>
       </div>
 
-      {/* Visual Hotspot Analytics Row (Top 10 Stacked Chart + Building Fault Hotspots) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        {/* Top 10 Highest-Work / Problem Assets Chart */}
-        <div
-          id="audit-hotspot-chart-card"
-          className="xl:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 flex flex-col"
-        >
-          <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
+      {/* Interactive Visual Fault Charts & Priority Focus Spotlight */}
+      <AuditFaultAnalyticsCharts
+        summaries={filteredSummaries}
+        onInspectTimeline={(assetId) => setSelectedAssetId(assetId)}
+        onOpenAssetPassport={onOpenAssetPassport}
+        onUpdateAssetReview={onUpdateAssetReview}
+        onIsolateIssueAssets={() => {
+          if (workTypeFocus === 'faults') {
+            setWorkTypeFocus('all');
+          } else {
+            setWorkTypeFocus('faults');
+            setSortMode('faults_only');
+          }
+        }}
+        isIssueFilterActive={workTypeFocus === 'faults'}
+      />
+
+      {/* 12-Month Breakdown Callout Volume Trend Line Chart */}
+      <MonthlyCalloutVolumeChart
+        assets={assets}
+        callouts={callouts}
+        reactiveJobs={reactiveJobs}
+        selectedBuilding={selectedBuilding}
+        selectedSystem={selectedSystem}
+        searchQuery={searchQuery}
+        onInspectAssetTimeline={(assetId) => setSelectedAssetId(assetId)}
+      />
+
+      {/* Building Fault Concentration & Quick Review Triage Strip */}
+      <div
+        id="audit-building-hotspots-card"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 grid grid-cols-1 xl:grid-cols-12 gap-5"
+      >
+        <div className="xl:col-span-8">
+          <div className="flex items-center justify-between gap-2 mb-3">
             <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
-                Top 10 Highest-Work Problem Assets
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-1.5">
+                <Building2 className="w-4 h-4 text-slate-400" />
+                <span>Building Fault Concentration</span>
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Listed by asset name and stacked by work stream — click any asset or bar to open the asset.
+                Click any building to narrow both the visual charts and ranked audit table.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-slate-600 dark:text-slate-300">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-red-600 inline-block" />
-                Callouts
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block" />
-                Reactives
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600 inline-block" />
-                PPM Logs
-              </span>
-            </div>
+            {selectedBuilding !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setSelectedBuilding('all')}
+                className="text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap"
+              >
+                Clear building
+              </button>
+            )}
           </div>
 
-          {hotspotChartData.length === 0 ? (
-            <div className="flex-1 min-h-[260px] flex flex-col items-center justify-center text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-lg p-6">
-              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                No work records match the current filter criteria
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                Expand the time window or reset filters to visualize asset work hotspots.
-              </p>
+          {buildingHotspots.length === 0 ? (
+            <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+              No building work activity in this time window.
             </div>
           ) : (
-            <div className="space-y-1.5">
-              {hotspotChartData.map((d, index) => {
-                const calloutPct = (d.callouts / maxHotspotWork) * 100;
-                const reactivePct = (d.reactives / maxHotspotWork) * 100;
-                const ppmPct = (d.ppmLogs / maxHotspotWork) * 100;
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {buildingHotspots.map((b) => {
+                const isSelected = selectedBuilding === b.building;
+                const calloutPct = (b.callouts / maxBuildingWork) * 100;
+                const reactivePct = (b.reactives / maxBuildingWork) * 100;
+                const ppmPct = (b.ppmLogs / maxBuildingWork) * 100;
 
                 return (
-                  <div
-                    key={d.assetId}
-                    className="flex items-center gap-1.5 rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 hover:border-blue-300 dark:hover:border-blue-700 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors"
+                  <button
+                    key={b.building}
+                    type="button"
+                    onClick={() =>
+                      setSelectedBuilding((prev) => (prev === b.building ? 'all' : b.building))
+                    }
+                    className={`w-full text-left p-2.5 rounded-lg border transition cursor-pointer ${
+                      isSelected
+                        ? 'bg-blue-50/70 dark:bg-blue-950/40 border-blue-400 dark:border-blue-700'
+                        : 'bg-slate-50/60 dark:bg-slate-950/30 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                    }`}
                   >
-                    <button
-                      type="button"
-                      onClick={() => onOpenAssetPassport(d.asset)}
-                      title={`Open asset: ${d.assetName} (${d.assetCode}) — ${d.callouts} callouts, ${d.reactives} reactives, ${d.ppmLogs} PPM logs`}
-                      className="flex-1 min-w-0 text-left px-2.5 py-2 group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-l-lg"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[11px] font-mono tabular-nums font-bold text-slate-400 dark:text-slate-500 w-5 shrink-0">
-                            {String(index + 1).padStart(2, '0')}
-                          </span>
-                          <span className="text-xs font-semibold text-slate-900 dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-400 group-hover:underline truncate">
-                            {d.assetName}
-                          </span>
-                          <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 shrink-0 opacity-60 group-hover:opacity-100 transition-opacity" />
-                        </div>
-
-                        <div className="flex items-center gap-2 font-mono tabular-nums text-[11px] shrink-0">
-                          <span className="font-bold text-slate-900 dark:text-white">
-                            {d.totalWork}
-                          </span>
-                          <span className="hidden sm:inline text-slate-400 dark:text-slate-500 text-[10px]">
-                            {d.callouts}C · {d.reactives}R · {d.ppmLogs}P
-                          </span>
-                          <span className={`font-semibold text-[10px] ${getSeverityTextClass(d.severityBand)}`}>
-                            {d.problemScore}/100
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="mt-1.5 pl-7 flex items-center gap-2.5">
-                        <div className="h-2 flex-1 rounded-full bg-slate-200/75 dark:bg-slate-800 overflow-hidden flex">
-                          {calloutPct > 0 && (
-                            <div
-                              className="h-full bg-red-600 dark:bg-rose-500"
-                              style={{ width: `${calloutPct}%` }}
-                            />
-                          )}
-                          {reactivePct > 0 && (
-                            <div
-                              className="h-full bg-amber-500 dark:bg-amber-400"
-                              style={{ width: `${reactivePct}%` }}
-                            />
-                          )}
-                          {ppmPct > 0 && (
-                            <div
-                              className="h-full bg-emerald-600 dark:bg-emerald-500"
-                              style={{ width: `${ppmPct}%` }}
-                            />
-                          )}
-                        </div>
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[160px] shrink-0">
-                          <span className="font-mono">{d.assetCode}</span> · {d.building}
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-slate-900 dark:text-white truncate">
+                        {b.building}
+                      </span>
+                      <span className="font-mono tabular-nums text-[11px] text-red-700 dark:text-rose-400 font-semibold shrink-0">
+                        {b.faults} fault{b.faults === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-2 w-full rounded-full bg-slate-200/70 dark:bg-slate-800 overflow-hidden flex">
+                      {calloutPct > 0 && (
+                        <div
+                          className="h-full bg-red-600 dark:bg-rose-500"
+                          style={{ width: `${calloutPct}%` }}
+                        />
+                      )}
+                      {reactivePct > 0 && (
+                        <div
+                          className="h-full bg-amber-500 dark:bg-amber-400"
+                          style={{ width: `${reactivePct}%` }}
+                        />
+                      )}
+                      {ppmPct > 0 && (
+                        <div
+                          className="h-full bg-emerald-600 dark:bg-emerald-500"
+                          style={{ width: `${ppmPct}%` }}
+                        />
+                      )}
+                    </div>
+                    <div className="mt-1 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                      <span>
+                        {b.callouts}C · {b.reactives}IH · {b.ppmLogs}P
+                      </span>
+                      {b.problemAssetsCount > 0 && (
+                        <span className="text-amber-700 dark:text-amber-400 font-semibold">
+                          {b.problemAssetsCount} focus
                         </span>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setSelectedAssetId(d.assetId)}
-                      title={`Inspect work timeline for ${d.assetName}`}
-                      aria-label={`Inspect work timeline for ${d.assetName}`}
-                      className="mr-1.5 p-1.5 text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded-md transition cursor-pointer shrink-0"
-                    >
-                      <History className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                      )}
+                    </div>
+                  </button>
                 );
               })}
             </div>
           )}
         </div>
 
-        {/* Building Fault Hotspots & Review Triage Breakdown */}
-        <div
-          id="audit-building-hotspots-card"
-          className="xl:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4"
-        >
+        {/* Quick Review Triage Filter Strip */}
+        <div className="xl:col-span-4 xl:border-l xl:border-slate-200 dark:xl:border-slate-800 xl:pl-5 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-1.5">
-                  <Building2 className="w-4 h-4 text-slate-400" />
-                  <span>Building Fault Concentration</span>
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Click any building row to filter the audit trail below.
-                </p>
-              </div>
-              {selectedBuilding !== 'all' && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedBuilding('all')}
-                  className="text-[11px] font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
-                >
-                  Clear building
-                </button>
-              )}
-            </div>
-
-            {buildingHotspots.length === 0 ? (
-              <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
-                No building work activity in this time window.
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {buildingHotspots.map((b) => {
-                  const isSelected = selectedBuilding === b.building;
-                  const calloutPct = (b.callouts / maxBuildingWork) * 100;
-                  const reactivePct = (b.reactives / maxBuildingWork) * 100;
-                  const ppmPct = (b.ppmLogs / maxBuildingWork) * 100;
-
-                  return (
-                    <button
-                      key={b.building}
-                      type="button"
-                      onClick={() =>
-                        setSelectedBuilding((prev) => (prev === b.building ? 'all' : b.building))
-                      }
-                      className={`w-full text-left p-2.5 rounded-lg border transition cursor-pointer ${
-                        isSelected
-                          ? 'bg-blue-50/70 dark:bg-blue-950/40 border-blue-400 dark:border-blue-700'
-                          : 'bg-slate-50/60 dark:bg-slate-950/30 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-slate-900 dark:text-white truncate">
-                          {b.building}
-                        </span>
-                        <div className="flex items-center gap-2 font-mono tabular-nums text-[11px] shrink-0">
-                          <span className="text-red-700 dark:text-rose-400 font-semibold">
-                            {b.faults} fault{b.faults === 1 ? '' : 's'}
-                          </span>
-                          <span className="text-slate-300 dark:text-slate-700">·</span>
-                          <span className="text-slate-600 dark:text-slate-300">
-                            {b.totalWork} total
-                          </span>
-                        </div>
-                      </div>
-                      <div className="mt-1.5 h-2 w-full rounded-full bg-slate-200/70 dark:bg-slate-800 overflow-hidden flex">
-                        {calloutPct > 0 && (
-                          <div
-                            className="h-full bg-red-600 dark:bg-rose-500"
-                            style={{ width: `${calloutPct}%` }}
-                          />
-                        )}
-                        {reactivePct > 0 && (
-                          <div
-                            className="h-full bg-amber-500 dark:bg-amber-400"
-                            style={{ width: `${reactivePct}%` }}
-                          />
-                        )}
-                        {ppmPct > 0 && (
-                          <div
-                            className="h-full bg-emerald-600 dark:bg-emerald-500"
-                            style={{ width: `${ppmPct}%` }}
-                          />
-                        )}
-                      </div>
-                      <div className="mt-1 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                        <span>
-                          {b.callouts}C · {b.reactives}R · {b.ppmLogs}P
-                        </span>
-                        {b.problemAssetsCount > 0 && (
-                          <span className="text-amber-700 dark:text-amber-400 font-semibold">
-                            {b.problemAssetsCount} problem asset{b.problemAssetsCount === 1 ? '' : 's'}
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Quick Review Triage Filter Strip */}
-          <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
               Quick Filter by Review Flag
-            </div>
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 mb-3">
+              Isolate assets already escalated for engineering review or CapEx replacement.
+            </p>
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() =>
                   setReviewFilter((prev) => (prev === 'watchlist' ? 'all' : 'watchlist'))
                 }
-                className={`px-2.5 py-2 rounded-lg border text-left transition cursor-pointer ${
+                className={`px-2.5 py-2.5 rounded-lg border text-left transition cursor-pointer ${
                   reviewFilter === 'watchlist'
                     ? 'bg-orange-50 dark:bg-orange-950/50 border-orange-400 dark:border-orange-700'
                     : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -802,7 +664,7 @@ export const MaintenanceAuditTrailView: React.FC<MaintenanceAuditTrailViewProps>
                 <div className="text-[10px] font-semibold text-orange-700 dark:text-orange-400 uppercase tracking-wider">
                   Watchlist
                 </div>
-                <div className="text-base font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
+                <div className="text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
                   {kpis.watchlistCount}
                 </div>
               </button>
@@ -812,16 +674,16 @@ export const MaintenanceAuditTrailView: React.FC<MaintenanceAuditTrailViewProps>
                 onClick={() =>
                   setReviewFilter((prev) => (prev === 'under_review' ? 'all' : 'under_review'))
                 }
-                className={`px-2.5 py-2 rounded-lg border text-left transition cursor-pointer ${
+                className={`px-2.5 py-2.5 rounded-lg border text-left transition cursor-pointer ${
                   reviewFilter === 'under_review'
                     ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-400 dark:border-amber-700'
                     : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
                 }`}
               >
                 <div className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
-                  Under Review
+                  Review
                 </div>
-                <div className="text-base font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
+                <div className="text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
                   {kpis.underReviewCount}
                 </div>
               </button>
@@ -831,7 +693,7 @@ export const MaintenanceAuditTrailView: React.FC<MaintenanceAuditTrailViewProps>
                 onClick={() =>
                   setReviewFilter((prev) => (prev === 'replace_planned' ? 'all' : 'replace_planned'))
                 }
-                className={`px-2.5 py-2 rounded-lg border text-left transition cursor-pointer ${
+                className={`px-2.5 py-2.5 rounded-lg border text-left transition cursor-pointer ${
                   reviewFilter === 'replace_planned'
                     ? 'bg-red-50 dark:bg-rose-950/50 border-red-400 dark:border-rose-700'
                     : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -840,11 +702,24 @@ export const MaintenanceAuditTrailView: React.FC<MaintenanceAuditTrailViewProps>
                 <div className="text-[10px] font-semibold text-red-700 dark:text-rose-400 uppercase tracking-wider">
                   Replace
                 </div>
-                <div className="text-base font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
+                <div className="text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">
                   {kpis.replacePlannedCount}
                 </div>
               </button>
             </div>
+          </div>
+
+          <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+            <span>Legend: C = Callouts · IH = In-House · P = PPM</span>
+            {reviewFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setReviewFilter('all')}
+                className="font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+              >
+                Clear flag
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -935,8 +810,10 @@ export const MaintenanceAuditTrailView: React.FC<MaintenanceAuditTrailViewProps>
               className="px-2.5 py-2 text-xs font-semibold bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-600 cursor-pointer"
             >
               <option value="problem_score">Rank: Problem Score</option>
+              <option value="faults_only">Rank: Most Faults (Callouts + In-House)</option>
+              <option value="callouts_desc">Rank: Most Contractor Callouts</option>
+              <option value="reactives_desc">Rank: Most In-House Jobs</option>
               <option value="total_work">Rank: Highest Total Work</option>
-              <option value="faults_only">Rank: Most Faults (Callouts + Reactives)</option>
               <option value="most_recent">Rank: Most Recent Work</option>
             </select>
           </div>

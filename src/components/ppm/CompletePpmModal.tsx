@@ -4,9 +4,11 @@ import {
   CalendarCheck2,
   Check,
   CheckCircle2,
+  PhoneCall,
   Search,
   X,
 } from 'lucide-react';
+import type { AssetItem, CalloutAssignmentType, CalloutPriority } from '../../types';
 import {
   calculateNextDueDateFromFrequency,
   CompletePpmPayload,
@@ -20,16 +22,30 @@ import {
   PpmCompletionTarget,
   PpmScheduleAdvancementMode,
 } from '../../utils/ppmCompletion';
+import {
+  buildPpmEscalationDescription,
+  evaluateAssetPpmSla,
+} from '../../utils/ppmSlaUtils';
+import { isInHouseAssigneeText } from '../../utils/calloutStorage';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { AssignedTeamBadge } from './AssignedTeamBadge';
+import { PpmSlaIndicator } from './PpmSlaIndicator';
 import { JobStatusStepper } from '../shared/JobStatusStepper';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
+
+export interface PpmDefectEscalationLaunch {
+  asset: AssetItem;
+  defaultAssignmentType: CalloutAssignmentType;
+  priority: CalloutPriority;
+  description: string;
+}
 
 interface CompletePpmModalProps {
   target: PpmCompletionTarget | null;
   currentUserName: string;
   onClose: () => void;
   onConfirm: (payload: CompletePpmPayload) => Promise<void> | void;
+  onEscalateAfterComplete?: (launch: PpmDefectEscalationLaunch) => void;
 }
 
 export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
@@ -37,6 +53,7 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
   currentUserName,
   onClose,
   onConfirm,
+  onEscalateAfterComplete,
 }) => {
   const isOpen = Boolean(target && target.assets.length > 0);
   useBodyScrollLock(isOpen);
@@ -47,6 +64,9 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
   const [workOrderNumber, setWorkOrderNumber] = useState<string>('');
   const [conditionFound, setConditionFound] = useState<string>(PPM_CONDITION_OPTIONS[0]);
   const [notes, setNotes] = useState<string>('');
+  const [escalateDefect, setEscalateDefect] = useState<boolean>(false);
+  const [escalationRoute, setEscalationRoute] = useState<CalloutAssignmentType>('contractor');
+  const [escalationPriority, setEscalationPriority] = useState<CalloutPriority>('Urgent');
   const [useCustomNextDue, setUseCustomNextDue] = useState<boolean>(false);
   const [customNextDueDate, setCustomNextDueDate] = useState<string>('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -71,6 +91,18 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
     setWorkOrderNumber('');
     setConditionFound(PPM_CONDITION_OPTIONS[0]);
     setNotes('');
+    setEscalateDefect(false);
+    const firstAsset = target.assets[0];
+    setEscalationRoute(
+      firstAsset?.assignedTo && isInHouseAssigneeText(firstAsset.assignedTo)
+        ? 'in_house'
+        : 'contractor'
+    );
+    setEscalationPriority(
+      firstAsset?.sfg20Tier === 'Statutory' || firstAsset?.bsriaRisk === 'Critical'
+        ? 'Urgent'
+        : 'Routine'
+    );
     setUseCustomNextDue(false);
     setCustomNextDueDate('');
     setAssetSearch('');
@@ -219,7 +251,28 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
         scheduledMonth: target.scheduledMonth,
         groupLabel: target.groupLabel,
       });
+
+      const shouldLaunchEscalation = Boolean(escalateDefect && onEscalateAfterComplete);
+      const escalationAsset =
+        singleAsset || target.assets.find((a) => selectedIds.has(a.id)) || target.assets[0];
+
       onClose();
+
+      if (shouldLaunchEscalation && escalationAsset && onEscalateAfterComplete) {
+        const sla = evaluateAssetPpmSla(escalationAsset);
+        const woSuffix = workOrderNumber.trim() ? ` (PPM Ref: ${workOrderNumber.trim()})` : '';
+        onEscalateAfterComplete({
+          asset: escalationAsset,
+          defaultAssignmentType: escalationRoute,
+          priority: escalationPriority,
+          description: buildPpmEscalationDescription({
+            asset: escalationAsset,
+            sla,
+            conditionFound,
+            notes: `${notes.trim()}${woSuffix}`.trim(),
+          }),
+        });
+      }
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Unable to save PPM completion.');
       setIsSubmitting(false);
@@ -342,7 +395,7 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
             {/* Single-Asset Next-Due Preview Strip */}
             {!isBulkMode && singleAsset && (
               <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-3">
-                <div className="pb-2.5 border-b border-slate-100 dark:border-slate-800">
+                <div className="pb-2.5 border-b border-slate-100 dark:border-slate-800 space-y-2">
                   <JobStatusStepper
                     status={
                       target.scheduledMonth &&
@@ -362,6 +415,12 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
                       ) && isAssetPpmOverdue(singleAsset)
                     }
                   />
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-slate-500 dark:text-slate-400">
+                      PPM SLA Status
+                    </span>
+                    <PpmSlaIndicator sla={evaluateAssetPpmSla(singleAsset)} />
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
@@ -514,7 +573,7 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
                                   {asset.building || 'Site-wide'} · {asset.ppmFrequency}
                                 </span>
                               </div>
-                              <div className="mt-1">
+                              <div className="mt-1 flex items-center gap-2 flex-wrap">
                                 <JobStatusStepper
                                   status={
                                     monthStatus.isCompleted
@@ -530,6 +589,9 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
                                   statusHint={dueSoon ? 'Due Soon' : undefined}
                                   compact
                                 />
+                                {!monthStatus.isCompleted && (
+                                  <PpmSlaIndicator sla={evaluateAssetPpmSla(asset)} />
+                                )}
                               </div>
                             </div>
                           </div>
@@ -603,7 +665,16 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
                 <select
                   id="ppm-condition-found"
                   value={conditionFound}
-                  onChange={(e) => setConditionFound(e.target.value)}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setConditionFound(nextVal);
+                    if (nextVal === 'Remedial Action Required') {
+                      setEscalateDefect(true);
+                      setEscalationPriority('Urgent');
+                    } else if (nextVal === 'Satisfactory') {
+                      setEscalateDefect(false);
+                    }
+                  }}
                   className="w-full px-3 py-2 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:border-emerald-600"
                 >
                   {PPM_CONDITION_OPTIONS.map((opt) => (
@@ -652,6 +723,80 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
               />
             </div>
 
+            {/* Optional Post-Sign-Off Defect / Follow-Up Escalation */}
+            {onEscalateAfterComplete && (
+              <div
+                className={`rounded-lg border p-3 space-y-2.5 transition-colors ${
+                  escalateDefect
+                    ? 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/80'
+                    : 'bg-slate-50/70 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                  <input
+                    id="ppm-escalate-defect-checkbox"
+                    type="checkbox"
+                    checked={escalateDefect}
+                    onChange={(e) => setEscalateDefect(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 dark:border-slate-600 text-rose-600 focus:ring-rose-500 cursor-pointer shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <PhoneCall className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                      <span>Escalate remedial defect to Reactive / Contractor Job after sign-off</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Opens a pre-filled job with this asset and your inspection notes so nothing gets missed.
+                    </p>
+                  </div>
+                </label>
+
+                {escalateDefect && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-rose-200/70 dark:border-rose-900/60">
+                    <div>
+                      <label
+                        htmlFor="ppm-escalation-route"
+                        className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                      >
+                        Dispatch Route
+                      </label>
+                      <select
+                        id="ppm-escalation-route"
+                        value={escalationRoute}
+                        onChange={(e) =>
+                          setEscalationRoute(e.target.value as CalloutAssignmentType)
+                        }
+                        className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-white focus:outline-none focus:border-rose-500"
+                      >
+                        <option value="in_house">In-House Reactive Engineer</option>
+                        <option value="contractor">External Contractor Callout</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="ppm-escalation-priority"
+                        className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                      >
+                        Response SLA Priority
+                      </label>
+                      <select
+                        id="ppm-escalation-priority"
+                        value={escalationPriority}
+                        onChange={(e) =>
+                          setEscalationPriority(e.target.value as CalloutPriority)
+                        }
+                        className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-white focus:outline-none focus:border-rose-500"
+                      >
+                        <option value="Emergency">Emergency (1h SLA)</option>
+                        <option value="Urgent">Urgent (4h SLA)</option>
+                        <option value="Routine">Routine (72h SLA)</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {errorMessage && (
               <div
                 role="alert"
@@ -698,7 +843,11 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
                       <CheckCircle2 className="w-3.5 h-3.5" />
                     )}
                     <span>
-                      {isBulkMode
+                      {escalateDefect && onEscalateAfterComplete
+                        ? isBulkMode
+                          ? `Mark ${selectedCount} Done & Escalate`
+                          : 'Confirm PPM Done & Escalate'
+                        : isBulkMode
                         ? `Mark ${selectedCount} ${selectedCount === 1 ? 'PPM' : 'PPMs'} Done`
                         : 'Confirm PPM Done'}
                     </span>

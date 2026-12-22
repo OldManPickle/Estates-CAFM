@@ -12,6 +12,10 @@ import {
   isAssetInactiveForPpm,
   isValidIsoDate,
 } from './ppmCompletion';
+import {
+  calculateRadiatingMonths,
+  detectAssetGroupAndType,
+} from './ppmScheduler';
 import { sanitizeDocId } from './storage';
 
 const MAX_MAINTENANCE_LOGS_PER_ASSET = 50;
@@ -105,44 +109,215 @@ function isLogInMonth(log: MaintenanceLogEntry, monthId: string): boolean {
   );
 }
 
+function getMultiYearInterval(frequency: AssetItem['ppmFrequency']): number {
+  switch (frequency) {
+    case '2-Year':
+      return 2;
+    case '3-Year':
+      return 3;
+    case '5-Year':
+      return 5;
+    default:
+      return 1;
+  }
+}
+
+export interface PpmJanuaryWindow {
+  /** Calendar year whose Jan..backfillThroughMonth PPM cycles are completed & logged */
+  backfillYear: number;
+  /** Inclusive ending month (1..12) completed in backfillYear */
+  backfillThroughMonth: number;
+  /** Exclusive ISO date boundary (YYYY-MM-01): all due dates strictly before this are complete */
+  cutoffExclusiveIso: string;
+  /** Human-readable summary label (e.g. "Jan–Dec 2026 (up to Jan 2027)" or "Jan–Mar 2026") */
+  windowLabel: string;
+}
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
 /**
- * Normalizes a single AssetItem's PPM schedule & completion logs so that:
- * - All past-month PPMs (< monthStartIso) are marked complete and rolled forward.
- * - Any PPM scheduled for the current month is kept ongoing (not completed, not overdue).
- * - Future-month PPMs (> monthEndIso) remain scheduled and untouched.
+ * Resolves the January-anchored PPM completion backfill window for the given reference date:
+ * - In December: completes Jan–Dec of the current year (everything up to Jan 1 of next year).
+ * - In February–November: completes Jan through the prior month of the current year (current month ongoing, 0 overdue).
+ * - In January: completes Jan–Dec of the prior year (current January ongoing, 0 overdue).
+ */
+export function getPpmJanuaryBackfillWindow(ctx: MonthWindowContext): PpmJanuaryWindow {
+  const year = Number(ctx.currentMonthId.slice(0, 4));
+  const currentMonthNum = Number(ctx.currentMonthId.slice(5, 7)); // 1..12
+
+  if (currentMonthNum === 12) {
+    return {
+      backfillYear: year,
+      backfillThroughMonth: 12,
+      cutoffExclusiveIso: `${year + 1}-01-01`,
+      windowLabel: `Jan–Dec ${year} (up to Jan ${year + 1})`,
+    };
+  }
+
+  if (currentMonthNum === 1) {
+    return {
+      backfillYear: year - 1,
+      backfillThroughMonth: 12,
+      cutoffExclusiveIso: `${year}-01-01`,
+      windowLabel: `Jan–Dec ${year - 1} (up to Jan ${year})`,
+    };
+  }
+
+  const endMonth = currentMonthNum - 1;
+  const endShort = SHORT_MONTHS[endMonth - 1] || String(endMonth);
+  return {
+    backfillYear: year,
+    backfillThroughMonth: endMonth,
+    cutoffExclusiveIso: ctx.monthStartIso,
+    windowLabel: endMonth === 1 ? `Jan ${year}` : `Jan–${endShort} ${year}`,
+  };
+}
+
+function buildScheduledPpmLogEntry(params: {
+  asset: AssetItem;
+  completedDate: string;
+  scheduledMonth: string;
+  isMajorAnnual: boolean;
+  performedByFallback: string;
+}): MaintenanceLogEntry {
+  const { asset, completedDate, scheduledMonth, isMajorAnnual, performedByFallback } = params;
+  const logId = sanitizeDocId(`LOG-PPM-${asset.id.slice(0, 22)}-${scheduledMonth}`);
+  const sfgSuffix = asset.sfg20Code ? ` (SFG20 ${asset.sfg20Code})` : '';
+  const freqLabel =
+    isMajorAnnual &&
+    asset.ppmFrequency !== 'Monthly' &&
+    asset.ppmFrequency !== 'Weekly' &&
+    asset.ppmFrequency !== 'Daily'
+      ? `Major ${asset.ppmFrequency}`
+      : asset.ppmFrequency;
+  const codeSuffix = (asset.assetCode || asset.id)
+    .replace(/[^A-Za-z0-9]/g, '')
+    .slice(-6)
+    .toUpperCase();
+  const ymCompact = scheduledMonth.replace('-', '');
+
+  return {
+    id: logId,
+    completedDate,
+    scheduledMonth,
+    notes: `Scheduled ${freqLabel} PPM${sfgSuffix} completed, inspected, and signed off to schedule.`,
+    performedBy: (asset.assignedTo || performedByFallback).trim().slice(0, 120) || 'Estates Team',
+    workOrderNumber: `PPM-${ymCompact}-${codeSuffix || 'LOG'}`.slice(0, 32),
+    conditionFound: 'Satisfactory',
+    createdAt: `${completedDate}T16:00:00.000Z`,
+  };
+}
+
+/**
+ * Normalizes a single AssetItem's PPM schedule & Maintenance History & Completion Log so that:
+ * - Every scheduled PPM cycle from January through the active cutoff (up to January in Dec,
+ *   or through the prior month in Feb–Nov) is marked complete and recorded in `maintenanceLogs`.
+ * - `lastCompletedDate` matches the latest completed PPM in the log.
+ * - `nextDueDate` is advanced cleanly past the completed window with zero overdue tasks.
+ * - Genuine manual user sign-offs are preserved and repeated runs are 100% idempotent.
  */
 export function normalizeAssetPpmForCurrentMonth(
   asset: AssetItem,
   ctx: MonthWindowContext,
   performedByFallback: string = 'Estates Team'
-): { asset: AssetItem; changed: boolean } {
-  if (isAssetInactiveForPpm(asset) || !asset.ppmFrequency || asset.ppmFrequency === 'None') {
-    return { asset, changed: false };
+): { asset: AssetItem; changed: boolean; logsAdded: number } {
+  if (
+    asset.isVirtualParent ||
+    isAssetInactiveForPpm(asset) ||
+    !asset.ppmFrequency ||
+    asset.ppmFrequency === 'None'
+  ) {
+    return { asset, changed: false, logsAdded: 0 };
   }
+
+  const janWindow = getPpmJanuaryBackfillWindow(ctx);
+  const { backfillYear, backfillThroughMonth, cutoffExclusiveIso } = janWindow;
 
   const nextDue = extractIsoDatePart(asset.nextDueDate);
   const lastCompleted = extractIsoDatePart(asset.lastCompletedDate);
-  const existingLogs = Array.isArray(asset.maintenanceLogs) ? asset.maintenanceLogs : [];
+  const existingLogs = Array.isArray(asset.maintenanceLogs) ? [...asset.maintenanceLogs] : [];
 
-  const currentMonthLogs = existingLogs.filter((log) => isLogInMonth(log, ctx.currentMonthId));
-  const priorLogs = existingLogs.filter((log) => !isLogInMonth(log, ctx.currentMonthId));
-  const wasCompletedThisMonth =
-    currentMonthLogs.length > 0 ||
-    Boolean(lastCompleted && lastCompleted.startsWith(ctx.currentMonthId));
+  const { anchor_month: defaultAnchorMonth } = detectAssetGroupAndType(asset);
+  const anchorMonth = nextDue
+    ? Number(nextDue.slice(5, 7))
+    : lastCompleted
+    ? Number(lastCompleted.slice(5, 7))
+    : defaultAnchorMonth;
+  const anchorDay = nextDue
+    ? Number(nextDue.slice(8, 10))
+    : lastCompleted
+    ? Number(lastCompleted.slice(8, 10))
+    : 15;
 
   let changed = false;
-  let updatedLogs = existingLogs;
+  let logsAdded = 0;
+  let updatedLogs = [...existingLogs];
   let updatedLastCompleted = asset.lastCompletedDate;
   let updatedNextDue = asset.nextDueDate;
 
-  // Case A: Past-month PPM (< start of current month) -> complete all past cycles
-  if (nextDue && nextDue < ctx.monthStartIso) {
+  // 1. Backfill every scheduled PPM occurrence from January through backfillThroughMonth
+  const multiYearInterval = getMultiYearInterval(asset.ppmFrequency);
+  const shouldBackfillInYear =
+    multiYearInterval === 1 ||
+    Boolean(nextDue && nextDue < cutoffExclusiveIso) ||
+    Boolean(
+      nextDue &&
+        Math.abs(Number(nextDue.slice(0, 4)) - backfillYear) % multiYearInterval === 0
+    );
+
+  if (shouldBackfillInYear) {
+    const radiating = calculateRadiatingMonths(anchorMonth, asset.ppmFrequency);
+    for (const { month, isMajorAnnual } of radiating) {
+      if (month < 1 || month > backfillThroughMonth) continue;
+
+      const scheduledMonth = `${backfillYear}-${String(month).padStart(2, '0')}`;
+      if (updatedLogs.some((log) => isLogInMonth(log, scheduledMonth))) {
+        continue;
+      }
+
+      const lastDayOfMonth = new Date(backfillYear, month, 0).getDate();
+      const clampedDay = Math.min(Math.max(1, anchorDay), lastDayOfMonth);
+      const rawScheduledIso = `${scheduledMonth}-${String(clampedDay).padStart(2, '0')}`;
+      const completedDate = rawScheduledIso > ctx.todayIso ? ctx.todayIso : rawScheduledIso;
+
+      updatedLogs.push(
+        buildScheduledPpmLogEntry({
+          asset,
+          completedDate,
+          scheduledMonth,
+          isMajorAnnual,
+          performedByFallback,
+        })
+      );
+      logsAdded += 1;
+      changed = true;
+    }
+  }
+
+  // 2. Ensure an existing valid lastCompletedDate (e.g. prior-year Annual or 5-Year EICR) is also logged
+  if (lastCompleted && lastCompleted <= ctx.todayIso) {
+    const lastCompletedMonth = lastCompleted.slice(0, 7);
+    if (!updatedLogs.some((log) => isLogInMonth(log, lastCompletedMonth))) {
+      updatedLogs.push(
+        buildScheduledPpmLogEntry({
+          asset,
+          completedDate: lastCompleted,
+          scheduledMonth: lastCompletedMonth,
+          isMajorAnnual: true,
+          performedByFallback,
+        })
+      );
+      logsAdded += 1;
+      changed = true;
+    }
+  }
+
+  // 3. Advance nextDueDate cleanly past cutoffExclusiveIso so zero PPMs remain overdue
+  if (nextDue && nextDue < cutoffExclusiveIso) {
     let cursor = nextDue;
-    let lastPastDue = nextDue;
     let steps = 0;
 
-    while (cursor < ctx.monthStartIso && steps < 240) {
-      lastPastDue = cursor;
+    while (cursor < cutoffExclusiveIso && steps < 240) {
       const advanced = calculateNextDueDateFromFrequency(
         cursor,
         asset.ppmFrequency,
@@ -150,7 +325,7 @@ export function normalizeAssetPpmForCurrentMonth(
         'fixed_schedule'
       );
       if (!advanced || !isValidIsoDate(advanced) || advanced <= cursor) {
-        cursor = ctx.todayIso;
+        cursor = cutoffExclusiveIso > ctx.todayIso ? cutoffExclusiveIso : ctx.todayIso;
         break;
       }
       cursor = advanced;
@@ -158,75 +333,91 @@ export function normalizeAssetPpmForCurrentMonth(
     }
 
     let resolvedNextDue = cursor;
-    if (resolvedNextDue >= ctx.monthStartIso && resolvedNextDue <= ctx.monthEndIso) {
+    if (
+      cutoffExclusiveIso === ctx.monthStartIso &&
+      resolvedNextDue >= ctx.monthStartIso &&
+      resolvedNextDue <= ctx.monthEndIso
+    ) {
       resolvedNextDue = clampToCurrentMonthOngoingDate(resolvedNextDue, ctx);
     }
 
-    const completedMonthId = lastPastDue.slice(0, 7);
-    const hasLogForPastMonth = priorLogs.some((log) => isLogInMonth(log, completedMonthId));
-
-    let nextLogs = [...priorLogs];
-    if (!hasLogForPastMonth) {
-      const logId = sanitizeDocId(`LOG-SYNC-${asset.id.slice(0, 24)}-${completedMonthId}`);
-      const completionEntry: MaintenanceLogEntry = {
-        id: logId,
-        completedDate: lastPastDue,
-        scheduledMonth: completedMonthId,
-        notes: `Planned preventative maintenance (${asset.ppmFrequency}) completed prior to ${ctx.currentMonthId}.`,
-        performedBy: (asset.assignedTo || performedByFallback).trim().slice(0, 120) || 'Estates Team',
-        conditionFound: 'Satisfactory',
-        createdAt: ctx.nowIso,
-      };
-      nextLogs = [completionEntry, ...nextLogs].slice(0, MAX_MAINTENANCE_LOGS_PER_ASSET);
+    if (resolvedNextDue !== nextDue) {
+      updatedNextDue = resolvedNextDue;
+      changed = true;
     }
-
-    updatedLogs = nextLogs;
-    updatedLastCompleted =
-      !lastCompleted || lastCompleted < lastPastDue || lastCompleted.startsWith(ctx.currentMonthId)
-        ? lastPastDue
-        : lastCompleted;
-    updatedNextDue = resolvedNextDue;
-    changed = true;
-  } else if (nextDue && nextDue >= ctx.monthStartIso && nextDue <= ctx.monthEndIso) {
-    // Case B: Due in the current month -> keep ongoing (not completed, not overdue)
+  } else if (
+    nextDue &&
+    cutoffExclusiveIso === ctx.monthStartIso &&
+    nextDue >= ctx.monthStartIso &&
+    nextDue <= ctx.monthEndIso
+  ) {
     const ongoingDue = clampToCurrentMonthOngoingDate(nextDue, ctx);
     if (ongoingDue !== nextDue) {
       updatedNextDue = ongoingDue;
       changed = true;
     }
-
-    if (wasCompletedThisMonth) {
-      updatedLogs = priorLogs;
-      const latestPrior = priorLogs
-        .map((l) => extractIsoDatePart(l.completedDate))
-        .filter((d): d is string => Boolean(d && d < ctx.monthStartIso))
-        .sort()
-        .pop();
-      updatedLastCompleted = latestPrior || ctx.prevMonthEndIso;
-      changed = true;
+  } else if (!nextDue) {
+    const seedDate = lastCompleted || `${backfillYear}-${String(Math.max(1, Math.min(12, anchorMonth))).padStart(2, '0')}-${String(Math.min(28, Math.max(1, anchorDay))).padStart(2, '0')}`;
+    let cursor = seedDate;
+    let steps = 0;
+    while (cursor < cutoffExclusiveIso && steps < 240) {
+      const advanced = calculateNextDueDateFromFrequency(
+        cursor,
+        asset.ppmFrequency,
+        cursor,
+        'fixed_schedule'
+      );
+      if (!advanced || !isValidIsoDate(advanced) || advanced <= cursor) {
+        cursor = cutoffExclusiveIso > ctx.todayIso ? cutoffExclusiveIso : ctx.todayIso;
+        break;
+      }
+      cursor = advanced;
+      steps += 1;
     }
-  } else if (nextDue && nextDue > ctx.monthEndIso) {
-    // Case C: Future due date — if it was prematurely completed THIS month, restore it as ongoing this month
-    if (wasCompletedThisMonth) {
-      const completedDateThisMonth =
-        extractIsoDatePart(currentMonthLogs[0]?.completedDate) ||
-        (lastCompleted && lastCompleted.startsWith(ctx.currentMonthId) ? lastCompleted : null) ||
-        ctx.todayIso;
+    updatedNextDue =
+      cutoffExclusiveIso === ctx.monthStartIso &&
+      cursor >= ctx.monthStartIso &&
+      cursor <= ctx.monthEndIso
+        ? clampToCurrentMonthOngoingDate(cursor, ctx)
+        : cursor;
+    changed = true;
+  }
 
-      updatedLogs = priorLogs;
-      const latestPrior = priorLogs
-        .map((l) => extractIsoDatePart(l.completedDate))
-        .filter((d): d is string => Boolean(d && d < ctx.monthStartIso))
-        .sort()
-        .pop();
-      updatedLastCompleted = latestPrior || ctx.prevMonthEndIso;
-      updatedNextDue = clampToCurrentMonthOngoingDate(completedDateThisMonth, ctx);
-      changed = true;
+  // 4. Deduplicate & sort Maintenance History reverse-chronologically (newest first)
+  if (logsAdded > 0) {
+    const byId = new Map<string, MaintenanceLogEntry>();
+    for (const log of updatedLogs) {
+      if (!byId.has(log.id)) {
+        byId.set(log.id, log);
+      }
     }
+    updatedLogs = Array.from(byId.values())
+      .sort((a, b) => {
+        const dateA = extractIsoDatePart(a.completedDate) || '';
+        const dateB = extractIsoDatePart(b.completedDate) || '';
+        if (dateB !== dateA) return dateB.localeCompare(dateA);
+        return (b.id || '').localeCompare(a.id || '');
+      })
+      .slice(0, MAX_MAINTENANCE_LOGS_PER_ASSET);
+  }
+
+  // 5. Align lastCompletedDate with the most recent valid completed PPM log
+  const newestLoggedDate = updatedLogs
+    .map((l) => extractIsoDatePart(l.completedDate))
+    .filter((d): d is string => Boolean(d && d <= ctx.todayIso))
+    .sort()
+    .pop();
+
+  if (
+    newestLoggedDate &&
+    (!lastCompleted || newestLoggedDate > lastCompleted || lastCompleted > ctx.todayIso)
+  ) {
+    updatedLastCompleted = newestLoggedDate;
+    changed = true;
   }
 
   if (!changed) {
-    return { asset, changed: false };
+    return { asset, changed: false, logsAdded: 0 };
   }
 
   return {
@@ -238,6 +429,7 @@ export function normalizeAssetPpmForCurrentMonth(
       updatedAt: ctx.nowIso,
     },
     changed: true,
+    logsAdded,
   };
 }
 
@@ -245,10 +437,11 @@ export function normalizeAssetsPpmList(
   assets: AssetItem[],
   referenceDate: Date = new Date(),
   performedByFallback: string = 'Estates Team'
-): { assets: AssetItem[]; changedAssets: AssetItem[] } {
+): { assets: AssetItem[]; changedAssets: AssetItem[]; totalLogsAdded: number } {
   const ctx = getMonthWindowContext(referenceDate);
   const nextAssets: AssetItem[] = [];
   const changedAssets: AssetItem[] = [];
+  let totalLogsAdded = 0;
 
   for (const asset of assets) {
     const res = normalizeAssetPpmForCurrentMonth(asset, ctx, performedByFallback);
@@ -256,9 +449,10 @@ export function normalizeAssetsPpmList(
     if (res.changed) {
       changedAssets.push(res.asset);
     }
+    totalLogsAdded += res.logsAdded;
   }
 
-  return { assets: nextAssets, changedAssets };
+  return { assets: nextAssets, changedAssets, totalLogsAdded };
 }
 
 /**

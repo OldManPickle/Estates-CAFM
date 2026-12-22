@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { AssetItem, SFG20Tier, BSRIARisk, ContractorSupplier, CalloutRecord, MaintenanceLogEntry } from '../types';
+import type { ReactiveBreakdownJob } from '../types/reactiveJob';
 import { toNaturalLanguageSystem } from '../utils/assetSystems';
 import {
   getSFG20Meaning,
@@ -11,6 +12,12 @@ import { generateQrDataUrl, getAssetScanUrl } from '../utils/qrCodeGenerator';
 import { findMatchingContractor } from '../utils/storage';
 import { getCalloutsForAsset } from '../utils/calloutAssetLink';
 import { isInHouseCallout } from '../utils/calloutStorage';
+import {
+  buildSingleAssetAuditSummary,
+  formatWorkDuration,
+  getReactiveJobsForAsset,
+} from '../utils/maintenanceAuditTrail';
+import { AssetBreakdownAuditCard } from './shared/AssetBreakdownAuditCard';
 import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import {
   X,
@@ -44,11 +51,12 @@ import {
   Package,
 } from 'lucide-react';
 
-type PassportTab = 'overview' | 'ppm' | 'compliance' | 'ownership' | 'logs';
-type HistoryFilter = 'all' | 'callouts' | 'ppm';
+export type PassportTab = 'overview' | 'ppm' | 'compliance' | 'ownership' | 'logs';
+type HistoryFilter = 'all' | 'callouts' | 'reactives' | 'ppm';
 
 type UnifiedAuditEntry =
   | { kind: 'callout'; sortTime: number; callout: CalloutRecord }
+  | { kind: 'reactive'; sortTime: number; job: ReactiveBreakdownJob }
   | { kind: 'ppm'; sortTime: number; log: MaintenanceLogEntry; index: number };
 
 interface AssetPassportModalProps {
@@ -57,11 +65,15 @@ interface AssetPassportModalProps {
   onClose: () => void;
   onOpenEdit?: (asset: AssetItem) => void;
   onOpenFullEditor?: (asset: AssetItem) => void;
-  onOpenMaintenanceLog?: (asset: AssetItem, callout?: CalloutRecord) => void;
+  onOpenMaintenanceLog?: (asset: AssetItem, callout?: CalloutRecord, reactiveJobId?: string | null) => void;
   onOpenStickerPrint?: (asset: AssetItem) => void;
   contractors?: ContractorSupplier[];
   onOpenContractorPassport?: (contractor: ContractorSupplier) => void;
   callouts?: CalloutRecord[];
+  reactiveJobs?: ReactiveBreakdownJob[];
+  initialTab?: PassportTab;
+  highlightedCalloutId?: string | null;
+  highlightedReactiveJobId?: string | null;
   onOpenCalloutModal?: (callout: CalloutRecord) => void;
   onLogNewCallout?: (asset: AssetItem) => void;
   onCompletePpm?: (asset: AssetItem) => void;
@@ -119,6 +131,10 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
   contractors = [],
   onOpenContractorPassport,
   callouts = [],
+  reactiveJobs = [],
+  initialTab = 'overview',
+  highlightedCalloutId = null,
+  highlightedReactiveJobId = null,
   onOpenCalloutModal,
   onLogNewCallout,
   onCompletePpm,
@@ -127,30 +143,70 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
   const [isMaximized, setIsMaximized] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<PassportTab>('overview');
+  const [activeTab, setActiveTab] = useState<PassportTab>(initialTab);
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>('all');
+  const highlightedEntryRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (asset) {
-      setActiveTab('overview');
+      setActiveTab(initialTab || 'overview');
       setHistoryFilter('all');
       const scanUrl = getAssetScanUrl(asset.id);
       generateQrDataUrl(scanUrl, 260).then(setQrDataUrl);
     }
-  }, [asset]);
+  }, [asset, initialTab]);
+
+  useEffect(() => {
+    if (
+      isOpen &&
+      activeTab === 'logs' &&
+      (highlightedCalloutId || highlightedReactiveJobId) &&
+      highlightedEntryRef.current
+    ) {
+      const timer = setTimeout(() => {
+        highlightedEntryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen, activeTab, highlightedCalloutId, highlightedReactiveJobId]);
 
   const linkedCallouts = useMemo(
     () => (asset ? getCalloutsForAsset(asset, callouts) : []),
     [asset, callouts]
   );
 
+  const linkedReactiveJobs = useMemo(
+    () => (asset ? getReactiveJobsForAsset(asset, reactiveJobs, callouts) : []),
+    [asset, reactiveJobs, callouts]
+  );
+
+  const assetAuditSummary = useMemo(
+    () =>
+      asset
+        ? buildSingleAssetAuditSummary({
+            asset,
+            callouts,
+            reactiveJobs,
+            timeWindow: 'all',
+          })
+        : null,
+    [asset, callouts, reactiveJobs]
+  );
+
   const maintenanceLogs = asset?.maintenanceLogs || [];
-  const totalAuditCount = linkedCallouts.length + maintenanceLogs.length;
+  const totalAuditCount = linkedCallouts.length + linkedReactiveJobs.length + maintenanceLogs.length;
 
   const openCalloutsCount = useMemo(
     () => linkedCallouts.filter((c) => c.status === 'active' || c.status === 'ongoing').length,
     [linkedCallouts]
   );
+
+  const openReactivesCount = useMemo(
+    () => linkedReactiveJobs.filter((j) => j.status !== 'completed').length,
+    [linkedReactiveJobs]
+  );
+
+  const openFaultsCount = openCalloutsCount + openReactivesCount;
 
   const unifiedAuditTimeline = useMemo<UnifiedAuditEntry[]>(() => {
     const entries: UnifiedAuditEntry[] = [];
@@ -162,6 +218,17 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
           kind: 'callout',
           sortTime: Number.isNaN(ts) ? 0 : ts,
           callout,
+        });
+      });
+    }
+
+    if (historyFilter === 'all' || historyFilter === 'reactives') {
+      linkedReactiveJobs.forEach((job) => {
+        const ts = new Date(job.createdAt || job.updatedAt || 0).getTime();
+        entries.push({
+          kind: 'reactive',
+          sortTime: Number.isNaN(ts) ? 0 : ts,
+          job,
         });
       });
     }
@@ -179,7 +246,7 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
     }
 
     return entries.sort((a, b) => b.sortTime - a.sortTime);
-  }, [linkedCallouts, maintenanceLogs, historyFilter]);
+  }, [linkedCallouts, linkedReactiveJobs, maintenanceLogs, historyFilter]);
 
   if (!isOpen || !asset) return null;
 
@@ -206,6 +273,7 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
 
   const activeCallout = linkedCallouts.find((c) => c.status === 'active');
   const ongoingCallout = linkedCallouts.find((c) => c.status === 'ongoing');
+  const openReactiveJob = linkedReactiveJobs.find((j) => j.status !== 'completed');
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(scanUrl);
@@ -250,16 +318,16 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
     },
     {
       id: 'logs',
-      label: 'History & Logs',
+      label: 'Breakdowns & Audit',
       icon: <History className="w-3.5 h-3.5 shrink-0" />,
       badge: totalAuditCount > 0 ? totalAuditCount : undefined,
-      alertDot: openCalloutsCount > 0,
+      alertDot: openFaultsCount > 0,
     },
   ];
 
   // Shared section renderers (used in focused tabs and seamlessly included in print view)
   const renderAlertBanners = () => {
-    if (!isOverdue && !activeCallout && !ongoingCallout) return null;
+    if (!isOverdue && !activeCallout && !ongoingCallout && !openReactiveJob) return null;
 
     return (
       <div className="space-y-3">
@@ -369,6 +437,51 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
                 View Defect
               </button>
             )}
+          </div>
+        )}
+
+        {openReactiveJob && (
+          <div className="passport-print-section flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3.5 py-3 rounded-xl bg-orange-50/80 dark:bg-orange-950/35 border border-orange-200 dark:border-orange-800/80 text-xs text-orange-950 dark:text-orange-100">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Wrench className="w-4 h-4 text-orange-600 dark:text-orange-400 shrink-0 mt-0.5" />
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-semibold text-orange-900 dark:text-orange-100">
+                    Open In-House Breakdown
+                  </span>
+                  <span className="text-orange-300 dark:text-orange-700">·</span>
+                  <span className="font-mono font-semibold text-orange-800 dark:text-orange-200">
+                    {openReactiveJob.referenceNumber}
+                  </span>
+                  <span className="text-orange-300 dark:text-orange-700">·</span>
+                  <span className="font-medium text-orange-800 dark:text-orange-300">
+                    {openReactiveJob.urgency}
+                  </span>
+                </div>
+                <p className="text-orange-900 dark:text-orange-100 leading-relaxed">
+                  {openReactiveJob.description}
+                </p>
+                <p className="text-[11px] text-orange-800/90 dark:text-orange-300">
+                  Assigned:{' '}
+                  <strong className="font-semibold">
+                    {openReactiveJob.assignedEngineerName || 'In-House Estates Queue'}
+                  </strong>
+                  {' · '}
+                  {openReactiveJob.isPaused
+                    ? `Paused (${openReactiveJob.pauseReason || 'Hold'})`
+                    : openReactiveJob.status === 'ongoing'
+                    ? 'In Progress'
+                    : 'Reported'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('logs')}
+              className="no-print px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-lg text-xs font-semibold shrink-0 transition-colors cursor-pointer self-start sm:self-center whitespace-nowrap"
+            >
+              View Audit
+            </button>
           </div>
         )}
       </div>
@@ -919,22 +1032,36 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
 
   const renderLogsSection = () => (
     <div className="passport-print-section space-y-4">
+      {assetAuditSummary && (
+        <AssetBreakdownAuditCard
+          summary={assetAuditSummary}
+          onLogNewCallout={
+            onLogNewCallout
+              ? () => {
+                  onClose();
+                  onLogNewCallout(asset);
+                }
+              : undefined
+          }
+        />
+      )}
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div>
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
             <ClipboardList className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-            <span>Audit Trail</span>
+            <span>Breakdown &amp; Callout Audit Trail</span>
             <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
               ({unifiedAuditTimeline.length})
             </span>
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Unified chronological log of reactive callouts and completed PPM service records.
+            Chronological log of contractor callouts, in-house reactive breakdowns, and completed PPM records.
           </p>
         </div>
 
         <div className="no-print flex items-center gap-2 flex-wrap">
-          <div className="inline-flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-slate-200 dark:border-slate-700">
+          <div className="inline-flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-slate-200 dark:border-slate-700 flex-wrap">
             <button
               type="button"
               onClick={() => setHistoryFilter('all')}
@@ -960,6 +1087,18 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => setHistoryFilter('reactives')}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                historyFilter === 'reactives'
+                  ? 'bg-white dark:bg-slate-900 text-orange-700 dark:text-orange-300 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Wrench className="w-3 h-3" />
+              <span>In-House ({linkedReactiveJobs.length})</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setHistoryFilter('ppm')}
               className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                 historyFilter === 'ppm'
@@ -976,7 +1115,7 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
               type="button"
               onClick={() => {
                 onClose();
-                onOpenMaintenanceLog(asset);
+                onOpenMaintenanceLog(asset, undefined, highlightedReactiveJobId);
               }}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
@@ -992,15 +1131,17 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
           <History className="w-7 h-7 text-slate-300 dark:text-slate-600 mx-auto" />
           <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
             {historyFilter === 'callouts'
-              ? 'No reactive callouts logged for this asset'
+              ? 'No contractor callouts logged for this asset'
+              : historyFilter === 'reactives'
+              ? 'No in-house reactive breakdowns logged for this asset'
               : historyFilter === 'ppm'
               ? 'No PPM or service logs recorded yet'
-              : 'No maintenance logs or callouts recorded yet'}
+              : 'No breakdowns, callouts, or maintenance logs recorded yet'}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-            {historyFilter === 'callouts'
-              ? 'Reactive faults and contractor callouts raised against this asset appear here automatically.'
-              : 'Completed PPM visits, statutory certificates, and reactive callouts will appear in this audit trail.'}
+            {historyFilter === 'callouts' || historyFilter === 'reactives'
+              ? 'Reactive breakdowns and contractor callouts raised against this asset appear here automatically.'
+              : 'Completed PPM visits, statutory certificates, in-house breakdowns, and contractor callouts will appear in this audit trail.'}
           </p>
         </div>
       ) : (
@@ -1008,12 +1149,24 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
           {unifiedAuditTimeline.map((entry) => {
             if (entry.kind === 'callout') {
               const callout = entry.callout;
+              const isHighlighted = Boolean(
+                highlightedCalloutId && highlightedCalloutId === callout.id
+              );
               const calloutDate = new Date(callout.calloutDateTime);
 
               return (
                 <div
                   key={`passport-callout-${callout.id}`}
-                  className="rounded-xl p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-3"
+                  ref={isHighlighted ? highlightedEntryRef : undefined}
+                  className={`rounded-xl p-4 space-y-3 border transition-colors ${
+                    isHighlighted
+                      ? 'bg-orange-50/50 dark:bg-orange-950/20 border-orange-400 dark:border-orange-500 ring-2 ring-orange-500/20'
+                      : callout.status === 'active'
+                      ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 border-l-4 border-l-rose-500'
+                      : callout.status === 'ongoing'
+                      ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 border-l-4 border-l-amber-500'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
+                  }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
                     <div className="flex items-center gap-x-2 gap-y-1 flex-wrap text-xs">
@@ -1043,6 +1196,14 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
                       </span>
                       <span className="text-slate-300 dark:text-slate-700">·</span>
                       <span className="text-slate-600 dark:text-slate-400">{callout.priority}</span>
+                      {isHighlighted && (
+                        <>
+                          <span className="text-slate-300 dark:text-slate-700">·</span>
+                          <span className="font-semibold text-orange-700 dark:text-orange-400">
+                            Selected Breakdown
+                          </span>
+                        </>
+                      )}
                     </div>
 
                     <div className="no-print flex items-center gap-1.5">
@@ -1156,6 +1317,156 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
                             <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
                               {callout.unresolvedReason || 'Return visit required.'}
                               {callout.partsRequired ? ` · Parts: ${callout.partsRequired}` : ''}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            }
+
+            if (entry.kind === 'reactive') {
+              const job = entry.job;
+              const isHighlighted = Boolean(
+                highlightedReactiveJobId && highlightedReactiveJobId === job.id
+              );
+              const createdDate = new Date(job.createdAt || job.updatedAt);
+              const latestNote = job.notes && job.notes.length > 0 ? job.notes[job.notes.length - 1] : null;
+
+              return (
+                <div
+                  key={`passport-reactive-${job.id}`}
+                  ref={isHighlighted ? highlightedEntryRef : undefined}
+                  className={`rounded-xl p-4 space-y-3 border transition-colors ${
+                    isHighlighted
+                      ? 'bg-orange-50/50 dark:bg-orange-950/20 border-orange-400 dark:border-orange-500 ring-2 ring-orange-500/20'
+                      : job.status !== 'completed'
+                      ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 border-l-4 border-l-orange-500'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center gap-x-2 gap-y-1 flex-wrap text-xs">
+                      <span className="inline-flex items-center gap-1 font-semibold text-orange-700 dark:text-orange-400">
+                        <Wrench className="w-3.5 h-3.5" />
+                        <span>In-House Breakdown</span>
+                      </span>
+                      <span className="text-slate-300 dark:text-slate-700">·</span>
+                      <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                        {job.referenceNumber}
+                      </span>
+                      <span className="text-slate-300 dark:text-slate-700">·</span>
+                      <span
+                        className={`font-semibold ${
+                          job.status === 'completed'
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : job.isPaused
+                            ? 'text-amber-700 dark:text-amber-400'
+                            : job.status === 'ongoing'
+                            ? 'text-blue-700 dark:text-blue-400'
+                            : 'text-rose-700 dark:text-rose-400'
+                        }`}
+                      >
+                        {job.status === 'completed'
+                          ? 'Completed'
+                          : job.isPaused
+                          ? `Paused (${job.pauseReason || 'Hold'})`
+                          : job.status === 'ongoing'
+                          ? 'In Progress'
+                          : 'Reported'}
+                      </span>
+                      <span className="text-slate-300 dark:text-slate-700">·</span>
+                      <span className="text-slate-600 dark:text-slate-400">{job.urgency}</span>
+                      {isHighlighted && (
+                        <>
+                          <span className="text-slate-300 dark:text-slate-700">·</span>
+                          <span className="font-semibold text-orange-700 dark:text-orange-400">
+                            Selected Breakdown
+                          </span>
+                        </>
+                      )}
+                    </div>
+
+                    {onOpenMaintenanceLog && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenMaintenanceLog(asset, undefined, job.id);
+                        }}
+                        className="no-print px-2.5 py-1 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded-md inline-flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        <History className="w-3.5 h-3.5" />
+                        <span>In Editor</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                          {createdDate.toLocaleDateString('en-GB', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                          })}{' '}
+                          {createdDate.toLocaleTimeString('en-GB', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span>
+                          Engineer:{' '}
+                          <strong className="font-medium text-slate-800 dark:text-slate-200">
+                            {job.assignedEngineerName || 'Unassigned (In-House Queue)'}
+                          </strong>
+                        </span>
+                      </span>
+                      {job.accumulatedWorkSeconds > 0 && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                            {formatWorkDuration(job.accumulatedWorkSeconds)}
+                          </span>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed bg-slate-50 dark:bg-slate-800/60 px-3 py-2.5 rounded-lg border border-slate-200/70 dark:border-slate-700/70">
+                      <span className="font-semibold text-orange-700 dark:text-orange-400 mr-1.5">
+                        Breakdown reported:
+                      </span>
+                      {job.description}
+                    </div>
+
+                    {(job.completionSummary || latestNote || job.isPaused) && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                        {job.status === 'completed' && job.completionSummary && (
+                          <div className="p-3 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200/80 dark:border-emerald-800/70 space-y-1">
+                            <div className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                              <span>Completion Summary</span>
+                            </div>
+                            <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
+                              {job.completionSummary}
+                            </p>
+                          </div>
+                        )}
+                        {latestNote && (
+                          <div className="p-3 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/70 space-y-1">
+                            <div className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                              <ClipboardList className="w-3.5 h-3.5 shrink-0 text-slate-500" />
+                              <span>Latest Engineer Note ({latestNote.authorName})</span>
+                            </div>
+                            <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
+                              {latestNote.text}
                             </p>
                           </div>
                         )}

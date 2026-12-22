@@ -76,6 +76,7 @@ interface NewCalloutModalProps {
   initialDescription?: string;
   initialSite?: string;
   initialLocation?: string;
+  initialPriority?: CalloutPriority;
   sites?: string[];
   tenantId?: string;
   tenantSlug?: string;
@@ -99,6 +100,7 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
   initialDescription = '',
   initialSite = '',
   initialLocation = '',
+  initialPriority = 'Urgent',
   sites = [],
   tenantId,
   tenantSlug = 'estates-portal',
@@ -154,7 +156,7 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
   const [calloutDateTime, setCalloutDateTime] = useState(() =>
     new Date().toISOString().slice(0, 16)
   );
-  const [priority, setPriority] = useState<CalloutPriority>('Urgent');
+  const [priority, setPriority] = useState<CalloutPriority>(initialPriority);
 
   // Asset & Site/Location
   const [selectedAssetId, setSelectedAssetId] = useState<string>(preselectedAssetId || '');
@@ -400,7 +402,7 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
       onClose={onClose}
     >
       {/* Header */}
-      <div className="bg-slate-900 text-white px-5 py-4 flex items-center justify-between border-b border-slate-800 shrink-0">
+      <header className="bg-slate-900 dark:bg-slate-950 text-white px-5 py-4 flex items-center justify-between border-b border-slate-800 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
           <div
             className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border ${
@@ -439,7 +441,7 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
         >
           <X className="w-5 h-5" />
         </button>
-      </div>
+      </header>
 
       {/* Form Body */}
       <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">

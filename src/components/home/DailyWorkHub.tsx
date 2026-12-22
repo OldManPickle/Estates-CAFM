@@ -63,6 +63,10 @@ export interface DailyWorkHubProps {
   onOpenEditPersonalJob?: (job: PersonalJob) => void;
   onCompletePpmAsset: (asset: AssetItem) => void;
   onOpenAssetPassport: (asset: AssetItem) => void;
+  onOpenAssetBreakdownAudit?: (
+    asset: AssetItem,
+    options?: { calloutId?: string | null; reactiveJobId?: string | null }
+  ) => void;
   onOpenCalloutDetail: (callout: CalloutRecord) => void;
   onOpenUpdateCallout?: (callout: CalloutRecord) => void;
   onQuickSaveCallout?: (callout: CalloutRecord) => void;
@@ -163,6 +167,7 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
   onOpenEditPersonalJob,
   onCompletePpmAsset,
   onOpenAssetPassport,
+  onOpenAssetBreakdownAudit,
   onOpenCalloutDetail,
   onOpenUpdateCallout,
   onQuickSaveCallout,
@@ -1212,9 +1217,15 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
                       {activeItem.asset && (
                         <button
                           type="button"
-                          onClick={() => onOpenAssetPassport(activeItem.asset!)}
+                          onClick={() =>
+                            onOpenAssetBreakdownAudit
+                              ? onOpenAssetBreakdownAudit(activeItem.asset!, {
+                                  calloutId: activeItem.callout?.id ?? null,
+                                })
+                              : onOpenAssetPassport(activeItem.asset!)
+                          }
                           className="h-10 inline-flex items-center gap-1.5 px-3.5 rounded-lg text-xs font-semibold text-blue-800 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors cursor-pointer whitespace-nowrap"
-                          title={`Open Asset Card for ${activeItem.asset.assetCode}`}
+                          title={`Open Breakdown & Callout Audit for ${activeItem.asset.assetCode}`}
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                           <span className="font-mono">{activeItem.asset.assetCode}</span>
@@ -1257,9 +1268,15 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
                       {activeItem.asset && (
                         <button
                           type="button"
-                          onClick={() => onOpenAssetPassport(activeItem.asset!)}
+                          onClick={() =>
+                            onOpenAssetBreakdownAudit
+                              ? onOpenAssetBreakdownAudit(activeItem.asset!, {
+                                  reactiveJobId: activeItem.reactiveJob?.id ?? null,
+                                })
+                              : onOpenAssetPassport(activeItem.asset!)
+                          }
                           className="h-10 inline-flex items-center gap-1.5 px-3.5 rounded-lg text-xs font-semibold text-blue-800 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors cursor-pointer whitespace-nowrap"
-                          title={`Open Asset Card for ${activeItem.asset.assetCode}`}
+                          title={`Open Breakdown & Callout Audit for ${activeItem.asset.assetCode}`}
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                           <span className="font-mono">{activeItem.asset.assetCode}</span>
@@ -1270,7 +1287,7 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
                         onClick={() => onNavigateView('reactive')}
                         className="h-10 inline-flex items-center gap-1.5 px-3.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
                       >
-                        <span>Open in Reactive &amp; Callouts</span>
+                        <span>All Reactive &amp; Callouts</span>
                       </button>
                     </>
                   )}
@@ -1312,23 +1329,38 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
                   )}
                 </div>
 
-                {/* Quiet Escape Hatches to Full Views */}
+                {/* Direct Link to Asset Breakdown & Callout Audit (or full queue fallback) */}
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    if (activeItem.asset && onOpenAssetBreakdownAudit) {
+                      onOpenAssetBreakdownAudit(activeItem.asset, {
+                        calloutId: activeItem.callout?.id ?? null,
+                        reactiveJobId: activeItem.reactiveJob?.id ?? null,
+                      });
+                      return;
+                    }
+                    if (activeItem.kind === 'callout' && activeItem.callout) {
+                      onOpenCalloutDetail(activeItem.callout);
+                      return;
+                    }
                     onNavigateView(
                       activeItem.kind === 'ppm'
                         ? 'ppm-schedule'
                         : activeItem.kind === 'callout'
                         ? 'reactive'
                         : 'my-jobs'
-                    )
-                  }
+                    );
+                  }}
                   className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <ClipboardList className="w-3.5 h-3.5" />
                   <span>
-                    {activeItem.kind === 'ppm'
+                    {activeItem.asset && onOpenAssetBreakdownAudit
+                      ? 'Open Asset Breakdown'
+                      : activeItem.kind === 'callout' && activeItem.callout
+                      ? 'Open Breakdown Slip'
+                      : activeItem.kind === 'ppm'
                       ? 'Open PPM Schedule'
                       : activeItem.kind === 'callout'
                       ? 'Open Reactive & Callouts'

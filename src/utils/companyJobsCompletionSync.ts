@@ -61,6 +61,7 @@ import {
   classifyIsoDatePeriod,
   extractIsoDatePart,
   getMonthWindowContext,
+  getPpmJanuaryBackfillWindow,
   normalizeAssetPpmForCurrentMonth,
   normalizeAssetsPpmList,
   normalizeCalloutForCurrentMonth,
@@ -73,6 +74,7 @@ import {
   stripUndefinedFields,
   type DatePeriodBucket,
   type MonthWindowContext,
+  type PpmJanuaryWindow,
 } from './jobCompletionRules';
 
 export {
@@ -80,6 +82,7 @@ export {
   classifyIsoDatePeriod,
   extractIsoDatePart,
   getMonthWindowContext,
+  getPpmJanuaryBackfillWindow,
   normalizeAssetPpmForCurrentMonth,
   normalizeAssetsPpmList,
   normalizeCalloutForCurrentMonth,
@@ -91,9 +94,10 @@ export {
   normalizeReactiveJobsList,
   type DatePeriodBucket,
   type MonthWindowContext,
+  type PpmJanuaryWindow,
 };
 
-const STATUS_SYNC_STORAGE_PREFIX = 'estates_cafm_all_companies_status_sync_v1_';
+const STATUS_SYNC_STORAGE_PREFIX = 'estates_cafm_all_companies_status_sync_v2_jan_ppm_';
 const PUBLIC_REPORTS_STORAGE_BASE = 'estates_cafm_tenant_public_reports_v1';
 const BATCH_CHUNK_SIZE = 400;
 
@@ -257,6 +261,7 @@ export interface CompanyCompletionSyncSummary {
   companyId: string;
   companyName: string;
   assetsUpdated: number;
+  ppmLogsAdded: number;
   calloutsUpdated: number;
   reactiveJobsUpdated: number;
   publicReportsUpdated: number;
@@ -266,9 +271,11 @@ export interface CompanyCompletionSyncSummary {
 
 export interface AllCompaniesCompletionSyncResult {
   monthId: string;
+  ppmWindowLabel: string;
   companiesScanned: number;
   companiesUpdated: number;
   totalAssetsUpdated: number;
+  totalPpmLogsAdded: number;
   totalCalloutsUpdated: number;
   totalReactiveJobsUpdated: number;
   totalPublicReportsUpdated: number;
@@ -300,6 +307,7 @@ export async function syncAllCompaniesCompletionStatus(params: {
   } = params;
 
   const ctx = getMonthWindowContext(referenceDate);
+  const janWindow = getPpmJanuaryBackfillWindow(ctx);
   const actorName = (actorIdentity || currentUser.displayName || currentUser.email || 'Super Admin')
     .trim()
     .slice(0, 128);
@@ -339,6 +347,7 @@ export async function syncAllCompaniesCompletionStatus(params: {
   const updatedCompanyIds: string[] = [];
 
   let totalAssetsUpdated = 0;
+  let totalPpmLogsAdded = 0;
   let totalCalloutsUpdated = 0;
   let totalReactiveJobsUpdated = 0;
   let totalPublicReportsUpdated = 0;
@@ -449,7 +458,7 @@ export async function syncAllCompaniesCompletionStatus(params: {
       updatedCompanyIds.push(cid);
       const safeSuffix = cid.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20);
       const changeEntry: SessionChangeLogEntry = {
-        id: sanitizeDocId(`CHG-SYNC-${ctx.currentMonthId}-${safeSuffix}`),
+        id: sanitizeDocId(`CHG-SYNC-PPM-${ctx.currentMonthId}-${safeSuffix}`),
         timestamp: referenceDate.toLocaleString('en-GB', {
           day: '2-digit',
           month: 'short',
@@ -460,8 +469,8 @@ export async function syncAllCompaniesCompletionStatus(params: {
         isoTimestamp: ctx.nowIso,
         userName: actorName,
         action: 'batch_edit',
-        title: `Synced PPMs & Jobs Status (${ctx.currentMonthId})`,
-        details: `Marked prior PPMs & jobs complete and set ${ctx.currentMonthId} items to ongoing (future schedules unchanged): ${assetResult.changedAssets.length} PPM assets, ${calloutResult.changedCallouts.length} callouts, ${reactiveResult.changedJobs.length} reactive jobs, ${personalResult.changedJobs.length} personal jobs.`,
+        title: `Completed PPMs & Maintenance History (${janWindow.windowLabel})`,
+        details: `Marked all scheduled PPMs complete for ${janWindow.windowLabel} and recorded ${assetResult.totalLogsAdded} entries in Maintenance History & Completion Logs across ${assetResult.changedAssets.length} assets (plus ${calloutResult.changedCallouts.length} callouts, ${reactiveResult.changedJobs.length} reactive jobs, ${personalResult.changedJobs.length} personal jobs synced).`,
         count: totalForCompany,
         orgId: cid,
       };
@@ -474,6 +483,7 @@ export async function syncAllCompaniesCompletionStatus(params: {
     }
 
     totalAssetsUpdated += assetResult.changedAssets.length;
+    totalPpmLogsAdded += assetResult.totalLogsAdded;
     totalCalloutsUpdated += calloutResult.changedCallouts.length;
     totalReactiveJobsUpdated += reactiveResult.changedJobs.length;
     totalPublicReportsUpdated += changedReports.length;
@@ -483,6 +493,7 @@ export async function syncAllCompaniesCompletionStatus(params: {
       companyId: cid,
       companyName: company.name,
       assetsUpdated: assetResult.changedAssets.length,
+      ppmLogsAdded: assetResult.totalLogsAdded,
       calloutsUpdated: calloutResult.changedCallouts.length,
       reactiveJobsUpdated: reactiveResult.changedJobs.length,
       publicReportsUpdated: changedReports.length,
@@ -495,9 +506,11 @@ export async function syncAllCompaniesCompletionStatus(params: {
 
   return {
     monthId: ctx.currentMonthId,
+    ppmWindowLabel: janWindow.windowLabel,
     companiesScanned: targetCompanies.length,
     companiesUpdated: updatedCompanyIds.length,
     totalAssetsUpdated,
+    totalPpmLogsAdded,
     totalCalloutsUpdated,
     totalReactiveJobsUpdated,
     totalPublicReportsUpdated,

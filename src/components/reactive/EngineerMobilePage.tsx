@@ -748,7 +748,7 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
   if (!isEmbedded && !authUser) {
     return (
       <div className="min-h-dvh bg-slate-50 text-slate-900 flex flex-col justify-between antialiased">
-        <header className="bg-slate-900 text-white px-4 py-3.5 border-b border-slate-800">
+        <header className="bg-slate-900 dark:bg-slate-950 text-white px-4 py-3.5 border-b border-slate-800">
           <div className="max-w-md mx-auto flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-teal-600 flex items-center justify-center shrink-0">
@@ -1395,18 +1395,18 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
   // =========================================================================
   return (
     <div className="min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col antialiased pb-20 lg:pb-6">
-      {/* Compact Sticky Top Bar (h-13) */}
-      <header className="sticky top-0 z-30 h-13 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 flex items-center justify-between gap-2">
+      {/* Compact Sticky Top Bar */}
+      <header className="sticky top-0 z-30 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 px-4 py-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-teal-700 text-white flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-teal-600/20 border border-teal-500/40 text-teal-300 flex items-center justify-center shrink-0">
             <Wrench className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <div className="text-sm font-bold text-slate-950 dark:text-white leading-tight truncate">
-              {effectiveCompanyName}
+            <div className="text-[11px] font-mono text-teal-300 font-semibold leading-tight truncate">
+              ENGINEER WORKBENCH · {effectiveActorName}
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight truncate">
-              Engineer · {effectiveActorName}
+            <div className="text-sm font-bold text-white leading-tight truncate mt-0.5">
+              {effectiveCompanyName}
             </div>
           </div>
         </div>
@@ -1415,10 +1415,10 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
           <button
             type="button"
             onClick={handleExitToDesktop}
-            className="h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-100 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             title="Switch to full desktop CAFM"
           >
-            <Monitor className="w-3.5 h-3.5" />
+            <Monitor className="w-3.5 h-3.5 text-slate-300" />
             <span className="hidden sm:inline">Desktop CAFM</span>
           </button>
 
@@ -1426,7 +1426,7 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
             <button
               type="button"
               onClick={() => void logoutUser()}
-              className="h-9 w-9 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 flex items-center justify-center cursor-pointer"
+              className="h-9 w-9 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-rose-300 flex items-center justify-center cursor-pointer transition-colors"
               title="Sign Out"
               aria-label="Sign Out"
             >

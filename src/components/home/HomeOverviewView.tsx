@@ -96,6 +96,10 @@ interface HomeOverviewViewProps {
   onMovePersonalJobStage?: (jobId: string, nextStage: PersonalJobStage) => void;
   onOpenEditPersonalJob?: (job: PersonalJob) => void;
   onOpenAssetPassport: (asset: AssetItem) => void;
+  onOpenAssetBreakdownAudit?: (
+    asset: AssetItem,
+    options?: { calloutId?: string | null; reactiveJobId?: string | null }
+  ) => void;
   onCompletePpmAsset: (asset: AssetItem) => void;
   onOpenCalloutDetail: (callout: CalloutRecord) => void;
   onOpenUpdateCallout?: (callout: CalloutRecord) => void;
@@ -183,6 +187,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   onMovePersonalJobStage,
   onOpenEditPersonalJob,
   onOpenAssetPassport,
+  onOpenAssetBreakdownAudit,
   onCompletePpmAsset,
   onOpenCalloutDetail,
   onOpenUpdateCallout,
@@ -911,6 +916,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
           onOpenEditPersonalJob={onOpenEditPersonalJob}
           onCompletePpmAsset={onCompletePpmAsset}
           onOpenAssetPassport={onOpenAssetPassport}
+          onOpenAssetBreakdownAudit={onOpenAssetBreakdownAudit}
           onOpenCalloutDetail={onOpenCalloutDetail}
           onOpenUpdateCallout={onOpenUpdateCallout}
           onQuickSaveCallout={onQuickSaveCallout}

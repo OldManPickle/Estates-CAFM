@@ -196,7 +196,7 @@ export interface SlideOverHeaderProps {
 
 const HEADER_TONE_CLASSES: Record<NonNullable<SlideOverHeaderProps['tone']>, string> = {
   subtle:
-    'bg-slate-50/70 dark:bg-slate-950/60 text-slate-900 dark:text-white border-b border-slate-200 dark:border-slate-800',
+    'bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800',
   solid:
     'bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800',
   danger:
@@ -221,11 +221,10 @@ export const SlideOverHeader: React.FC<SlideOverHeaderProps> = ({
   tone = 'solid',
   className = '',
 }) => {
-  const isDarkSurface = tone === 'solid' || tone === 'danger';
+  const isDarkSurface = true;
 
-  const controlButtonClass = isDarkSurface
-    ? 'p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50'
-    : 'p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50';
+  const controlButtonClass =
+    'p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50';
 
   return (
     <header

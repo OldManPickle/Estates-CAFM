@@ -282,30 +282,33 @@ export const FileUploadModal: React.FC<FileUploadModalProps> = ({
       onClose={handleClose}
     >
         {/* Header */}
-        <div className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-4 shrink-0">
+        <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="p-2 rounded-lg bg-blue-600/20 border border-blue-500/30 text-blue-300 shrink-0">
-              <UploadCloud className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-lg bg-blue-600/20 border border-blue-500/40 text-blue-300 flex items-center justify-center shrink-0">
+              <UploadCloud className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-bold tracking-tight truncate">
+              <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
+                <span className="text-blue-300 font-semibold">ASSET REGISTER IMPORT</span>
+                <span className="text-slate-600">·</span>
+                <span className="truncate">{activeCompanyName}</span>
+              </div>
+              <h2 className="text-base font-bold text-white tracking-tight leading-snug truncate">
                 CAFM Asset Register Import Wizard
               </h2>
-              <p className="text-xs text-slate-400 truncate mt-0.5">
-                {activeCompanyName} · Column mapping · Smart merge by Asset Code · Row validation
-              </p>
             </div>
           </div>
 
           <button
             type="button"
             onClick={handleClose}
-            className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+            className="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
             aria-label="Close import wizard"
+            title="Close"
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
+        </header>
 
         {/* Step Indicator Bar */}
         <div className="px-5 py-2.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 overflow-x-auto shrink-0">

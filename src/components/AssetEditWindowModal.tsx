@@ -9,6 +9,7 @@ import {
   ContractorSupplier,
   CalloutRecord,
 } from '../types';
+import type { ReactiveBreakdownJob } from '../types/reactiveJob';
 import {
   STANDARD_ASSET_SYSTEMS,
   toNaturalLanguageSystem,
@@ -25,6 +26,12 @@ import { ConfirmationDialog } from './ConfirmationDialog';
 import { findMatchingContractor, doesAssetMatchContractor } from '../utils/storage';
 import { getCalloutsForAsset } from '../utils/calloutAssetLink';
 import { isInHouseCallout } from '../utils/calloutStorage';
+import {
+  buildSingleAssetAuditSummary,
+  formatWorkDuration,
+  getReactiveJobsForAsset,
+} from '../utils/maintenanceAuditTrail';
+import { AssetBreakdownAuditCard } from './shared/AssetBreakdownAuditCard';
 import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import {
   X,
@@ -75,8 +82,10 @@ interface AssetEditWindowModalProps {
   contractors?: ContractorSupplier[];
   existingAssets?: AssetItem[];
   callouts?: CalloutRecord[];
+  reactiveJobs?: ReactiveBreakdownJob[];
   initialTab?: AssetEditTab;
   highlightedCalloutId?: string | null;
+  highlightedReactiveJobId?: string | null;
   onOpenCalloutDetail?: (callout: CalloutRecord) => void;
   onOpenUpdateCallout?: (callout: CalloutRecord) => void;
   onLogNewCallout?: (asset: AssetItem) => void;
@@ -123,8 +132,10 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
   contractors = [],
   existingAssets = [],
   callouts = [],
+  reactiveJobs = [],
   initialTab = 'details',
   highlightedCalloutId = null,
+  highlightedReactiveJobId = null,
   onOpenCalloutDetail,
   onOpenUpdateCallout,
   onLogNewCallout,
@@ -133,7 +144,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
     asset ? { ...asset } : { ...DEFAULT_EMPTY_ASSET }
   );
   const [activeTab, setActiveTab] = useState<AssetEditTab>(initialTab);
-  const [historyFilter, setHistoryFilter] = useState<'all' | 'callouts' | 'ppm'>('all');
+  const [historyFilter, setHistoryFilter] = useState<'all' | 'callouts' | 'reactives' | 'ppm'>('all');
   const [isMaximized, setIsMaximized] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -176,13 +187,18 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
   }, [asset, initialTab]);
 
   useEffect(() => {
-    if (isOpen && activeTab === 'logs' && highlightedCalloutId && highlightedCalloutRef.current) {
+    if (
+      isOpen &&
+      activeTab === 'logs' &&
+      (highlightedCalloutId || highlightedReactiveJobId) &&
+      highlightedCalloutRef.current
+    ) {
       const timer = setTimeout(() => {
         highlightedCalloutRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 120);
       return () => clearTimeout(timer);
     }
-  }, [isOpen, activeTab, highlightedCalloutId]);
+  }, [isOpen, activeTab, highlightedCalloutId, highlightedReactiveJobId]);
 
   const handleChange = (field: keyof AssetItem, value: any) => {
     setFormData((prev) => ({
@@ -331,24 +347,52 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
     );
   }, [callouts, formData.id, formData.assetCode, existingAssets]);
 
+  const assetReactiveJobs = useMemo(
+    () =>
+      getReactiveJobsForAsset(
+        { id: formData.id, assetCode: formData.assetCode },
+        reactiveJobs,
+        callouts
+      ),
+    [formData.id, formData.assetCode, reactiveJobs, callouts]
+  );
+
+  const assetAuditSummary = useMemo(
+    () =>
+      buildSingleAssetAuditSummary({
+        asset: formData,
+        callouts,
+        reactiveJobs,
+        timeWindow: 'all',
+      }),
+    [formData, callouts, reactiveJobs]
+  );
+
   const openCalloutsCount = useMemo(
     () => assetCallouts.filter((c) => c.status === 'active' || c.status === 'ongoing').length,
     [assetCallouts]
   );
 
+  const openReactivesCount = useMemo(
+    () => assetReactiveJobs.filter((j) => j.status !== 'completed').length,
+    [assetReactiveJobs]
+  );
+
+  const openFaultsCount = openCalloutsCount + openReactivesCount;
   const logCount = formData.maintenanceLogs?.length || 0;
-  const totalAuditCount = logCount + assetCallouts.length;
+  const totalAuditCount = logCount + assetCallouts.length + assetReactiveJobs.length;
 
   const unifiedAuditTimeline = useMemo(() => {
     type AuditTimelineItem =
       | { kind: 'ppm'; sortTime: number; log: MaintenanceLogEntry; index: number }
-      | { kind: 'callout'; sortTime: number; callout: CalloutRecord };
+      | { kind: 'callout'; sortTime: number; callout: CalloutRecord }
+      | { kind: 'reactive'; sortTime: number; job: ReactiveBreakdownJob };
 
     const items: AuditTimelineItem[] = [];
 
     if (historyFilter === 'all' || historyFilter === 'ppm') {
       (formData.maintenanceLogs || []).forEach((log, index) => {
-        const ts = new Date(log.createdAt || log.completedDate || 0).getTime();
+        const ts = new Date(log.completedDate || log.createdAt || 0).getTime();
         items.push({
           kind: 'ppm',
           sortTime: Number.isNaN(ts) ? 0 : ts,
@@ -371,8 +415,19 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
       });
     }
 
+    if (historyFilter === 'all' || historyFilter === 'reactives') {
+      assetReactiveJobs.forEach((job) => {
+        const ts = new Date(job.createdAt || job.updatedAt || 0).getTime();
+        items.push({
+          kind: 'reactive',
+          sortTime: Number.isNaN(ts) ? 0 : ts,
+          job,
+        });
+      });
+    }
+
     return items.sort((a, b) => b.sortTime - a.sortTime);
-  }, [formData.maintenanceLogs, assetCallouts, historyFilter]);
+  }, [formData.maintenanceLogs, assetCallouts, assetReactiveJobs, historyFilter]);
 
   const todayStr = new Date().toISOString().split('T')[0];
   const in30DaysStr = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
@@ -390,10 +445,10 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
     { id: 'cloc', label: 'Ownership & Permits', icon: <User className="w-3.5 h-3.5 shrink-0" /> },
     {
       id: 'logs',
-      label: 'History & Logs',
+      label: 'Breakdowns & Audit',
       icon: <History className="w-3.5 h-3.5 shrink-0" />,
       badge: totalAuditCount > 0 ? totalAuditCount : undefined,
-      alertDot: openCalloutsCount > 0,
+      alertDot: openFaultsCount > 0,
     },
   ];
 
@@ -1394,44 +1449,11 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                   )}
                 </div>
 
-                {/* Compact Summary Strip */}
-                <div className="flex items-center flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-600 dark:text-slate-400 pb-3 border-b border-slate-200 dark:border-slate-800">
-                  <span>
-                    Records:{' '}
-                    <strong className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
-                      {totalAuditCount}
-                    </strong>
-                  </span>
-                  {assetCallouts.length > 0 && (
-                    <>
-                      <span className="text-slate-300 dark:text-slate-700">·</span>
-                      <span>
-                        Callouts:{' '}
-                        <strong
-                          className={`font-mono tabular-nums font-semibold ${
-                            openCalloutsCount > 0
-                              ? 'text-rose-700 dark:text-rose-300'
-                              : 'text-slate-900 dark:text-slate-100'
-                          }`}
-                        >
-                          {assetCallouts.length}
-                          {openCalloutsCount > 0 ? ` (${openCalloutsCount} open)` : ''}
-                        </strong>
-                      </span>
-                    </>
-                  )}
-                  {formData.lastCompletedDate && (
-                    <>
-                      <span className="text-slate-300 dark:text-slate-700">·</span>
-                      <span>
-                        Last serviced:{' '}
-                        <strong className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
-                          {formData.lastCompletedDate}
-                        </strong>
-                      </span>
-                    </>
-                  )}
-                </div>
+                {/* Breakdown & Callout Audit Summary */}
+                <AssetBreakdownAuditCard
+                  summary={assetAuditSummary}
+                  onLogNewCallout={onLogNewCallout ? () => onLogNewCallout(formData) : undefined}
+                />
 
                 {/* Add New Maintenance Log Entry Card — Overlap-Free 2x2 Grid */}
                 <div className="p-4 sm:p-5 bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 rounded-xl space-y-4">
@@ -1566,13 +1588,13 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <h4 className="text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                       <ClipboardList className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                      <span>Audit Trail</span>
+                      <span>Breakdown &amp; Callout Audit Trail</span>
                       <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
                         ({unifiedAuditTimeline.length})
                       </span>
                     </h4>
 
-                    <div className="inline-flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-slate-200 dark:border-slate-700 self-start sm:self-auto">
+                    <div className="inline-flex items-center gap-0.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-slate-200 dark:border-slate-700 self-start sm:self-auto flex-wrap">
                       <button
                         type="button"
                         onClick={() => setHistoryFilter('all')}
@@ -1598,6 +1620,18 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                       </button>
                       <button
                         type="button"
+                        onClick={() => setHistoryFilter('reactives')}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                          historyFilter === 'reactives'
+                            ? 'bg-white dark:bg-slate-900 text-orange-700 dark:text-orange-300 shadow-2xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        <Wrench className="w-3 h-3" />
+                        <span>In-House ({assetReactiveJobs.length})</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setHistoryFilter('ppm')}
                         className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                           historyFilter === 'ppm'
@@ -1615,14 +1649,16 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                       <History className="w-7 h-7 text-slate-300 dark:text-slate-600 mx-auto" />
                       <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
                         {historyFilter === 'callouts'
-                          ? 'No reactive callouts logged for this asset'
+                          ? 'No contractor callouts logged for this asset'
+                          : historyFilter === 'reactives'
+                          ? 'No in-house reactive breakdowns logged for this asset'
                           : historyFilter === 'ppm'
                           ? 'No PPM or service logs recorded yet'
-                          : 'No maintenance logs or callouts recorded yet'}
+                          : 'No breakdowns, callouts, or maintenance logs recorded yet'}
                       </p>
                       <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                        {historyFilter === 'callouts'
-                          ? 'Reactive contractor callouts raised against this asset appear here automatically.'
+                        {historyFilter === 'callouts' || historyFilter === 'reactives'
+                          ? 'Reactive breakdowns and contractor callouts raised against this asset appear here automatically.'
                           : 'Use the form above to record completed PPM visits or statutory inspection certificates.'}
                       </p>
                     </div>
@@ -1875,6 +1911,143 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                                     </div>
                                   )}
                                 </div>
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        if (entry.kind === 'reactive') {
+                          const job = entry.job;
+                          const isHighlighted = Boolean(
+                            highlightedReactiveJobId && highlightedReactiveJobId === job.id
+                          );
+                          const createdDate = new Date(job.createdAt || job.updatedAt);
+                          const latestNote =
+                            job.notes && job.notes.length > 0
+                              ? job.notes[job.notes.length - 1]
+                              : null;
+
+                          return (
+                            <div
+                              key={`reactive-audit-${job.id}`}
+                              ref={isHighlighted ? highlightedCalloutRef : undefined}
+                              className={`rounded-xl p-4 transition-colors space-y-3 border ${
+                                isHighlighted
+                                  ? 'bg-orange-50/50 dark:bg-orange-950/20 border-orange-400 dark:border-orange-500 ring-2 ring-orange-500/20'
+                                  : job.status !== 'completed'
+                                  ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 border-l-4 border-l-orange-500'
+                                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+                                <div className="flex items-center gap-2 flex-wrap text-xs">
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-200 border border-orange-200 dark:border-orange-800">
+                                    <Wrench className="w-3 h-3" />
+                                    In-House Breakdown
+                                  </span>
+                                  <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                    {job.referenceNumber}
+                                  </span>
+                                  <span className="text-slate-300 dark:text-slate-700">·</span>
+                                  <span
+                                    className={`font-semibold ${
+                                      job.status === 'completed'
+                                        ? 'text-emerald-700 dark:text-emerald-400'
+                                        : job.isPaused
+                                        ? 'text-amber-700 dark:text-amber-400'
+                                        : job.status === 'ongoing'
+                                        ? 'text-blue-700 dark:text-blue-400'
+                                        : 'text-rose-700 dark:text-rose-400'
+                                    }`}
+                                  >
+                                    {job.status === 'completed'
+                                      ? 'Completed'
+                                      : job.isPaused
+                                      ? `Paused (${job.pauseReason || 'Hold'})`
+                                      : job.status === 'ongoing'
+                                      ? 'In Progress'
+                                      : 'Reported'}
+                                  </span>
+                                  <span className="text-slate-300 dark:text-slate-700">·</span>
+                                  <span className="text-slate-600 dark:text-slate-400">
+                                    {job.urgency}
+                                  </span>
+                                  {isHighlighted && (
+                                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-orange-600 text-white">
+                                      Selected
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="space-y-2.5">
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                    <span className="font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                                      {createdDate.toLocaleDateString('en-GB', {
+                                        day: '2-digit',
+                                        month: 'short',
+                                        year: 'numeric',
+                                      })}{' '}
+                                      {createdDate.toLocaleTimeString('en-GB', {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })}
+                                    </span>
+                                  </span>
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                    <span>
+                                      Engineer:{' '}
+                                      <strong className="font-medium text-slate-800 dark:text-slate-200">
+                                        {job.assignedEngineerName || 'Unassigned (In-House Queue)'}
+                                      </strong>
+                                    </span>
+                                  </span>
+                                  {job.accumulatedWorkSeconds > 0 && (
+                                    <span className="inline-flex items-center gap-1.5">
+                                      <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                      <span className="font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                                        {formatWorkDuration(job.accumulatedWorkSeconds)}
+                                      </span>
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed bg-slate-50 dark:bg-slate-800/60 px-3 py-2.5 rounded-lg border border-slate-200/70 dark:border-slate-700/70">
+                                  <span className="font-semibold text-orange-700 dark:text-orange-400 mr-1.5">
+                                    Breakdown reported:
+                                  </span>
+                                  {job.description}
+                                </div>
+
+                                {(job.completionSummary || latestNote) && (
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                                    {job.status === 'completed' && job.completionSummary && (
+                                      <div className="p-3 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200/80 dark:border-emerald-800/70 space-y-1">
+                                        <div className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                                          <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                                          <span>Completion Summary</span>
+                                        </div>
+                                        <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
+                                          {job.completionSummary}
+                                        </p>
+                                      </div>
+                                    )}
+                                    {latestNote && (
+                                      <div className="p-3 rounded-lg bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/70 space-y-1">
+                                        <div className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                                          <ClipboardList className="w-3.5 h-3.5 shrink-0 text-slate-500" />
+                                          <span>Latest Engineer Note ({latestNote.authorName})</span>
+                                        </div>
+                                        <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
+                                          {latestNote.text}
+                                        </p>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             </div>
                           );

@@ -3,8 +3,20 @@ import type { ReactiveBreakdownJob } from '../types/reactiveJob';
 
 export type AuditTimeWindow = 'all' | '30d' | '90d' | '365d';
 export type AuditWorkTypeFocus = 'all' | 'faults' | 'callouts' | 'reactives' | 'ppm';
-export type AuditSortMode = 'problem_score' | 'total_work' | 'faults_only' | 'most_recent';
+export type AuditSortMode =
+  | 'problem_score'
+  | 'faults_only'
+  | 'callouts_desc'
+  | 'reactives_desc'
+  | 'total_work'
+  | 'most_recent';
 export type ProblemSeverityBand = 'Critical' | 'High' | 'Elevated' | 'Nominal';
+
+export interface AssetFocusInsight {
+  tier: 'Immediate Focus' | 'High Priority' | 'Monitor';
+  primaryDriver: string;
+  actionSummary: string;
+}
 
 export interface AuditTimelineEvent {
   id: string;
@@ -134,6 +146,8 @@ export function formatDurationCompact(totalSeconds: number): string {
   if (mins === 0) return `${hours}h`;
   return `${hours}h ${mins}m`;
 }
+
+export const formatWorkDuration = formatDurationCompact;
 
 function isWithinTimeWindow(dateIso: string | undefined | null, window: AuditTimeWindow, nowMs: number): boolean {
   if (window === 'all') return true;
@@ -518,6 +532,82 @@ export function buildMaintenanceAuditSummaries(params: {
   return summaries;
 }
 
+/**
+ * Returns native in-house reactive breakdown jobs linked to a single asset,
+ * excluding synthetic callout-projected rows so callouts are never double-counted.
+ */
+export function getReactiveJobsForAsset(
+  asset: Pick<AssetItem, 'id' | 'assetCode'>,
+  reactiveJobs: ReactiveBreakdownJob[],
+  callouts: CalloutRecord[] = []
+): ReactiveBreakdownJob[] {
+  if (!asset || !Array.isArray(reactiveJobs) || reactiveJobs.length === 0) return [];
+  const normAssetCode = normalizeKey(asset.assetCode);
+  const knownCalloutIds = new Set(callouts.map((c) => c.id));
+
+  return reactiveJobs
+    .filter((job) => {
+      if (job.id.startsWith('callout-sync-')) return false;
+      if (job.escalatedCalloutId && knownCalloutIds.has(job.escalatedCalloutId)) return false;
+      if (job.assetId && job.assetId === asset.id) return true;
+      if (normAssetCode && job.assetCode && normalizeKey(job.assetCode) === normAssetCode) return true;
+      return false;
+    })
+    .sort((a, b) => {
+      const ta = parseDateSafe(a.createdAt || a.updatedAt)?.getTime() || 0;
+      const tb = parseDateSafe(b.createdAt || b.updatedAt)?.getTime() || 0;
+      return tb - ta;
+    });
+}
+
+/**
+ * Computes the complete Breakdown & Callout Audit summary for a single asset.
+ */
+export function buildSingleAssetAuditSummary(params: {
+  asset: AssetItem;
+  callouts: CalloutRecord[];
+  reactiveJobs: ReactiveBreakdownJob[];
+  timeWindow?: AuditTimeWindow;
+}): AssetAuditSummary {
+  const { asset, callouts, reactiveJobs, timeWindow = 'all' } = params;
+  const normalizedAsset = asset.isVirtualParent ? { ...asset, isVirtualParent: false } : asset;
+  const [summary] = buildMaintenanceAuditSummaries({
+    assets: [normalizedAsset],
+    callouts,
+    reactiveJobs,
+    timeWindow,
+    includeZeroWork: true,
+  });
+
+  if (summary) return summary;
+
+  return {
+    asset,
+    calloutCount: 0,
+    openCalloutCount: 0,
+    emergencyCalloutCount: 0,
+    urgentCalloutCount: 0,
+    reactiveCount: 0,
+    openReactiveCount: 0,
+    emergencyReactiveCount: 0,
+    urgentReactiveCount: 0,
+    reactiveWorkSeconds: 0,
+    ppmLogCount: 0,
+    ppmRemedialCount: 0,
+    faultCount: 0,
+    openFaultCount: 0,
+    totalWorkCount: 0,
+    problemScore: 0,
+    severityBand: 'Nominal',
+    scoreFactors: [],
+    lastWorkDateIso: null,
+    lastWorkDisplay: '—',
+    reviewStatus: asset.auditReviewStatus || 'none',
+    reviewNote: asset.auditReviewNote || '',
+    timeline: [],
+  };
+}
+
 export function sortAuditSummaries(
   items: AssetAuditSummary[],
   sortMode: AuditSortMode
@@ -530,6 +620,16 @@ export function sortAuditSummaries(
     } else if (sortMode === 'faults_only') {
       if (b.faultCount !== a.faultCount) return b.faultCount - a.faultCount;
       if (b.openFaultCount !== a.openFaultCount) return b.openFaultCount - a.openFaultCount;
+      if (b.problemScore !== a.problemScore) return b.problemScore - a.problemScore;
+    } else if (sortMode === 'callouts_desc') {
+      if (b.calloutCount !== a.calloutCount) return b.calloutCount - a.calloutCount;
+      if (b.openCalloutCount !== a.openCalloutCount) return b.openCalloutCount - a.openCalloutCount;
+      if (b.reactiveCount !== a.reactiveCount) return b.reactiveCount - a.reactiveCount;
+      if (b.problemScore !== a.problemScore) return b.problemScore - a.problemScore;
+    } else if (sortMode === 'reactives_desc') {
+      if (b.reactiveCount !== a.reactiveCount) return b.reactiveCount - a.reactiveCount;
+      if (b.openReactiveCount !== a.openReactiveCount) return b.openReactiveCount - a.openReactiveCount;
+      if (b.calloutCount !== a.calloutCount) return b.calloutCount - a.calloutCount;
       if (b.problemScore !== a.problemScore) return b.problemScore - a.problemScore;
     } else if (sortMode === 'most_recent') {
       const ta = parseDateSafe(a.lastWorkDateIso)?.getTime() || 0;
@@ -545,6 +645,60 @@ export function sortAuditSummaries(
     return a.asset.assetCode.localeCompare(b.asset.assetCode);
   });
   return copy;
+}
+
+/**
+ * Classifies why an asset with faults should be prioritized for engineering focus.
+ */
+export function getAssetFocusInsight(summary: AssetAuditSummary): AssetFocusInsight {
+  const emergencyTotal = summary.emergencyCalloutCount + summary.emergencyReactiveCount;
+  const tier: AssetFocusInsight['tier'] =
+    summary.problemScore >= 65 ||
+    summary.openFaultCount >= 2 ||
+    (summary.calloutCount >= 2 && summary.reactiveCount >= 2) ||
+    (emergencyTotal > 0 && summary.faultCount >= 2)
+      ? 'Immediate Focus'
+      : summary.problemScore >= 40 ||
+        summary.faultCount >= 2 ||
+        summary.openFaultCount >= 1
+      ? 'High Priority'
+      : 'Monitor';
+
+  let primaryDriver = 'Recurring fault activity';
+  if (summary.openFaultCount > 0 && emergencyTotal > 0) {
+    primaryDriver = `${summary.openFaultCount} open fault${summary.openFaultCount > 1 ? 's' : ''} · ${emergencyTotal} emergency`;
+  } else if (summary.openFaultCount > 0) {
+    primaryDriver = `${summary.openFaultCount} unresolved open fault${summary.openFaultCount > 1 ? 's' : ''}`;
+  } else if (summary.calloutCount >= 2 && summary.reactiveCount >= 2) {
+    primaryDriver = 'Repeat contractor + in-house faults';
+  } else if (summary.calloutCount > summary.reactiveCount && summary.calloutCount >= 2) {
+    primaryDriver = 'Repeat external contractor callouts';
+  } else if (summary.reactiveCount > summary.calloutCount && summary.reactiveCount >= 2) {
+    primaryDriver = 'High in-house breakdown workload';
+  } else if (emergencyTotal > 0) {
+    primaryDriver = `${emergencyTotal} emergency breakdown${emergencyTotal > 1 ? 's' : ''}`;
+  } else if (summary.ppmRemedialCount > 0) {
+    primaryDriver = `${summary.ppmRemedialCount} remedial PPM finding${summary.ppmRemedialCount > 1 ? 's' : ''}`;
+  } else if (summary.calloutCount > 0) {
+    primaryDriver = 'External contractor callout logged';
+  } else if (summary.reactiveCount > 0) {
+    primaryDriver = 'In-house reactive job logged';
+  }
+
+  let actionSummary = 'Monitor fault trend on next PPM cycle';
+  if (summary.reviewStatus === 'replace_planned') {
+    actionSummary = 'Capital replacement planned — track temporary mitigations';
+  } else if (summary.openFaultCount > 0) {
+    actionSummary = 'Resolve open defect and review root cause';
+  } else if (summary.calloutCount >= 3 || (summary.calloutCount >= 2 && summary.asset.bsriaRisk === 'Critical')) {
+    actionSummary = 'Audit contractor spend & evaluate lifecycle replacement';
+  } else if (summary.reactiveCount >= 3) {
+    actionSummary = 'Root-cause review to cut repeat in-house call-backs';
+  } else if (summary.calloutCount >= 2 || summary.reactiveCount >= 2) {
+    actionSummary = 'Flag for engineering inspection & remedial plan';
+  }
+
+  return { tier, primaryDriver, actionSummary };
 }
 
 export function buildBuildingProblemHotspots(

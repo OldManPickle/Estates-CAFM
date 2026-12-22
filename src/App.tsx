@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue, Suspense, useCallback } from 'react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
-import { AssetAuditReviewStatus, AssetItem, BackupSectionKey, CalloutAssignmentType, CompanyMemberRole, CompanyRecord, FilterState, PPMFrequency, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
+import { AssetAuditReviewStatus, AssetItem, BackupSectionKey, CalloutAssignmentType, CalloutPriority, CompanyMemberRole, CompanyRecord, FilterState, PPMFrequency, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
 import { 
   loadStoredAssets, 
   saveAssetsToStorage, 
@@ -454,6 +454,7 @@ export default function App() {
     description?: string;
     site?: string;
     location?: string;
+    priority?: CalloutPriority;
   } | null>(null);
   const [cloudCalloutsCount, setCloudCalloutsCount] = useState<number>(0);
 
@@ -470,12 +471,16 @@ export default function App() {
   const [editingAsset, setEditingAsset] = useState<AssetItem | null>(null);
   const [editingAssetInitialTab, setEditingAssetInitialTab] = useState<'details' | 'ppm' | 'compliance' | 'cloc' | 'logs'>('details');
   const [editingAssetHighlightCalloutId, setEditingAssetHighlightCalloutId] = useState<string | null>(null);
+  const [editingAssetHighlightReactiveJobId, setEditingAssetHighlightReactiveJobId] = useState<string | null>(null);
   const [isNewAssetOpen, setIsNewAssetOpen] = useState<boolean>(false);
   const [newlyCreatedAssetId, setNewlyCreatedAssetId] = useState<string | null>(null);
   const [createdSuccessNotice, setCreatedSuccessNotice] = useState<{ asset: AssetItem } | null>(null);
   const [assetsToClone, setAssetsToClone] = useState<AssetItem[] | null>(null);
   const [cloneSuccessNotice, setCloneSuccessNotice] = useState<{ count: number; firstCode: string } | null>(null);
   const [viewingPassportAsset, setViewingPassportAsset] = useState<AssetItem | null>(null);
+  const [passportInitialTab, setPassportInitialTab] = useState<'overview' | 'ppm' | 'compliance' | 'ownership' | 'logs'>('overview');
+  const [passportHighlightCalloutId, setPassportHighlightCalloutId] = useState<string | null>(null);
+  const [passportHighlightReactiveJobId, setPassportHighlightReactiveJobId] = useState<string | null>(null);
   const [qrStickerAssets, setQrStickerAssets] = useState<AssetItem[] | null>(null);
   const [isUploadOpen, setIsUploadOpen] = useState<boolean>(false);
   const [isPpmScheduleImportOpen, setIsPpmScheduleImportOpen] = useState<boolean>(false);
@@ -1697,6 +1702,7 @@ export default function App() {
       cloudSyncStatus !== 'quota_exceeded' &&
       (activeView === 'home' ||
         activeView === 'table' ||
+        activeView === 'ppm-schedule' ||
         activeView === 'reactive' ||
         activeView === 'callouts' ||
         activeView === 'audit-trail' ||
@@ -1760,9 +1766,11 @@ export default function App() {
       !isDemoMode &&
       cloudSyncStatus !== 'quota_exceeded' &&
       (activeView === 'home' ||
+        activeView === 'ppm-schedule' ||
         activeView === 'reactive' ||
         activeView === 'callouts' ||
         activeView === 'audit-trail' ||
+        activeView === 'data-hub' ||
         isEngineerMobileOpen)
   );
 
@@ -3539,6 +3547,9 @@ export default function App() {
 
   const handleClosePassport = () => {
     setViewingPassportAsset(null);
+    setPassportInitialTab('overview');
+    setPassportHighlightCalloutId(null);
+    setPassportHighlightReactiveJobId(null);
     try {
       const url = new URL(window.location.href);
       if (url.searchParams.has('asset') || url.searchParams.has('id') || url.searchParams.has('passport')) {
@@ -4255,6 +4266,27 @@ export default function App() {
       );
     },
     [currentIdentity, handleOpenBulkPpmComplete]
+  );
+
+  // Escalate an overdue/at-risk PPM asset or post-sign-off defect directly into a pre-filled Reactive/Contractor Job
+  const handleEscalatePpmAsset = useCallback(
+    (req: {
+      asset: AssetItem;
+      defaultAssignmentType?: CalloutAssignmentType;
+      priority: CalloutPriority;
+      description: string;
+    }) => {
+      setPreselectedAssetIdForCallout(req.asset.id);
+      setNewJobDefaultType(req.defaultAssignmentType || 'contractor');
+      setNewJobInitialContext({
+        description: req.description,
+        site: req.asset.building,
+        location: req.asset.location,
+        priority: req.priority,
+      });
+      setIsNewCalloutOpen(true);
+    },
+    []
   );
 
   // Open grouped Mark PPM Done from a Monthly PPM Schedule full-month or day batch
@@ -6173,13 +6205,31 @@ export default function App() {
     setIsDemoTourOpen(true);
   }, [isDemoTourOpen, activeView]);
 
-  const handleOpenAssetMaintenanceLog = useCallback((asset: AssetItem, callout?: CalloutRecord) => {
-    setViewingCalloutDetail(null);
-    setViewingPassportAsset(null);
-    setEditingAssetInitialTab('logs');
-    setEditingAssetHighlightCalloutId(callout?.id ?? null);
-    setEditingAsset(asset);
-  }, []);
+  const handleOpenAssetMaintenanceLog = useCallback(
+    (asset: AssetItem, callout?: CalloutRecord, reactiveJobId?: string | null) => {
+      setViewingCalloutDetail(null);
+      setViewingPassportAsset(null);
+      setEditingAssetInitialTab('logs');
+      setEditingAssetHighlightCalloutId(callout?.id ?? null);
+      setEditingAssetHighlightReactiveJobId(reactiveJobId ?? null);
+      setEditingAsset(asset);
+    },
+    []
+  );
+
+  const handleOpenAssetBreakdownAudit = useCallback(
+    (
+      asset: AssetItem,
+      options?: { calloutId?: string | null; reactiveJobId?: string | null }
+    ) => {
+      setViewingCalloutDetail(null);
+      setPassportInitialTab('logs');
+      setPassportHighlightCalloutId(options?.calloutId ?? null);
+      setPassportHighlightReactiveJobId(options?.reactiveJobId ?? null);
+      setViewingPassportAsset(asset);
+    },
+    []
+  );
 
   const handleDemoTourTryAction = useCallback(
     (actionId: DemoTourTryActionId) => {
@@ -6465,12 +6515,16 @@ export default function App() {
   const handleEditAssetFromTable = useCallback((asset: AssetItem) => {
     setEditingAssetInitialTab('details');
     setEditingAssetHighlightCalloutId(null);
+    setEditingAssetHighlightReactiveJobId(null);
     setEditingAsset(asset);
   }, []);
 
   const handleOpenSingleQrSticker = useCallback((asset: AssetItem) => setQrStickerAssets([asset]), []);
   const handleOpenBatchQrStickers = useCallback((batch: AssetItem[]) => setQrStickerAssets(batch), []);
   const handleOpenAssetPassport = useCallback((asset: AssetItem) => {
+    setPassportInitialTab('overview');
+    setPassportHighlightCalloutId(null);
+    setPassportHighlightReactiveJobId(null);
     setViewingPassportAsset(asset);
   }, []);
 
@@ -6862,6 +6916,7 @@ export default function App() {
               onMovePersonalJobStage={handleMovePersonalJobStage}
               onOpenEditPersonalJob={handleOpenEditPersonalJob}
               onOpenAssetPassport={handleOpenAssetPassport}
+              onOpenAssetBreakdownAudit={handleOpenAssetBreakdownAudit}
               onCompletePpmAsset={(asset) => handleOpenSinglePpmComplete(asset)}
               onOpenCalloutDetail={handleOpenCalloutDetail}
               onOpenUpdateCallout={(c) => setCalloutToUpdate(c)}
@@ -6880,15 +6935,20 @@ export default function App() {
               key={`ppm-${activeCompanyId}`}
               assets={assets}
               contractors={contractors}
+              callouts={linkedCallouts}
+              reactiveJobs={effectiveReactiveJobs}
               buildings={buildings}
               activeCompanyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
               onOpenAssetPassport={handleOpenAssetPassport}
+              onOpenAssetBreakdownAudit={handleOpenAssetBreakdownAudit}
+              onOpenCalloutDetail={handleOpenCalloutDetail}
               onOpenContractorPassport={handleOpenContractorPassport}
               onViewCompanyAssetsInRegister={handleViewContractorAssets}
               onExportPpmSchedule={handleExportPpmSchedule}
               onCompletePpmAsset={handleOpenSinglePpmComplete}
               onCompletePpmGroup={handleCompletePpmGroup}
               onCompletePpmMonthBatch={handleCompletePpmMonthBatch}
+              onEscalatePpmAsset={handleEscalatePpmAsset}
             />
           ) : activeView === 'risk-intelligence' ? (
             <SummaryCards
@@ -7091,6 +7151,7 @@ export default function App() {
               selectedIds={selectedIds}
               contractors={contractors}
               callouts={linkedCallouts}
+              reactiveJobs={effectiveReactiveJobs}
               isDemoMode={isDemoMode}
               initialTab={dataHubInitialTab}
               onOpenAssetImport={handleOpenUploadModal}
@@ -7431,6 +7492,7 @@ export default function App() {
               setEditingAsset(null);
               setEditingAssetInitialTab('details');
               setEditingAssetHighlightCalloutId(null);
+              setEditingAssetHighlightReactiveJobId(null);
             }}
             onSave={handleSaveAsset}
             onDelete={handleDeleteAsset}
@@ -7439,13 +7501,15 @@ export default function App() {
             contractors={contractors}
             existingAssets={assets}
             callouts={linkedCallouts}
+            reactiveJobs={effectiveReactiveJobs}
             initialTab={editingAssetInitialTab}
             highlightedCalloutId={editingAssetHighlightCalloutId}
+            highlightedReactiveJobId={editingAssetHighlightReactiveJobId}
             onOpenCalloutDetail={(c) => setViewingCalloutDetail(c)}
             onOpenUpdateCallout={(c) => setCalloutToUpdate(c)}
             onLogNewCallout={(asset) => handleOpenNewCalloutForAsset(asset.id)}
             onOpenQRSticker={(asset) => setQrStickerAssets([asset])}
-            onOpenPassport={(asset) => setViewingPassportAsset(asset)}
+            onOpenPassport={(asset) => handleOpenAssetPassport(asset)}
             onCloneAsset={(asset) => setAssetsToClone([asset])}
           />
         )}
@@ -7458,6 +7522,10 @@ export default function App() {
             onClose={handleClosePassport}
             contractors={contractors}
             callouts={linkedCallouts}
+            reactiveJobs={effectiveReactiveJobs}
+            initialTab={passportInitialTab}
+            highlightedCalloutId={passportHighlightCalloutId}
+            highlightedReactiveJobId={passportHighlightReactiveJobId}
             onOpenCalloutModal={(callout) => setViewingCalloutDetail(callout)}
             onLogNewCallout={(asset) => handleOpenNewCalloutForAsset(asset.id)}
             onOpenMaintenanceLog={handleOpenAssetMaintenanceLog}
@@ -7465,6 +7533,7 @@ export default function App() {
               handleClosePassport();
               setEditingAssetInitialTab('details');
               setEditingAssetHighlightCalloutId(null);
+              setEditingAssetHighlightReactiveJobId(null);
               setEditingAsset(asset);
             }}
             onOpenStickerPrint={(asset) => {
@@ -7626,6 +7695,7 @@ export default function App() {
             currentUserName={currentIdentity}
             onClose={() => setPpmCompletionTarget(null)}
             onConfirm={handleConfirmPpmCompletion}
+            onEscalateAfterComplete={handleEscalatePpmAsset}
           />
         )}
 
@@ -7733,6 +7803,7 @@ export default function App() {
             initialDescription={newJobInitialContext?.description}
             initialSite={newJobInitialContext?.site}
             initialLocation={newJobInitialContext?.location}
+            initialPriority={newJobInitialContext?.priority}
           />
         )}
 
@@ -7794,19 +7865,31 @@ export default function App() {
       {/* Batch Delete Confirmation Modal */}
       {isBatchDeleteConfirmOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn overscroll-contain">
-          <div className="bg-white dark:bg-slate-900 rounded-lg shadow-2xl border-2 border-slate-200 dark:border-slate-700 w-full max-w-md overflow-hidden animate-scaleUp">
-            <div className="bg-red-700 text-white px-5 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <AlertTriangle className="w-5 h-5 text-white" />
-                <h3 className="text-sm font-black uppercase tracking-wider">Batch Delete Confirmation</h3>
+          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md overflow-hidden animate-scaleUp">
+            <header className="bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 px-5 py-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-rose-600/20 border border-rose-500/40 text-rose-300 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-mono font-semibold text-rose-400">
+                    PERMANENT REMOVAL · {selectedIds.length} SELECTED
+                  </div>
+                  <h3 className="text-base font-bold text-white tracking-tight leading-snug">
+                    Batch Delete Confirmation
+                  </h3>
+                </div>
               </div>
               <button
+                type="button"
                 onClick={() => setIsBatchDeleteConfirmOpen(false)}
-                className="text-red-100 hover:text-white p-1 rounded cursor-pointer"
+                className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                aria-label="Close"
+                title="Close"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
-            </div>
+            </header>
 
             <div className="p-5 space-y-4">
               <p className="text-xs text-slate-800 dark:text-slate-200 font-bold leading-relaxed">

@@ -525,18 +525,18 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
         }`}
       >
         {/* Header */}
-        <div className="bg-blue-900 text-white px-6 py-4 flex items-center justify-between border-b-4 border-blue-950 shrink-0">
-          <div className="flex items-center gap-3">
+        <header className="bg-slate-900 dark:bg-slate-950 text-white px-5 py-4 flex items-center justify-between gap-3 border-b border-slate-800 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
             <img
               src={BRAND_ICON_SRC}
               alt={BRAND_NAME}
-              className="w-10 h-10 rounded-xl object-contain p-1 border border-blue-700 shadow-inner bg-white shrink-0"
+              className="w-9 h-9 rounded-lg object-contain p-1 border border-slate-700 bg-white shrink-0"
             />
-            <div>
-              <span className="text-[10px] font-black tracking-widest text-blue-200 uppercase">
-                {BRAND_NAME} &bull; {BRAND_TAGLINE}
-              </span>
-              <h2 className="text-base font-black tracking-tight text-white mt-0.5">
+            <div className="min-w-0">
+              <div className="text-[11px] font-mono text-blue-300 font-semibold truncate">
+                {BRAND_NAME.toUpperCase()} · {BRAND_TAGLINE.toUpperCase()}
+              </div>
+              <h2 className="text-base font-bold tracking-tight text-white leading-snug truncate">
                 {isFullPage ? 'Company & User Sign-In' : 'Authentication & Access Control'}
               </h2>
             </div>
@@ -545,13 +545,14 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-blue-200 hover:text-white hover:bg-blue-800 rounded-lg transition cursor-pointer"
+              className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shrink-0"
+              aria-label="Close"
               title="Close"
             >
               <X className="w-5 h-5" />
             </button>
           )}
-        </div>
+        </header>
 
         {/* Step Indicator */}
         <div className="px-6 py-2.5 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-[11px] font-semibold">

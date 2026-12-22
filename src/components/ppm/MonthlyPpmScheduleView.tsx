@@ -18,6 +18,7 @@ import {
   LayoutList,
   Mail,
   MoreHorizontal,
+  PhoneCall,
   QrCode,
   RotateCcw,
   Search,
@@ -26,7 +27,14 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { AssetItem, ContractorSupplier } from '../../types';
+import {
+  AssetItem,
+  CalloutAssignmentType,
+  CalloutPriority,
+  CalloutRecord,
+  ContractorSupplier,
+} from '../../types';
+import type { ReactiveBreakdownJob } from '../../types/reactiveJob';
 import {
   buildMonthlyContractorBriefText,
   buildMonthlyContractorMailto,
@@ -35,8 +43,15 @@ import {
   RollingMonthBucket,
 } from '../../utils/monthlyPpmSchedule';
 import {
+  buildPpmEscalationBriefText,
+  buildPpmEscalationDescription,
+  buildPpmEscalationMailto,
+  evaluateScheduledEntrySla,
+} from '../../utils/ppmSlaUtils';
+import {
   FilteredMonthProjection,
   formatDateUk,
+  getTodayLocalIso,
   PpmScheduleViewMode,
   PpmTriageFilter,
 } from './ppmScheduleTypes';
@@ -44,19 +59,32 @@ import { TwelveMonthWorkloadChart } from './TwelveMonthWorkloadChart';
 import { PpmCalendarGridView } from './PpmCalendarGridView';
 import { PpmTwelveMonthMatrixView } from './PpmTwelveMonthMatrixView';
 import { AssignedTeamBadge } from './AssignedTeamBadge';
+import { PpmSlaIndicator } from './PpmSlaIndicator';
 import { JobStatusStepper } from '../shared/JobStatusStepper';
 
 const PPM_VIEW_MODE_STORAGE_KEY = 'jam_college_ppm_schedule_view_mode_v1';
 
+export interface PpmEscalationRequest {
+  asset: AssetItem;
+  defaultAssignmentType?: CalloutAssignmentType;
+  priority: CalloutPriority;
+  description: string;
+}
+
 interface MonthlyPpmScheduleViewProps {
   assets: AssetItem[];
   contractors: ContractorSupplier[];
+  callouts?: CalloutRecord[];
+  reactiveJobs?: ReactiveBreakdownJob[];
   buildings: string[];
   activeCompanyName: string;
   onOpenAssetPassport: (asset: AssetItem) => void;
+  onOpenAssetBreakdownAudit?: (asset: AssetItem) => void;
+  onOpenCalloutDetail?: (callout: CalloutRecord) => void;
   onOpenContractorPassport: (contractor: ContractorSupplier) => void;
   onViewCompanyAssetsInRegister?: (companyName: string) => void;
   onExportPpmSchedule?: () => void;
+  onEscalatePpmAsset?: (request: PpmEscalationRequest) => void;
   onCompletePpmAsset?: (
     asset: AssetItem,
     defaultPerformedBy?: string,
@@ -88,6 +116,8 @@ function projectMonths(
   const { searchQuery, selectedBuilding, selectedCompanyKey, selectedTier, triageFilter } = options;
   const q = searchQuery.trim().toLowerCase();
 
+  const todayIso = getTodayLocalIso();
+
   return rollingSchedule.map((bucket) => {
     const filteredGroups: MonthlyContractorGroup[] = [];
     const uniqueAssetIds = new Set<string>();
@@ -98,6 +128,8 @@ function projectMonths(
     let discretionaryCount = 0;
     let majorAnnualCount = 0;
     let overdueCount = 0;
+    let atRiskCount = 0;
+    let statutoryBreachCount = 0;
     let totalEstimatedHours = 0;
     let unassignedCount = 0;
 
@@ -111,13 +143,17 @@ function projectMonths(
 
       const matchedEntries = group.entries.filter((entry) => {
         const { asset, task, isOverdue } = entry;
+        const sla = evaluateScheduledEntrySla(entry, todayIso);
         if (selectedBuilding !== 'All' && (asset.building || task.building) !== selectedBuilding) {
           return false;
         }
         if (selectedTier !== 'All' && asset.sfg20Tier !== selectedTier) {
           return false;
         }
-        if (triageFilter === 'overdue' && !isOverdue) {
+        if (triageFilter === 'overdue' && !(isOverdue || sla.isBreached)) {
+          return false;
+        }
+        if (triageFilter === 'at_risk' && !sla.isAtRisk) {
           return false;
         }
         if (triageFilter === 'statutory' && asset.sfg20Tier !== 'Statutory') {
@@ -159,9 +195,12 @@ function projectMonths(
       let gDisc = 0;
       let gMajor = 0;
       let gOverdue = 0;
+      let gAtRisk = 0;
+      let gStatBreach = 0;
       let gHours = 0;
 
       for (const entry of matchedEntries) {
+        const sla = evaluateScheduledEntrySla(entry, todayIso);
         groupAssetIds.add(entry.asset.id);
         uniqueAssetIds.add(entry.asset.id);
         if (entry.isCompletedForMonth) {
@@ -174,7 +213,9 @@ function projectMonths(
         else if (entry.asset.sfg20Tier === 'Mandatory') gMand += 1;
         else gDisc += 1;
         if (entry.task.is_major_annual) gMajor += 1;
-        if (entry.isOverdue) gOverdue += 1;
+        if (entry.isOverdue || sla.isBreached) gOverdue += 1;
+        if (sla.isAtRisk) gAtRisk += 1;
+        if (sla.isStatutoryBreach) gStatBreach += 1;
         gHours += Number(entry.task.estimated_hours ?? entry.asset.estimatedHours ?? 0) || 0;
       }
 
@@ -205,6 +246,8 @@ function projectMonths(
       discretionaryCount += gDisc;
       majorAnnualCount += gMajor;
       overdueCount += gOverdue;
+      atRiskCount += gAtRisk;
+      statutoryBreachCount += gStatBreach;
       totalEstimatedHours += gHours;
       if (group.kind === 'unassigned') {
         unassignedCount += matchedEntries.length;
@@ -229,6 +272,8 @@ function projectMonths(
       discretionaryCount,
       majorAnnualCount,
       overdueCount,
+      atRiskCount,
+      statutoryBreachCount,
       totalEstimatedHours: Math.round(totalEstimatedHours * 10) / 10,
     };
   });
@@ -237,16 +282,62 @@ function projectMonths(
 export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = React.memo(({
   assets,
   contractors,
+  callouts = [],
+  reactiveJobs = [],
   buildings,
   activeCompanyName,
   onOpenAssetPassport,
+  onOpenAssetBreakdownAudit,
+  onOpenCalloutDetail,
   onOpenContractorPassport,
   onViewCompanyAssetsInRegister,
   onExportPpmSchedule,
+  onEscalatePpmAsset,
   onCompletePpmAsset,
   onCompletePpmGroup,
   onCompletePpmMonthBatch,
 }) => {
+  const todayIso = useMemo(() => getTodayLocalIso(), []);
+
+  // Index active (open) callouts & reactive jobs per asset so engineers spot already-escalated PPMs
+  const openJobsByAssetKey = useMemo(() => {
+    const map = new Map<string, { count: number; latestCallout?: CalloutRecord }>();
+    const addKey = (rawKey: string | undefined, callout?: CalloutRecord) => {
+      const k = (rawKey || '').trim().toLowerCase();
+      if (!k) return;
+      const existing = map.get(k);
+      if (existing) {
+        existing.count += 1;
+        if (!existing.latestCallout && callout) existing.latestCallout = callout;
+      } else {
+        map.set(k, { count: 1, latestCallout: callout });
+      }
+    };
+
+    const seenCalloutIds = new Set<string>();
+    for (const c of callouts) {
+      if (c.status === 'closed') continue;
+      seenCalloutIds.add(c.id);
+      addKey(c.assetId, c);
+      if (c.assetCode && c.assetCode.toLowerCase() !== (c.assetId || '').toLowerCase()) {
+        addKey(c.assetCode, c);
+      }
+    }
+
+    for (const j of reactiveJobs) {
+      if (j.status === 'completed') continue;
+      if (j.id.startsWith('callout-') && seenCalloutIds.has(j.id.slice('callout-'.length))) {
+        continue;
+      }
+      addKey(j.assetId);
+      if (j.assetCode && j.assetCode.toLowerCase() !== (j.assetId || '').toLowerCase()) {
+        addKey(j.assetCode);
+      }
+    }
+
+    return map;
+  }, [callouts, reactiveJobs]);
+
   // Rolling 12-month schedule anchored to today's calendar month
   const rollingSchedule = useMemo(
     () => buildRolling12MonthPpmSchedule(assets, contractors),
@@ -596,6 +687,30 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
     }
   };
 
+  const handleCopyEscalationBrief = async (
+    group: MonthlyContractorGroup,
+    alertEntries: Array<{ entry: MonthlyContractorGroup['entries'][number]; sla: ReturnType<typeof evaluateScheduledEntrySla> }>,
+    monthLabel: string
+  ) => {
+    const text = buildPpmEscalationBriefText(group, alertEntries, monthLabel, activeCompanyName);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedGroupKey(group.key);
+    window.setTimeout(() => {
+      setCopiedGroupKey((current) => (current === group.key ? null : current));
+    }, 2200);
+  };
+
   if (!activeProjection || !activeBaseProjection) {
     return null;
   }
@@ -619,6 +734,12 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
       label: 'Overdue',
       count: activeBaseProjection.overdueCount,
       tone: 'danger',
+    },
+    {
+      id: 'at_risk',
+      label: 'SLA At Risk',
+      count: activeBaseProjection.atRiskCount,
+      tone: 'amber',
     },
     {
       id: 'statutory',
@@ -651,6 +772,23 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
       }
     }
     onCompletePpmMonthBatch(Array.from(uniqueMap.values()), bucket.fullLabel, bucket.id);
+  };
+
+  const handleCompleteOverdueBatchClick = () => {
+    if (!onCompletePpmMonthBatch) return;
+    const uniqueMap = new Map<string, AssetItem>();
+    for (const g of activeBaseProjection.groups) {
+      for (const e of g.entries) {
+        const sla = evaluateScheduledEntrySla(e, todayIso);
+        if (!e.isCompletedForMonth && (e.isOverdue || sla.isBreached) && !uniqueMap.has(e.asset.id)) {
+          uniqueMap.set(e.asset.id, e.asset);
+        }
+      }
+    }
+    const overdueAssets = Array.from(uniqueMap.values());
+    if (overdueAssets.length > 0) {
+      onCompletePpmMonthBatch(overdueAssets, `Overdue ${bucket.fullLabel}`, bucket.id);
+    }
   };
 
   return (
@@ -1134,6 +1272,87 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
         </div>
       </div>
 
+      {/* Conditional PPM SLA Alert & Escalation Strip (shown only when breaches or due-soon tasks exist) */}
+      {(activeBaseProjection.overdueCount > 0 || activeBaseProjection.atRiskCount > 0) &&
+        viewMode !== 'matrix' && (
+          <div
+            id="ppm-sla-alert-strip"
+            className={`rounded-xl border px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+              activeBaseProjection.overdueCount > 0
+                ? 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/80'
+                : 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/80'
+            }`}
+          >
+            <div className="flex items-center flex-wrap gap-x-2.5 gap-y-1 text-xs min-w-0">
+              <AlertTriangle
+                className={`w-4 h-4 shrink-0 ${
+                  activeBaseProjection.overdueCount > 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-amber-600 dark:text-amber-400'
+                }`}
+                aria-hidden="true"
+              />
+              <span className="font-semibold text-slate-900 dark:text-white">
+                {bucket.shortYearLabel} PPM SLA Monitor
+              </span>
+              <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
+              {activeBaseProjection.statutoryBreachCount > 0 && (
+                <>
+                  <span className="font-mono font-bold tabular-nums text-rose-700 dark:text-rose-400">
+                    {activeBaseProjection.statutoryBreachCount} Statutory{' '}
+                    {activeBaseProjection.statutoryBreachCount === 1 ? 'Breach' : 'Breaches'}
+                  </span>
+                  <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
+                </>
+              )}
+              {activeBaseProjection.overdueCount > 0 && (
+                <span className="font-mono font-semibold tabular-nums text-rose-700 dark:text-rose-400">
+                  {activeBaseProjection.overdueCount} Overdue
+                </span>
+              )}
+              {activeBaseProjection.overdueCount > 0 && activeBaseProjection.atRiskCount > 0 && (
+                <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
+              )}
+              {activeBaseProjection.atRiskCount > 0 && (
+                <span className="font-mono font-semibold tabular-nums text-amber-700 dark:text-amber-400">
+                  {activeBaseProjection.atRiskCount} Approaching SLA
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center flex-wrap gap-1.5 shrink-0">
+              {activeBaseProjection.overdueCount > 0 && triageFilter !== 'overdue' && (
+                <button
+                  type="button"
+                  onClick={() => setTriageFilter('overdue')}
+                  className="px-2.5 py-1 text-xs font-semibold text-rose-800 dark:text-rose-300 bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-rose-200 dark:border-rose-800 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  View Overdue
+                </button>
+              )}
+              {activeBaseProjection.atRiskCount > 0 && triageFilter !== 'at_risk' && (
+                <button
+                  type="button"
+                  onClick={() => setTriageFilter('at_risk')}
+                  className="px-2.5 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300 bg-white dark:bg-slate-900 hover:bg-amber-50 dark:hover:bg-amber-950/60 border border-amber-200 dark:border-amber-800 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  View At Risk
+                </button>
+              )}
+              {activeBaseProjection.overdueCount > 0 && onCompletePpmMonthBatch && (
+                <button
+                  type="button"
+                  onClick={handleCompleteOverdueBatchClick}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-rose-700 hover:bg-rose-800 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Sign Off Overdue ({activeBaseProjection.overdueCount})</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
       {/* 4. Active View Canvas */}
       {viewMode === 'matrix' ? (
         <PpmTwelveMonthMatrixView
@@ -1152,6 +1371,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
           onOpenAssetPassport={onOpenAssetPassport}
           onCompletePpmAsset={onCompletePpmAsset}
           onCompletePpmDayBatch={onCompletePpmMonthBatch}
+          onEscalatePpmAsset={onEscalatePpmAsset}
         />
       ) : (
         /* CONTRACTOR BOARD VIEW */
@@ -1236,6 +1456,14 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                   activeProjection.totalEstimatedHours > 0
                     ? Math.round((group.totalEstimatedHours / activeProjection.totalEstimatedHours) * 100)
                     : 0;
+                const groupAlertEntries = group.entries
+                  .map((e) => ({ entry: e, sla: evaluateScheduledEntrySla(e, todayIso) }))
+                  .filter((x) => !x.entry.isCompletedForMonth && x.sla.isEscalationCandidate);
+                const groupAtRiskCount = groupAlertEntries.filter((x) => x.sla.isAtRisk).length;
+                const escalationMailtoHref =
+                  groupAlertEntries.length > 0
+                    ? buildPpmEscalationMailto(group, groupAlertEntries, bucket.fullLabel, activeCompanyName)
+                    : '';
 
                 return (
                   <section
@@ -1384,6 +1612,15 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                                   </span>
                                 </>
                               )}
+                              {groupAtRiskCount > 0 && (
+                                <>
+                                  <span className="text-slate-300 dark:text-slate-700">·</span>
+                                  <span className="inline-flex items-center gap-0.5 font-semibold text-amber-700 dark:text-amber-400">
+                                    <Clock className="w-3 h-3 shrink-0" />
+                                    <span>{groupAtRiskCount} Due Soon</span>
+                                  </span>
+                                </>
+                              )}
                               <span className="text-slate-300 dark:text-slate-700">·</span>
                               <span>
                                 {group.totalEstimatedHours.toFixed(1)}h
@@ -1474,18 +1711,48 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                               role="menu"
                               className="absolute right-0 mt-1.5 w-52 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-30 py-1 text-xs"
                             >
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  handleCopyBrief(group, bucket.fullLabel);
-                                  setOpenGroupMenuKey(null);
-                                }}
-                                className="w-full text-left px-3 py-2 flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
-                              >
-                                <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                                <span>Copy Monthly Brief</span>
-                              </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    handleCopyBrief(group, bucket.fullLabel);
+                                    setOpenGroupMenuKey(null);
+                                  }}
+                                  className="w-full text-left px-3 py-2 flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+                                >
+                                  <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                                  <span>Copy Monthly Brief</span>
+                                </button>
+
+                                {groupAlertEntries.length > 0 && (
+                                  <>
+                                    <a
+                                      href={escalationMailtoHref}
+                                      role="menuitem"
+                                      onClick={() => setOpenGroupMenuKey(null)}
+                                      className="w-full text-left px-3 py-2 flex items-center gap-2 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-semibold transition-colors"
+                                    >
+                                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                      <span>Email SLA Escalation ({groupAlertEntries.length})</span>
+                                    </a>
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        void handleCopyEscalationBrief(
+                                          group,
+                                          groupAlertEntries,
+                                          bucket.fullLabel
+                                        );
+                                        setOpenGroupMenuKey(null);
+                                      }}
+                                      className="w-full text-left px-3 py-2 flex items-center gap-2 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer transition-colors"
+                                    >
+                                      <Copy className="w-3.5 h-3.5 shrink-0" />
+                                      <span>Copy SLA Escalation Brief</span>
+                                    </button>
+                                  </>
+                                )}
 
                               {group.contractor && (
                                 <button
@@ -1540,10 +1807,14 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
                             {group.entries.map((entry) => {
                               const { asset, task, isOverdue } = entry;
+                              const sla = evaluateScheduledEntrySla(entry, todayIso);
                               const permit = (asset.permitRequired || task.permit_required || '').trim();
                               const hasPermit = Boolean(permit && permit.toLowerCase() !== 'none');
                               const estHours =
                                 Number(task.estimated_hours ?? asset.estimatedHours ?? 0) || 0;
+                              const openJobInfo =
+                                openJobsByAssetKey.get(asset.id.toLowerCase()) ||
+                                openJobsByAssetKey.get((asset.assetCode || '').toLowerCase());
 
                               return (
                                 <tr
@@ -1569,10 +1840,33 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                                         </span>
                                       )}
                                     </div>
-                                    <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                                      {[asset.building, asset.location].filter(Boolean).join(' · ') ||
-                                        'Site-wide'}
-                                      {asset.assetSystem ? ` · ${asset.assetSystem}` : ''}
+                                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                      <span>
+                                        {[asset.building, asset.location].filter(Boolean).join(' · ') ||
+                                          'Site-wide'}
+                                      </span>
+                                      {asset.assetSystem && <span>· {asset.assetSystem}</span>}
+                                      {openJobInfo && (
+                                        <>
+                                          <span aria-hidden="true">·</span>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              if (openJobInfo.latestCallout && onOpenCalloutDetail) {
+                                                onOpenCalloutDetail(openJobInfo.latestCallout);
+                                              } else if (onOpenAssetBreakdownAudit) {
+                                                onOpenAssetBreakdownAudit(asset);
+                                              } else {
+                                                onOpenAssetPassport(asset);
+                                              }
+                                            }}
+                                            className="font-semibold text-rose-700 dark:text-rose-400 hover:underline cursor-pointer"
+                                            title="Active reactive or contractor job already linked to this asset"
+                                          >
+                                            {openJobInfo.count} Open {openJobInfo.count === 1 ? 'Job' : 'Jobs'}
+                                          </button>
+                                        </>
+                                      )}
                                     </div>
                                   </td>
 
@@ -1620,7 +1914,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                                         · {formatDateUk(task.target_date)}
                                       </span>
                                     </div>
-                                    <div className="mt-1">
+                                    <div className="mt-1 flex items-center gap-2 flex-wrap">
                                       <JobStatusStepper
                                         status={
                                           entry.isCompletedForMonth
@@ -1630,7 +1924,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                                             : 'scheduled'
                                         }
                                         jobType="ppm"
-                                        isOverdue={!entry.isCompletedForMonth && isOverdue}
+                                        isOverdue={!entry.isCompletedForMonth && (isOverdue || sla.isBreached)}
                                         statusHint={
                                           entry.isCompletedForMonth && entry.completedDateForMonth
                                             ? formatDateUk(entry.completedDateForMonth)
@@ -1638,6 +1932,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                                         }
                                         compact
                                       />
+                                      <PpmSlaIndicator sla={sla} />
                                     </div>
                                   </td>
 
@@ -1694,6 +1989,33 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                                           )}
                                         </button>
                                       )}
+                                      {onEscalatePpmAsset &&
+                                        !entry.isCompletedForMonth &&
+                                        sla.isEscalationCandidate && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              onEscalatePpmAsset({
+                                                asset,
+                                                defaultAssignmentType:
+                                                  group.kind === 'in_house' ? 'in_house' : 'contractor',
+                                                priority: sla.recommendedPriority,
+                                                description: buildPpmEscalationDescription({
+                                                  asset,
+                                                  frequency: task.task_frequency,
+                                                  targetDate: task.target_date,
+                                                  sla,
+                                                  monthLabel: bucket.fullLabel,
+                                                }),
+                                              })
+                                            }
+                                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                                            title={`Escalate ${asset.assetCode} (${sla.shortLabel}) to a reactive or contractor job`}
+                                          >
+                                            <PhoneCall className="w-3 h-3" />
+                                            <span>Escalate</span>
+                                          </button>
+                                        )}
                                       <button
                                         type="button"
                                         onClick={() => onOpenAssetPassport(asset)}

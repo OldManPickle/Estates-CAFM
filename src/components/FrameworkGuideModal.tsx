@@ -228,28 +228,29 @@ export const FrameworkGuideModal: React.FC<FrameworkGuideModalProps> = ({
       onClose={onClose}
     >
         {/* Header */}
-        <header className="bg-slate-900 dark:bg-slate-950 text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-4 border-b border-slate-800 shrink-0">
+        <header className="bg-slate-900 dark:bg-slate-950 text-white px-5 py-4 flex items-center justify-between gap-4 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="p-2 rounded-lg bg-blue-700 text-white shrink-0">
-              <BookOpen className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-lg bg-blue-600/20 border border-blue-500/40 text-blue-300 flex items-center justify-center shrink-0">
+              <BookOpen className="w-4 h-4" />
             </div>
             <div className="min-w-0">
+              <div className="text-[11px] font-mono font-semibold text-blue-300 truncate">
+                CLOC · PLR · SFG20 · BSRIA RISK
+              </div>
               <h2
                 id="standards-modal-title"
-                className="text-sm sm:text-base font-bold tracking-tight text-white truncate"
+                className="text-base font-bold tracking-tight text-white leading-snug truncate"
               >
                 Estates Standards &amp; CAFM Alignment
               </h2>
-              <p className="text-xs text-slate-300 mt-0.5 truncate">
-                Plain-English guide to CLOC, PLR, SFG20, BSRIA Risk &amp; how every tool enforces them
-              </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-300 hover:text-white hover:bg-slate-800 p-1.5 rounded-md transition-colors cursor-pointer shrink-0"
+            className="text-slate-400 hover:text-white hover:bg-slate-800 p-2 rounded-lg transition-colors cursor-pointer shrink-0"
             aria-label="Close Standards guide"
+            title="Close"
           >
             <X className="w-5 h-5" />
           </button>

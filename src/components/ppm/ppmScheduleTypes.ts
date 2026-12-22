@@ -5,6 +5,7 @@ export type PpmScheduleViewMode = 'matrix52' | 'board' | 'calendar' | 'matrix';
 export type PpmTriageFilter =
   | 'all'
   | 'overdue'
+  | 'at_risk'
   | 'statutory'
   | 'unassigned'
   | 'major_annual';
@@ -23,6 +24,8 @@ export interface FilteredMonthProjection {
   discretionaryCount: number;
   majorAnnualCount: number;
   overdueCount: number;
+  atRiskCount: number;
+  statutoryBreachCount: number;
   totalEstimatedHours: number;
 }
 

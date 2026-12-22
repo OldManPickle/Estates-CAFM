@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Calendar,
   CalendarRange,
   CheckCircle2,
   Database,
@@ -13,11 +14,13 @@ import {
   HardDrive,
   PhoneCall,
   QrCode,
+  RotateCcw,
   ShieldCheck,
   UploadCloud,
   Users,
 } from 'lucide-react';
 import { AssetItem, CalloutRecord, ContractorSupplier } from '../types';
+import type { ReactiveBreakdownJob } from '../types/reactiveJob';
 import {
   CompliancePackType,
   downloadAssetRegisterTemplate,
@@ -28,6 +31,7 @@ import {
   getStatutoryAssets,
   resolveAssetsByScope,
 } from '../utils/cafmDataEngine';
+import { MonthlyFailureRiskTrendChart } from './data-hub/MonthlyFailureRiskTrendChart';
 
 export type DataHubTab = 'ingestion' | 'exports' | 'templates';
 
@@ -38,6 +42,7 @@ interface DataHubViewProps {
   selectedIds: string[];
   contractors: ContractorSupplier[];
   callouts: CalloutRecord[];
+  reactiveJobs?: ReactiveBreakdownJob[];
   isDemoMode?: boolean;
   initialTab?: DataHubTab;
   onOpenAssetImport: () => void;
@@ -59,6 +64,7 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
   selectedIds,
   contractors,
   callouts,
+  reactiveJobs = [],
   isDemoMode = false,
   initialTab = 'exports',
   onOpenAssetImport,
@@ -79,7 +85,77 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
-  const todayIso = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const todayIso = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }, []);
+
+  type TrendDatePreset = '12m' | '6m' | '3m' | 'ytd' | 'custom';
+
+  const getPresetRange = (preset: Exclude<TrendDatePreset, 'custom'>): { start: string; end: string } => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = now.getMonth();
+    const toIso = (dt: Date) =>
+      `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    if (preset === 'ytd') {
+      return { start: `${y}-01-01`, end: todayIso };
+    }
+    const monthsBack = preset === '3m' ? 2 : preset === '6m' ? 5 : 11;
+    const startDt = new Date(y, m - monthsBack, 1);
+    return { start: toIso(startDt), end: todayIso };
+  };
+
+  const defaultRange = useMemo(() => getPresetRange('12m'), [todayIso]);
+  const [trendDatePreset, setTrendDatePreset] = useState<TrendDatePreset>('12m');
+  const [trendStartDate, setTrendStartDate] = useState<string>(defaultRange.start);
+  const [trendEndDate, setTrendEndDate] = useState<string>(defaultRange.end);
+
+  const handleSelectDatePreset = (preset: Exclude<TrendDatePreset, 'custom'>) => {
+    const next = getPresetRange(preset);
+    setTrendDatePreset(preset);
+    setTrendStartDate(next.start);
+    setTrendEndDate(next.end);
+  };
+
+  const handleStartDateChange = (nextStart: string) => {
+    if (!nextStart) return;
+    setTrendDatePreset('custom');
+    setTrendStartDate(nextStart);
+    if (trendEndDate && nextStart > trendEndDate) {
+      setTrendEndDate(nextStart);
+    }
+  };
+
+  const handleEndDateChange = (nextEnd: string) => {
+    if (!nextEnd) return;
+    setTrendDatePreset('custom');
+    setTrendEndDate(nextEnd);
+    if (trendStartDate && nextEnd < trendStartDate) {
+      setTrendStartDate(nextEnd);
+    }
+  };
+
+  const handleResetDateRange = () => {
+    handleSelectDatePreset('12m');
+  };
+
+  const formatCompactUkDate = (iso: string): string => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+    const [y, m, d] = iso.split('-').map(Number);
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${String(d).padStart(2, '0')} ${months[m - 1] || ''} ${y}`;
+  };
+
+  const isDateRangeNarrowed =
+    trendDatePreset !== '12m' ||
+    trendStartDate !== defaultRange.start ||
+    trendEndDate !== defaultRange.end;
+
+  const activeDateRangeLabel = useMemo(
+    () => `${formatCompactUkDate(trendStartDate)} – ${formatCompactUkDate(trendEndDate)}`,
+    [trendStartDate, trendEndDate]
+  );
 
   const statutoryAssets = useMemo(() => getStatutoryAssets(assets), [assets]);
   const overdueAndSoonAssets = useMemo(() => getOverdueAndDueSoonAssets(assets, 30), [assets]);
@@ -195,6 +271,103 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
           <span>{feedbackMessage}</span>
         </div>
       )}
+
+      {/* Data Hub Trend Date Range Picker Filter Bar */}
+      <div
+        id="data-hub-trend-date-range-bar"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+      >
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap shrink-0">
+            <Calendar className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+            <span>Trend Date Range</span>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Trend date range presets"
+            className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+          >
+            {(
+              [
+                { id: '12m' as const, label: 'Last 12M' },
+                { id: '6m' as const, label: 'Last 6M' },
+                { id: '3m' as const, label: 'Last 3M' },
+                { id: 'ytd' as const, label: 'YTD' },
+              ] as const
+            ).map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => handleSelectDatePreset(preset.id)}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  trendDatePreset === preset.id
+                    ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+            <span className="font-medium whitespace-nowrap">From</span>
+            <input
+              id="data-hub-date-from"
+              type="date"
+              value={trendStartDate}
+              max={trendEndDate || todayIso}
+              onChange={(e) => handleStartDateChange(e.target.value)}
+              className="px-2.5 py-1.5 text-xs font-mono tabular-nums font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40 cursor-pointer"
+            />
+          </label>
+
+          <span className="text-xs text-slate-400 dark:text-slate-600" aria-hidden="true">
+            to
+          </span>
+
+          <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+            <span className="sr-only">To</span>
+            <input
+              id="data-hub-date-to"
+              type="date"
+              value={trendEndDate}
+              min={trendStartDate}
+              max={todayIso}
+              onChange={(e) => handleEndDateChange(e.target.value)}
+              className="px-2.5 py-1.5 text-xs font-mono tabular-nums font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/40 cursor-pointer"
+            />
+          </label>
+
+          {isDateRangeNarrowed && (
+            <button
+              type="button"
+              onClick={handleResetDateRange}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              title="Reset date range to Last 12 Months"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 12-Month Asset Failure & BSRIA Risk Score Trend (Recharts Line Chart) */}
+      <MonthlyFailureRiskTrendChart
+        activeCompanyName={activeCompanyName}
+        assets={assets}
+        callouts={callouts}
+        reactiveJobs={reactiveJobs}
+        startDate={trendStartDate}
+        endDate={trendEndDate}
+        dateRangeLabel={activeDateRangeLabel}
+        isDateRangeNarrowed={isDateRangeNarrowed}
+        onResetDateRange={handleResetDateRange}
+      />
 
       {/* Workspace Tabs */}
       <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 overflow-x-auto">
