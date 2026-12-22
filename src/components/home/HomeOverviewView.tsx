@@ -13,7 +13,6 @@ import {
   FileCheck2,
   FileText,
   Filter,
-  LifeBuoy,
   ListChecks,
   PhoneCall,
   Plus,
@@ -65,7 +64,6 @@ export type WorkspaceViewId =
   | 'audit-trail'
   | 'my-jobs'
   | 'changelog'
-  | 'helpdesk'
   | 'users'
   | 'companies';
 
@@ -1020,16 +1018,16 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
           </div>
         </button>
 
-        {/* KPI 3: Reactive Callouts Severity */}
+        {/* KPI 3: Reactive & Callouts Severity */}
         <button
           type="button"
-          onClick={() => onNavigateView('callouts')}
+          onClick={() => onNavigateView('reactive')}
           className="group text-left p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer flex flex-col justify-between gap-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                Active Contractor Callouts
+                Active Reactive &amp; Callouts
               </div>
               <div className="mt-1.5 flex items-baseline gap-2">
                 <span className="text-2xl sm:text-3xl font-bold font-mono tabular-nums leading-none text-slate-900 dark:text-white">
@@ -1490,7 +1488,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                Contractor Callouts ({openCallouts.length})
+                Reactive &amp; Callouts ({openCallouts.length})
               </button>
             </div>
           </div>
@@ -1799,10 +1797,10 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
                     </span>
                     <button
                       type="button"
-                      onClick={() => onNavigateView('callouts')}
+                      onClick={() => onNavigateView('reactive')}
                       className="inline-flex items-center gap-1 font-semibold text-slate-900 dark:text-white hover:text-[#EA580C] dark:hover:text-orange-400 transition-colors cursor-pointer"
                     >
-                      <span>Open Contractor Callouts</span>
+                      <span>Open Reactive &amp; Callouts</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -1994,17 +1992,6 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
                 <ClipboardCheck className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0" />
                 <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
                   Audit Trail
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onNavigateView('helpdesk')}
-                className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-left transition-colors cursor-pointer"
-              >
-                <LifeBuoy className="w-4 h-4 text-slate-600 dark:text-slate-300 shrink-0" />
-                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
-                  Helpdesk Guides
                 </span>
               </button>
 

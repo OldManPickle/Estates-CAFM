@@ -21,7 +21,6 @@ import {
 } from '../../data/liveDemoData';
 import { LiveSpeedSandbox } from './LiveSpeedSandbox';
 import { ModulesShowcase } from './ModulesShowcase';
-import { HelpdeskGuideView } from '../helpdesk/HelpdeskGuideView';
 
 export type LandingDemoTargetView =
   | 'home'
@@ -137,12 +136,6 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
             >
               Field Proof
             </a>
-            <a
-              href="#helpdesk"
-              className="hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Helpdesk
-            </a>
             <button
               type="button"
               onClick={handleSignIn}
@@ -199,13 +192,6 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                 className="py-2 hover:text-slate-950 dark:hover:text-white"
               >
                 Field &amp; Campus Proof
-              </a>
-              <a
-                href="#helpdesk"
-                onClick={() => setMobileMenuOpen(false)}
-                className="py-2 hover:text-slate-950 dark:hover:text-white"
-              >
-                Helpdesk
               </a>
               <button
                 type="button"
@@ -585,42 +571,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
           </div>
         </section>
 
-        {/* 5. HELPDESK — Complete Section, Button & Dropdown Reference with Screenshots */}
-        <section
-          id="helpdesk"
-          className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950"
-        >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <HelpdeskGuideView
-              embedded
-              onNavigateToSection={(target) => {
-                if (target === 'occupant-portal') {
-                  if (onOpenOccupantPortal) {
-                    onOpenOccupantPortal('report');
-                  } else {
-                    handleLaunchTour('callouts');
-                  }
-                  return;
-                }
-                if (target === 'helpdesk') {
-                  const el = document.getElementById('helpdesk');
-                  el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  return;
-                }
-                if (target === 'users' || target === 'companies') {
-                  handleSignIn();
-                  return;
-                }
-                handleLaunchTour(target);
-              }}
-              isAdmin={false}
-              isSuperAdmin={false}
-              isDemoMode={true}
-            />
-          </div>
-        </section>
-
-        {/* 6. CONVERSION — Direct Live Demo & Workspace Onboarding Band */}
+        {/* 5. CONVERSION — Direct Live Demo & Workspace Onboarding Band */}
         <section className="py-20 sm:py-24 bg-[#0F172A] text-white">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
             <p className="text-xs sm:text-sm font-semibold tracking-wide text-orange-400">
@@ -686,9 +637,6 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
             </a>
             <a href="#modules" className="hover:text-slate-950 dark:hover:text-white transition-colors">
               Modules
-            </a>
-            <a href="#helpdesk" className="hover:text-slate-950 dark:hover:text-white transition-colors">
-              Helpdesk
             </a>
             <button
               type="button"

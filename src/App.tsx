@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue, Suspense, useCallback } from 'react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
-import { AssetAuditReviewStatus, AssetItem, BackupSectionKey, CompanyMemberRole, CompanyRecord, FilterState, PPMFrequency, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
+import { AssetAuditReviewStatus, AssetItem, BackupSectionKey, CalloutAssignmentType, CompanyMemberRole, CompanyRecord, FilterState, PPMFrequency, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
 import { 
   loadStoredAssets, 
   saveAssetsToStorage, 
@@ -258,16 +258,6 @@ import {
   clearQuotaCooldown,
   withTimeout,
 } from './firebase';
-import { AiHelpdeskDrawer } from './components/helpdesk/AiHelpdeskDrawer';
-import { useHelpdeskChat } from './components/helpdesk/HelpdeskChatPanel';
-import { AiSpotlightOverlay } from './components/helpdesk/AiSpotlightOverlay';
-import { getAiHelpdeskActionById } from './data/aiHelpdeskCatalog';
-import type {
-  ActiveAiSpotlight,
-  AiHelpdeskAssetMatch,
-  AiHelpdeskPrimaryAction,
-  AiHelpdeskWorkspaceContext,
-} from './services/aiHelpdeskService';
 
 // Lazy-loaded secondary views and modals with automatic retry & stale-chunk recovery
 const FilterToolbar = lazyWithRetry(() => import('./components/FilterToolbar').then((m) => ({ default: m.FilterToolbar })));
@@ -285,14 +275,12 @@ const ContractorsView = lazyWithRetry(() => import('./components/contractors/Con
 const ReactiveBreakdownView = lazyWithRetry(() => import('./components/reactive/ReactiveBreakdownView').then((m) => ({ default: m.ReactiveBreakdownView })));
 const NavigationCustomizerView = lazyWithRetry(() => import('./components/settings/NavigationCustomizerView').then((m) => ({ default: m.NavigationCustomizerView })));
 const EngineerMobilePage = lazyWithRetry(() => import('./components/reactive/EngineerMobilePage').then((m) => ({ default: m.EngineerMobilePage })));
-const CalloutLogView = lazyWithRetry(() => import('./components/callouts/CalloutLogView').then((m) => ({ default: m.CalloutLogView })));
 const MaintenanceAuditTrailView = lazyWithRetry(() => import('./components/audit/MaintenanceAuditTrailView').then((m) => ({ default: m.MaintenanceAuditTrailView })));
 const PersonalJobTrackerView = lazyWithRetry(() => import('./components/personal-jobs/PersonalJobTrackerView').then((m) => ({ default: m.PersonalJobTrackerView })));
 const ChangeLogView = lazyWithRetry(() => import('./components/changelog/ChangeLogView').then((m) => ({ default: m.ChangeLogView })));
 const DataHubView = lazyWithRetry(() => import('./components/DataHubView').then((m) => ({ default: m.DataHubView })));
 const UserManagementView = lazyWithRetry(() => import('./components/admin/UserManagementView').then((m) => ({ default: m.UserManagementView })));
 const CompaniesManagementView = lazyWithRetry(() => import('./components/admin/CompaniesManagementView').then((m) => ({ default: m.CompaniesManagementView })));
-const HelpdeskGuideView = lazyWithRetry(() => import('./components/helpdesk/HelpdeskGuideView').then((m) => ({ default: m.HelpdeskGuideView })));
 
 const AssetEditWindowModal = lazyWithRetry(() => import('./components/AssetEditWindowModal').then((m) => ({ default: m.AssetEditWindowModal })));
 const BatchEditModal = lazyWithRetry(() => import('./components/BatchEditModal').then((m) => ({ default: m.BatchEditModal })));
@@ -416,7 +404,6 @@ export default function App() {
     | 'changelog'
     | 'users'
     | 'companies'
-    | 'helpdesk'
     | 'customize-nav'
   >('home');
   const lastWorkspaceViewRef = useRef<Exclude<typeof activeView, 'customize-nav'>>('home');
@@ -462,6 +449,12 @@ export default function App() {
   const [calloutInitialQrAssetId, setCalloutInitialQrAssetId] = useState<string | null>(null);
   const [viewingCalloutDetail, setViewingCalloutDetail] = useState<CalloutRecord | null>(null);
   const [preselectedAssetIdForCallout, setPreselectedAssetIdForCallout] = useState<string | undefined>(undefined);
+  const [newJobDefaultType, setNewJobDefaultType] = useState<CalloutAssignmentType | undefined>(undefined);
+  const [newJobInitialContext, setNewJobInitialContext] = useState<{
+    description?: string;
+    site?: string;
+    location?: string;
+  } | null>(null);
   const [cloudCalloutsCount, setCloudCalloutsCount] = useState<number>(0);
 
   // Private Per-User Personal Job Tracker State (never logged to shared Change Log)
@@ -738,13 +731,30 @@ export default function App() {
     return undefined;
   }, [isDemoMode, activeImpersonatedMember, userMembership, activeCompanyId]);
 
-  // Merge stored/cloud reactive jobs with any in-house-assigned maintenance callouts so
-  // every breakdown assigned to an in-house engineer automatically appears in Reactive & Engineer Mobile.
+  // Merge stored/cloud in-house reactive jobs with any in-house-assigned callouts so
+  // every internal breakdown appears in Reactive & Engineer Mobile without duplicating external contractor callouts.
   const effectiveReactiveJobs = useMemo<ReactiveBreakdownJob[]>(() => {
     const targetTenantId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+    const externalCalloutIds = new Set<string>();
+    for (const c of linkedCallouts) {
+      if (!isInHouseCallout(c)) {
+        externalCalloutIds.add(c.id);
+      }
+    }
+
+    const inHouseNativeJobs = reactiveJobs.filter((job) => {
+      if (job.escalatedCalloutId && externalCalloutIds.has(job.escalatedCalloutId)) {
+        return false;
+      }
+      if (job.id.startsWith('callout-') && externalCalloutIds.has(job.id.slice('callout-'.length))) {
+        return false;
+      }
+      return true;
+    });
+
     const existingById = new Map<string, ReactiveBreakdownJob>();
     const existingByCalloutId = new Map<string, ReactiveBreakdownJob>();
-    for (const job of reactiveJobs) {
+    for (const job of inHouseNativeJobs) {
       existingById.set(job.id, job);
       if (job.escalatedCalloutId) {
         existingByCalloutId.set(job.escalatedCalloutId, job);
@@ -757,9 +767,7 @@ export default function App() {
         isInHouseCallout(c) ||
         Boolean(c.assignedEngineerId?.trim()) ||
         Boolean(c.assignedEngineerName?.trim());
-      // Include every in-house callout (any status) AND every currently open reactive callout
-      // so every reactive item visible on Home also appears in Reactive & Engineer Mobile.
-      if (!isInHouse && c.status === 'closed') continue;
+      if (!isInHouse) continue;
 
       const syncedId = getSyncedReactiveJobIdForCallout(c.id);
       if (existingById.has(syncedId) || existingByCalloutId.has(c.id)) {
@@ -773,7 +781,7 @@ export default function App() {
       );
     }
 
-    const merged = [...reactiveJobs, ...projectedFromCallouts];
+    const merged = [...inHouseNativeJobs, ...projectedFromCallouts];
     const reconciled =
       teamMembers.length > 0
         ? reconcileReactiveJobEngineers(merged, teamMembers).jobs
@@ -782,10 +790,17 @@ export default function App() {
     return reconciled;
   }, [reactiveJobs, linkedCallouts, isDemoMode, activeCompanyId, tenantBranding.tenantSlug, teamMembers]);
 
-  const openReactiveCount = useMemo(
-    () => effectiveReactiveJobs.reduce((count, j) => count + (j.status !== 'completed' ? 1 : 0), 0),
-    [effectiveReactiveJobs]
-  );
+  const openReactiveCount = useMemo(() => {
+    const openInHouse = effectiveReactiveJobs.reduce(
+      (count, j) => count + (j.status !== 'completed' ? 1 : 0),
+      0
+    );
+    const openExternal = linkedCallouts.reduce(
+      (count, c) => count + (!isInHouseCallout(c) && c.status !== 'closed' ? 1 : 0),
+      0
+    );
+    return openInHouse + openExternal;
+  }, [effectiveReactiveJobs, linkedCallouts]);
 
   const assetsRef = useRef<AssetItem[]>(assets);
   assetsRef.current = assets;
@@ -3625,7 +3640,7 @@ export default function App() {
     }
     setTenantPublicReports(loadLocalTenantPublicReports(activeCompanyId));
     if (!user || !isCompanyScopeReady || cloudSyncStatus === 'quota_exceeded') return;
-    if (activeView !== 'callouts' && activeView !== 'home') return;
+    if (activeView !== 'reactive' && activeView !== 'callouts' && activeView !== 'home') return;
 
     const unsubscribe = subscribeTenantPublicReports(
       activeCompanyId,
@@ -5124,7 +5139,7 @@ export default function App() {
       Boolean(callout.assignedEngineerId?.trim()) ||
       Boolean(callout.assignedEngineerName?.trim());
 
-    if (isInHouseAssigned || callout.status !== 'closed' || existingLinkedReactive) {
+    if (isInHouseAssigned || existingLinkedReactive) {
       const syncedJob = buildReactiveJobFromCallout(
         callout,
         targetTenantId,
@@ -6234,12 +6249,16 @@ export default function App() {
         if (sampleCallout) {
           setViewingCalloutDetail(sampleCallout);
         } else {
-          setActiveView('callouts');
+          setActiveView('reactive');
+          setNewJobDefaultType('contractor');
+          setNewJobInitialContext(null);
           setIsNewCalloutOpen(true);
         }
       } else if (actionId === 'open-new-callout') {
-        setActiveView('callouts');
+        setActiveView('reactive');
         setPreselectedAssetIdForCallout(undefined);
+        setNewJobDefaultType(undefined);
+        setNewJobInitialContext(null);
         setIsNewCalloutOpen(true);
       } else if (actionId === 'open-new-personal-job') {
         setActiveView('my-jobs');
@@ -6359,7 +6378,8 @@ export default function App() {
   }, [assets, selectedIds]);
 
   const handleHeaderSetActiveView = useCallback(
-    (nextView: typeof activeView) => {
+    (rawNextView: typeof activeView) => {
+      const nextView: typeof activeView = rawNextView === 'callouts' ? 'reactive' : rawNextView;
       if (isDemoMode && (nextView === 'companies' || nextView === 'users')) return;
       if (nextView === 'companies' && (!user || !isSuperAdmin)) return;
       if (nextView === 'users' && (!user || !isAdmin)) return;
@@ -6522,216 +6542,8 @@ export default function App() {
   const handleOpenOccupantPortalFromHeader = useCallback((_mode?: 'report' | 'track') => {
     setCalloutInitialQrAssetId(null);
     setCalloutInitialSubTab('qr-studio');
-    setActiveView('callouts');
+    setActiveView('reactive');
   }, []);
-
-  // Helpdesk Guided Navigator & Live Button Spotlight State
-  const [isAiHelpdeskOpen, setIsAiHelpdeskOpen] = useState(false);
-  const [activeAiSpotlight, setActiveAiSpotlight] = useState<ActiveAiSpotlight | null>(null);
-
-  useEffect(() => {
-    if (activeView === 'helpdesk' && isAiHelpdeskOpen) {
-      setIsAiHelpdeskOpen(false);
-    }
-  }, [activeView, isAiHelpdeskOpen]);
-
-  const aiHelpdeskWorkspaceContext = useMemo<AiHelpdeskWorkspaceContext>(() => {
-    const today = new Date().toISOString().split('T')[0];
-    const in30Days = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-    let dueSoonCount = 0;
-    let statutoryRedCount = 0;
-    for (let i = 0; i < assets.length; i += 1) {
-      const a = assets[i];
-      if (!a.isVirtualParent && a.nextDueDate && a.nextDueDate >= today && a.nextDueDate <= in30Days) {
-        dueSoonCount += 1;
-      }
-      if (a.sfg20Tier === 'Statutory') {
-        statutoryRedCount += 1;
-      }
-    }
-    const openReactiveCount = effectiveReactiveJobs.reduce(
-      (count, j) => count + (j.status !== 'completed' ? 1 : 0),
-      0
-    );
-    return {
-      activeView,
-      userRoleLabel,
-      isAdmin,
-      isSuperAdmin: Boolean(!isDemoMode && user && isSuperAdmin),
-      canManageJobs,
-      isDemoMode,
-      stats: {
-        totalAssets: assets.length,
-        overdueCount: overdueAssets.length,
-        dueSoonCount,
-        statutoryRedCount,
-        openCalloutsCount: activeCalloutsCount,
-        openReactiveCount,
-        myJobsCount: personalJobsOpenCount,
-      },
-      buildingsSample: buildings.slice(0, 15),
-    };
-  }, [
-    activeView,
-    userRoleLabel,
-    isAdmin,
-    isDemoMode,
-    user,
-    isSuperAdmin,
-    canManageJobs,
-    assets,
-    overdueAssets.length,
-    activeCalloutsCount,
-    effectiveReactiveJobs,
-    personalJobsOpenCount,
-    buildings,
-  ]);
-
-  const findMatchingAssetsForAiHelpdesk = useCallback(
-    (query: string): AiHelpdeskAssetMatch[] => {
-      const normalized = query.toLowerCase();
-      const stopWords = new Set([
-        'the',
-        'and',
-        'for',
-        'how',
-        'what',
-        'where',
-        'when',
-        'find',
-        'show',
-        'take',
-        'open',
-        'help',
-        'with',
-        'from',
-        'that',
-        'this',
-        'asset',
-        'assets',
-        'site',
-        'page',
-        'button',
-        'please',
-        'need',
-      ]);
-      const tokens = normalized
-        .split(/[^a-z0-9-]+/)
-        .filter((token) => token.length >= 2 && !stopWords.has(token));
-
-      const asksOverdue = normalized.includes('overdue') || normalized.includes('late');
-      const asksStatutory = normalized.includes('statutory') || normalized.includes('sfg20');
-      if (tokens.length === 0 && !asksOverdue && !asksStatutory) return [];
-
-      const today = new Date().toISOString().split('T')[0];
-      const scored: Array<{ score: number; match: AiHelpdeskAssetMatch }> = [];
-
-      for (let i = 0; i < assets.length; i += 1) {
-        const a = assets[i];
-        if (a.isVirtualParent) continue;
-        const code = (a.assetCode || '').toLowerCase();
-        const desc = (a.assetDescription || '').toLowerCase();
-        const bldg = (a.building || '').toLowerCase();
-        const loc = (a.location || '').toLowerCase();
-        const sys = (a.assetSystem || '').toLowerCase();
-        const contractor = (a.assignedTo || '').toLowerCase();
-        const isOverdue = Boolean(a.nextDueDate && a.nextDueDate < today);
-
-        let score = 0;
-        for (let t = 0; t < tokens.length; t += 1) {
-          const tok = tokens[t];
-          if (code === tok) score += 12;
-          else if (code.includes(tok)) score += 6;
-          if (desc.includes(tok)) score += 4;
-          if (bldg.includes(tok)) score += 3;
-          if (sys.includes(tok)) score += 3;
-          if (loc.includes(tok)) score += 2;
-          if (contractor.includes(tok)) score += 2;
-        }
-        if (asksOverdue && isOverdue) score += 3;
-        if (asksStatutory && a.sfg20Tier === 'Statutory') score += 2;
-
-        if (score >= 3) {
-          scored.push({
-            score,
-            match: {
-              code: a.assetCode,
-              description: a.assetDescription,
-              building: a.building || 'Unassigned',
-              system: a.assetSystem || 'General',
-              ppmStatus: isOverdue
-                ? `Overdue (${a.nextDueDate})`
-                : a.nextDueDate
-                ? `Next due ${a.nextDueDate}`
-                : 'Unscheduled',
-              contractor: a.assignedTo || 'Unassigned',
-            },
-          });
-        }
-      }
-
-      scored.sort((a, b) => b.score - a.score);
-      return scored.slice(0, 8).map((item) => item.match);
-    },
-    [assets]
-  );
-
-  const handleExecuteAiHelpdeskAction = useCallback(
-    (action: AiHelpdeskPrimaryAction) => {
-      const target = getAiHelpdeskActionById(action.actionId);
-      if (!target) return;
-
-      if (target.requiresSuperAdmin && (!user || !isSuperAdmin || isDemoMode)) return;
-      if (target.requiresAdmin && (!user || !isAdmin || isDemoMode)) return;
-
-      if (target.subBehavior === 'open-occupant-portal') {
-        handleOpenOccupantPortalFromHeader();
-      } else if (target.targetView !== 'current') {
-        handleHeaderSetActiveView(target.targetView);
-      }
-
-      if (target.supportsSearchPrefill && action.searchQuery && action.searchQuery.trim()) {
-        const queryText = action.searchQuery.trim();
-        setFilters({
-          ...INITIAL_FILTERS,
-          searchQuery: queryText,
-        });
-      }
-
-      setActiveAiSpotlight({
-        actionId: target.id,
-        domSelector: target.domSelector,
-        fallbackSelector: target.fallbackSelector,
-        calloutTitle: action.calloutTitle || target.label,
-        calloutInstruction: action.calloutInstruction || target.summary,
-        nonce: Date.now(),
-      });
-    },
-    [
-      user,
-      isSuperAdmin,
-      isAdmin,
-      isDemoMode,
-      handleOpenOccupantPortalFromHeader,
-      handleHeaderSetActiveView,
-    ]
-  );
-
-  const handleDismissSpotlight = useCallback(() => {
-    setActiveAiSpotlight(null);
-  }, []);
-
-  const handleCollapseHelpdeskDrawer = useCallback(() => {
-    setIsAiHelpdeskOpen(false);
-  }, []);
-
-  const helpdeskChatController = useHelpdeskChat({
-    workspaceContext: aiHelpdeskWorkspaceContext,
-    findMatchingAssets: findMatchingAssetsForAiHelpdesk,
-    onExecuteAction: handleExecuteAiHelpdeskAction,
-    onResetSpotlight: handleDismissSpotlight,
-    onCollapseDrawer: handleCollapseHelpdeskDrawer,
-  });
 
   if (isAuthChecking) {
     return (
@@ -6896,6 +6708,8 @@ export default function App() {
         onOpenEngineerMobile={() => setIsEngineerMobileOpen(true)}
         onOpenNewCallout={() => {
           setPreselectedAssetIdForCallout(undefined);
+          setNewJobDefaultType(undefined);
+          setNewJobInitialContext(null);
           setIsNewCalloutOpen(true);
         }}
         onOpenNewPersonalJob={() => handleOpenNewPersonalJob('aware')}
@@ -7096,7 +6910,7 @@ export default function App() {
               activeView="risk-intelligence"
               onNavigateToRegister={handleNavigateToRegister}
             />
-          ) : activeView === 'reactive' ? (
+          ) : activeView === 'reactive' || activeView === 'callouts' ? (
             <ReactiveBreakdownView
               key={`reactive-${activeCompanyId}`}
               activeCompany={
@@ -7111,6 +6925,8 @@ export default function App() {
                 }
               }
               jobs={effectiveReactiveJobs}
+              callouts={linkedCallouts}
+              contractors={contractors}
               assets={assets}
               teamMembers={teamMembers}
               currentActor={currentEngineerActor}
@@ -7118,6 +6934,15 @@ export default function App() {
               canManageJobs={canManageJobs}
               isDemoMode={isDemoMode}
               onCreateJob={handleCreateReactiveJob}
+              onOpenNewJob={(defaultType) => {
+                setPreselectedAssetIdForCallout(undefined);
+                setNewJobDefaultType(defaultType);
+                setNewJobInitialContext(null);
+                setIsNewCalloutOpen(true);
+              }}
+              onOpenCalloutDetail={handleOpenCalloutDetail}
+              onOpenUpdateCallout={(c) => setCalloutToUpdate(c)}
+              onDeleteCallout={handleDeleteCallout}
               onAssignJob={handleAssignReactiveJob}
               onClaimAndStart={handleClaimAndStartReactiveJob}
               onStartJob={handleStartReactiveJob}
@@ -7138,6 +6963,12 @@ export default function App() {
               }}
               onEscalateToCallout={(job) => {
                 setPreselectedAssetIdForCallout(job.assetId);
+                setNewJobDefaultType('contractor');
+                setNewJobInitialContext({
+                  description: job.description,
+                  site: job.site,
+                  location: job.location,
+                });
                 setIsNewCalloutOpen(true);
               }}
               onOpenEngineerMobile={() => setIsEngineerMobileOpen(true)}
@@ -7145,45 +6976,19 @@ export default function App() {
                 applyLocalReactiveJobUpdate(job);
               }}
               onSeedRandomEngineersAndJobs={handleSeedRandomEngineersAndJobs}
-              openPopoutTrigger={reactivePopoutTrigger}
-            />
-          ) : activeView === 'callouts' ? (
-            <CalloutLogView
-              key={`callouts-${activeCompanyId}`}
-              callouts={linkedCallouts}
-              onOpenNewCallout={() => {
-                setPreselectedAssetIdForCallout(undefined);
-                setIsNewCalloutOpen(true);
-              }}
-              onOpenUpdateModal={(c) => {
-                setCalloutToUpdate(c);
-              }}
-              onOpenDetailModal={handleOpenCalloutDetail}
-              onOpenAssetCard={handleOpenAssetPassport}
-              onOpenAssetMaintenanceLog={handleOpenAssetMaintenanceLog}
-              onDeleteCallout={handleDeleteCallout}
-              onResetSampleCallouts={
-                activeCompanyId === DEFAULT_COMPANY_ID ? handleResetCalloutsToSample : undefined
-              }
-              contractors={contractors}
-              assets={assets}
-              buildings={buildings}
-              tenantId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
-              tenantBranding={tenantBranding}
-              onTenantBrandingSaved={setTenantBranding}
               publicReports={tenantPublicReports}
               onUpdatePublicReportStatus={handleUpdatePublicReportStatus}
               onConvertPublicReportToCallout={handleConvertPublicReportToCallout}
               onPublicReportSubmitted={handlePublicReportSubmitted}
-              isAdmin={isAdmin || isDemoMode}
-              isDemoMode={isDemoMode}
-              currentUserLabel={currentIdentity}
-              initialSubTab={calloutInitialSubTab}
+              tenantBranding={tenantBranding}
+              onTenantBrandingSaved={setTenantBranding}
+              initialSubTab={calloutInitialSubTab === 'qr-studio' ? 'qr-page' : undefined}
               initialQrAssetId={calloutInitialQrAssetId}
               onConsumeInitialSubTab={() => {
                 setCalloutInitialSubTab('log');
                 setCalloutInitialQrAssetId(null);
               }}
+              openPopoutTrigger={reactivePopoutTrigger}
             />
           ) : activeView === 'audit-trail' ? (
             <MaintenanceAuditTrailView
@@ -7356,20 +7161,6 @@ export default function App() {
               onProvisionPinUsers={handleProvisionPinUsers}
               onSyncAllCompaniesStatus={handleSyncAllCompaniesStatus}
               provisionedPinUsers={provisionedPinUsers}
-            />
-          ) : activeView === 'helpdesk' ? (
-            <HelpdeskGuideView
-              onNavigateToSection={(target) => {
-                if (target === 'occupant-portal') {
-                  handleOpenOccupantPortalFromHeader();
-                } else {
-                  handleHeaderSetActiveView(target);
-                }
-              }}
-              isAdmin={isAdmin}
-              isSuperAdmin={Boolean(!isDemoMode && user && isSuperAdmin)}
-              isDemoMode={isDemoMode}
-              helpdeskController={helpdeskChatController}
             />
           ) : activeView === 'customize-nav' ? (
             <NavigationCustomizerView
@@ -7706,7 +7497,7 @@ export default function App() {
               setQrStickerAssets(null);
               setCalloutInitialQrAssetId(asset.id);
               setCalloutInitialSubTab('qr-studio');
-              setActiveView('callouts');
+              setActiveView('reactive');
             }}
           />
         )}
@@ -7915,21 +7706,33 @@ export default function App() {
           />
         )}
 
-        {/* Callouts Management Modals */}
+        {/* Unified Reactive & External Contractor Job Logging Drawer */}
         {isNewCalloutOpen && (
           <NewCalloutModal
             isOpen={isNewCalloutOpen}
             onClose={() => {
               setIsNewCalloutOpen(false);
               setPreselectedAssetIdForCallout(undefined);
+              setNewJobDefaultType(undefined);
+              setNewJobInitialContext(null);
             }}
             onSave={handleSaveCallout}
+            onCreateReactiveJob={handleCreateReactiveJob}
             contractors={contractors}
             assets={assets}
             existingCallouts={linkedCallouts}
             teamMembers={teamMembers}
             currentUser={currentIdentity}
+            currentActor={currentEngineerActor}
+            canAssignOthers={canManageJobs}
+            sites={buildings}
+            tenantId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
+            tenantSlug={tenantBranding.tenantSlug}
             preselectedAssetId={preselectedAssetIdForCallout}
+            defaultAssignmentType={newJobDefaultType}
+            initialDescription={newJobInitialContext?.description}
+            initialSite={newJobInitialContext?.site}
+            initialLocation={newJobInitialContext?.location}
           />
         )}
 
@@ -8132,28 +7935,6 @@ export default function App() {
             />
           </Suspense>
         </div>
-      )}
-
-      {/* Unified Floating Helpdesk Drawer & Live Button Spotlight */}
-      {!isEngineerMobileOpen && (
-        <>
-          {activeView !== 'helpdesk' && (
-            <AiHelpdeskDrawer
-              isOpen={isAiHelpdeskOpen}
-              onOpenChange={setIsAiHelpdeskOpen}
-              controller={helpdeskChatController}
-            />
-          )}
-          <AiSpotlightOverlay
-            spotlight={activeAiSpotlight}
-            onDismiss={handleDismissSpotlight}
-            onReopenAssistant={() => {
-              if (activeView !== 'helpdesk') {
-                setIsAiHelpdeskOpen(true);
-              }
-            }}
-          />
-        </>
       )}
 
     </div>

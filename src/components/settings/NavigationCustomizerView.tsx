@@ -18,7 +18,6 @@ import {
   History,
   LayoutDashboard,
   LayoutPanelTop,
-  LifeBuoy,
   Lock,
   Menu,
   PhoneCall,
@@ -101,8 +100,6 @@ export function renderNavSectionIcon(id: NavSectionId, className = 'w-3.5 h-3.5 
       return <CalendarRange className={className} />;
     case 'reactive':
       return <Wrench className={className} />;
-    case 'callouts':
-      return <PhoneCall className={className} />;
     case 'audit-trail':
       return <ClipboardCheck className={className} />;
     case 'my-jobs':
@@ -121,8 +118,6 @@ export function renderNavSectionIcon(id: NavSectionId, className = 'w-3.5 h-3.5 
       return <UserCog className={className} />;
     case 'companies':
       return <Building2 className={className} />;
-    case 'helpdesk':
-      return <LifeBuoy className={className} />;
   }
 }
 
@@ -130,14 +125,12 @@ function getIconTintClass(id: NavSectionId): string {
   switch (id) {
     case 'reactive':
       return 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400';
-    case 'callouts':
     case 'audit-trail':
       return 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400';
     case 'risk-intelligence':
       return 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400';
     case 'contractors':
     case 'data-hub':
-    case 'helpdesk':
     case 'changelog':
       return 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400';
     case 'users':

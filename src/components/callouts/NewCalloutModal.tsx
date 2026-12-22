@@ -1,16 +1,18 @@
 import React, { useMemo, useState } from 'react';
-import { 
-  X, 
-  PhoneCall, 
-  Wrench, 
-  Building2, 
-  MapPin, 
-  Calendar, 
-  AlertTriangle, 
+import {
+  X,
+  PhoneCall,
+  Wrench,
+  Building2,
+  MapPin,
+  Calendar,
+  AlertTriangle,
   Search,
   User,
   Users,
-  ShieldAlert
+  UserCheck,
+  Loader2,
+  Plus,
 } from 'lucide-react';
 import {
   AssetItem,
@@ -18,8 +20,16 @@ import {
   CalloutRecord,
   CalloutPriority,
   CalloutAssignmentType,
+  CompanyMemberRole,
   ManagedTeamMember,
 } from '../../types';
+import { PublicFaultCategory } from '../../types/tenantPortal';
+import {
+  CreateReactiveJobInput,
+  EngineerActor,
+  REACTIVE_URGENCY_OPTIONS,
+} from '../../types/reactiveJob';
+import { PUBLIC_FAULT_CATEGORIES } from '../../services/tenantPortalService';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import {
   generateNextCalloutReference,
@@ -29,17 +39,26 @@ import {
 } from '../../utils/calloutStorage';
 import { findMatchingContractor } from '../../utils/storage';
 import { getActiveCompanyId } from '../../utils/companyContext';
+import { formatCompanyMemberRoleLabel, normalizeCompanyMemberRole } from '../../utils/userAuth';
 
-const IN_HOUSE_DISCIPLINE_SUGGESTIONS = [
-  'In-House Estates Engineering',
-  'HVAC & Heating',
-  'Electrical & Lighting',
-  'Plumbing & Water Hygiene',
-  'Building Fabric & Carpentry',
-  'BMS & Controls',
-  'Fire & Life Safety',
-  'General Maintenance',
-];
+const SELF_ASSIGN_VALUE = '__self__';
+
+const ROLE_SORT_ORDER: Record<CompanyMemberRole, number> = {
+  engineer: 0,
+  manager: 1,
+  company_admin: 2,
+  standard: 3,
+};
+
+function inferFaultCategoryFromSystem(system?: string): PublicFaultCategory {
+  const s = (system || '').toLowerCase();
+  if (/(hvac|heat|boiler|chill|air con|vent|ahu|bms|mech)/.test(s)) return 'HVAC';
+  if (/(plumb|water|drain|pipe|pump|legionella|sanit|tmv)/.test(s)) return 'Plumbing';
+  if (/(elec|power|light|switch|ups|generator|lv|hv|cctv|access|lift)/.test(s)) return 'Electrical';
+  if (/(fire|alarm|sprinkler|safety|extinguisher|smoke|emergency)/.test(s)) return 'Fire/Safety';
+  if (/(fabric|door|window|roof|build|glaz|joiner|carpentr|floor)/.test(s)) return 'Fabric';
+  return 'Other';
+}
 
 interface NewCalloutModalProps {
   isOpen: boolean;
@@ -51,6 +70,19 @@ interface NewCalloutModalProps {
   teamMembers?: ManagedTeamMember[];
   currentUser?: string | null;
   preselectedAssetId?: string;
+  /** Optional explicit default between In-House Engineer and External Contractor */
+  defaultAssignmentType?: CalloutAssignmentType;
+  /** Optional pre-populated fields (e.g. when escalating an in-house job to an external contractor) */
+  initialDescription?: string;
+  initialSite?: string;
+  initialLocation?: string;
+  sites?: string[];
+  tenantId?: string;
+  tenantSlug?: string;
+  currentActor?: EngineerActor;
+  canAssignOthers?: boolean;
+  /** When provided, In-House jobs create a live ReactiveBreakdownJob (with timer & Engineer Mobile sync) */
+  onCreateReactiveJob?: (input: CreateReactiveJobInput) => Promise<void>;
 }
 
 export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
@@ -63,633 +95,830 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
   teamMembers = [],
   currentUser,
   preselectedAssetId,
+  defaultAssignmentType,
+  initialDescription = '',
+  initialSite = '',
+  initialLocation = '',
+  sites = [],
+  tenantId,
+  tenantSlug = 'estates-portal',
+  currentActor,
+  canAssignOthers = true,
+  onCreateReactiveJob,
 }) => {
-  if (!isOpen) return null;
+  const initialRef = useMemo(
+    () => generateNextCalloutReference(existingCallouts),
+    [existingCallouts]
+  );
 
-  // Auto-generate reference number
-  const initialRef = generateNextCalloutReference(existingCallouts);
+  const initialAsset = useMemo(
+    () => (preselectedAssetId ? assets.find((a) => a.id === preselectedAssetId) : undefined),
+    [assets, preselectedAssetId]
+  );
 
-  // Determine smart defaults when opened from a specific asset
-  const initialAsset = preselectedAssetId
-    ? assets.find((a) => a.id === preselectedAssetId)
-    : undefined;
-  const initialMatchedContractor =
-    initialAsset?.assignedTo && !isInHouseAssigneeText(initialAsset.assignedTo)
-      ? findMatchingContractor(initialAsset.assignedTo, contractors)
-      : undefined;
-  const initialAssignmentType: CalloutAssignmentType =
-    initialAsset?.assignedTo && isInHouseAssigneeText(initialAsset.assignedTo)
-      ? 'in_house'
-      : contractors.length === 0
-      ? 'in_house'
-      : 'contractor';
+  const initialMatchedContractor = useMemo(
+    () =>
+      initialAsset?.assignedTo && !isInHouseAssigneeText(initialAsset.assignedTo)
+        ? findMatchingContractor(initialAsset.assignedTo, contractors)
+        : undefined,
+    [initialAsset, contractors]
+  );
 
-  // Form State
-  const [referenceNumber] = useState(initialRef);
+  const resolvedDefaultAssignment: CalloutAssignmentType = useMemo(() => {
+    if (defaultAssignmentType) return defaultAssignmentType;
+    if (initialAsset?.assignedTo) {
+      return isInHouseAssigneeText(initialAsset.assignedTo) ? 'in_house' : 'contractor';
+    }
+    return contractors.length === 0 ? 'in_house' : 'in_house';
+  }, [defaultAssignmentType, initialAsset, contractors.length]);
 
-  // Format current date-time for datetime-local input (YYYY-MM-DDTHH:mm)
-  const nowStr = new Date().toISOString().slice(0, 16);
-  const [calloutDateTime, setCalloutDateTime] = useState(nowStr);
+  const availableSites = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of sites) {
+      if (s && s.trim() && s.trim().toLowerCase() !== 'unassigned') set.add(s.trim());
+    }
+    for (const a of assets) {
+      if (a.building && a.building.trim() && a.building.trim().toLowerCase() !== 'unassigned') {
+        set.add(a.building.trim());
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [sites, assets]);
 
-  // Asset selection
+  // Assignment mode: In-House Engineer vs External Contractor
+  const [assignmentType, setAssignmentType] = useState<CalloutAssignmentType>(
+    resolvedDefaultAssignment
+  );
+
+  // Timing & Priority
+  const [calloutDateTime, setCalloutDateTime] = useState(() =>
+    new Date().toISOString().slice(0, 16)
+  );
+  const [priority, setPriority] = useState<CalloutPriority>('Urgent');
+
+  // Asset & Site/Location
   const [selectedAssetId, setSelectedAssetId] = useState<string>(preselectedAssetId || '');
   const [assetSearch, setAssetSearch] = useState<string>('');
   const [isAssetDropdownOpen, setIsAssetDropdownOpen] = useState<boolean>(false);
+  const [site, setSite] = useState<string>(
+    initialAsset?.building || initialSite || availableSites[0] || ''
+  );
+  const [location, setLocation] = useState<string>(
+    initialAsset?.location || initialLocation || ''
+  );
 
-  // Assignment mode: External Contractor vs In-House Engineer Team
-  const [assignmentType, setAssignmentType] = useState<CalloutAssignmentType>(initialAssignmentType);
+  // External Contractor selection
   const [selectedContractorId, setSelectedContractorId] = useState<string>(
     initialMatchedContractor?.id || ''
   );
+
+  // In-House Engineer selection
   const [selectedEngineerId, setSelectedEngineerId] = useState<string>('');
-  const [customEngineerName, setCustomEngineerName] = useState<string>('');
-  const [inHouseDiscipline, setInHouseDiscipline] = useState<string>(
-    initialAsset?.assetSystem || 'In-House Estates Engineering'
+  const [category, setCategory] = useState<PublicFaultCategory>(
+    inferFaultCategoryFromSystem(initialAsset?.assetSystem)
   );
 
-  // Defect & Priority
-  const [defectDescription, setDefectDescription] = useState<string>('');
-  const [priority, setPriority] = useState<CalloutPriority>('Emergency');
-  const [loggedBy, setLoggedBy] = useState<string>(currentUser || 'Estates Staff');
-
-  // Error validation
+  // Fault Details & Reporter
+  const [defectDescription, setDefectDescription] = useState<string>(initialDescription);
+  const [loggedBy, setLoggedBy] = useState<string>(
+    currentActor?.name || currentUser || 'Estates Staff'
+  );
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
 
   const activeTeamMembers = useMemo(
     () =>
       teamMembers
         .filter((m) => m.status !== 'suspended')
-        .sort((a, b) => a.name.localeCompare(b.name)),
+        .sort((a, b) => {
+          const roleDiff =
+            ROLE_SORT_ORDER[normalizeCompanyMemberRole(a.role)] -
+            ROLE_SORT_ORDER[normalizeCompanyMemberRole(b.role)];
+          if (roleDiff !== 0) return roleDiff;
+          return a.name.localeCompare(b.name, 'en-GB', { sensitivity: 'base' });
+        }),
     [teamMembers]
   );
 
-  // Selected asset object
-  const selectedAsset = assets.find((a) => a.id === selectedAssetId);
-  // Selected contractor object
-  const selectedContractor = contractors.find((c) => c.id === selectedContractorId);
-  // Selected in-house team member object
-  const selectedTeamMember = activeTeamMembers.find((m) => m.id === selectedEngineerId);
+  const selfMember = useMemo(() => {
+    if (!currentActor) return null;
+    return (
+      activeTeamMembers.find(
+        (m) =>
+          (currentActor.id && m.id === currentActor.id) ||
+          (currentActor.username &&
+            m.username.toLowerCase() === currentActor.username.toLowerCase()) ||
+          m.name.toLowerCase() === currentActor.name.toLowerCase()
+      ) || null
+    );
+  }, [activeTeamMembers, currentActor]);
 
-  // Filtered physical assets for dropdown
-  const filteredAssets = assets
-    .filter((a) => !a.isVirtualParent && a.assetStatus !== 'Decommissioned' && a.assetStatus !== 'Redundant')
-    .filter((a) => {
-      if (!assetSearch) return true;
-      const q = assetSearch.toLowerCase();
-      return (
-        a.assetCode.toLowerCase().includes(q) ||
-        a.assetDescription.toLowerCase().includes(q) ||
-        a.building.toLowerCase().includes(q) ||
-        (a.location || '').toLowerCase().includes(q) ||
-        a.assetSystem.toLowerCase().includes(q)
-      );
-    })
-    .slice(0, 8); // Limit search results
+  const selfOptionValue = selfMember ? selfMember.id : SELF_ASSIGN_VALUE;
+  const isAssignedToSelf = Boolean(selectedEngineerId && selectedEngineerId === selfOptionValue);
 
-  // Auto-select linked contractor or in-house team from selected asset
+  const selectedAsset = useMemo(
+    () => assets.find((a) => a.id === selectedAssetId),
+    [assets, selectedAssetId]
+  );
+  const selectedContractor = useMemo(
+    () => contractors.find((c) => c.id === selectedContractorId),
+    [contractors, selectedContractorId]
+  );
+  const selectedTeamMember = useMemo(
+    () => activeTeamMembers.find((m) => m.id === selectedEngineerId),
+    [activeTeamMembers, selectedEngineerId]
+  );
+
+  const filteredAssets = useMemo(() => {
+    const q = assetSearch.trim().toLowerCase();
+    return assets
+      .filter(
+        (a) =>
+          !a.isVirtualParent &&
+          a.assetStatus !== 'Decommissioned' &&
+          a.assetStatus !== 'Redundant'
+      )
+      .filter((a) => {
+        if (!q) return true;
+        return (
+          a.assetCode.toLowerCase().includes(q) ||
+          a.assetDescription.toLowerCase().includes(q) ||
+          a.building.toLowerCase().includes(q) ||
+          (a.location || '').toLowerCase().includes(q) ||
+          a.assetSystem.toLowerCase().includes(q)
+        );
+      })
+      .slice(0, 8);
+  }, [assets, assetSearch]);
+
+  if (!isOpen) return null;
+
   const handleSelectAsset = (asset: AssetItem) => {
     setSelectedAssetId(asset.id);
     setIsAssetDropdownOpen(false);
     setAssetSearch('');
-
+    if (asset.building) setSite(asset.building);
+    if (asset.location) setLocation(asset.location);
     if (asset.assetSystem) {
-      setInHouseDiscipline(asset.assetSystem);
+      setCategory(inferFaultCategoryFromSystem(asset.assetSystem));
     }
 
-    if (asset.assignedTo) {
-      if (isInHouseAssigneeText(asset.assignedTo)) {
-        setAssignmentType('in_house');
-        setSelectedContractorId('');
-      } else {
-        const match = findMatchingContractor(asset.assignedTo, contractors);
-        if (match) {
-          setAssignmentType('contractor');
-          setSelectedContractorId(match.id);
-        }
+    if (asset.assignedTo && !isInHouseAssigneeText(asset.assignedTo)) {
+      const match = findMatchingContractor(asset.assignedTo, contractors);
+      if (match) {
+        setSelectedContractorId(match.id);
       }
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleClearAsset = () => {
+    setSelectedAssetId('');
+    setAssetSearch('');
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
-    if (!selectedAsset) {
-      setError('Please select the equipment asset experiencing the defect.');
+    const finalSite = (site || selectedAsset?.building || '').trim();
+    const finalLocation = (location || selectedAsset?.location || '').trim();
+    const finalDesc = defectDescription.trim();
+
+    if (!finalSite) {
+      setError('Please select or enter a building / site.');
+      return;
+    }
+
+    if (!finalLocation) {
+      setError('Please enter the room, plant room, or affected area.');
       return;
     }
 
     if (assignmentType === 'contractor' && !selectedContractor) {
-      setError('Please select the contractor being called out, or switch to In-House Engineer Team.');
+      setError('Please select an external contractor, or switch to In-House Engineer.');
       return;
     }
 
-    if (assignmentType === 'in_house' && selectedEngineerId === '__custom__' && !customEngineerName.trim()) {
-      setError('Please enter the in-house engineer name or select the general team.');
+    if (finalDesc.length < 3) {
+      setError('Please describe the fault or breakdown details.');
       return;
     }
 
-    if (!defectDescription.trim()) {
-      setError('Please enter a description of the defect or reported fault.');
-      return;
-    }
+    setIsSubmitting(true);
+    try {
+      if (assignmentType === 'in_house' && onCreateReactiveJob) {
+        let assignedEngineer: { id?: string; username?: string; name: string } | undefined;
+        if (selectedEngineerId === SELF_ASSIGN_VALUE && currentActor) {
+          assignedEngineer = {
+            id: currentActor.id,
+            username: currentActor.username,
+            name: currentActor.name,
+          };
+        } else if (selectedTeamMember) {
+          if (canAssignOthers || selectedTeamMember.id === selfMember?.id) {
+            assignedEngineer = {
+              id: selectedTeamMember.id,
+              username: selectedTeamMember.username,
+              name: selectedTeamMember.name,
+            };
+          }
+        }
 
-    const resolvedInHouseEngineer =
-      assignmentType === 'in_house'
-        ? selectedEngineerId === '__custom__'
-          ? customEngineerName.trim()
-          : selectedTeamMember?.name || undefined
-        : undefined;
+        await onCreateReactiveJob({
+          tenantId: tenantId || getActiveCompanyId(),
+          tenantSlug,
+          source: 'manual',
+          site: finalSite,
+          location: finalLocation,
+          assetId: selectedAsset?.id,
+          assetCode: selectedAsset?.assetCode,
+          assetDescription: selectedAsset?.assetDescription,
+          category,
+          urgency: priority,
+          description: finalDesc,
+          reporterName: loggedBy.trim() || currentActor?.name || currentUser || 'Estates Staff',
+          assignedEngineer,
+          createdBy: currentActor?.name || currentUser || 'Estates Staff',
+        });
 
-    const newRecord: CalloutRecord = {
-      id: referenceNumber,
-      referenceNumber,
-      calloutDateTime: new Date(calloutDateTime).toISOString(),
-      assignmentType,
-      contractorId:
-        assignmentType === 'in_house'
-          ? IN_HOUSE_CONTRACTOR_ID
-          : selectedContractor!.id,
-      contractorName:
-        assignmentType === 'in_house'
+        onClose();
+        return;
+      }
+
+      // External Contractor Callout (or In-House fallback if onCreateReactiveJob wasn't supplied)
+      const isInHouseFallback = assignmentType === 'in_house';
+      const newRecord: CalloutRecord = {
+        id: initialRef,
+        referenceNumber: initialRef,
+        calloutDateTime: new Date(calloutDateTime).toISOString(),
+        assignmentType,
+        contractorId: isInHouseFallback ? IN_HOUSE_CONTRACTOR_ID : selectedContractor!.id,
+        contractorName: isInHouseFallback
           ? IN_HOUSE_CONTRACTOR_NAME
           : selectedContractor!.companyName,
-      contractorPhone:
-        assignmentType === 'in_house'
+        contractorPhone: isInHouseFallback
           ? 'Internal Estates Team'
           : selectedContractor!.emergencyPhone || selectedContractor!.officePhone,
-      assignedEngineerId:
-        assignmentType === 'in_house' ? selectedTeamMember?.id : undefined,
-      assignedEngineerName: resolvedInHouseEngineer,
-      tradeCategory:
-        assignmentType === 'in_house'
-          ? inHouseDiscipline.trim() || selectedAsset.assetSystem || 'In-House Estates Engineering'
+        assignedEngineerId: isInHouseFallback ? selectedTeamMember?.id : undefined,
+        assignedEngineerName: isInHouseFallback ? selectedTeamMember?.name : undefined,
+        tradeCategory: isInHouseFallback
+          ? category
           : selectedContractor!.tradeCategory,
-      assetId: selectedAsset.id,
-      assetCode: selectedAsset.assetCode,
-      assetDescription: selectedAsset.assetDescription,
-      building: selectedAsset.building,
-      location: selectedAsset.location,
-      assetSystem: selectedAsset.assetSystem,
-      defectDescription: defectDescription.trim(),
-      priority,
-      contractorAttended: false,
-      isResolved: false,
-      status: 'active',
-      loggedBy: loggedBy.trim() || 'Estates Staff',
-      updatedAt: new Date().toISOString(),
-      updatedBy: currentUser || 'Estates Staff',
-      orgId: getActiveCompanyId(),
-    };
+        assetId: selectedAsset?.id || `site-loc-${Date.now()}`,
+        assetCode: selectedAsset?.assetCode || 'SITE-GEN',
+        assetDescription:
+          selectedAsset?.assetDescription || `${finalSite} — ${finalLocation}`,
+        building: finalSite,
+        location: finalLocation,
+        assetSystem: selectedAsset?.assetSystem || category,
+        defectDescription: finalDesc,
+        priority,
+        contractorAttended: false,
+        isResolved: false,
+        status: 'active',
+        loggedBy: loggedBy.trim() || currentUser || 'Estates Staff',
+        updatedAt: new Date().toISOString(),
+        updatedBy: currentUser || 'Estates Staff',
+        orgId: tenantId || getActiveCompanyId(),
+      };
 
-    onSave(newRecord);
-    onClose();
+      onSave(newRecord);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to log job. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <SlideOverDrawer
       size="2xl"
-      ariaLabel="Log Maintenance Callout"
+      closeOnBackdropClick={!isSubmitting}
+      closeOnEscape={!isSubmitting}
+      ariaLabel="Log Reactive or Contractor Job"
       onClose={onClose}
     >
-        {/* Header */}
-        <div className="bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 text-white p-5 flex items-center justify-between border-b border-slate-800 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-rose-600/20 border border-rose-500/40 text-rose-400 flex items-center justify-center shrink-0 shadow-xs">
-              <PhoneCall className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-400/30">
-                  Reactive Dispatch
-                </span>
-                <span className="text-xs font-mono font-bold text-amber-300">
-                  {referenceNumber}
-                </span>
-              </div>
-              <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">
-                Log Maintenance Callout
-              </h2>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-slate-800 transition cursor-pointer"
-            aria-label="Close modal"
+      {/* Header */}
+      <div className="bg-slate-900 text-white px-5 py-4 flex items-center justify-between border-b border-slate-800 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border ${
+              assignmentType === 'in_house'
+                ? 'bg-teal-600/20 border-teal-500/40 text-teal-300'
+                : 'bg-blue-600/20 border-blue-500/40 text-blue-300'
+            }`}
           >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">
-          {error && (
-            <div className="p-3 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 rounded-lg flex items-center gap-2 text-xs font-semibold text-red-800 dark:text-red-300 animate-fadeIn">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {/* Section 1: Callout Timing & Urgency */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Date & Time Callout Made <span className="text-red-500">*</span>
-              </label>
-              <div className="relative">
-                <Calendar className="w-4 h-4 absolute left-3 top-2.5 text-slate-400 pointer-events-none" />
-                <input
-                  type="datetime-local"
-                  value={calloutDateTime}
-                  onChange={(e) => setCalloutDateTime(e.target.value)}
-                  required
-                  className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Priority & Response SLA <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={priority}
-                onChange={(e) => setPriority(e.target.value as CalloutPriority)}
-                className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
-              >
-                <option value="Emergency">Emergency (Immediate / 2-Hour Response)</option>
-                <option value="Urgent">Urgent (Within 24 Hours)</option>
-                <option value="Routine">Routine (Within 3 Working Days)</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Section 2: Asset Selection */}
-          <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                <Wrench className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                Target Equipment Asset <span className="text-red-500">*</span>
-              </label>
-              {selectedAsset && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedAssetId('')}
-                  className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                >
-                  Change Asset
-                </button>
-              )}
-            </div>
-
-            {selectedAsset ? (
-              <div className="bg-white dark:bg-slate-800 p-3 rounded-lg border border-blue-200 dark:border-blue-900 flex items-start justify-between gap-3 shadow-2xs">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-xs text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800">
-                      {selectedAsset.assetCode}
-                    </span>
-                    <span className="text-xs font-bold text-slate-900 dark:text-white">
-                      {selectedAsset.assetDescription}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3 mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    <span className="flex items-center gap-1">
-                      <Building2 className="w-3 h-3 text-slate-400" />
-                      {selectedAsset.building}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <MapPin className="w-3 h-3 text-slate-400" />
-                      {selectedAsset.location}
-                    </span>
-                  </div>
-                </div>
-                <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 shrink-0">
-                  Selected
-                </span>
-              </div>
+            {assignmentType === 'in_house' ? (
+              <Wrench className="w-4 h-4" />
             ) : (
-              <div className="relative">
-                <div className="relative">
-                  <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={assetSearch}
-                    onChange={(e) => {
-                      setAssetSearch(e.target.value);
-                      setIsAssetDropdownOpen(true);
-                    }}
-                    onFocus={() => setIsAssetDropdownOpen(true)}
-                    placeholder="Search equipment by code, description, or room..."
-                    className="w-full pl-9 pr-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
-                  />
-                </div>
-
-                {isAssetDropdownOpen && (
-                  <div className="absolute top-full left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl z-20 divide-y divide-slate-100 dark:divide-slate-700">
-                    {filteredAssets.length === 0 ? (
-                      <div className="p-3 text-xs text-slate-500 text-center">
-                        No equipment matching "{assetSearch}"
-                      </div>
-                    ) : (
-                      filteredAssets.map((asset) => (
-                        <button
-                          key={asset.id}
-                          type="button"
-                          onClick={() => handleSelectAsset(asset)}
-                          className="w-full p-2.5 text-left hover:bg-blue-50 dark:hover:bg-slate-700/60 transition flex items-center justify-between cursor-pointer"
-                        >
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono font-bold text-[11px] text-blue-600 dark:text-blue-400">
-                                {asset.assetCode}
-                              </span>
-                              <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                                {asset.assetDescription}
-                              </span>
-                            </div>
-                            <span className="text-[10px] text-slate-400">
-                              {asset.building} • {asset.location}
-                              {asset.assignedTo ? ` • ${asset.assignedTo}` : ''}
-                            </span>
-                          </div>
-                          <span className="text-[10px] font-bold text-slate-500 bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded shrink-0">
-                            {asset.assetSystem.length > 18
-                              ? `${asset.assetSystem.slice(0, 18)}…`
-                              : asset.assetSystem}
-                          </span>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                )}
-              </div>
+              <PhoneCall className="w-4 h-4" />
             )}
           </div>
-
-          {/* Section 3: Assign Callout To (External Contractor OR In-House Engineer Team) */}
-          <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <label className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                {assignmentType === 'in_house' ? (
-                  <Users className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                ) : (
-                  <PhoneCall className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                )}
-                Assign Callout To <span className="text-red-500">*</span>
-              </label>
-              <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                Choose external specialist or in-house estates team
-              </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
+              <span>{assignmentType === 'in_house' ? 'IN-HOUSE REACTIVE' : 'CONTRACTOR CALLOUT'}</span>
+              {assignmentType === 'contractor' && (
+                <>
+                  <span>·</span>
+                  <span className="text-amber-300 font-semibold">{initialRef}</span>
+                </>
+              )}
             </div>
+            <h2 className="text-base font-bold text-white tracking-tight truncate">
+              Log Reactive / Contractor Job
+            </h2>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={isSubmitting}
+          className="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-slate-800 transition cursor-pointer"
+          aria-label="Close drawer"
+        >
+          <X className="w-5 h-5" />
+        </button>
+      </div>
 
-            {/* Segmented Dispatch Target Selector */}
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                id="callout-assign-contractor-btn"
-                onClick={() => {
-                  setAssignmentType('contractor');
-                  setError('');
-                }}
-                className={`p-2.5 rounded-lg border text-left transition flex items-center gap-2.5 cursor-pointer ${
-                  assignmentType === 'contractor'
-                    ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-500 dark:border-blue-500 ring-1 ring-blue-500/40'
-                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-100/70 dark:hover:bg-slate-700/60'
-                }`}
-              >
-                <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                    assignmentType === 'contractor'
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300'
-                  }`}
-                >
-                  <PhoneCall className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                    External Contractor
-                  </div>
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                    Contractor directory
-                  </div>
-                </div>
-              </button>
+      {/* Form Body */}
+      <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
+        {error && (
+          <div className="p-3 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-lg flex items-center gap-2 text-xs font-semibold text-rose-800 dark:text-rose-300">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+            <span>{error}</span>
+          </div>
+        )}
 
-              <button
-                type="button"
-                id="callout-assign-inhouse-btn"
-                onClick={() => {
-                  setAssignmentType('in_house');
-                  setError('');
-                }}
-                className={`p-2.5 rounded-lg border text-left transition flex items-center gap-2.5 cursor-pointer ${
+        {/* Section 1: Dispatch Mode (In-House vs External Contractor) */}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-xs font-bold text-slate-900 dark:text-white">
+              Dispatch Route <span className="text-rose-600">*</span>
+            </label>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              Choose internal engineer team or external specialist contractor
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              id="callout-assign-inhouse-btn"
+              onClick={() => {
+                setAssignmentType('in_house');
+                setError('');
+              }}
+              className={`p-3 rounded-xl border text-left transition flex items-center gap-3 cursor-pointer ${
+                assignmentType === 'in_house'
+                  ? 'bg-teal-50 dark:bg-teal-950/50 border-teal-600 dark:border-teal-500 ring-1 ring-teal-600/30'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <div
+                className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
                   assignmentType === 'in_house'
-                    ? 'bg-teal-50 dark:bg-teal-950/50 border-teal-500 dark:border-teal-500 ring-1 ring-teal-500/40'
-                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-100/70 dark:hover:bg-slate-700/60'
+                    ? 'bg-teal-700 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                 }`}
               >
-                <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                    assignmentType === 'in_house'
-                      ? 'bg-teal-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300'
-                  }`}
-                >
-                  <Users className="w-4 h-4" />
+                <Users className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-slate-950 dark:text-white truncate">
+                  In-House Engineer
                 </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                    In-House Engineer Team
-                  </div>
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                    Internal estates engineers
-                  </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  Live timer &amp; Engineer Mobile
                 </div>
-              </button>
-            </div>
+              </div>
+            </button>
 
-            {assignmentType === 'contractor' ? (
-              <>
+            <button
+              type="button"
+              id="callout-assign-contractor-btn"
+              onClick={() => {
+                setAssignmentType('contractor');
+                setError('');
+              }}
+              className={`p-3 rounded-xl border text-left transition flex items-center gap-3 cursor-pointer ${
+                assignmentType === 'contractor'
+                  ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-600 dark:border-blue-500 ring-1 ring-blue-600/30'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <div
+                className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                  assignmentType === 'contractor'
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <PhoneCall className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-slate-950 dark:text-white truncate">
+                  External Contractor
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  Vendor SLA &amp; attendance log
+                </div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        {/* Section 2: Assignment Target Details */}
+        {assignmentType === 'in_house' ? (
+          <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Assign Engineer
+                  </label>
+                  {currentActor && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedEngineerId(isAssignedToSelf ? '' : selfOptionValue)
+                      }
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border transition cursor-pointer ${
+                        isAssignedToSelf
+                          ? 'bg-teal-700 border-teal-700 text-white'
+                          : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-teal-700 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950/50'
+                      }`}
+                    >
+                      <UserCheck className="w-3 h-3" />
+                      <span>{isAssignedToSelf ? 'Assigned to Me' : 'Assign to Me'}</span>
+                    </button>
+                  )}
+                </div>
+                <select
+                  id="callout-inhouse-engineer-select"
+                  value={selectedEngineerId}
+                  onChange={(e) => setSelectedEngineerId(e.target.value)}
+                  className="w-full h-10 px-3 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:outline-none focus:ring-2 focus:ring-teal-600"
+                >
+                  <option value="">Unassigned (Open Queue — Self-Claim)</option>
+                  {currentActor && !selfMember && (
+                    <option value={SELF_ASSIGN_VALUE}>{currentActor.name} (Me)</option>
+                  )}
+                  {canAssignOthers ? (
+                    activeTeamMembers.map((member) => (
+                      <option key={member.id} value={member.id}>
+                        {member.name}
+                        {selfMember?.id === member.id ? ' (Me)' : ''} —{' '}
+                        {formatCompanyMemberRoleLabel(member.role)}
+                        {member.jobTitle ? ` · ${member.jobTitle}` : ''}
+                      </option>
+                    ))
+                  ) : selfMember ? (
+                    <option value={selfMember.id}>
+                      {selfMember.name} (Me — {formatCompanyMemberRoleLabel(selfMember.role)})
+                    </option>
+                  ) : null}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Trade / Discipline
+                </label>
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as PublicFaultCategory)}
+                  className="w-full h-10 px-3 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:outline-none focus:ring-2 focus:ring-teal-600"
+                >
+                  {PUBLIC_FAULT_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  External Contractor <span className="text-rose-600">*</span>
+                </label>
                 <select
                   value={selectedContractorId}
                   onChange={(e) => setSelectedContractorId(e.target.value)}
                   required={assignmentType === 'contractor'}
-                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                  className="w-full h-10 px-3 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:outline-none focus:ring-2 focus:ring-blue-600"
                 >
                   <option value="">-- Choose Contractor From Directory --</option>
                   {contractors.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.companyName} ({c.tradeCategory}) — Tel: {c.emergencyPhone || c.officePhone}
+                      {c.companyName} ({c.tradeCategory})
                     </option>
                   ))}
                 </select>
+              </div>
 
-                {selectedContractor && (
-                  <div className="p-2.5 bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 rounded-lg flex items-center justify-between gap-2 text-xs">
-                    <div>
-                      <span className="font-bold text-blue-950 dark:text-blue-200">
-                        Emergency Contact: {selectedContractor.emergencyPhone || selectedContractor.officePhone}
-                      </span>
-                      <p className="text-[11px] text-blue-800 dark:text-blue-300">
-                        Contact Lead: {selectedContractor.primaryContactName || 'Helpdesk'} • SLA: {selectedContractor.slaLevel || 'Standard'}
-                      </p>
-                    </div>
-                    <span className="text-[10px] font-bold text-blue-700 dark:text-blue-300 bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800 shrink-0">
-                      {selectedContractor.tradeCategory}
-                    </span>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="space-y-2.5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Assigned In-House Engineer
-                    </label>
-                    <select
-                      id="callout-inhouse-engineer-select"
-                      value={selectedEngineerId}
-                      onChange={(e) => setSelectedEngineerId(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-teal-500 focus:outline-hidden"
-                    >
-                      <option value="">In-House Engineer Team (First Available)</option>
-                      {activeTeamMembers.map((member) => (
-                        <option key={member.id} value={member.id}>
-                          {member.name}
-                          {member.jobTitle ? ` — ${member.jobTitle}` : ''}
-                        </option>
-                      ))}
-                      <option value="__custom__">Enter Engineer Name Manually…</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Engineering Discipline
-                    </label>
-                    <input
-                      type="text"
-                      list="inhouse-discipline-options"
-                      value={inHouseDiscipline}
-                      onChange={(e) => setInHouseDiscipline(e.target.value)}
-                      placeholder="e.g. HVAC & Heating, Electrical..."
-                      className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-teal-500 focus:outline-hidden"
-                    />
-                    <datalist id="inhouse-discipline-options">
-                      {IN_HOUSE_DISCIPLINE_SUGGESTIONS.map((item) => (
-                        <option key={item} value={item} />
-                      ))}
-                    </datalist>
-                  </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Date &amp; Time Dispatched <span className="text-rose-600">*</span>
+                </label>
+                <div className="relative">
+                  <Calendar className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                  <input
+                    type="datetime-local"
+                    value={calloutDateTime}
+                    onChange={(e) => setCalloutDateTime(e.target.value)}
+                    required
+                    className="w-full h-10 pl-9 pr-3 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
                 </div>
+              </div>
+            </div>
 
-                {selectedEngineerId === '__custom__' && (
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      In-House Engineer Name <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={customEngineerName}
-                      onChange={(e) => setCustomEngineerName(e.target.value)}
-                      placeholder="e.g. Mark Davies (Duty M&E Engineer)"
-                      required
-                      className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-teal-500 focus:outline-hidden"
-                    />
-                  </div>
-                )}
-
-                <div className="p-2.5 bg-teal-50/70 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900/60 rounded-lg flex items-center justify-between gap-2 text-xs">
-                  <div>
-                    <span className="font-bold text-teal-950 dark:text-teal-200">
-                      {IN_HOUSE_CONTRACTOR_NAME}
-                      {selectedEngineerId === '__custom__' && customEngineerName.trim()
-                        ? ` · ${customEngineerName.trim()}`
-                        : selectedTeamMember
-                        ? ` · ${selectedTeamMember.name}`
-                        : ' · Duty Queue'}
-                    </span>
-                    <p className="text-[11px] text-teal-800 dark:text-teal-300">
-                      Internal estates dispatch — tracked directly in Callouts without external contractor fee.
-                    </p>
-                  </div>
-                  <span className="text-[10px] font-bold text-teal-800 dark:text-teal-300 bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-teal-200 dark:border-teal-800 shrink-0">
-                    In-House
+            {selectedContractor && (
+              <div className="px-3 py-2.5 bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <span className="font-bold text-blue-950 dark:text-blue-200 font-mono">
+                    {selectedContractor.emergencyPhone || selectedContractor.officePhone || 'No phone on file'}
+                  </span>
+                  <span className="text-blue-700 dark:text-blue-300 ml-2">
+                    Lead: {selectedContractor.primaryContactName || 'Service Desk'} · SLA:{' '}
+                    {selectedContractor.slaLevel || 'Standard'}
                   </span>
                 </div>
+                <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-300">
+                  {selectedContractor.tradeCategory}
+                </span>
               </div>
             )}
           </div>
+        )}
 
-          {/* Section 4: Defect Description */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Defect & Fault Details <span className="text-red-500">*</span>
+        {/* Section 3: Location & Optional Linked Equipment Asset */}
+        <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <Wrench className="w-3.5 h-3.5 text-slate-500" />
+              Equipment Asset{' '}
+              <span className="text-[11px] font-normal text-slate-500">(Optional — auto-fills site &amp; contractor)</span>
             </label>
-            <textarea
-              rows={3}
-              value={defectDescription}
-              onChange={(e) => setDefectDescription(e.target.value)}
-              required
-              placeholder="Describe the defect, alarm codes, observed symptoms, affected floors/areas, or urgent safety concerns..."
-              className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
-            />
+            {selectedAsset && (
+              <button
+                type="button"
+                onClick={handleClearAsset}
+                className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+              >
+                Clear Asset
+              </button>
+            )}
           </div>
 
-          {/* Section 5: Logged By */}
-          <div className="pt-1">
+          {selectedAsset ? (
+            <div className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-700 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-mono font-bold text-xs text-teal-700 dark:text-teal-400">
+                    {selectedAsset.assetCode}
+                  </span>
+                  <span className="text-slate-300 dark:text-slate-700">·</span>
+                  <span className="text-xs font-bold text-slate-900 dark:text-white">
+                    {selectedAsset.assetDescription}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3 mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="flex items-center gap-1">
+                    <Building2 className="w-3 h-3 text-slate-400" />
+                    {selectedAsset.building}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <MapPin className="w-3 h-3 text-slate-400" />
+                    {selectedAsset.location}
+                  </span>
+                </div>
+              </div>
+              <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
+                Linked
+              </span>
+            </div>
+          ) : (
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <input
+                type="text"
+                value={assetSearch}
+                onChange={(e) => {
+                  setAssetSearch(e.target.value);
+                  setIsAssetDropdownOpen(true);
+                }}
+                onFocus={() => setIsAssetDropdownOpen(true)}
+                onBlur={() => window.setTimeout(() => setIsAssetDropdownOpen(false), 180)}
+                placeholder="Search plant register by code, name, or room..."
+                className="w-full h-10 pl-9 pr-3 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+
+              {isAssetDropdownOpen && (
+                <div className="absolute top-full left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl z-20 divide-y divide-slate-100 dark:divide-slate-800">
+                  {filteredAssets.length === 0 ? (
+                    <div className="p-3 text-xs text-slate-500 text-center">
+                      No equipment matching &ldquo;{assetSearch}&rdquo;
+                    </div>
+                  ) : (
+                    filteredAssets.map((asset) => (
+                      <button
+                        key={asset.id}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          handleSelectAsset(asset);
+                        }}
+                        className="w-full p-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800 transition flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-bold text-[11px] text-teal-700 dark:text-teal-400">
+                              {asset.assetCode}
+                            </span>
+                            <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
+                              {asset.assetDescription}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {asset.building} · {asset.location}
+                            {asset.assignedTo ? ` · ${asset.assignedTo}` : ''}
+                          </div>
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Building & Room / Area */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Callout Logged By (Staff Identity)
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Building / Site <span className="text-rose-600">*</span>
               </label>
-              <div className="relative">
-                <User className="w-4 h-4 absolute left-3 top-2.5 text-slate-400 pointer-events-none" />
+              {availableSites.length > 0 ? (
+                <select
+                  value={site}
+                  onChange={(e) => setSite(e.target.value)}
+                  required
+                  className="w-full h-10 px-3 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-teal-600"
+                >
+                  <option value="">Select building...</option>
+                  {availableSites.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                  {site && !availableSites.includes(site) && <option value={site}>{site}</option>}
+                </select>
+              ) : (
                 <input
                   type="text"
-                  value={loggedBy}
-                  onChange={(e) => setLoggedBy(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                  value={site}
+                  onChange={(e) => setSite(e.target.value)}
+                  placeholder="e.g. Main Building"
+                  required
+                  className="w-full h-10 px-3 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-teal-600"
                 />
-              </div>
-              <div className="mt-2 p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[10px] text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
-                <ShieldAlert className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                <span>Dispatches directly into <strong>Active Callouts</strong> until attended.</span>
-              </div>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Room / Plant Area <span className="text-rose-600">*</span>
+              </label>
+              <input
+                type="text"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                placeholder="e.g. Basement Boiler Room, Level 2 Kitchen"
+                required
+                className="w-full h-10 px-3 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
             </div>
           </div>
+        </div>
 
-          {/* Footer Actions */}
-          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className={`px-5 py-2 text-xs font-bold text-white rounded-lg transition shadow-sm hover:shadow flex items-center gap-2 cursor-pointer ${
-                assignmentType === 'in_house'
-                  ? 'bg-teal-600 hover:bg-teal-700'
-                  : 'bg-blue-600 hover:bg-blue-700'
-              }`}
-            >
-              {assignmentType === 'in_house' ? (
-                <Users className="w-3.5 h-3.5" />
-              ) : (
-                <PhoneCall className="w-3.5 h-3.5" />
-              )}
-              {assignmentType === 'in_house'
-                ? 'Dispatch to In-House Team'
-                : 'Dispatch Callout Record'}
-            </button>
+        {/* Section 4: Urgency / Priority */}
+        <div>
+          <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+            Priority &amp; Response SLA <span className="text-rose-600">*</span>
+          </label>
+          <div className="grid grid-cols-3 gap-2">
+            {REACTIVE_URGENCY_OPTIONS.map((opt) => {
+              const isActive = priority === opt.value;
+              const slaHint =
+                opt.value === 'Emergency'
+                  ? 'Immediate / 2h'
+                  : opt.value === 'Urgent'
+                  ? 'Within 24h'
+                  : 'Within 3 days';
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setPriority(opt.value)}
+                  className={`py-2 px-3 rounded-lg border text-left transition cursor-pointer ${
+                    isActive
+                      ? opt.value === 'Emergency'
+                        ? 'bg-rose-600 border-rose-600 text-white'
+                        : opt.value === 'Urgent'
+                        ? 'bg-amber-600 border-amber-600 text-white'
+                        : 'bg-teal-700 border-teal-700 text-white'
+                      : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <div className="text-xs font-bold">{opt.label}</div>
+                  <div
+                    className={`text-[10px] ${
+                      isActive ? 'text-white/85' : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    {slaHint}
+                  </div>
+                </button>
+              );
+            })}
           </div>
-        </form>
+        </div>
+
+        {/* Section 5: Defect / Fault Details */}
+        <div>
+          <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+            Fault &amp; Breakdown Description <span className="text-rose-600">*</span>
+          </label>
+          <textarea
+            rows={3}
+            value={defectDescription}
+            onChange={(e) => setDefectDescription(e.target.value)}
+            required
+            placeholder="Describe the defect, alarm codes, observed symptoms, affected floors/areas, or urgent safety concerns..."
+            className="w-full px-3 py-2.5 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600"
+          />
+        </div>
+
+        {/* Section 6: Logged By */}
+        <div>
+          <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+            Reported / Logged By
+          </label>
+          <div className="relative">
+            <User className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            <input
+              type="text"
+              value={loggedBy}
+              onChange={(e) => setLoggedBy(e.target.value)}
+              className="w-full h-10 pl-9 pr-3 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:outline-none focus:ring-2 focus:ring-teal-600"
+            />
+          </div>
+        </div>
+
+        {/* Footer Actions */}
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2.5">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSubmitting}
+            className="h-10 px-4 text-xs font-semibold text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className={`h-10 px-5 text-xs font-semibold text-white rounded-lg transition flex items-center gap-2 cursor-pointer disabled:opacity-60 ${
+              assignmentType === 'in_house'
+                ? 'bg-teal-700 hover:bg-teal-800'
+                : 'bg-blue-600 hover:bg-blue-700'
+            }`}
+          >
+            {isSubmitting ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Logging Job...</span>
+              </>
+            ) : assignmentType === 'in_house' ? (
+              <>
+                <Plus className="w-3.5 h-3.5" />
+                <span>Log In-House Job</span>
+              </>
+            ) : (
+              <>
+                <PhoneCall className="w-3.5 h-3.5" />
+                <span>Dispatch External Contractor</span>
+              </>
+            )}
+          </button>
+        </div>
+      </form>
     </SlideOverDrawer>
   );
 };
-

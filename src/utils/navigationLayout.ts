@@ -3,7 +3,6 @@ export type NavSectionId =
   | 'table'
   | 'ppm-schedule'
   | 'reactive'
-  | 'callouts'
   | 'audit-trail'
   | 'my-jobs'
   | 'risk-intelligence'
@@ -12,8 +11,7 @@ export type NavSectionId =
   | 'data-hub'
   | 'changelog'
   | 'users'
-  | 'companies'
-  | 'helpdesk';
+  | 'companies';
 
 export type NavZone = 'main' | 'dropdown' | 'hidden';
 
@@ -67,19 +65,11 @@ export const NAV_SECTIONS: NavSectionDefinition[] = [
   },
   {
     id: 'reactive',
-    defaultLabel: 'In-House Reactives',
-    description: 'In-house breakdown board (Reported / Ongoing / Completed) & QR intake',
+    defaultLabel: 'Reactive & Callouts',
+    description: 'Unified in-house breakdowns & external contractor callouts, timers & QR intake',
     category: 'Operations',
     buttonId: 'view-reactive-btn',
     accentTone: 'teal',
-  },
-  {
-    id: 'callouts',
-    defaultLabel: 'Contractor Callouts',
-    description: 'Contractor Callouts Log & Ongoing Defect Tracking',
-    category: 'Operations',
-    buttonId: 'view-callouts-btn',
-    accentTone: 'rose',
   },
   {
     id: 'audit-trail',
@@ -158,14 +148,6 @@ export const NAV_SECTIONS: NavSectionDefinition[] = [
     requiresSuperAdmin: true,
     hideInDemo: true,
   },
-  {
-    id: 'helpdesk',
-    defaultLabel: 'Helpdesk',
-    description: 'Ask natural-language questions, guided control highlights & section references',
-    category: 'Governance & Admin',
-    buttonId: 'view-helpdesk-btn',
-    accentTone: 'orange',
-  },
 ];
 
 export const NAV_SECTION_MAP: Record<NavSectionId, NavSectionDefinition> = NAV_SECTIONS.reduce(
@@ -181,11 +163,9 @@ export const DEFAULT_MAIN_BAR_IDS: NavSectionId[] = [
   'table',
   'ppm-schedule',
   'reactive',
-  'helpdesk',
 ];
 
 export const DEFAULT_DROPDOWN_IDS: NavSectionId[] = [
-  'callouts',
   'audit-trail',
   'my-jobs',
   'risk-intelligence',
@@ -214,9 +194,8 @@ export function createDefaultNavigationLayout(): NavigationLayoutConfig {
 
 export function createCompactNavigationLayout(): NavigationLayoutConfig {
   return {
-    main: ['home', 'table', 'ppm-schedule', 'reactive', 'helpdesk'],
+    main: ['home', 'table', 'ppm-schedule', 'reactive'],
     dropdown: [
-      'callouts',
       'audit-trail',
       'my-jobs',
       'risk-intelligence',

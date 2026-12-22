@@ -21,9 +21,24 @@ import {
   ExternalLink,
   Save,
   Loader2,
+  PhoneCall,
+  Users,
+  Edit3,
+  BarChart3,
+  Inbox,
+  ArrowRight,
+  X,
+  Calendar,
 } from 'lucide-react';
-import { AssetItem, CompanyRecord, ManagedTeamMember } from '../../types';
-import { TenantBrandingSettings } from '../../types/tenantPortal';
+import {
+  AssetItem,
+  CalloutAssignmentType,
+  CalloutRecord,
+  CompanyRecord,
+  ContractorSupplier,
+  ManagedTeamMember,
+} from '../../types';
+import { PublicReactiveReport, TenantBrandingSettings } from '../../types/tenantPortal';
 import {
   CreateReactiveJobInput,
   EngineerActor,
@@ -36,6 +51,7 @@ import {
   doesJobBelongToEngineer,
   formatWorkDurationClock,
   formatWorkDurationShort,
+  getSyncedReactiveJobIdForCallout,
 } from '../../services/reactiveJobsService';
 import {
   BRAND_COLOR_PRESETS,
@@ -48,9 +64,16 @@ import {
 } from '../../services/tenantPortalService';
 import { generateQrDataUrl, renderBrandedPortalStickerPng } from '../../utils/qrCodeGenerator';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
-import { NewReactiveJobModal } from './NewReactiveJobModal';
+import { isInHouseCallout } from '../../utils/calloutStorage';
+import { buildAssetLookupIndex, findAssetForCallout } from '../../utils/calloutAssetLink';
 import { ReactiveJobDetailModal } from './ReactiveJobDetailModal';
-import { JobStatusStepper, isReactiveJobSlaOverdue } from '../shared/JobStatusStepper';
+import { MonthlyCalloutChart } from '../callouts/MonthlyCalloutChart';
+import { QrPortalStudioView } from '../callouts/QrPortalStudioView';
+import {
+  JobStatusStepper,
+  getCalloutStepperStatus,
+  isReactiveJobSlaOverdue,
+} from '../shared/JobStatusStepper';
 
 const BrandedPublicPortalPage = lazyWithRetry(() =>
   import('../portal/BrandedPublicPortalPage').then((m) => ({
@@ -58,9 +81,39 @@ const BrandedPublicPortalPage = lazyWithRetry(() =>
   }))
 );
 
+export type ReactiveSubTab = 'board' | 'list' | 'qr-page';
+type AssignmentScopeFilter = 'all' | 'in_house' | 'contractor';
+type UnifiedStage = 'reported' | 'ongoing' | 'completed';
+
+interface UnifiedReactiveItem {
+  id: string;
+  kind: 'in_house' | 'contractor';
+  referenceNumber: string;
+  stage: UnifiedStage;
+  urgency: ReactiveJobUrgency;
+  category: string;
+  description: string;
+  site: string;
+  location: string;
+  assetId?: string;
+  assetCode?: string;
+  assetDescription?: string;
+  assigneeName: string;
+  assigneeSubtext?: string;
+  isUnassigned: boolean;
+  isPaused: boolean;
+  pauseReason?: string;
+  createdAt: string;
+  createdAtMs: number;
+  reactiveJob?: ReactiveBreakdownJob;
+  callout?: CalloutRecord;
+}
+
 interface ReactiveBreakdownViewProps {
   activeCompany: CompanyRecord;
   jobs: ReactiveBreakdownJob[];
+  callouts?: CalloutRecord[];
+  contractors?: ContractorSupplier[];
   assets: AssetItem[];
   teamMembers: ManagedTeamMember[];
   currentActor: EngineerActor;
@@ -68,6 +121,10 @@ interface ReactiveBreakdownViewProps {
   canManageJobs: boolean;
   isDemoMode: boolean;
   onCreateJob: (input: CreateReactiveJobInput) => Promise<void>;
+  onOpenNewJob?: (defaultType?: CalloutAssignmentType) => void;
+  onOpenCalloutDetail?: (callout: CalloutRecord) => void;
+  onOpenUpdateCallout?: (callout: CalloutRecord) => void;
+  onDeleteCallout?: (id: string) => void;
   onAssignJob: (
     job: ReactiveBreakdownJob,
     engineer: { id?: string; username?: string; name: string } | null
@@ -86,42 +143,64 @@ interface ReactiveBreakdownViewProps {
   onOpenEngineerMobile: () => void;
   onQrJobSubmitted?: (job: ReactiveBreakdownJob) => void;
   onSeedRandomEngineersAndJobs?: () => Promise<{ addedEngineers: number; addedJobs: number }>;
+  /** Incoming public QR reports & studio support */
+  publicReports?: PublicReactiveReport[];
+  onUpdatePublicReportStatus?: (
+    report: PublicReactiveReport,
+    status: 'active' | 'ongoing' | 'closed'
+  ) => void;
+  onConvertPublicReportToCallout?: (report: PublicReactiveReport) => void;
+  onPublicReportSubmitted?: (report: PublicReactiveReport) => void;
+  tenantBranding?: TenantBrandingSettings;
+  onTenantBrandingSaved?: (next: TenantBrandingSettings) => void;
+  initialQrAssetId?: string | null;
+  onConsumeInitialSubTab?: () => void;
   /** Incremented externally (e.g., from Guided Tour) to immediately open the Pop-Out Breakdown Intake Page */
   openPopoutTrigger?: number;
-  /** Optional initial sub-tab (e.g. 'qr-page' when opening QR Breakdown Portals from navigation rail) */
+  /** Optional initial sub-tab */
   initialSubTab?: ReactiveSubTab;
-  /** Optional external slide-over drawer handler so clicking a job opens MasterDetailDrawer */
+  /** Optional external slide-over drawer handler */
   onSelectJobForDrawer?: (job: ReactiveBreakdownJob) => void;
   /** Global command bar search text */
   globalSearchQuery?: string;
   /** Active Pulse exception filter */
   pulseFilter?: 'unassigned_urgent' | 'sla_breach' | null;
-  /** Incremented externally to open the Log Breakdown modal */
+  /** Incremented externally to open the Log New Job drawer */
   openNewModalTrigger?: number;
 }
 
-type ReactiveSubTab = 'board' | 'list' | 'qr-page';
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
 
 function formatRelativeAge(iso: string): string {
-  const diffMin = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000));
+  const parsed = Date.parse(iso);
+  if (Number.isNaN(parsed)) return '—';
+  const diffMin = Math.max(0, Math.floor((Date.now() - parsed) / 60000));
   if (diffMin < 1) return 'Just now';
   if (diffMin < 60) return `${diffMin}m ago`;
   const hrs = Math.floor(diffMin / 60);
   if (hrs < 24) return `${hrs}h ago`;
   const days = Math.floor(hrs / 24);
-  return `${days}d ago`;
+  if (days < 30) return `${days}d ago`;
+  return new Date(parsed).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
 }
 
 export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   activeCompany,
   jobs,
+  callouts = [],
+  contractors = [],
   assets,
   teamMembers,
   currentActor,
   isAdmin,
   canManageJobs,
   isDemoMode,
-  onCreateJob,
+  onOpenNewJob,
+  onOpenCalloutDetail,
+  onOpenUpdateCallout,
   onAssignJob,
   onClaimAndStart,
   onStartJob,
@@ -137,6 +216,14 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   onOpenEngineerMobile,
   onQrJobSubmitted,
   onSeedRandomEngineersAndJobs,
+  publicReports = [],
+  onUpdatePublicReportStatus,
+  onConvertPublicReportToCallout,
+  onPublicReportSubmitted,
+  tenantBranding: externalTenantBranding,
+  onTenantBrandingSaved,
+  initialQrAssetId = null,
+  onConsumeInitialSubTab,
   openPopoutTrigger,
   initialSubTab,
   onSelectJobForDrawer,
@@ -145,11 +232,18 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   openNewModalTrigger,
 }) => {
   const [subTab, setSubTab] = useState<ReactiveSubTab>(initialSubTab || 'list');
+  const [qrMode, setQrMode] = useState<'quick' | 'studio'>('quick');
+  const [studioInitialAssetId, setStudioInitialAssetId] = useState<string | null>(initialQrAssetId);
+  const [assignmentScope, setAssignmentScope] = useState<AssignmentScopeFilter>('all');
+  const [stageFilter, setStageFilter] = useState<'all' | UnifiedStage>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [buildingFilter, setBuildingFilter] = useState<string>('all');
   const [urgencyFilter, setUrgencyFilter] = useState<'all' | ReactiveJobUrgency>('all');
-  const [engineerFilter, setEngineerFilter] = useState<string>('all');
+  const [assigneeFilter, setAssigneeFilter] = useState<string>('all');
+  const [showTrendChart, setShowTrendChart] = useState<boolean>(false);
+  const [selectedYear, setSelectedYear] = useState<number>(2026);
+  const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
-  const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [isPreviewPortalOpen, setIsPreviewPortalOpen] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [isSeedingSample, setIsSeedingSample] = useState(false);
@@ -158,8 +252,13 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   useEffect(() => {
     if (initialSubTab) {
       setSubTab(initialSubTab);
+      if (initialSubTab === 'qr-page' && initialQrAssetId) {
+        setQrMode('studio');
+        setStudioInitialAssetId(initialQrAssetId);
+      }
+      onConsumeInitialSubTab?.();
     }
-  }, [initialSubTab]);
+  }, [initialSubTab, initialQrAssetId, onConsumeInitialSubTab]);
 
   useEffect(() => {
     if (openPopoutTrigger && openPopoutTrigger > 0) {
@@ -168,47 +267,136 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   }, [openPopoutTrigger]);
 
   useEffect(() => {
-    if (openNewModalTrigger && openNewModalTrigger > 0) {
-      setIsNewModalOpen(true);
+    if (openNewModalTrigger && openNewModalTrigger > 0 && onOpenNewJob) {
+      onOpenNewJob(assignmentScope === 'contractor' ? 'contractor' : 'in_house');
     }
-  }, [openNewModalTrigger]);
+  }, [openNewModalTrigger, onOpenNewJob, assignmentScope]);
 
-  const handleOpenJob = (job: ReactiveBreakdownJob) => {
-    if (onSelectJobForDrawer) {
-      onSelectJobForDrawer(job);
-    } else {
-      setSelectedJobId(job.id);
-    }
-  };
+  const assetIndex = useMemo(() => buildAssetLookupIndex(assets), [assets]);
 
-  const getJobLeftEdgeAccent = (job: ReactiveBreakdownJob): string => {
-    if (job.status === 'completed') return '#059669';
-    if (job.urgency === 'Emergency') return '#DC2626';
-    if (job.urgency === 'Urgent' && !job.assignedEngineerName) return '#DC2626';
-    if (job.isPaused) return '#D97706';
-    const createdMs = Date.parse(job.createdAt);
-    if (!Number.isNaN(createdMs)) {
-      const targetHours = job.urgency === 'Urgent' ? 24 : 72;
-      if (nowMs > createdMs + targetHours * 3600 * 1000) return '#DC2626';
+  // Deduplicate and build unified items combining In-House Reactive jobs & External Contractor Callouts
+  const unifiedItems = useMemo<UnifiedReactiveItem[]>(() => {
+    const externalCalloutById = new Map<string, CalloutRecord>();
+    const externalCallouts: CalloutRecord[] = [];
+    for (const c of callouts) {
+      if (!isInHouseCallout(c)) {
+        externalCalloutById.set(c.id, c);
+        externalCallouts.push(c);
+      }
     }
-    return '#64748B';
-  };
+
+    const items: UnifiedReactiveItem[] = [];
+
+    // 1. In-House Reactive Breakdown Jobs (exclude any job mirrored purely from an external contractor callout)
+    for (const job of jobs) {
+      const linkedExternal =
+        (job.escalatedCalloutId && externalCalloutById.get(job.escalatedCalloutId)) ||
+        externalCallouts.find((c) => getSyncedReactiveJobIdForCallout(c.id) === job.id);
+      if (linkedExternal) continue;
+
+      const createdAtMs = Date.parse(job.createdAt) || 0;
+      items.push({
+        id: `in_house:${job.id}`,
+        kind: 'in_house',
+        referenceNumber: job.referenceNumber,
+        stage: job.status,
+        urgency: job.urgency,
+        category: job.category,
+        description: job.description,
+        site: job.site,
+        location: job.location,
+        assetId: job.assetId,
+        assetCode: job.assetCode,
+        assetDescription: job.assetDescription,
+        assigneeName: job.assignedEngineerName || 'Unassigned',
+        assigneeSubtext: job.assignedEngineerName ? 'In-House Engineer' : 'Open Queue',
+        isUnassigned: !job.assignedEngineerName,
+        isPaused: Boolean(job.isPaused),
+        pauseReason: job.pauseReason,
+        createdAt: job.createdAt,
+        createdAtMs,
+        reactiveJob: job,
+      });
+    }
+
+    // 2. External Contractor Callouts
+    for (const c of externalCallouts) {
+      const stage: UnifiedStage =
+        c.status === 'closed' || c.isResolved
+          ? 'completed'
+          : c.status === 'ongoing' || c.contractorAttended
+          ? 'ongoing'
+          : 'reported';
+
+      const createdAt = c.calloutDateTime || c.updatedAt || new Date().toISOString();
+      const createdAtMs = Date.parse(createdAt) || 0;
+      const linkedAsset = findAssetForCallout(c, assetIndex, { allowFallback: false });
+
+      items.push({
+        id: `contractor:${c.id}`,
+        kind: 'contractor',
+        referenceNumber: c.referenceNumber,
+        stage,
+        urgency: c.priority,
+        category: c.tradeCategory || c.assetSystem || 'Specialist Trade',
+        description: c.defectDescription,
+        site: c.building || linkedAsset?.building || 'General Site',
+        location: c.location || linkedAsset?.location || 'Site Area',
+        assetId: linkedAsset?.id || (c.assetCode !== 'SITE-GEN' ? c.assetId : undefined),
+        assetCode: c.assetCode && c.assetCode !== 'SITE-GEN' ? c.assetCode : undefined,
+        assetDescription: c.assetDescription,
+        assigneeName: c.contractorName || 'External Contractor',
+        assigneeSubtext: c.attendingEngineerName
+          ? `Tech: ${c.attendingEngineerName}`
+          : c.contractorPhone || 'External Contractor',
+        isUnassigned: !c.contractorName,
+        isPaused: c.status === 'ongoing' && Boolean(c.partsRequired || c.unresolvedReason),
+        pauseReason: c.partsRequired
+          ? 'Parts Required'
+          : c.unresolvedReason
+          ? 'Follow-up Required'
+          : undefined,
+        createdAt,
+        createdAtMs,
+        callout: c,
+      });
+    }
+
+    items.sort((a, b) => b.createdAtMs - a.createdAtMs);
+    return items;
+  }, [jobs, callouts, assetIndex]);
+
+  // Counts for segmented scope bar & KPIs
+  const scopeCounts = useMemo(() => {
+    let all = 0;
+    let inHouse = 0;
+    let contractor = 0;
+    for (const item of unifiedItems) {
+      all++;
+      if (item.kind === 'in_house') inHouse++;
+      else contractor++;
+    }
+    return { all, inHouse, contractor };
+  }, [unifiedItems]);
 
   // Company QR Branding State
-  const siteList = useMemo(
-    () =>
-      Array.from(
-        new Set<string>(
-          assets
-            .map((a) => (a.building || '').trim())
-            .filter((b) => b.length > 0 && b.toLowerCase() !== 'unassigned')
-        )
-      ).sort((a, b) => a.localeCompare(b)),
-    [assets]
-  );
+  const siteList = useMemo(() => {
+    const set = new Set<string>();
+    for (const a of assets) {
+      const b = (a.building || '').trim();
+      if (b && b.toLowerCase() !== 'unassigned') set.add(b);
+    }
+    for (const item of unifiedItems) {
+      const b = (item.site || '').trim();
+      if (b && b.toLowerCase() !== 'unassigned') set.add(b);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [assets, unifiedItems]);
 
-  const [branding, setBranding] = useState<TenantBrandingSettings>(() =>
-    loadLocalTenantBranding(activeCompany.id, activeCompany.name, siteList)
+  const [branding, setBranding] = useState<TenantBrandingSettings>(
+    () =>
+      externalTenantBranding ||
+      loadLocalTenantBranding(activeCompany.id, activeCompany.name, siteList)
   );
   const [slugInput, setSlugInput] = useState(branding.tenantSlug);
   const [welcomeInput, setWelcomeInput] = useState(branding.welcomeMessage);
@@ -223,7 +411,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   const [copiedEngineer, setCopiedEngineer] = useState(false);
   const [downloadingPoster, setDownloadingPoster] = useState(false);
 
-  // Live 1s timer tick when any job has an active running timer
+  // Live 1s timer tick when any in-house job has an active running timer
   const hasAnyRunningJob = useMemo(
     () => jobs.some((j) => j.status === 'ongoing' && !j.isPaused && Boolean(j.activeTimerStartedAt)),
     [jobs]
@@ -235,10 +423,11 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
     return () => window.clearInterval(id);
   }, [hasAnyRunningJob]);
 
-  // Fetch company branding whenever activeCompany changes
   useEffect(() => {
     let cancelled = false;
-    const local = loadLocalTenantBranding(activeCompany.id, activeCompany.name, siteList);
+    const local =
+      externalTenantBranding ||
+      loadLocalTenantBranding(activeCompany.id, activeCompany.name, siteList);
     setBranding(local);
     setSlugInput(local.tenantSlug);
     setWelcomeInput(local.welcomeMessage);
@@ -258,7 +447,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeCompany.id, activeCompany.name, siteList, isAdmin]);
+  }, [activeCompany.id, activeCompany.name, siteList, isAdmin, externalTenantBranding]);
 
   const breakdownPortalUrl = useMemo(
     () => buildCompanyPortalUrl(branding.tenantSlug),
@@ -269,7 +458,6 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
     [activeCompany.code]
   );
 
-  // Generate QR codes whenever URLs update
   useEffect(() => {
     let cancelled = false;
     generateQrDataUrl(breakdownPortalUrl, 340).then((url) => {
@@ -283,77 +471,123 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
     };
   }, [breakdownPortalUrl, engineerMobileUrl]);
 
-  // Filtered Jobs
-  const filteredJobs = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return jobs.filter((job) => {
-      if (urgencyFilter !== 'all' && job.urgency !== urgencyFilter) return false;
-      if (engineerFilter === 'unassigned' && job.assignedEngineerName) return false;
-      if (engineerFilter === 'mine' && !doesJobBelongToEngineer(job, currentActor)) return false;
-      if (
-        engineerFilter !== 'all' &&
-        engineerFilter !== 'unassigned' &&
-        engineerFilter !== 'mine'
-      ) {
-        const match =
-          job.assignedEngineerId === engineerFilter ||
-          (job.assignedEngineerName || '').toLowerCase() === engineerFilter.toLowerCase();
-        if (!match) return false;
+  // Filtered Unified Items
+  const filteredItems = useMemo(() => {
+    const combinedQ = (searchQuery.trim() || globalSearchQuery.trim()).toLowerCase();
+
+    return unifiedItems.filter((item) => {
+      if (assignmentScope !== 'all' && item.kind !== assignmentScope) return false;
+      if (stageFilter !== 'all' && item.stage !== stageFilter) return false;
+      if (buildingFilter !== 'all' && item.site !== buildingFilter) return false;
+      if (urgencyFilter !== 'all' && item.urgency !== urgencyFilter) return false;
+
+      if (selectedMonth !== null) {
+        const d = new Date(item.createdAt);
+        if (d.getFullYear() !== selectedYear || d.getMonth() !== selectedMonth) {
+          return false;
+        }
       }
+
+      if (assigneeFilter === 'unassigned') {
+        if (!item.isUnassigned) return false;
+      } else if (assigneeFilter === 'mine') {
+        if (!item.reactiveJob || !doesJobBelongToEngineer(item.reactiveJob, currentActor)) {
+          return false;
+        }
+      } else if (assigneeFilter.startsWith('eng:')) {
+        const targetId = assigneeFilter.slice(4);
+        if (
+          !item.reactiveJob ||
+          (item.reactiveJob.assignedEngineerId !== targetId &&
+            (item.reactiveJob.assignedEngineerName || '').toLowerCase() !== targetId.toLowerCase())
+        ) {
+          return false;
+        }
+      } else if (assigneeFilter.startsWith('con:')) {
+        const targetId = assigneeFilter.slice(4);
+        if (!item.callout || item.callout.contractorId !== targetId) {
+          return false;
+        }
+      }
+
       if (pulseFilter === 'unassigned_urgent') {
         if (
-          job.status === 'completed' ||
-          Boolean(job.assignedEngineerName) ||
-          (job.urgency !== 'Emergency' && job.urgency !== 'Urgent')
+          item.stage === 'completed' ||
+          !item.isUnassigned ||
+          (item.urgency !== 'Emergency' && item.urgency !== 'Urgent')
         ) {
           return false;
         }
       }
+
       if (pulseFilter === 'sla_breach') {
-        if (job.status === 'completed') return false;
-        const createdMs = Date.parse(job.createdAt);
-        const targetHours = job.urgency === 'Emergency' ? 4 : job.urgency === 'Urgent' ? 24 : 72;
-        const breached = !Number.isNaN(createdMs) && nowMs > createdMs + targetHours * 3600 * 1000;
-        if (job.urgency !== 'Emergency' && !breached) return false;
+        if (item.stage === 'completed') return false;
+        const targetHours = item.urgency === 'Emergency' ? 4 : item.urgency === 'Urgent' ? 24 : 72;
+        const breached = item.createdAtMs > 0 && nowMs > item.createdAtMs + targetHours * 3600 * 1000;
+        if (item.urgency !== 'Emergency' && !breached) return false;
       }
-      const combinedQ = (q || globalSearchQuery.trim().toLowerCase());
+
       if (combinedQ) {
-        const hay = `${job.referenceNumber} ${job.site} ${job.location} ${job.category} ${job.description} ${job.assetCode || ''} ${job.assignedEngineerName || ''} ${job.reporterName || ''}`.toLowerCase();
+        const hay = `${item.referenceNumber} ${item.site} ${item.location} ${item.category} ${item.description} ${item.assetCode || ''} ${item.assetDescription || ''} ${item.assigneeName} ${item.assigneeSubtext || ''}`.toLowerCase();
         if (!hay.includes(combinedQ)) return false;
       }
+
       return true;
     });
-  }, [jobs, searchQuery, globalSearchQuery, pulseFilter, nowMs, urgencyFilter, engineerFilter, currentActor]);
+  }, [
+    unifiedItems,
+    assignmentScope,
+    stageFilter,
+    buildingFilter,
+    urgencyFilter,
+    assigneeFilter,
+    selectedMonth,
+    selectedYear,
+    searchQuery,
+    globalSearchQuery,
+    pulseFilter,
+    nowMs,
+    currentActor,
+  ]);
 
-  const reportedJobs = useMemo(
-    () => filteredJobs.filter((j) => j.status === 'reported'),
-    [filteredJobs]
+  const reportedItems = useMemo(
+    () => filteredItems.filter((i) => i.stage === 'reported'),
+    [filteredItems]
   );
-  const ongoingJobs = useMemo(
-    () => filteredJobs.filter((j) => j.status === 'ongoing'),
-    [filteredJobs]
+  const ongoingItems = useMemo(
+    () => filteredItems.filter((i) => i.stage === 'ongoing'),
+    [filteredItems]
   );
-  const completedJobs = useMemo(
-    () => filteredJobs.filter((j) => j.status === 'completed'),
-    [filteredJobs]
+  const completedItems = useMemo(
+    () => filteredItems.filter((i) => i.stage === 'completed'),
+    [filteredItems]
   );
 
   const kpis = useMemo(() => {
-    const reported = jobs.filter((j) => j.status === 'reported');
-    const ongoing = jobs.filter((j) => j.status === 'ongoing');
-    const activeTimer = ongoing.filter((j) => !j.isPaused).length;
-    const paused = ongoing.filter((j) => j.isPaused).length;
-    const completed = jobs.filter((j) => j.status === 'completed').length;
-    const unassigned = reported.filter((j) => !j.assignedEngineerName).length;
+    const scopePool =
+      assignmentScope === 'all'
+        ? unifiedItems
+        : unifiedItems.filter((i) => i.kind === assignmentScope);
+    const reported = scopePool.filter((i) => i.stage === 'reported');
+    const ongoing = scopePool.filter((i) => i.stage === 'ongoing');
+    const completed = scopePool.filter((i) => i.stage === 'completed');
+
+    const reportedInHouse = reported.filter((i) => i.kind === 'in_house').length;
+    const reportedContractor = reported.filter((i) => i.kind === 'contractor').length;
+    const activeTimers = ongoing.filter((i) => i.kind === 'in_house' && !i.isPaused).length;
+    const onHoldOrParts = ongoing.filter((i) => i.isPaused).length;
+
     return {
+      totalCount: scopePool.length,
       reportedCount: reported.length,
+      reportedInHouse,
+      reportedContractor,
       ongoingCount: ongoing.length,
-      activeTimer,
-      paused,
-      completed,
-      unassigned,
+      activeTimers,
+      onHoldOrParts,
+      completedCount: completed.length,
     };
-  }, [jobs]);
+  }, [unifiedItems, assignmentScope]);
 
   const selectedJob = useMemo(
     () => jobs.find((j) => j.id === selectedJobId) || null,
@@ -364,6 +598,74 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
     () => teamMembers.filter((m) => m.status !== 'suspended'),
     [teamMembers]
   );
+
+  const openPublicReports = useMemo(
+    () => publicReports.filter((r) => r.status !== 'closed'),
+    [publicReports]
+  );
+
+  const handleOpenUnifiedItem = (item: UnifiedReactiveItem) => {
+    if (item.kind === 'in_house' && item.reactiveJob) {
+      if (onSelectJobForDrawer) {
+        onSelectJobForDrawer(item.reactiveJob);
+      } else {
+        setSelectedJobId(item.reactiveJob.id);
+      }
+    } else if (item.kind === 'contractor' && item.callout) {
+      onOpenCalloutDetail?.(item.callout);
+    }
+  };
+
+  const getItemLeftEdgeAccent = (item: UnifiedReactiveItem): string => {
+    if (item.stage === 'completed') return '#059669';
+    if (item.urgency === 'Emergency') return '#DC2626';
+    if (item.urgency === 'Urgent' && item.isUnassigned) return '#DC2626';
+    if (item.isPaused) return '#D97706';
+    if (item.createdAtMs > 0) {
+      const targetHours = item.urgency === 'Urgent' ? 24 : 72;
+      if (nowMs > item.createdAtMs + targetHours * 3600 * 1000) return '#DC2626';
+    }
+    return item.kind === 'contractor' ? '#2563EB' : '#0D9488';
+  };
+
+  const handleExportUnifiedCsv = () => {
+    const headers = [
+      'Reference',
+      'Dispatch Route',
+      'Stage',
+      'Priority',
+      'Trade / Category',
+      'Building / Site',
+      'Location',
+      'Asset Code',
+      'Assigned Engineer / Contractor',
+      'Description',
+      'Created At',
+    ];
+    const rows = filteredItems.map((item) => [
+      `"${item.referenceNumber}"`,
+      `"${item.kind === 'in_house' ? 'In-House Engineer' : 'External Contractor'}"`,
+      `"${item.stage}"`,
+      `"${item.urgency}"`,
+      `"${item.category.replace(/"/g, '""')}"`,
+      `"${item.site.replace(/"/g, '""')}"`,
+      `"${item.location.replace(/"/g, '""')}"`,
+      `"${item.assetCode || ''}"`,
+      `"${item.assigneeName.replace(/"/g, '""')}"`,
+      `"${item.description.replace(/"/g, '""')}"`,
+      `"${item.createdAt}"`,
+    ]);
+    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Reactive_And_Callouts_${assignmentScope}_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   const handleSaveBranding = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -390,6 +692,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
       );
       setBranding(settings);
       setSlugInput(settings.tenantSlug);
+      onTenantBrandingSaved?.(settings);
       setBrandingFeedback('Company breakdown QR page settings saved.');
       window.setTimeout(() => setBrandingFeedback(null), 3500);
     } catch (err) {
@@ -436,73 +739,94 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
     }
   };
 
-  const renderJobCard = (job: ReactiveBreakdownJob) => {
-    const elapsed = computeElapsedWorkSeconds(job, nowMs);
-    const isRunning = job.status === 'ongoing' && !job.isPaused && Boolean(job.activeTimerStartedAt);
-    const urgencyDotColor =
-      job.urgency === 'Emergency'
+  const hasActiveFilters = Boolean(
+    searchQuery ||
+      buildingFilter !== 'all' ||
+      urgencyFilter !== 'all' ||
+      assigneeFilter !== 'all' ||
+      stageFilter !== 'all' ||
+      selectedMonth !== null
+  );
+
+  const renderUnifiedCard = (item: UnifiedReactiveItem) => {
+    const job = item.reactiveJob;
+    const callout = item.callout;
+    const elapsed = job ? computeElapsedWorkSeconds(job, nowMs) : 0;
+    const isRunning = Boolean(
+      job && job.status === 'ongoing' && !job.isPaused && job.activeTimerStartedAt
+    );
+    const urgencyTextClass =
+      item.urgency === 'Emergency'
         ? 'text-rose-700 dark:text-rose-400'
-        : job.urgency === 'Urgent'
+        : item.urgency === 'Urgent'
         ? 'text-amber-700 dark:text-amber-400'
         : 'text-slate-500 dark:text-slate-400';
 
-    const leftEdgeColor = getJobLeftEdgeAccent(job);
+    const leftEdgeColor = getItemLeftEdgeAccent(item);
 
     return (
       <div
-        key={job.id}
-        onClick={() => handleOpenJob(job)}
+        key={item.id}
+        onClick={() => handleOpenUnifiedItem(item)}
         role="button"
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            handleOpenJob(job);
+            handleOpenUnifiedItem(item);
           }
         }}
         style={{ borderLeftWidth: '4px', borderLeftColor: leftEdgeColor }}
-        className="w-full text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-blue-50/90 dark:hover:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 rounded-lg p-3.5 transition-colors cursor-pointer space-y-2.5"
+        className="w-full text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-blue-50/80 dark:hover:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 rounded-lg p-3.5 transition-colors cursor-pointer space-y-2.5"
       >
         {/* Top Metadata Line (Zero-Pill Clean Typographic Separation) */}
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0 text-xs">
+          <div className="flex items-center gap-1.5 min-w-0 text-xs flex-wrap">
             <span className="font-mono font-bold text-slate-950 dark:text-white tabular-nums">
-              {job.referenceNumber}
+              {item.referenceNumber}
             </span>
             <span className="text-slate-300 dark:text-slate-700">·</span>
-            <span className={`font-semibold ${urgencyDotColor}`}>{job.urgency}</span>
+            <span
+              className={`font-semibold ${
+                item.kind === 'in_house'
+                  ? 'text-teal-700 dark:text-teal-400'
+                  : 'text-blue-700 dark:text-blue-400'
+              }`}
+            >
+              {item.kind === 'in_house' ? 'In-House' : 'Contractor'}
+            </span>
             <span className="text-slate-300 dark:text-slate-700">·</span>
-            <span className="text-slate-500 dark:text-slate-400 truncate">{job.category}</span>
+            <span className={`font-semibold ${urgencyTextClass}`}>{item.urgency}</span>
           </div>
           <span className="text-[11px] font-mono tabular-nums text-slate-400 shrink-0">
-            {formatRelativeAge(job.createdAt)}
+            {formatRelativeAge(item.createdAt)}
           </span>
         </div>
 
         {/* Description */}
         <p className="text-sm font-medium text-slate-900 dark:text-slate-100 leading-snug line-clamp-2">
-          {job.description}
+          {item.description}
         </p>
 
         {/* Location & Optional Clickable Asset Code */}
         <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 flex-wrap">
           <MapPin className="w-3.5 h-3.5 shrink-0 text-slate-400" />
           <span className="truncate">
-            {job.site} · {job.location}
+            {item.site} · {item.location}
           </span>
         </div>
 
-        {job.assetCode && (
+        {item.assetCode && (
           <div>
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                if (onOpenAsset) onOpenAsset(job.assetId || job.assetCode!);
+                if (onOpenAsset) onOpenAsset(item.assetId || item.assetCode!);
               }}
               className="text-xs font-mono font-semibold text-teal-700 dark:text-teal-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
-              <span>{job.assetCode}</span>
+              <span>{item.assetCode}</span>
               <ExternalLink className="w-3 h-3" />
             </button>
           </div>
@@ -510,23 +834,39 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
 
         {/* Compact Linear Status Stepper */}
         <div className="pt-0.5">
-          <JobStatusStepper
-            status={job.status === 'ongoing' && job.isPaused ? 'paused' : job.status}
-            jobType="reactive"
-            isOverdue={isReactiveJobSlaOverdue(job)}
-            statusHint={job.isPaused ? job.pauseReason || 'Hold' : undefined}
-            compact
-          />
+          {job ? (
+            <JobStatusStepper
+              status={job.status === 'ongoing' && job.isPaused ? 'paused' : job.status}
+              jobType="reactive"
+              isOverdue={isReactiveJobSlaOverdue(job)}
+              statusHint={job.isPaused ? job.pauseReason || 'Hold' : undefined}
+              compact
+            />
+          ) : callout ? (
+            <JobStatusStepper
+              status={getCalloutStepperStatus(callout)}
+              jobType="reactive"
+              isOverdue={isReactiveJobSlaOverdue({
+                status: callout.status,
+                urgency: callout.priority,
+                createdAt: callout.calloutDateTime,
+              })}
+              statusHint={item.pauseReason}
+              compact
+            />
+          ) : null}
         </div>
 
-        {/* Footer: Timer / Pause Reason / Assignee / Quick Action */}
+        {/* Footer: Timer / Assignee / Quick Action */}
         <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
           <div className="min-w-0">
-            {job.status === 'ongoing' ? (
+            {job && job.status === 'ongoing' ? (
               <div className="flex items-center gap-1.5 text-xs">
                 <Clock
                   className={`w-3.5 h-3.5 shrink-0 ${
-                    isRunning ? 'text-teal-600 dark:text-teal-400' : 'text-amber-600 dark:text-amber-400'
+                    isRunning
+                      ? 'text-teal-600 dark:text-teal-400'
+                      : 'text-amber-600 dark:text-amber-400'
                   }`}
                 />
                 <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-white">
@@ -534,11 +874,11 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                 </span>
                 {job.isPaused && (
                   <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400 truncate">
-                    · Paused ({job.pauseReason || 'Hold'})
+                    · {job.pauseReason || 'Paused'}
                   </span>
                 )}
               </div>
-            ) : job.status === 'completed' ? (
+            ) : job && job.status === 'completed' ? (
               <div className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400 font-medium">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                 <span className="font-mono tabular-nums">
@@ -551,20 +891,20 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                 )}
               </div>
             ) : (
-              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                {job.assignedEngineerName ? (
-                  <span className="inline-flex items-center gap-1 text-slate-700 dark:text-slate-300 font-medium">
-                    <UserCheck className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                    {job.assignedEngineerName}
-                  </span>
+              <div className="text-xs text-slate-600 dark:text-slate-300 truncate flex items-center gap-1.5">
+                {item.kind === 'contractor' ? (
+                  <PhoneCall className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                 ) : (
-                  <span>Unassigned · Open Queue</span>
+                  <UserCheck className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
                 )}
+                <span className="font-medium truncate">
+                  {item.isUnassigned ? 'Unassigned · Open Queue' : item.assigneeName}
+                </span>
               </div>
             )}
           </div>
 
-          {job.status === 'reported' && !job.assignedEngineerName && (
+          {job && job.status === 'reported' && !job.assignedEngineerName && (
             <button
               type="button"
               onClick={(e) => {
@@ -578,7 +918,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
             </button>
           )}
 
-          {job.status === 'reported' && job.assignedEngineerName && (
+          {job && job.status === 'reported' && job.assignedEngineerName && (
             <button
               type="button"
               onClick={(e) => {
@@ -592,10 +932,24 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
             </button>
           )}
 
-          {job.status === 'ongoing' && job.assignedEngineerName && (
+          {job && job.status === 'ongoing' && job.assignedEngineerName && (
             <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate max-w-[115px]">
               {job.assignedEngineerName}
             </span>
+          )}
+
+          {callout && callout.status !== 'closed' && onOpenUpdateCallout && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenUpdateCallout(callout);
+              }}
+              className="h-8 px-2.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-800 dark:text-blue-200 text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition"
+            >
+              <Edit3 className="w-3 h-3" />
+              <span>Update</span>
+            </button>
           )}
         </div>
       </div>
@@ -610,14 +964,14 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-lg sm:text-xl font-bold text-slate-950 dark:text-white tracking-tight">
-                In-House Reactives &amp; Breakdown Dispatch
+                Reactive &amp; Callouts Dispatch
               </h2>
               <span className="text-xs font-mono text-slate-400 dark:text-slate-500">
                 {activeCompany.name}
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              QR-logged breakdowns flow straight into Reported → Ongoing → Completed with live engineer timers.
+              Unified workspace for in-house reactive breakdowns and external contractor callouts — choose internal engineer or external vendor when logging any job.
             </p>
           </div>
 
@@ -641,14 +995,14 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                     setIsSeedingSample(false);
                   }
                 }}
-                className="h-10 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+                className="h-10 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
               >
                 {isSeedingSample ? (
                   <Loader2 className="w-4 h-4 animate-spin text-teal-700 dark:text-teal-400" />
                 ) : (
                   <UserCheck className="w-4 h-4 text-teal-700 dark:text-teal-400" />
                 )}
-                <span>{isSeedingSample ? 'Seeding...' : 'Seed 12 Jobs & Engineers'}</span>
+                <span>{isSeedingSample ? 'Seeding...' : 'Seed 12 Jobs'}</span>
               </button>
             )}
             <button
@@ -658,7 +1012,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
               className="h-10 px-3.5 rounded-xl border border-teal-700/40 dark:border-teal-500/40 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-900/60 text-teal-900 dark:text-teal-200 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
             >
               <ExternalLink className="w-4 h-4 text-teal-700 dark:text-teal-400" />
-              <span>Pop-Out Breakdown Page</span>
+              <span>Pop-Out Intake</span>
             </button>
             <button
               type="button"
@@ -666,27 +1020,28 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
               className="h-10 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
             >
               <Smartphone className="w-4 h-4 text-teal-700 dark:text-teal-400" />
-              <span>Engineer Mobile App</span>
+              <span>Engineer Mobile</span>
             </button>
+            {subTab !== 'qr-page' && (
+              <button
+                type="button"
+                onClick={handleExportUnifiedCsv}
+                className="h-10 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+              >
+                <Download className="w-4 h-4 text-slate-500" />
+                <span>Export CSV</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setSubTab('qr-page')}
-              className={`h-10 px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
-                subTab === 'qr-page'
-                  ? 'border-teal-700 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300'
-                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200'
-              }`}
-            >
-              <QrCode className="w-4 h-4 text-teal-700 dark:text-teal-400" />
-              <span>Company QR Page</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsNewModalOpen(true)}
+              id="log-unified-job-btn"
+              onClick={() =>
+                onOpenNewJob?.(assignmentScope === 'contractor' ? 'contractor' : 'in_house')
+              }
               className="h-10 px-4 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
-              <span>Log Breakdown</span>
+              <span>Log New Job</span>
             </button>
           </div>
         </div>
@@ -698,23 +1053,61 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
           </div>
         )}
 
-        {/* Clean 4-Metric Strip */}
+        {/* Clean 4-Metric Strip (Clickable to filter by Stage) */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={() => setStageFilter('all')}
+            className={`text-left px-3.5 py-2.5 rounded-xl border transition cursor-pointer ${
+              stageFilter === 'all'
+                ? 'bg-slate-100/90 dark:bg-slate-800 border-slate-400 dark:border-slate-600'
+                : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+            }`}
+          >
             <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Reported Queue
+              All Reactive Jobs
             </div>
             <div className="mt-1 flex items-baseline gap-2">
               <span className="text-2xl font-bold font-mono tabular-nums text-slate-950 dark:text-white">
-                {kpis.reportedCount}
+                {kpis.totalCount}
               </span>
-              <span className="text-xs text-amber-700 dark:text-amber-400 font-medium">
-                {kpis.unassigned} unassigned
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                {scopeCounts.inHouse} in-house · {scopeCounts.contractor} contractor
               </span>
             </div>
-          </div>
+          </button>
 
-          <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={() => setStageFilter(stageFilter === 'reported' ? 'all' : 'reported')}
+            className={`text-left px-3.5 py-2.5 rounded-xl border transition cursor-pointer ${
+              stageFilter === 'reported'
+                ? 'bg-amber-50/90 dark:bg-amber-950/40 border-amber-400 dark:border-amber-700'
+                : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+            }`}
+          >
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Reported / Dispatched
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="text-2xl font-bold font-mono tabular-nums text-amber-700 dark:text-amber-400">
+                {kpis.reportedCount}
+              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                {kpis.reportedInHouse} in-house · {kpis.reportedContractor} contractor
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStageFilter(stageFilter === 'ongoing' ? 'all' : 'ongoing')}
+            className={`text-left px-3.5 py-2.5 rounded-xl border transition cursor-pointer ${
+              stageFilter === 'ongoing'
+                ? 'bg-teal-50/90 dark:bg-teal-950/40 border-teal-500 dark:border-teal-700'
+                : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+            }`}
+          >
             <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
               Ongoing Work
             </div>
@@ -723,164 +1116,366 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                 {kpis.ongoingCount}
               </span>
               <span className="text-xs text-slate-500 dark:text-slate-400">
-                {kpis.activeTimer} active · {kpis.paused} paused
+                {kpis.activeTimers} live timers · {kpis.onHoldOrParts} hold/parts
               </span>
             </div>
-          </div>
+          </button>
 
-          <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={() => setStageFilter(stageFilter === 'completed' ? 'all' : 'completed')}
+            className={`text-left px-3.5 py-2.5 rounded-xl border transition cursor-pointer ${
+              stageFilter === 'completed'
+                ? 'bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-700'
+                : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+            }`}
+          >
             <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Completed Jobs
+              Completed &amp; Closed
             </div>
             <div className="mt-1 flex items-baseline gap-2">
               <span className="text-2xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
-                {kpis.completed}
+                {kpis.completedCount}
               </span>
               <span className="text-xs text-slate-500 dark:text-slate-400">
-                with full audit log
+                full audit trail
               </span>
             </div>
-          </div>
-
-          <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800">
-            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Customer &amp; Staff Pop-Out Form
-            </div>
-            <div className="mt-1 flex items-center justify-between gap-2">
-              <span className="text-xs font-mono font-semibold text-slate-800 dark:text-slate-200 truncate">
-                /?portal={branding.tenantSlug}
-              </span>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setIsPreviewPortalOpen(true)}
-                  className="text-xs font-semibold text-teal-700 dark:text-teal-400 hover:underline cursor-pointer"
-                >
-                  Pop Out
-                </button>
-                <a
-                  href={breakdownPortalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => registerLocalTenantBranding(branding)}
-                  className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white inline-flex items-center gap-0.5"
-                  title="Open standalone customer & staff breakdown page in a new browser tab"
-                >
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
-            </div>
-          </div>
+          </button>
         </div>
       </div>
 
-      {/* Sub-Navigation & Filters */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 self-start">
-          <button
-            type="button"
-            onClick={() => setSubTab('board')}
-            className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
-              subTab === 'board'
-                ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <LayoutGrid className="w-3.5 h-3.5" />
-            <span>Breakdown Board</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('list')}
-            className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
-              subTab === 'list'
-                ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <List className="w-3.5 h-3.5" />
-            <span>Table View</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('qr-page')}
-            className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
-              subTab === 'qr-page'
-                ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <QrCode className="w-3.5 h-3.5" />
-            <span>Company QR &amp; Mobile</span>
-          </button>
+      {/* Incoming QR Portal Submissions Inbox (when open public reports exist) */}
+      {subTab !== 'qr-page' && openPublicReports.length > 0 && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-teal-200 dark:border-teal-800/80 overflow-hidden">
+          <div className="px-4 py-2.5 bg-teal-50/70 dark:bg-teal-950/40 border-b border-teal-100 dark:border-teal-900/60 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Inbox className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+              <span className="text-xs font-bold text-teal-950 dark:text-teal-100">
+                Incoming QR Portal Reports
+              </span>
+              <span className="font-mono text-xs font-bold text-teal-700 dark:text-teal-300 tabular-nums">
+                ({openPublicReports.length} open)
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSubTab('qr-page');
+                setQrMode('studio');
+              }}
+              className="text-xs font-semibold text-teal-800 dark:text-teal-300 hover:underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>Manage QR Studio</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          </div>
+          <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-56 overflow-y-auto">
+            {openPublicReports.slice(0, 5).map((report) => (
+              <div
+                key={report.id}
+                className="px-4 py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="font-mono font-bold text-teal-800 dark:text-teal-300">
+                      {report.referenceNumber}
+                    </span>
+                    <span className="text-slate-300 dark:text-slate-700">·</span>
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">
+                      {report.urgency}
+                    </span>
+                    <span className="text-slate-300 dark:text-slate-700">·</span>
+                    <span className="text-slate-500 dark:text-slate-400">{report.category}</span>
+                  </div>
+                  <p className="text-xs font-medium text-slate-900 dark:text-white truncate">
+                    {report.description}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {report.site} · {report.location}
+                    {report.reporterName ? ` · ${report.reporterName}` : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {onConvertPublicReportToCallout && (
+                    <button
+                      type="button"
+                      onClick={() => onConvertPublicReportToCallout(report)}
+                      className="h-8 px-2.5 text-[11px] font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition cursor-pointer"
+                    >
+                      Dispatch Job
+                    </button>
+                  )}
+                  {onUpdatePublicReportStatus && (
+                    <button
+                      type="button"
+                      onClick={() => onUpdatePublicReportStatus(report, 'closed')}
+                      className="h-8 px-2.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
+                    >
+                      Close
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Sub-Navigation: View Switcher + Unified In-House / External Contractor Scope Switcher */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Primary View Switcher */}
+          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700">
+            <button
+              type="button"
+              onClick={() => setSubTab('list')}
+              className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                subTab === 'list'
+                  ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span>Table View</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('board')}
+              className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                subTab === 'board'
+                  ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Dispatch Board</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('qr-page')}
+              className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                subTab === 'qr-page'
+                  ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <QrCode className="w-3.5 h-3.5" />
+              <span>QR &amp; Mobile</span>
+            </button>
+          </div>
+
+          {/* Segmented Scope Toggle: All | In-House | External Contractor */}
+          {subTab !== 'qr-page' && (
+            <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700">
+              <button
+                type="button"
+                id="scope-filter-all-btn"
+                onClick={() => setAssignmentScope('all')}
+                className={`h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                  assignmentScope === 'all'
+                    ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <span>All Jobs</span>
+                <span className="font-mono text-[11px] tabular-nums text-slate-400">
+                  {scopeCounts.all}
+                </span>
+              </button>
+              <button
+                type="button"
+                id="scope-filter-inhouse-btn"
+                onClick={() => setAssignmentScope('in_house')}
+                className={`h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                  assignmentScope === 'in_house'
+                    ? 'bg-white dark:bg-slate-900 text-teal-700 dark:text-teal-300 shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>In-House</span>
+                <span className="font-mono text-[11px] tabular-nums text-slate-400">
+                  {scopeCounts.inHouse}
+                </span>
+              </button>
+              <button
+                type="button"
+                id="scope-filter-contractor-btn"
+                onClick={() => setAssignmentScope('contractor')}
+                className={`h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                  assignmentScope === 'contractor'
+                    ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-300 shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <PhoneCall className="w-3.5 h-3.5" />
+                <span>External Contractor</span>
+                <span className="font-mono text-[11px] tabular-nums text-slate-400">
+                  {scopeCounts.contractor}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
 
+        {/* Search & Secondary Filters */}
         {subTab !== 'qr-page' && (
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 sm:w-60 sm:flex-none">
+            <div className="relative flex-1 sm:w-56 sm:flex-none">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search BRK ref, location, asset..."
+                placeholder="Search ref, location, asset, vendor..."
                 className="w-full h-9 pl-8 pr-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>
+
+            <select
+              value={buildingFilter}
+              onChange={(e) => setBuildingFilter(e.target.value)}
+              className="h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 max-w-[160px]"
+            >
+              <option value="all">All Buildings</option>
+              {siteList.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
 
             <select
               value={urgencyFilter}
               onChange={(e) => setUrgencyFilter(e.target.value as 'all' | ReactiveJobUrgency)}
               className="h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200"
             >
-              <option value="all">All Urgencies</option>
+              <option value="all">All Priorities</option>
               <option value="Emergency">Emergency</option>
               <option value="Urgent">Urgent</option>
               <option value="Routine">Routine</option>
             </select>
 
             <select
-              value={engineerFilter}
-              onChange={(e) => setEngineerFilter(e.target.value)}
-              className="h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200"
+              value={assigneeFilter}
+              onChange={(e) => setAssigneeFilter(e.target.value)}
+              className="h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 max-w-[180px]"
             >
-              <option value="all">All Engineers</option>
+              <option value="all">All Assignees</option>
               <option value="mine">Assigned to Me</option>
               <option value="unassigned">Unassigned Queue</option>
-              {activeMembers.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
+              {activeMembers.length > 0 && (
+                <optgroup label="In-House Engineers">
+                  {activeMembers.map((m) => (
+                    <option key={m.id} value={`eng:${m.id}`}>
+                      {m.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {contractors.length > 0 && (
+                <optgroup label="External Contractors">
+                  {contractors.map((c) => (
+                    <option key={c.id} value={`con:${c.id}`}>
+                      {c.companyName}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
+
+            {callouts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowTrendChart((v) => !v)}
+                className={`h-9 px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                  showTrendChart
+                    ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }`}
+                title="Toggle Monthly Callout Trend Chart"
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>Trend</span>
+              </button>
+            )}
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setBuildingFilter('all');
+                  setUrgencyFilter('all');
+                  setAssigneeFilter('all');
+                  setStageFilter('all');
+                  setSelectedMonth(null);
+                }}
+                className="h-9 px-2.5 text-xs font-semibold text-teal-700 dark:text-teal-400 hover:underline cursor-pointer whitespace-nowrap"
+              >
+                Reset
+              </button>
+            )}
           </div>
         )}
       </div>
 
-      {/* VIEW 1: 3-Column Reactive Board (Reported / Ongoing / Completed) */}
+      {/* Optional Collapsible Monthly Callout Trend Chart */}
+      {subTab !== 'qr-page' && showTrendChart && callouts.length > 0 && (
+        <div className="space-y-2">
+          <MonthlyCalloutChart
+            callouts={callouts}
+            selectedYear={selectedYear}
+            onYearChange={setSelectedYear}
+            selectedMonth={selectedMonth}
+            onSelectMonth={setSelectedMonth}
+          />
+          {selectedMonth !== null && (
+            <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-xs text-blue-900 dark:text-blue-200">
+              <div className="flex items-center gap-2">
+                <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                <span className="font-semibold">
+                  Filtered to {MONTH_NAMES[selectedMonth]} {selectedYear}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedMonth(null)}
+                className="inline-flex items-center gap-1 font-semibold hover:underline cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Clear Month</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* VIEW 1: 3-Column Unified Dispatch Board (Reported / Ongoing / Completed) */}
       {subTab === 'board' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
-          {/* Column 1: Reported */}
           <section className="rounded-2xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 p-3.5 space-y-3">
             <div className="flex items-center justify-between px-1">
               <div className="flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Reported</h3>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Reported / Dispatched
+                </h3>
               </div>
               <span className="font-mono text-xs font-bold tabular-nums text-slate-500 dark:text-slate-400">
-                {reportedJobs.length}
+                {reportedItems.length}
               </span>
             </div>
-            {reportedJobs.length === 0 ? (
+            {reportedItems.length === 0 ? (
               <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
-                No newly reported breakdowns matching your filter.
+                No reported or dispatched jobs matching your filter.
               </div>
             ) : (
-              <div className="space-y-2.5">{reportedJobs.map(renderJobCard)}</div>
+              <div className="space-y-2.5">{reportedItems.map(renderUnifiedCard)}</div>
             )}
           </section>
 
-          {/* Column 2: Ongoing */}
           <section className="rounded-2xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 p-3.5 space-y-3">
             <div className="flex items-center justify-between px-1">
               <div className="flex items-center gap-2">
@@ -888,71 +1483,86 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">Ongoing</h3>
               </div>
               <span className="font-mono text-xs font-bold tabular-nums text-slate-500 dark:text-slate-400">
-                {ongoingJobs.length}
+                {ongoingItems.length}
               </span>
             </div>
-            {ongoingJobs.length === 0 ? (
+            {ongoingItems.length === 0 ? (
               <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
-                No jobs currently in progress or paused.
+                No jobs currently in progress or awaiting parts.
               </div>
             ) : (
-              <div className="space-y-2.5">{ongoingJobs.map(renderJobCard)}</div>
+              <div className="space-y-2.5">{ongoingItems.map(renderUnifiedCard)}</div>
             )}
           </section>
 
-          {/* Column 3: Completed */}
           <section className="rounded-2xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 p-3.5 space-y-3">
             <div className="flex items-center justify-between px-1">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Completed</h3>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Completed / Closed
+                </h3>
               </div>
               <span className="font-mono text-xs font-bold tabular-nums text-slate-500 dark:text-slate-400">
-                {completedJobs.length}
+                {completedItems.length}
               </span>
             </div>
-            {completedJobs.length === 0 ? (
+            {completedItems.length === 0 ? (
               <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
-                Completed breakdowns will appear here with final work times.
+                Completed breakdowns and closed contractor callouts appear here.
               </div>
             ) : (
-              <div className="space-y-2.5">{completedJobs.map(renderJobCard)}</div>
+              <div className="space-y-2.5">{completedItems.map(renderUnifiedCard)}</div>
             )}
           </section>
         </div>
       )}
 
-      {/* VIEW 2: Compact Table List */}
+      {/* VIEW 2: Unified Dense Operational Table */}
       {subTab === 'list' && (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 font-semibold">
-                  <th className="py-3 px-4">Reference</th>
-                  <th className="py-3 px-4">Breakdown &amp; Location</th>
+                  <th className="py-3 px-4">Reference &amp; Route</th>
+                  <th className="py-3 px-4">Fault &amp; Location</th>
                   <th className="py-3 px-4">Asset</th>
-                  <th className="py-3 px-4">Stage &amp; Timer</th>
-                  <th className="py-3 px-4">Engineer</th>
+                  <th className="py-3 px-4">Stage &amp; Progress</th>
+                  <th className="py-3 px-4">Engineer / Contractor</th>
                   <th className="py-3 px-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredJobs.length === 0 ? (
+                {filteredItems.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center text-slate-500">
-                      No breakdown jobs found.
+                    <td colSpan={6} className="py-12 text-center text-slate-500">
+                      <p className="font-semibold text-slate-700 dark:text-slate-300">
+                        No reactive or contractor jobs match the current filters.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenNewJob?.(assignmentScope === 'contractor' ? 'contractor' : 'in_house')
+                        }
+                        className="mt-3 h-9 px-3.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Log New Job</span>
+                      </button>
                     </td>
                   </tr>
                 ) : (
-                  filteredJobs.map((job, rowIdx) => {
-                    const elapsed = computeElapsedWorkSeconds(job, nowMs);
-                    const leftEdgeColor = getJobLeftEdgeAccent(job);
+                  filteredItems.map((item, rowIdx) => {
+                    const job = item.reactiveJob;
+                    const callout = item.callout;
+                    const elapsed = job ? computeElapsedWorkSeconds(job, nowMs) : 0;
+                    const leftEdgeColor = getItemLeftEdgeAccent(item);
                     const isOddRow = rowIdx % 2 === 1;
                     return (
                       <tr
-                        key={job.id}
-                        onClick={() => handleOpenJob(job)}
+                        key={item.id}
+                        onClick={() => handleOpenUnifiedItem(item)}
                         style={{ borderLeftWidth: '4px', borderLeftColor: leftEdgeColor }}
                         className={`transition-colors duration-100 cursor-pointer ${
                           isOddRow
@@ -961,32 +1571,55 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                         }`}
                       >
                         <td className="py-3 px-4 whitespace-nowrap">
-                          <div className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
-                            {job.referenceNumber}
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
+                              {item.referenceNumber}
+                            </span>
+                            <span className="text-slate-300 dark:text-slate-700">·</span>
+                            <span
+                              className={`text-[11px] font-semibold ${
+                                item.kind === 'in_house'
+                                  ? 'text-teal-700 dark:text-teal-400'
+                                  : 'text-blue-700 dark:text-blue-400'
+                              }`}
+                            >
+                              {item.kind === 'in_house' ? 'In-House' : 'Contractor'}
+                            </span>
                           </div>
-                          <div className="text-[11px] text-slate-500">
-                            {job.urgency} · {job.category}
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            <span
+                              className={
+                                item.urgency === 'Emergency'
+                                  ? 'text-rose-700 dark:text-rose-400 font-semibold'
+                                  : item.urgency === 'Urgent'
+                                  ? 'text-amber-700 dark:text-amber-400 font-semibold'
+                                  : ''
+                              }
+                            >
+                              {item.urgency}
+                            </span>{' '}
+                            · {item.category}
                           </div>
                         </td>
                         <td className="py-3 px-4 max-w-md">
                           <div className="font-medium text-slate-900 dark:text-slate-100 line-clamp-1">
-                            {job.description}
+                            {item.description}
                           </div>
-                          <div className="text-[11px] text-slate-500">
-                            {job.site} · {job.location}
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            {item.site} · {item.location} · {formatRelativeAge(item.createdAt)}
                           </div>
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
-                          {job.assetCode ? (
+                          {item.assetCode ? (
                             <button
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (onOpenAsset) onOpenAsset(job.assetId || job.assetCode!);
+                                if (onOpenAsset) onOpenAsset(item.assetId || item.assetCode!);
                               }}
                               className="font-mono font-semibold text-teal-700 dark:text-teal-400 hover:underline cursor-pointer"
                             >
-                              {job.assetCode}
+                              {item.assetCode}
                             </button>
                           ) : (
                             <span className="text-slate-400">—</span>
@@ -994,34 +1627,84 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
                           <div className="space-y-1">
-                            <JobStatusStepper
-                              status={job.status === 'ongoing' && job.isPaused ? 'paused' : job.status}
-                              jobType="reactive"
-                              isOverdue={isReactiveJobSlaOverdue(job)}
-                              statusHint={job.isPaused ? job.pauseReason || 'Hold' : undefined}
-                              compact
-                            />
-                            <div className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
-                              {formatWorkDurationClock(elapsed)}
-                            </div>
+                            {job ? (
+                              <>
+                                <JobStatusStepper
+                                  status={
+                                    job.status === 'ongoing' && job.isPaused ? 'paused' : job.status
+                                  }
+                                  jobType="reactive"
+                                  isOverdue={isReactiveJobSlaOverdue(job)}
+                                  statusHint={job.isPaused ? job.pauseReason || 'Hold' : undefined}
+                                  compact
+                                />
+                                <div className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+                                  {formatWorkDurationClock(elapsed)}
+                                </div>
+                              </>
+                            ) : callout ? (
+                              <>
+                                <JobStatusStepper
+                                  status={getCalloutStepperStatus(callout)}
+                                  jobType="reactive"
+                                  isOverdue={isReactiveJobSlaOverdue({
+                                    status: callout.status,
+                                    urgency: callout.priority,
+                                    createdAt: callout.calloutDateTime,
+                                  })}
+                                  statusHint={item.pauseReason}
+                                  compact
+                                />
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  {callout.status === 'closed'
+                                    ? 'Signed off'
+                                    : callout.contractorAttended
+                                    ? 'Attended on site'
+                                    : 'Awaiting attendance'}
+                                </div>
+                              </>
+                            ) : null}
                           </div>
                         </td>
-                        <td className="py-3 px-4 whitespace-nowrap text-slate-700 dark:text-slate-300">
-                          {job.assignedEngineerName || (
-                            <span className="text-slate-400">Unassigned</span>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <div className="font-medium text-slate-800 dark:text-slate-200">
+                            {item.isUnassigned ? (
+                              <span className="text-slate-400">Unassigned</span>
+                            ) : (
+                              item.assigneeName
+                            )}
+                          </div>
+                          {item.assigneeSubtext && (
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {item.assigneeSubtext}
+                            </div>
                           )}
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedJobId(job.id);
-                            }}
-                            className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                          >
-                            Inspect
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            {callout && callout.status !== 'closed' && onOpenUpdateCallout && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenUpdateCallout(callout);
+                                }}
+                                className="h-8 px-2.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 text-xs font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/60 cursor-pointer"
+                              >
+                                Update
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenUnifiedItem(item);
+                              }}
+                              className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                            >
+                              Inspect
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1033,312 +1716,356 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
         </div>
       )}
 
-      {/* VIEW 3: Dedicated Per-Company Breakdown QR Page & Engineer Mobile Access */}
+      {/* VIEW 3: Dedicated Per-Company Breakdown QR Page, Engineer Mobile & QR Sticker Studio */}
       {subTab === 'qr-page' && (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-          {/* Card 1: Company Breakdown QR Code & Customisation */}
-          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold text-slate-950 dark:text-white">
-                  {activeCompany.name} — Breakdown QR Page
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Display this QR code in plant rooms, receptions, and kitchens. Scans log directly to this company&rsquo;s Reported queue.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsPreviewPortalOpen(true)}
-                className="h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>Test Form</span>
-              </button>
-            </div>
+        <div className="space-y-4">
+          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700">
+            <button
+              type="button"
+              onClick={() => setQrMode('quick')}
+              className={`h-8 px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                qrMode === 'quick'
+                  ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              Company QR &amp; Engineer Mobile
+            </button>
+            <button
+              type="button"
+              onClick={() => setQrMode('studio')}
+              className={`h-8 px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                qrMode === 'studio'
+                  ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              Asset &amp; Location Sticker Studio
+            </button>
+          </div>
 
-            <div className="flex flex-col sm:flex-row items-center gap-5 p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
-              <div className="bg-white p-3 rounded-xl border border-slate-200 shrink-0">
-                {breakdownQrDataUrl ? (
-                  <img
-                    src={breakdownQrDataUrl}
-                    alt={`${activeCompany.name} breakdown reporting QR code`}
-                    className="w-40 h-40 object-contain"
-                  />
-                ) : (
-                  <div className="w-40 h-40 flex items-center justify-center text-slate-400">
-                    <QrCode className="w-10 h-10" />
+          {qrMode === 'studio' ? (
+            <QrPortalStudioView
+              tenantId={activeCompany.id}
+              branding={branding}
+              onBrandingSaved={(next) => {
+                setBranding(next);
+                onTenantBrandingSaved?.(next);
+              }}
+              assets={assets}
+              buildings={siteList}
+              callouts={callouts}
+              publicReports={publicReports}
+              isAdmin={isAdmin}
+              isDemoMode={isDemoMode}
+              currentUserLabel={currentActor.name}
+              initialAssetId={studioInitialAssetId}
+              onPublicReportSubmitted={onPublicReportSubmitted}
+            />
+          ) : (
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+              {/* Card 1: Company Breakdown QR Code & Customisation */}
+              <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-950 dark:text-white">
+                      {activeCompany.name} — Breakdown QR Page
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Display this QR code in plant rooms, receptions, and kitchens. Scans log directly to this company&rsquo;s Reported queue.
+                    </p>
                   </div>
-                )}
-              </div>
-
-              <div className="flex-1 min-w-0 space-y-3 w-full">
-                <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Direct Company Breakdown Link
-                  </div>
-                  <div className="mt-1 font-mono text-xs text-slate-800 dark:text-slate-200 break-all bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2">
-                    {breakdownPortalUrl}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => setIsPreviewPortalOpen(true)}
-                    className="h-9 px-3 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:opacity-90"
+                    className="h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" />
-                    <span>Pop-Out Intake Form</span>
-                  </button>
-
-                  <a
-                    href={breakdownPortalUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => registerLocalTenantBranding(branding)}
-                    className="h-9 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-800"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Open in New Tab</span>
-                  </a>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(breakdownPortalUrl);
-                      setCopiedPortal(true);
-                      window.setTimeout(() => setCopiedPortal(false), 2000);
-                    }}
-                    className="h-9 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
-                  >
-                    {copiedPortal ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedPortal ? 'Copied' : 'Copy Link'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={downloadingPoster}
-                    onClick={() => void handleDownloadStickerPng('breakdown')}
-                    className="h-9 px-3 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Download QR Poster PNG</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="h-9 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                    <span>Print Page</span>
+                    <span>Test Form</span>
                   </button>
                 </div>
-              </div>
-            </div>
 
-            {/* Company QR Branding Settings (Admins can edit) */}
-            <form onSubmit={handleSaveBranding} className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Company Portal Slug
-                  </label>
-                  <input
-                    type="text"
-                    value={slugInput}
-                    onChange={(e) => setSlugInput(e.target.value)}
-                    disabled={!isAdmin}
-                    className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white disabled:opacity-60"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Brand Header Colour
-                  </label>
-                  <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                    {BRAND_COLOR_PRESETS.map((preset) => (
-                      <button
-                        key={preset.hex}
-                        type="button"
-                        disabled={!isAdmin}
-                        onClick={() => setColorInput(preset.hex)}
-                        title={preset.label}
-                        style={{ backgroundColor: preset.hex }}
-                        className={`w-7 h-7 rounded-lg cursor-pointer transition ${
-                          colorInput.toUpperCase() === preset.hex.toUpperCase()
-                            ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white'
-                            : 'opacity-80 hover:opacity-100'
-                        }`}
+                <div className="flex flex-col sm:flex-row items-center gap-5 p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+                  <div className="bg-white p-3 rounded-xl border border-slate-200 shrink-0">
+                    {breakdownQrDataUrl ? (
+                      <img
+                        src={breakdownQrDataUrl}
+                        alt={`${activeCompany.name} breakdown reporting QR code`}
+                        className="w-40 h-40 object-contain"
                       />
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Portal Welcome Prompt
-                </label>
-                <input
-                  type="text"
-                  value={welcomeInput}
-                  onChange={(e) => setWelcomeInput(e.target.value)}
-                  disabled={!isAdmin}
-                  className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white disabled:opacity-60"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Emergency Safety Banner
-                </label>
-                <input
-                  type="text"
-                  value={emergencyInput}
-                  onChange={(e) => setEmergencyInput(e.target.value)}
-                  disabled={!isAdmin}
-                  className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white disabled:opacity-60"
-                />
-              </div>
-
-              {isAdmin && (
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <span className="text-xs text-teal-700 dark:text-teal-400 font-medium">
-                    {brandingFeedback || ''}
-                  </span>
-                  <button
-                    type="submit"
-                    disabled={isSavingBranding}
-                    className="h-9 px-4 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                  >
-                    {isSavingBranding ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <Save className="w-3.5 h-3.5" />
+                      <div className="w-40 h-40 flex items-center justify-center text-slate-400">
+                        <QrCode className="w-10 h-10" />
+                      </div>
                     )}
-                    <span>Save QR Page</span>
-                  </button>
+                  </div>
+
+                  <div className="flex-1 min-w-0 space-y-3 w-full">
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        Direct Company Breakdown Link
+                      </div>
+                      <div className="mt-1 font-mono text-xs text-slate-800 dark:text-slate-200 break-all bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2">
+                        {breakdownPortalUrl}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setIsPreviewPortalOpen(true)}
+                        className="h-9 px-3 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:opacity-90"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Pop-Out Intake Form</span>
+                      </button>
+
+                      <a
+                        href={breakdownPortalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => registerLocalTenantBranding(branding)}
+                        className="h-9 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Open in New Tab</span>
+                      </a>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(breakdownPortalUrl);
+                          setCopiedPortal(true);
+                          window.setTimeout(() => setCopiedPortal(false), 2000);
+                        }}
+                        className="h-9 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        {copiedPortal ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        <span>{copiedPortal ? 'Copied' : 'Copy Link'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={downloadingPoster}
+                        onClick={() => void handleDownloadStickerPng('breakdown')}
+                        className="h-9 px-3 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Download QR Poster PNG</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="h-9 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Print Page</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              )}
-            </form>
-          </section>
 
-          {/* Card 2: Engineer Mobile Field App QR & Home Screen Setup */}
-          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold text-slate-950 dark:text-white">
-                  Engineer Mobile App — Save to Phone
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Engineers scan this QR code once on their phone, sign in with Company Code + 6-digit PIN, and save to their Home Screen.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenEngineerMobile}
-                className="h-9 px-3 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-              >
-                <Smartphone className="w-3.5 h-3.5" />
-                <span>Launch Now</span>
-              </button>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-center gap-5 p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
-              <div className="bg-white p-3 rounded-xl border border-slate-200 shrink-0">
-                {engineerQrDataUrl ? (
-                  <img
-                    src={engineerQrDataUrl}
-                    alt={`${activeCompany.name} engineer mobile app QR code`}
-                    className="w-40 h-40 object-contain"
-                  />
-                ) : (
-                  <div className="w-40 h-40 flex items-center justify-center text-slate-400">
-                    <Smartphone className="w-10 h-10" />
+                {/* Company QR Branding Settings */}
+                <form
+                  onSubmit={handleSaveBranding}
+                  className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Company Portal Slug
+                      </label>
+                      <input
+                        type="text"
+                        value={slugInput}
+                        onChange={(e) => setSlugInput(e.target.value)}
+                        disabled={!isAdmin}
+                        className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white disabled:opacity-60"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Brand Header Colour
+                      </label>
+                      <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                        {BRAND_COLOR_PRESETS.map((preset) => (
+                          <button
+                            key={preset.hex}
+                            type="button"
+                            disabled={!isAdmin}
+                            onClick={() => setColorInput(preset.hex)}
+                            title={preset.label}
+                            style={{ backgroundColor: preset.hex }}
+                            className={`w-7 h-7 rounded-lg cursor-pointer transition ${
+                              colorInput.toUpperCase() === preset.hex.toUpperCase()
+                                ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white'
+                                : 'opacity-80 hover:opacity-100'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
                   </div>
-                )}
-              </div>
 
-              <div className="flex-1 min-w-0 space-y-3 w-full">
-                <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Engineer Mobile URL · Company Code:{' '}
-                    <span className="font-mono text-slate-900 dark:text-white">
-                      {activeCompany.code}
-                    </span>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Portal Welcome Prompt
+                    </label>
+                    <input
+                      type="text"
+                      value={welcomeInput}
+                      onChange={(e) => setWelcomeInput(e.target.value)}
+                      disabled={!isAdmin}
+                      className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white disabled:opacity-60"
+                    />
                   </div>
-                  <div className="mt-1 font-mono text-xs text-slate-800 dark:text-slate-200 break-all bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2">
-                    {engineerMobileUrl}
-                  </div>
-                </div>
 
-                <div className="flex flex-wrap gap-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Emergency Safety Banner
+                    </label>
+                    <input
+                      type="text"
+                      value={emergencyInput}
+                      onChange={(e) => setEmergencyInput(e.target.value)}
+                      disabled={!isAdmin}
+                      className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white disabled:opacity-60"
+                    />
+                  </div>
+
+                  {isAdmin && (
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="text-xs text-teal-700 dark:text-teal-400 font-medium">
+                        {brandingFeedback || ''}
+                      </span>
+                      <button
+                        type="submit"
+                        disabled={isSavingBranding}
+                        className="h-9 px-4 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        {isSavingBranding ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Save className="w-3.5 h-3.5" />
+                        )}
+                        <span>Save QR Page</span>
+                      </button>
+                    </div>
+                  )}
+                </form>
+              </section>
+
+              {/* Card 2: Engineer Mobile Field App QR & Home Screen Setup */}
+              <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-950 dark:text-white">
+                      Engineer Mobile App — Save to Phone
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Engineers scan this QR code once on their phone, sign in with Company Code + 6-digit PIN, and save to their Home Screen.
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(engineerMobileUrl);
-                      setCopiedEngineer(true);
-                      window.setTimeout(() => setCopiedEngineer(false), 2000);
-                    }}
-                    className="h-9 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
+                    onClick={onOpenEngineerMobile}
+                    className="h-9 px-3 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
-                    {copiedEngineer ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedEngineer ? 'Copied' : 'Copy Engineer Link'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={downloadingPoster}
-                    onClick={() => void handleDownloadStickerPng('engineer')}
-                    className="h-9 px-3 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Download Engineer QR PNG</span>
+                    <Smartphone className="w-3.5 h-3.5" />
+                    <span>Launch Now</span>
                   </button>
                 </div>
-              </div>
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-1">
-                <div className="font-bold text-slate-900 dark:text-white">
-                  What Engineers Can Do on Mobile
+                <div className="flex flex-col sm:flex-row items-center gap-5 p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+                  <div className="bg-white p-3 rounded-xl border border-slate-200 shrink-0">
+                    {engineerQrDataUrl ? (
+                      <img
+                        src={engineerQrDataUrl}
+                        alt={`${activeCompany.name} engineer mobile app QR code`}
+                        className="w-40 h-40 object-contain"
+                      />
+                    ) : (
+                      <div className="w-40 h-40 flex items-center justify-center text-slate-400">
+                        <Smartphone className="w-10 h-10" />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex-1 min-w-0 space-y-3 w-full">
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        Engineer Mobile URL · Company Code:{' '}
+                        <span className="font-mono text-slate-900 dark:text-white">
+                          {activeCompany.code}
+                        </span>
+                      </div>
+                      <div className="mt-1 font-mono text-xs text-slate-800 dark:text-slate-200 break-all bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2">
+                        {engineerMobileUrl}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(engineerMobileUrl);
+                          setCopiedEngineer(true);
+                          window.setTimeout(() => setCopiedEngineer(false), 2000);
+                        }}
+                        className="h-9 px-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        {copiedEngineer ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        <span>{copiedEngineer ? 'Copied' : 'Copy Engineer Link'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={downloadingPoster}
+                        onClick={() => void handleDownloadStickerPng('engineer')}
+                        className="h-9 px-3 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Download Engineer QR PNG</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-                  View assigned breakdowns, claim open Reported jobs in 1 tap, run a live work stopwatch, pause with a reason, add timestamped notes, and mark jobs Completed.
-                </p>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-1">
-                <div className="font-bold text-slate-900 dark:text-white">
-                  Save to iPhone &amp; Android Home Screen
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-1">
+                    <div className="font-bold text-slate-900 dark:text-white">
+                      What Engineers Can Do on Mobile
+                    </div>
+                    <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                      View assigned breakdowns, claim open Reported jobs in 1 tap, run a live work stopwatch, pause with a reason, add timestamped notes, and mark jobs Completed.
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-1">
+                    <div className="font-bold text-slate-900 dark:text-white">
+                      Save to iPhone &amp; Android Home Screen
+                    </div>
+                    <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                      Open the link on mobile, tap <strong>Save App</strong> (Android Chrome) or{' '}
+                      <strong>Share → Add to Home Screen</strong> (iOS Safari), and enable &ldquo;Launch directly into Engineer Mobile&rdquo;.
+                    </p>
+                  </div>
                 </div>
-                <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Open the link on mobile, tap <strong>Save App</strong> (Android Chrome) or <strong>Share → Add to Home Screen</strong> (iOS Safari), and enable &ldquo;Launch directly into Engineer Mobile&rdquo;.
-                </p>
-              </div>
+              </section>
             </div>
-          </section>
+          )}
         </div>
       )}
 
-      {/* New Breakdown Modal */}
-      <NewReactiveJobModal
-        isOpen={isNewModalOpen}
-        onClose={() => setIsNewModalOpen(false)}
-        tenantId={activeCompany.id}
-        tenantSlug={branding.tenantSlug}
-        sites={siteList}
-        assets={assets}
-        teamMembers={teamMembers}
-        currentActor={currentActor}
-        canAssignOthers={canManageJobs}
-        createdByName={currentActor.name}
-        onCreateJob={onCreateJob}
-      />
-
-      {/* Job Detail Inspector Modal */}
+      {/* In-House Reactive Job Detail Inspector Modal */}
       <ReactiveJobDetailModal
         job={selectedJob}
         onClose={() => setSelectedJobId(null)}
@@ -1376,7 +2103,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
               routeParams={{ portal: branding.tenantSlug }}
               isPopoutMode={true}
               standaloneUrl={breakdownPortalUrl}
-              exitLabel="Back to Reactive Board"
+              exitLabel="Back to Reactive & Callouts"
               syncToCloud={!isDemoMode}
               previewBrandingOverride={{
                 ...branding,

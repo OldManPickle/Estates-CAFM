@@ -1270,7 +1270,7 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
                         onClick={() => onNavigateView('reactive')}
                         className="h-10 inline-flex items-center gap-1.5 px-3.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
                       >
-                        <span>Open in In-House Reactives</span>
+                        <span>Open in Reactive &amp; Callouts</span>
                       </button>
                     </>
                   )}
@@ -1320,11 +1320,7 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
                       activeItem.kind === 'ppm'
                         ? 'ppm-schedule'
                         : activeItem.kind === 'callout'
-                        ? activeItem.reactiveJob ||
-                          activeItem.callout?.assignmentType === 'in_house' ||
-                          activeItem.callout?.assignedEngineerName
-                          ? 'reactive'
-                          : 'callouts'
+                        ? 'reactive'
                         : 'my-jobs'
                     )
                   }
@@ -1335,11 +1331,7 @@ export const DailyWorkHub: React.FC<DailyWorkHubProps> = ({
                     {activeItem.kind === 'ppm'
                       ? 'Open PPM Schedule'
                       : activeItem.kind === 'callout'
-                      ? activeItem.reactiveJob ||
-                        activeItem.callout?.assignmentType === 'in_house' ||
-                        activeItem.callout?.assignedEngineerName
-                        ? 'Open In-House Reactives'
-                        : 'All Contractor Callouts'
+                      ? 'Open Reactive & Callouts'
                       : 'All My Jobs'}
                   </span>
                 </button>

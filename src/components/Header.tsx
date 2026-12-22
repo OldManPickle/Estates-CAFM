@@ -41,7 +41,6 @@ import {
   ArrowRight,
   Wrench,
   SlidersHorizontal,
-  LifeBuoy,
   ArrowLeftRight,
   Eye,
   X,
@@ -94,8 +93,8 @@ interface HeaderProps {
   onCloneSelected?: () => void;
   onCompleteSelectedPpms?: () => void;
   selectedCount: number;
-  activeView: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'helpdesk' | 'customize-nav';
-  setActiveView: (view: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'helpdesk' | 'customize-nav') => void;
+  activeView: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav';
+  setActiveView: (view: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav') => void;
   navigationLayout?: NavigationLayoutConfig;
   lastSaved?: Date;
   saveStatus?: 'saved' | 'saving';
@@ -133,7 +132,7 @@ interface HeaderProps {
   onRetryCloudSync?: () => void;
   isDemoMode?: boolean;
   onExitDemo?: () => void;
-  highlightedTourView?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'my-jobs' | 'data-hub' | 'helpdesk' | 'customize-nav' | 'changelog' | null;
+  highlightedTourView?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'my-jobs' | 'data-hub' | 'customize-nav' | 'changelog' | null;
   onOpenOccupantPortal?: (mode?: 'report' | 'track') => void;
   onOpenEngineerMobile?: () => void;
   onOpenNewCallout?: () => void;
@@ -309,8 +308,6 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     switch (id) {
       case 'reactive':
         return openReactiveCount;
-      case 'callouts':
-        return activeCalloutsCount ?? 0;
       case 'my-jobs':
         return personalJobsOpenCount;
       case 'contractors':
@@ -359,8 +356,6 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             }`}
           />
         );
-      case 'callouts':
-        return <PhoneCall className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-rose-400'}`} />;
       case 'audit-trail':
         return <ClipboardCheck className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-rose-400'}`} />;
       case 'my-jobs':
@@ -379,8 +374,6 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         return <UserCog className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-emerald-400'}`} />;
       case 'companies':
         return <Building2 className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-indigo-400'}`} />;
-      case 'helpdesk':
-        return <LifeBuoy className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-orange-400'}`} />;
     }
   };
 
@@ -388,14 +381,12 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     switch (id) {
       case 'reactive':
         return 'bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-400';
-      case 'callouts':
       case 'audit-trail':
         return 'bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400';
       case 'risk-intelligence':
         return 'bg-cyan-50 dark:bg-cyan-950/70 text-cyan-700 dark:text-cyan-400';
       case 'contractors':
       case 'data-hub':
-      case 'helpdesk':
         return 'bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-400';
       case 'changelog':
         return 'bg-slate-100 dark:bg-slate-800 text-blue-700 dark:text-blue-400';
@@ -708,10 +699,6 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                     ? isActive
                       ? 'bg-teal-600 text-white'
                       : 'bg-teal-950/90 text-teal-300'
-                    : id === 'callouts'
-                    ? isActive
-                      ? 'bg-rose-500 text-white'
-                      : 'bg-rose-950/90 text-rose-300'
                     : isActive
                     ? 'bg-slate-700 text-white'
                     : 'bg-slate-800 text-slate-300';
@@ -719,15 +706,11 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 const activeBadgeOuterClass =
                   id === 'reactive'
                     ? 'bg-teal-400/20'
-                    : id === 'callouts'
-                    ? 'bg-rose-400/20'
                     : 'bg-orange-400/20';
 
                 const activeBadgeInnerClass =
                   id === 'reactive'
                     ? 'bg-teal-400'
-                    : id === 'callouts'
-                    ? 'bg-rose-400'
                     : 'bg-orange-400';
 
                 return (
@@ -1075,10 +1058,10 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                       </div>
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-slate-900 dark:text-white">
-                          Log Contractor Callout
+                          Log Reactive / Contractor Job
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                          Dispatch specialist or in-house breakdown linked to plant
+                          Choose in-house engineer or external contractor
                         </div>
                       </div>
                     </button>
