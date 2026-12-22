@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
-import { 
-  X, 
-  Calendar, 
-  CheckCircle2, 
-  AlertTriangle, 
-  UserCheck, 
+import {
+  X,
+  Calendar,
+  CheckCircle2,
+  AlertTriangle,
+  UserCheck,
   ShieldCheck,
   FileText,
   Package,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { CalloutRecord, CalloutStatus, ManagedTeamMember } from '../../types';
 import { isInHouseCallout } from '../../utils/calloutStorage';
@@ -22,6 +24,11 @@ interface UpdateCalloutModalProps {
   currentUser?: string | null;
 }
 
+const INPUT_CLASS =
+  'w-full min-w-0 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-600 dark:focus:border-blue-400 focus:ring-2 focus:ring-blue-600/15 dark:focus:ring-blue-400/20 outline-none transition-colors';
+
+const LABEL_CLASS = 'block text-xs font-semibold text-slate-700 dark:text-slate-300';
+
 export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
   isOpen,
   onClose,
@@ -30,6 +37,8 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
   teamMembers = [],
   currentUser,
 }) => {
+  const [isMaximized, setIsMaximized] = useState(false);
+
   if (!isOpen || !callout) return null;
 
   const inHouse = isInHouseCallout(callout);
@@ -49,9 +58,7 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
   const [attendingEngineerName, setAttendingEngineerName] = useState<string>(
     callout.attendingEngineerName || callout.assignedEngineerName || ''
   );
-  const [engineerNotes, setEngineerNotes] = useState<string>(
-    callout.engineerNotes || ''
-  );
+  const [engineerNotes, setEngineerNotes] = useState<string>(callout.engineerNotes || '');
 
   // Resolution status toggle: true = Closed, false = Ongoing
   const [isResolved, setIsResolved] = useState<boolean>(
@@ -59,12 +66,8 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
   );
 
   // Ongoing Issues fields (if NOT resolved)
-  const [unresolvedReason, setUnresolvedReason] = useState<string>(
-    callout.unresolvedReason || ''
-  );
-  const [partsRequired, setPartsRequired] = useState<string>(
-    callout.partsRequired || ''
-  );
+  const [unresolvedReason, setUnresolvedReason] = useState<string>(callout.unresolvedReason || '');
+  const [partsRequired, setPartsRequired] = useState<string>(callout.partsRequired || '');
   const [temporaryMitigations, setTemporaryMitigations] = useState<string>(
     callout.temporaryMitigations || ''
   );
@@ -76,9 +79,7 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
   const [resolvedDateTime, setResolvedDateTime] = useState<string>(
     callout.resolvedDateTime ? callout.resolvedDateTime.slice(0, 16) : nowLocal
   );
-  const [resolutionNotes, setResolutionNotes] = useState<string>(
-    callout.resolutionNotes || ''
-  );
+  const [resolutionNotes, setResolutionNotes] = useState<string>(callout.resolutionNotes || '');
   const [signedOffBy, setSignedOffBy] = useState<string>(
     callout.signedOffBy || currentUser || 'Estates Staff'
   );
@@ -115,16 +116,9 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
       }
     }
 
-    // Determine target category
     let finalStatus: CalloutStatus = 'active';
     if (contractorAttended) {
-      if (isResolved) {
-        finalStatus = 'closed';
-      } else {
-        finalStatus = 'ongoing';
-      }
-    } else {
-      finalStatus = 'active';
+      finalStatus = isResolved ? 'closed' : 'ongoing';
     }
 
     const updatedRecord: CalloutRecord = {
@@ -135,12 +129,10 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
       engineerNotes: contractorAttended ? engineerNotes.trim() : undefined,
       isResolved,
       status: finalStatus,
-      // Ongoing fields
       unresolvedReason: !isResolved ? unresolvedReason.trim() : undefined,
       partsRequired: !isResolved ? partsRequired.trim() : undefined,
       temporaryMitigations: !isResolved ? temporaryMitigations.trim() : undefined,
       nextScheduledVisit: !isResolved && nextScheduledVisit ? nextScheduledVisit : undefined,
-      // Resolved fields
       resolvedDateTime: isResolved ? new Date(resolvedDateTime).toISOString() : undefined,
       resolutionNotes: isResolved ? resolutionNotes.trim() : undefined,
       signedOffBy: isResolved ? signedOffBy.trim() : undefined,
@@ -152,84 +144,135 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
     onClose();
   };
 
+  const priorityTextClass =
+    callout.priority === 'Emergency'
+      ? 'text-rose-400'
+      : callout.priority === 'Urgent'
+      ? 'text-amber-300'
+      : 'text-blue-300';
+
   return (
     <SlideOverDrawer
-      size="2xl"
-      ariaLabel={`Update Callout ${callout.referenceNumber}`}
+      size="3xl"
+      isMaximized={isMaximized}
+      ariaLabel={`Update Job ${callout.referenceNumber}`}
       onClose={onClose}
     >
-        {/* Header */}
-        <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white p-5 flex items-center justify-between border-b border-slate-800 shrink-0">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-mono font-bold text-xs text-amber-300 bg-amber-950/60 border border-amber-800/80 px-2 py-0.5 rounded">
-                {callout.referenceNumber}
-              </span>
-              <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded ${
-                callout.priority === 'Emergency'
-                  ? 'bg-red-600/30 text-red-300 border border-red-500/40'
-                  : callout.priority === 'Urgent'
-                  ? 'bg-amber-600/30 text-amber-300 border border-amber-500/40'
-                  : 'bg-blue-600/30 text-blue-300 border border-blue-500/40'
-              }`}>
-                {callout.priority} Priority
-              </span>
+      {/* Unified Dark Drawer Header */}
+      <header className="shrink-0 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 px-5 sm:px-6 py-4">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            <div
+              className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border mt-0.5 ${
+                inHouse
+                  ? 'bg-teal-600/20 border-teal-500/40 text-teal-300'
+                  : 'bg-blue-600/20 border-blue-500/40 text-blue-300'
+              }`}
+            >
+              <UserCheck className="w-4 h-4" />
             </div>
-            <h2 className="text-base sm:text-lg font-bold text-white tracking-tight mt-1">
-              Update Callout & Engineer Attendance
-            </h2>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-center flex-wrap gap-x-2 gap-y-1 text-[11px] font-mono text-slate-400">
+                <span className="font-semibold text-blue-300">
+                  {callout.referenceNumber}
+                </span>
+                <span className="text-slate-600">·</span>
+                <span className={`font-semibold ${priorityTextClass}`}>
+                  {callout.priority} Priority
+                </span>
+                <span className="text-slate-600">·</span>
+                <span className="font-sans font-medium text-slate-300">
+                  {inHouse ? 'In-House Reactive' : 'External Contractor'}
+                </span>
+              </div>
+              <h2 className="text-base font-bold tracking-tight text-white leading-snug">
+                Update Attendance &amp; Job Outcome
+              </h2>
+            </div>
           </div>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-slate-800 transition cursor-pointer"
-            aria-label="Close modal"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
 
-        {/* Callout Summary Pill */}
-        <div className="bg-slate-100 dark:bg-slate-800/70 px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
-          <div>
-            <span className="font-bold text-slate-900 dark:text-white">
-              {callout.assetCode} - {callout.assetDescription}
-            </span>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {inHouse ? (
-                <>
-                  Assigned Team:{' '}
-                  <strong className="text-teal-700 dark:text-teal-300">{callout.contractorName}</strong>
-                  {callout.assignedEngineerName ? ` (${callout.assignedEngineerName})` : ''}
-                </>
-              ) : (
-                <>
-                  Contractor:{' '}
-                  <strong className="text-slate-700 dark:text-slate-300">{callout.contractorName}</strong> ({callout.contractorPhone || 'No Phone'})
-                </>
-              )}
-            </p>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsMaximized(!isMaximized)}
+              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              title={isMaximized ? 'Restore drawer width' : 'Expand drawer'}
+              aria-label={isMaximized ? 'Restore drawer width' : 'Expand drawer'}
+            >
+              {isMaximized ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              aria-label="Close panel"
+              title="Close panel"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
-          <span className="text-[11px] text-slate-500">
-            Dispatched: {new Date(callout.calloutDateTime).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}
+        </div>
+      </header>
+
+      {/* Subtle Context Strip */}
+      <div className="shrink-0 bg-slate-50/70 dark:bg-slate-900/80 px-5 sm:px-6 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="min-w-0">
+          <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+            {callout.assetCode}
+          </span>
+          <span className="mx-1.5 text-slate-300 dark:text-slate-700">·</span>
+          <span className="font-medium text-slate-700 dark:text-slate-300">
+            {callout.assetDescription}
+          </span>
+          <span className="mx-1.5 text-slate-300 dark:text-slate-700">·</span>
+          <span className="text-slate-500 dark:text-slate-400">
+            {inHouse ? (
+              <>
+                Team:{' '}
+                <strong className="font-medium text-teal-700 dark:text-teal-300">
+                  {callout.contractorName}
+                </strong>
+                {callout.assignedEngineerName ? ` (${callout.assignedEngineerName})` : ''}
+              </>
+            ) : (
+              <>
+                Contractor:{' '}
+                <strong className="font-medium text-slate-700 dark:text-slate-300">
+                  {callout.contractorName}
+                </strong>
+                {callout.contractorPhone ? ` (${callout.contractorPhone})` : ''}
+              </>
+            )}
           </span>
         </div>
+        <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+          Dispatched{' '}
+          {new Date(callout.calloutDateTime).toLocaleString('en-GB', {
+            dateStyle: 'short',
+            timeStyle: 'short',
+          })}
+        </span>
+      </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">
+      {/* Form Container: Scrollable Content + Sticky Footer */}
+      <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 sm:px-6 py-5 space-y-5 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300">
           {error && (
-            <div className="p-3 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 rounded-lg flex items-center gap-2 text-xs font-semibold text-red-800 dark:text-red-300 animate-fadeIn">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
+            <div className="px-3.5 py-2.5 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-xl flex items-center gap-2 text-xs font-semibold text-rose-800 dark:text-rose-300">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
               <span>{error}</span>
             </div>
           )}
 
           {/* Section 1: Engineer Attendance */}
-          <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+          <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 space-y-4">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                 <UserCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                {inHouse ? 'In-House Engineer Attendance' : 'Contractor Engineer Attendance'}
-              </label>
+                <span>
+                  {inHouse ? 'In-House Engineer Attendance' : 'Contractor Engineer Attendance'}
+                </span>
+              </div>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input
                   type="checkbox"
@@ -237,18 +280,18 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
                   onChange={(e) => setContractorAttended(e.target.checked)}
                   className="sr-only peer"
                 />
-                <div className="w-9 h-5 bg-slate-300 dark:bg-slate-600 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 dark:after:border-slate-500 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+                <div className="w-9 h-5 bg-slate-300 dark:bg-slate-600 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 dark:after:border-slate-500 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-700" />
                 <span className="ml-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  {contractorAttended ? 'Engineer Attended Site' : 'Awaiting Attendance'}
+                  {contractorAttended ? 'Attended on site' : 'Awaiting attendance'}
                 </span>
               </label>
             </div>
 
             {contractorAttended && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Date & Time Attended <span className="text-red-500">*</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                <div className="space-y-1.5">
+                  <label className={LABEL_CLASS}>
+                    Date &amp; Time Attended <span className="text-rose-600">*</span>
                   </label>
                   <div className="relative">
                     <Calendar className="w-4 h-4 absolute left-3 top-2.5 text-slate-400 pointer-events-none" />
@@ -257,27 +300,32 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
                       value={attendedDateTime}
                       onChange={(e) => setAttendedDateTime(e.target.value)}
                       required={contractorAttended}
-                      className="w-full pl-9 pr-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                      className={`${INPUT_CLASS} pl-9 font-mono tabular-nums`}
                     />
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    {inHouse ? 'Attending In-House Engineer' : 'Attending Engineer Name'} <span className="text-red-500">*</span>
+                <div className="space-y-1.5">
+                  <label className={LABEL_CLASS}>
+                    {inHouse ? 'Attending In-House Engineer' : 'Attending Engineer Name'}{' '}
+                    <span className="text-rose-600">*</span>
                   </label>
                   <input
                     type="text"
-                    list={inHouse && activeTeamMembers.length > 0 ? 'inhouse-attending-engineers' : undefined}
+                    list={
+                      inHouse && activeTeamMembers.length > 0
+                        ? 'inhouse-attending-engineers'
+                        : undefined
+                    }
                     value={attendingEngineerName}
                     onChange={(e) => setAttendingEngineerName(e.target.value)}
                     required={contractorAttended}
                     placeholder={
                       inHouse
                         ? 'Select or enter in-house engineer name'
-                        : 'e.g. John Taylor (Apex Senior Tech)'
+                        : 'e.g. John Taylor (Senior Tech)'
                     }
-                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                    className={INPUT_CLASS}
                   />
                   {inHouse && activeTeamMembers.length > 0 && (
                     <datalist id="inhouse-attending-engineers">
@@ -293,75 +341,83 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
 
           {/* Section 2: Engineer Arrival & Technical Notes */}
           {contractorAttended && (
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
+            <div className="space-y-1.5">
+              <label className={`${LABEL_CLASS} flex items-center gap-1.5`}>
                 <FileText className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                Engineer's Notes When They Arrived / Diagnostic Work <span className="text-red-500">*</span>
+                <span>
+                  Engineer Diagnostic &amp; Work Notes <span className="text-rose-600">*</span>
+                </span>
               </label>
               <textarea
                 rows={3}
                 value={engineerNotes}
                 onChange={(e) => setEngineerNotes(e.target.value)}
                 required={contractorAttended}
-                placeholder="Record what the engineer inspected upon arrival, technical diagnostic readings, physical findings, and work completed on site..."
-                className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                placeholder="Record inspection findings, diagnostic readings, and work carried out on site..."
+                className={INPUT_CLASS}
               />
             </div>
           )}
 
-          {/* Section 3: Resolution Status Assessment (Radio Cards) */}
+          {/* Section 3: Resolution Status Assessment */}
           {contractorAttended && (
-            <div className="pt-1">
-              <label className="block text-xs font-bold text-slate-900 dark:text-slate-100 mb-2">
-                Has the issue been completely resolved? <span className="text-red-500">*</span>
+            <div className="space-y-2">
+              <label className={LABEL_CLASS}>
+                Has the issue been completely resolved? <span className="text-rose-600">*</span>
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Option NO -> Ongoing Issue */}
                 <button
                   type="button"
                   onClick={() => setIsResolved(false)}
-                  className={`p-3.5 rounded-xl border-2 text-left transition cursor-pointer flex items-start gap-3 ${
+                  className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer flex items-start gap-3 ${
                     !isResolved
-                      ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/40 ring-1 ring-amber-500'
-                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/35 ring-1 ring-amber-500'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/60'
                   }`}
                 >
-                  <div className={`p-2 rounded-lg shrink-0 ${
-                    !isResolved ? 'bg-amber-500 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400'
-                  }`}>
+                  <div
+                    className={`p-2 rounded-lg shrink-0 ${
+                      !isResolved
+                        ? 'bg-amber-600 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
                     <AlertTriangle className="w-4 h-4" />
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+                    <div className="text-xs font-semibold text-slate-900 dark:text-white">
                       No, Defect Ongoing
-                    </h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      Move to <strong>Ongoing Issues</strong> section. Requires parts, quote, or follow-up visit.
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                      Move to Ongoing Issues — requires parts, quote, or follow-up visit.
                     </p>
                   </div>
                 </button>
 
-                {/* Option YES -> Closed Callout */}
                 <button
                   type="button"
                   onClick={() => setIsResolved(true)}
-                  className={`p-3.5 rounded-xl border-2 text-left transition cursor-pointer flex items-start gap-3 ${
+                  className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer flex items-start gap-3 ${
                     isResolved
-                      ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 ring-1 ring-emerald-500'
-                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/35 ring-1 ring-emerald-600'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/60'
                   }`}
                 >
-                  <div className={`p-2 rounded-lg shrink-0 ${
-                    isResolved ? 'bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400'
-                  }`}>
+                  <div
+                    className={`p-2 rounded-lg shrink-0 ${
+                      isResolved
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
                     <CheckCircle2 className="w-4 h-4" />
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+                    <div className="text-xs font-semibold text-slate-900 dark:text-white">
                       Yes, Fully Resolved
-                    </h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      Move to <strong>Closed Callouts</strong>. Equipment tested and safe to return to service.
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                      Close job — equipment tested and safe to return to service.
                     </p>
                   </div>
                 </button>
@@ -369,96 +425,92 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
             </div>
           )}
 
-          {/* Section 4A: Ongoing Issues Tracking (When NOT resolved) */}
+          {/* Section 4A: Ongoing Issues Tracking */}
           {contractorAttended && !isResolved && (
-            <div className="bg-amber-50/80 dark:bg-amber-950/30 p-4 rounded-xl border border-amber-300 dark:border-amber-800/60 space-y-3 animate-fadeIn">
-              <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200 font-bold text-xs">
-                <AlertTriangle className="w-4 h-4 text-amber-600" />
-                <span>Ongoing Defect Management Tracking</span>
+            <div className="p-4 rounded-xl bg-amber-50/60 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/70 space-y-4">
+              <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200 font-semibold text-sm">
+                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                <span>Ongoing Defect Tracking</span>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
-                  Why could the issue not be fixed today? <span className="text-red-500">*</span>
+              <div className="space-y-1.5">
+                <label className={LABEL_CLASS}>
+                  Why could the issue not be fixed today? <span className="text-rose-600">*</span>
                 </label>
                 <input
                   type="text"
                   value={unresolvedReason}
                   onChange={(e) => setUnresolvedReason(e.target.value)}
                   required={!isResolved}
-                  placeholder="e.g. Burner control actuator failed; specialized part required from Germany"
-                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
+                  placeholder="e.g. Burner control actuator failed; replacement part on order"
+                  className={INPUT_CLASS}
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1 flex items-center gap-1">
-                    <Package className="w-3.5 h-3.5 text-amber-600" />
-                    Parts / Spares Required
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className={`${LABEL_CLASS} flex items-center gap-1`}>
+                    <Package className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                    <span>Parts / Spares Required</span>
                   </label>
                   <input
                     type="text"
                     value={partsRequired}
                     onChange={(e) => setPartsRequired(e.target.value)}
-                    placeholder="e.g. Siemens LFL1.333 Burner Control Unit"
-                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
+                    placeholder="e.g. Siemens LFL1.333 Control Unit"
+                    className={INPUT_CLASS}
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
-                    Next Scheduled Return Visit Date
-                  </label>
+                <div className="space-y-1.5">
+                  <label className={LABEL_CLASS}>Next Scheduled Return Visit</label>
                   <input
                     type="date"
                     value={nextScheduledVisit}
                     onChange={(e) => setNextScheduledVisit(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
+                    className={`${INPUT_CLASS} font-mono tabular-nums`}
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
-                  Temporary Operational Mitigations in Place
-                </label>
+              <div className="space-y-1.5">
+                <label className={LABEL_CLASS}>Temporary Operational Mitigations</label>
                 <textarea
                   rows={2}
                   value={temporaryMitigations}
                   onChange={(e) => setTemporaryMitigations(e.target.value)}
-                  placeholder="e.g. Boiler 01 isolated at gas cock and circuit breaker locked off. Boiler 02 bearing full campus load. Danger tag affixed."
-                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-amber-500 focus:outline-hidden"
+                  placeholder="e.g. Boiler 01 isolated and locked off; Boiler 02 carrying campus load."
+                  className={INPUT_CLASS}
                 />
               </div>
             </div>
           )}
 
-          {/* Section 4B: Closed Callout Verification (When resolved) */}
+          {/* Section 4B: Closed Verification */}
           {contractorAttended && isResolved && (
-            <div className="bg-emerald-50/80 dark:bg-emerald-950/30 p-4 rounded-xl border border-emerald-300 dark:border-emerald-800/60 space-y-3 animate-fadeIn">
-              <div className="flex items-center gap-2 text-emerald-900 dark:text-emerald-200 font-bold text-xs">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                <span>Job Completion & Handover Verification</span>
+            <div className="p-4 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800/70 space-y-4">
+              <div className="flex items-center gap-2 text-emerald-900 dark:text-emerald-200 font-semibold text-sm">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>Job Completion &amp; Handover Verification</span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
-                    Date & Time Resolved <span className="text-red-500">*</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className={LABEL_CLASS}>
+                    Date &amp; Time Resolved <span className="text-rose-600">*</span>
                   </label>
                   <input
                     type="datetime-local"
                     value={resolvedDateTime}
                     onChange={(e) => setResolvedDateTime(e.target.value)}
                     required={isResolved}
-                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                    className={`${INPUT_CLASS} font-mono tabular-nums`}
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
-                    Estates Staff Sign-Off <span className="text-red-500">*</span>
+                <div className="space-y-1.5">
+                  <label className={LABEL_CLASS}>
+                    Estates Staff Sign-Off <span className="text-rose-600">*</span>
                   </label>
                   <input
                     type="text"
@@ -466,51 +518,54 @@ export const UpdateCalloutModal: React.FC<UpdateCalloutModalProps> = ({
                     onChange={(e) => setSignedOffBy(e.target.value)}
                     required={isResolved}
                     placeholder="Staff member verifying fix"
-                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                    className={INPUT_CLASS}
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
-                  Resolution Notes & Final Testing <span className="text-red-500">*</span>
+              <div className="space-y-1.5">
+                <label className={LABEL_CLASS}>
+                  Resolution Notes &amp; Final Testing <span className="text-rose-600">*</span>
                 </label>
                 <textarea
                   rows={2}
                   value={resolutionNotes}
                   onChange={(e) => setResolutionNotes(e.target.value)}
                   required={isResolved}
-                  placeholder="Describe final commissioning, functional tests performed (e.g. proof pull test passed, flame signal verified, heating restored)..."
-                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
+                  placeholder="Describe final commissioning and functional tests performed..."
+                  className={INPUT_CLASS}
                 />
               </div>
             </div>
           )}
+        </div>
 
-          {/* Footer Actions */}
-          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2.5">
+        {/* Sticky Bottom Action Footer — matching CAFM Editor */}
+        <footer className="shrink-0 px-5 sm:px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/75">
+          <div className="flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
+              className="px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className={`px-5 py-2 text-xs font-bold text-white rounded-lg transition shadow-sm hover:shadow flex items-center gap-2 cursor-pointer ${
+              className={`px-4 py-2 text-xs font-semibold text-white rounded-lg transition-colors shadow-2xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 isResolved
                   ? 'bg-emerald-600 hover:bg-emerald-700'
                   : contractorAttended
                   ? 'bg-amber-600 hover:bg-amber-700'
-                  : 'bg-blue-600 hover:bg-blue-700'
+                  : 'bg-blue-700 hover:bg-blue-800'
               }`}
             >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              Save Attendance & Update Callout
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Save Attendance &amp; Update</span>
             </button>
           </div>
-        </form>
+        </footer>
+      </form>
     </SlideOverDrawer>
   );
 };

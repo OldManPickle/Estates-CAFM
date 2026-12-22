@@ -1,11 +1,10 @@
 import React, { useState, useMemo } from 'react';
 import { AssetItem, PPMFrequency } from '../types';
 import { SlideOverDrawer } from './shared/SlideOverDrawer';
-import { 
-  X, 
-  Copy, 
-  Sparkles,
-  CheckCircle2
+import {
+  X,
+  Copy,
+  CheckCircle2,
 } from 'lucide-react';
 
 export interface CloneAssetConfirmationModalProps {
@@ -134,24 +133,23 @@ export const CloneAssetConfirmationModal: React.FC<CloneAssetConfirmationModalPr
       ariaLabelledBy="clone-asset-modal-title"
       onClose={onClose}
     >
-        {/* Header */}
-        <div className="bg-blue-900 dark:bg-blue-950 text-white px-5 py-4 flex items-center justify-between border-b-2 border-blue-950 dark:border-slate-800 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded bg-emerald-600 text-white font-bold shadow-xs">
-              <Copy className="w-5 h-5" />
+        {/* Unified Black Window Header */}
+        <header className="shrink-0 bg-slate-900 dark:bg-slate-950 text-white px-5 py-4 flex items-center justify-between gap-4 border-b border-slate-800">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border bg-teal-600/20 border-teal-500/40 text-teal-300">
+              <Copy className="w-4 h-4" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 id="clone-asset-modal-title" className="text-sm sm:text-base font-black uppercase tracking-wider text-white">
-                  Clone &amp; Duplicate {count === 1 ? 'Asset' : `${count} Assets`}
-                </h3>
-                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-900 text-emerald-200 border border-emerald-700">
-                  {count} Record{count > 1 ? 's' : ''}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
+                <span>CLONE ASSET</span>
+                <span className="text-slate-600">·</span>
+                <span className="text-teal-300 font-semibold tabular-nums">
+                  {count} {count === 1 ? 'RECORD' : 'RECORDS'}
                 </span>
               </div>
-              <p className="text-[11px] text-blue-200 font-bold uppercase mt-0.5">
-                Generate independent equipment copies with unique CAFM tags
-              </p>
+              <h2 id="clone-asset-modal-title" className="text-base font-bold text-white tracking-tight truncate">
+                Clone &amp; Duplicate {count === 1 ? 'Asset' : `${count} Assets`}
+              </h2>
             </div>
           </div>
 
@@ -159,139 +157,141 @@ export const CloneAssetConfirmationModal: React.FC<CloneAssetConfirmationModalPr
             type="button"
             id="btn-close-clone-modal"
             onClick={onClose}
-            className="text-blue-200 hover:text-white p-1 rounded hover:bg-blue-800 transition-colors cursor-pointer"
-            title="Cancel"
+            className="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+            title="Close drawer"
+            aria-label="Close drawer"
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
+        </header>
 
         {/* Modal Form Content */}
-        <form onSubmit={handleSubmit} className="flex-1 flex flex-col overflow-hidden text-xs text-slate-700 dark:text-slate-300">
-          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
-          
-          {/* Options Card */}
-          <div className="bg-slate-50 dark:bg-slate-800/60 border-2 border-slate-200 dark:border-slate-700 rounded-lg p-4 space-y-3.5">
-            <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              Cloning Configuration Options
-            </h4>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+        <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0 overflow-hidden text-slate-700 dark:text-slate-300">
+          <div className="flex-1 overflow-y-auto overscroll-contain px-5 sm:px-6 py-5 space-y-5 bg-white dark:bg-slate-900">
+            {/* Options Card */}
+            <div className="bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 rounded-xl p-4 space-y-4">
               <div>
-                <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
-                  Asset Code Suffix Tag
-                </label>
-                <input
-                  id="input-clone-code-suffix"
-                  type="text"
-                  value={codeSuffix}
-                  onChange={(e) => setCodeSuffix(e.target.value)}
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 rounded-lg font-mono font-bold text-xs uppercase text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-700 dark:focus:border-blue-500 outline-none"
-                  placeholder="E.G. -COPY or -CLONE"
-                />
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 font-bold mt-1">
-                  Appended to create non-conflicting unique equipment tags.
+                <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Cloning Configuration
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Generate independent equipment copies with unique CAFM tags.
                 </p>
               </div>
 
-              <div className="space-y-2 pt-1 sm:pt-4">
-                <label className="flex items-center gap-2 cursor-pointer select-none">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="input-clone-code-suffix" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Asset Code Suffix Tag
+                  </label>
                   <input
-                    id="chk-clone-append-desc"
-                    type="checkbox"
-                    checked={appendCopyTagToDesc}
-                    onChange={(e) => setAppendCopyTagToDesc(e.target.checked)}
-                    className="rounded border-2 border-slate-300 dark:border-slate-600 text-blue-800 dark:text-blue-500 focus:ring-blue-700 cursor-pointer w-4 h-4"
+                    id="input-clone-code-suffix"
+                    type="text"
+                    value={codeSuffix}
+                    onChange={(e) => setCodeSuffix(e.target.value)}
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg font-mono text-sm uppercase text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-600 dark:focus:border-blue-400 focus:ring-2 focus:ring-blue-600/15 outline-none"
+                    placeholder="e.g. -COPY or -CLONE"
                   />
-                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase">
-                    Append "(Copy)" to description
-                  </span>
-                </label>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Appended to create non-conflicting equipment tags.
+                  </p>
+                </div>
 
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    id="chk-clone-reset-dates"
-                    type="checkbox"
-                    checked={resetDueDate}
-                    onChange={(e) => setResetDueDate(e.target.checked)}
-                    className="rounded border-2 border-slate-300 dark:border-slate-600 text-blue-800 dark:text-blue-500 focus:ring-blue-700 cursor-pointer w-4 h-4"
-                  />
-                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase">
-                    Reset next PPM due date from today
-                  </span>
-                </label>
+                <div className="space-y-2.5 pt-1 sm:pt-5">
+                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                    <input
+                      id="chk-clone-append-desc"
+                      type="checkbox"
+                      checked={appendCopyTagToDesc}
+                      onChange={(e) => setAppendCopyTagToDesc(e.target.checked)}
+                      className="rounded border-slate-300 dark:border-slate-600 text-blue-700 focus:ring-blue-600 cursor-pointer w-4 h-4"
+                    />
+                    <span className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                      Append "(Copy)" to description
+                    </span>
+                  </label>
 
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    id="chk-clone-copy-logs"
-                    type="checkbox"
-                    checked={copyLogs}
-                    onChange={(e) => setCopyLogs(e.target.checked)}
-                    className="rounded border-2 border-slate-300 dark:border-slate-600 text-blue-800 dark:text-blue-500 focus:ring-blue-700 cursor-pointer w-4 h-4"
-                  />
-                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase">
-                    Copy existing maintenance log history
-                  </span>
-                </label>
+                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                    <input
+                      id="chk-clone-reset-dates"
+                      type="checkbox"
+                      checked={resetDueDate}
+                      onChange={(e) => setResetDueDate(e.target.checked)}
+                      className="rounded border-slate-300 dark:border-slate-600 text-blue-700 focus:ring-blue-600 cursor-pointer w-4 h-4"
+                    />
+                    <span className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                      Reset next PPM due date from today
+                    </span>
+                  </label>
+
+                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                    <input
+                      id="chk-clone-copy-logs"
+                      type="checkbox"
+                      checked={copyLogs}
+                      onChange={(e) => setCopyLogs(e.target.checked)}
+                      className="rounded border-slate-300 dark:border-slate-600 text-blue-700 focus:ring-blue-600 cursor-pointer w-4 h-4"
+                    />
+                    <span className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                      Copy existing maintenance log history
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            {/* Preview of Assets to be Created */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                  Preview Cloned Records ({previewClonedAssets.length})
+                </span>
+                <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                  Ready to register
+                </span>
+              </div>
+
+              <div className="max-h-56 overflow-y-auto border border-slate-200 dark:border-slate-700/80 rounded-xl divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-slate-900">
+                {previewClonedAssets.map((cloned, idx) => {
+                  const original = assetsToClone[idx];
+                  return (
+                    <div key={cloned.id} className="px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 mb-0.5 flex-wrap font-mono text-[11px]">
+                          <span className="line-through text-slate-400 dark:text-slate-500">
+                            {original?.assetCode}
+                          </span>
+                          <span className="text-slate-400 dark:text-slate-500">→</span>
+                          <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                            {cloned.assetCode}
+                          </span>
+                          <span className="text-slate-300 dark:text-slate-600">·</span>
+                          <span className="font-sans text-slate-500 dark:text-slate-400">
+                            {cloned.building}
+                          </span>
+                        </div>
+                        <p className="font-medium text-slate-900 dark:text-slate-100 truncate" title={cloned.assetDescription}>
+                          {cloned.assetDescription}
+                        </p>
+                      </div>
+
+                      <div className="text-right shrink-0 text-xs font-medium text-slate-600 dark:text-slate-400">
+                        {cloned.ppmFrequency}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
 
-          {/* Preview of Assets to be Created */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                Preview Cloned Records ({previewClonedAssets.length}):
-              </span>
-              <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase">
-                Ready to merge into database
-              </span>
-            </div>
-
-            <div className="max-h-52 overflow-y-auto border-2 border-slate-200 dark:border-slate-700 rounded-lg divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-800/50 shadow-2xs">
-              {previewClonedAssets.map((cloned, idx) => {
-                const original = assetsToClone[idx];
-                return (
-                  <div key={cloned.id} className="p-3 hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors flex items-center justify-between gap-3 text-xs">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                        <span className="line-through text-slate-400 dark:text-slate-500 font-mono text-[11px] font-bold">
-                          {original?.assetCode}
-                        </span>
-                        <span className="text-slate-400 dark:text-slate-500 font-bold">→</span>
-                        <span className="font-mono font-black text-emerald-700 dark:text-emerald-300 text-[11px] bg-emerald-50 dark:bg-emerald-950/50 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
-                          {cloned.assetCode}
-                        </span>
-                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">
-                          • {cloned.building}
-                        </span>
-                      </div>
-                      <p className="font-bold text-slate-800 dark:text-slate-200 truncate" title={cloned.assetDescription}>
-                        {cloned.assetDescription}
-                      </p>
-                    </div>
-
-                    <div className="text-right shrink-0 text-[11px] font-bold">
-                      <span className="px-2 py-0.5 bg-blue-50 dark:bg-blue-950/50 text-blue-900 dark:text-blue-200 rounded font-semibold border border-blue-200 dark:border-blue-800 uppercase">
-                        {cloned.ppmFrequency}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          </div>
-
-          {/* Action Buttons */}
-          <div className="px-5 sm:px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 flex items-center justify-between gap-3 shrink-0">
+          {/* Sticky Footer */}
+          <footer className="px-5 sm:px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/75 flex items-center justify-end gap-2.5 shrink-0">
             <button
               type="button"
               id="btn-cancel-clone"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border-2 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg transition-colors uppercase tracking-wider cursor-pointer"
+              className="px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
             >
               Cancel
             </button>
@@ -299,13 +299,12 @@ export const CloneAssetConfirmationModal: React.FC<CloneAssetConfirmationModalPr
             <button
               type="submit"
               id="btn-confirm-clone"
-              className="px-5 py-2.5 text-xs font-black text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors shadow-xs flex items-center gap-2 uppercase tracking-wider cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors shadow-2xs cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>Confirm &amp; Clone {count === 1 ? '1 Asset' : `${count} Assets`}</span>
             </button>
-          </div>
-
+          </footer>
         </form>
     </SlideOverDrawer>
   );

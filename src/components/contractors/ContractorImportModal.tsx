@@ -116,30 +116,33 @@ export const ContractorImportModal: React.FC<ContractorImportModalProps> = ({
       onClose={handleResetAndClose}
     >
         
-        {/* Modal Header */}
-        <div className="bg-blue-900 text-white px-6 py-4 flex items-center justify-between border-b-2 border-blue-950 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-blue-800 text-white font-bold shrink-0">
-              <UploadCloud className="w-5 h-5" />
+        {/* Unified Dark Drawer Header */}
+        <header className="bg-slate-900 dark:bg-slate-950 text-white px-5 py-4 flex items-center justify-between gap-4 border-b border-slate-800 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-blue-600/20 border border-blue-500/40 text-blue-300 flex items-center justify-center shrink-0">
+              <UploadCloud className="w-4 h-4" />
             </div>
-            <div>
-              <h2 id="import-contractors-modal-title" className="text-base font-black tracking-tight uppercase">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
+                <span className="text-blue-300 font-semibold">VENDOR IMPORT</span>
+                <span className="text-slate-600">·</span>
+                <span>SLAS &amp; 24/7 HOTLINES</span>
+              </div>
+              <h2 id="import-contractors-modal-title" className="text-base font-bold text-white tracking-tight leading-snug">
                 Import Contractors &amp; Suppliers
               </h2>
-              <p className="text-xs font-bold text-blue-200 mt-0.5 uppercase tracking-wider">
-                Bulk ingest approved vendor directory, SLAs, and 24/7 hotlines
-              </p>
             </div>
           </div>
-          <button 
+          <button
             type="button"
-            onClick={handleResetAndClose} 
-            className="text-slate-300 hover:text-white p-1 rounded transition cursor-pointer"
+            onClick={handleResetAndClose}
+            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
             title="Close modal"
+            aria-label="Close modal"
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
+        </header>
 
         {/* Modal Body */}
         <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">

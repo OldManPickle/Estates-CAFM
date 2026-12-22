@@ -163,32 +163,33 @@ export const ImportPpmScheduleModal: React.FC<ImportPpmScheduleModalProps> = ({
       onClose={onClose}
     >
         
-        {/* Header */}
-        <div className="bg-rose-950 text-white px-6 py-4 flex items-center justify-between border-b-2 border-rose-900 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-rose-800 text-white font-bold shrink-0">
-              <CalendarRange className="w-5 h-5 text-rose-200" />
+        {/* Unified Dark Drawer Header */}
+        <header className="bg-slate-900 dark:bg-slate-950 text-white px-5 py-4 flex items-center justify-between gap-4 border-b border-slate-800 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-amber-600/20 border border-amber-500/40 text-amber-300 flex items-center justify-center shrink-0">
+              <CalendarRange className="w-4 h-4" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-black tracking-tight uppercase">Import PPM Schedule</h2>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-800 text-rose-100 uppercase">
-                  SFG20 &amp; CAFM
-                </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
+                <span className="text-amber-300 font-semibold">SFG20 &amp; CAFM</span>
+                <span className="text-slate-600">·</span>
+                <span>SCHEDULE IMPORT</span>
               </div>
-              <p className="text-xs text-rose-200/90 mt-0.5">
-                Ingest updated statutory service dates, frequencies, contractors, and asset statuses
-              </p>
+              <h2 className="text-base font-bold text-white tracking-tight leading-snug">
+                Import PPM Schedule
+              </h2>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-rose-200 hover:text-white p-1 rounded-lg hover:bg-rose-900 transition-colors cursor-pointer"
+            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
             title="Close dialog"
+            aria-label="Close dialog"
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
+        </header>
 
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">

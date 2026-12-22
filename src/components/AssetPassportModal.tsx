@@ -1231,84 +1231,87 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
       backdropClassName="print:bg-white"
       panelClassName="print:bg-white text-slate-900 dark:text-slate-100 print:text-slate-900"
     >
-      {/* Clean Drawer Header — matching CAFM Editor */}
+      {/* Unified Black Window Header */}
       <header
         id="asset-passport-modal-header"
-        className="shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-5 sm:px-6 py-4"
+        className="shrink-0 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 px-5 py-4 print:bg-white print:text-slate-900 print:border-slate-300"
       >
         <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0 flex-1 space-y-1.5">
-            {/* Quiet metadata kicker */}
-            <div className="flex items-center flex-wrap gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-              <span className="font-mono font-semibold text-blue-700 dark:text-blue-400 inline-flex items-center gap-1">
-                <span>{asset.assetCode}</span>
-                <button
-                  type="button"
-                  onClick={handleCopyCode}
-                  className="no-print text-slate-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors cursor-pointer"
-                  title="Copy Asset Code"
-                  aria-label="Copy Asset Code"
-                >
-                  {copiedCode ? (
-                    <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                  ) : (
-                    <Copy className="w-3 h-3" />
-                  )}
-                </button>
-              </span>
-              {asset.building && (
-                <>
-                  <span className="text-slate-300 dark:text-slate-700">·</span>
-                  <span className="font-medium text-slate-700 dark:text-slate-300 truncate max-w-[200px]">
-                    {asset.building}
-                  </span>
-                </>
-              )}
-              <span className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="font-medium">{asset.sfg20Tier}</span>
-              <span className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="font-medium text-slate-500 dark:text-slate-400">
-                Read-Only Passport
-              </span>
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border bg-teal-600/20 border-teal-500/40 text-teal-300 mt-0.5 print:hidden">
+              <ShieldCheck className="w-4 h-4" />
             </div>
+            <div className="min-w-0 flex-1 space-y-1">
+              {/* Quiet metadata kicker */}
+              <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[11px] font-mono text-slate-400 print:text-slate-600">
+                <span className="font-semibold text-teal-300 print:text-slate-900 inline-flex items-center gap-1">
+                  <span>{asset.assetCode}</span>
+                  <button
+                    type="button"
+                    onClick={handleCopyCode}
+                    className="no-print text-slate-400 hover:text-teal-300 transition-colors cursor-pointer"
+                    title="Copy Asset Code"
+                    aria-label="Copy Asset Code"
+                  >
+                    {copiedCode ? (
+                      <Check className="w-3 h-3 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-3 h-3" />
+                    )}
+                  </button>
+                </span>
+                {asset.building && (
+                  <>
+                    <span className="text-slate-600">·</span>
+                    <span className="text-slate-300 print:text-slate-700 truncate max-w-[200px]">
+                      {asset.building}
+                    </span>
+                  </>
+                )}
+                <span className="text-slate-600">·</span>
+                <span>{asset.sfg20Tier}</span>
+                <span className="text-slate-600">·</span>
+                <span className="text-slate-400">READ-ONLY PASSPORT</span>
+              </div>
 
-            {/* Primary Asset Title + Inline Schedule Status */}
-            <div className="flex items-start flex-wrap gap-2">
-              <h2 className="text-base sm:text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-50 leading-snug break-words">
-                {asset.assetDescription || 'Unnamed Asset'}
-              </h2>
-              {isOverdue && (
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700 dark:text-rose-400 shrink-0 mt-0.5">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>Overdue PPM</span>
-                </span>
-              )}
-              {isDueSoon && (
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-400 shrink-0 mt-0.5">
-                  <Clock className="w-3.5 h-3.5 shrink-0" />
-                  <span>Due within 30 days</span>
-                </span>
-              )}
+              {/* Primary Asset Title + Inline Schedule Status */}
+              <div className="flex items-start flex-wrap gap-2">
+                <h2 className="text-base font-bold tracking-tight text-white print:text-slate-900 leading-snug break-words">
+                  {asset.assetDescription || 'Unnamed Asset'}
+                </h2>
+                {isOverdue && (
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-400 shrink-0 mt-0.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>Overdue PPM</span>
+                  </span>
+                )}
+                {isDueSoon && (
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 shrink-0 mt-0.5">
+                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                    <span>Due within 30 days</span>
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Header Utility Actions — matching CAFM Editor */}
+          {/* Header Utility Actions */}
           <div className="no-print flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               id="passport-copy-link-btn"
               onClick={handleCopyLink}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               title="Copy mobile QR scan link"
             >
               {copiedLink ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
                   <span className="hidden sm:inline">Copied</span>
                 </>
               ) : (
                 <>
-                  <ExternalLink className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                  <ExternalLink className="w-3.5 h-3.5 text-blue-300" />
                   <span className="hidden sm:inline">Share Link</span>
                 </>
               )}
@@ -1317,17 +1320,17 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
             <button
               type="button"
               onClick={handleExportPdf}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               title="Export Asset Compliance Passport & Audit PDF"
             >
-              <FileCheck2 className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+              <FileCheck2 className="w-3.5 h-3.5 text-slate-300" />
               <span className="hidden sm:inline">Export PDF</span>
             </button>
 
             <button
               type="button"
               onClick={() => setIsMaximized(!isMaximized)}
-              className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
               title={isMaximized ? 'Restore drawer width' : 'Expand drawer'}
               aria-label={isMaximized ? 'Restore drawer width' : 'Expand drawer'}
             >
@@ -1337,7 +1340,7 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
               title="Close Asset Passport"
               aria-label="Close Asset Passport"
             >

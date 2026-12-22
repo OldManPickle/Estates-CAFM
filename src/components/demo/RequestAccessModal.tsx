@@ -100,33 +100,34 @@ export const RequestAccessModal: React.FC<RequestAccessModalProps> = ({
         className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl w-full max-w-lg overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/70 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-700 dark:text-blue-400 shrink-0">
+        <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-300 shrink-0">
               <Building2 className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-mono text-blue-300 font-semibold">
+                PRIVATE WORKSPACE
+              </div>
               <h2
                 id="request-access-title"
-                className="text-sm font-semibold text-slate-900 dark:text-white"
+                className="text-base font-bold text-white tracking-tight leading-snug"
               >
                 Request Your Private Estates CAFM Workspace
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Dedicated multi-tenant company portal with full read/write cloud sync
-              </p>
             </div>
           </div>
 
           <button
             type="button"
             onClick={handleCloseAndReset}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
             aria-label="Close modal"
+            title="Close"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
-        </div>
+        </header>
 
         {submitted ? (
           <div className="p-5 space-y-4">

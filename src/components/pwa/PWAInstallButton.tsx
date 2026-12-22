@@ -53,38 +53,51 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
         {showIOSGuide && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
-            <div className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 p-6 shadow-xl text-slate-900 space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <h3 className="text-base font-bold text-slate-950">
-                  Install on iPhone / iPad
-                </h3>
+            <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 overflow-hidden shadow-xl text-slate-900 dark:text-slate-100">
+              <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-blue-600/20 border border-blue-500/40 text-blue-300 flex items-center justify-center shrink-0">
+                    <Share className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-mono text-blue-300 font-semibold">
+                      IOS APP INSTALL
+                    </div>
+                    <h3 className="text-base font-bold text-white tracking-tight leading-snug">
+                      Install on iPhone / iPad
+                    </h3>
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
                   aria-label="Close installation guide"
+                  title="Close"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-5 h-5" />
+                </button>
+              </header>
+              <div className="p-5 space-y-4">
+                <ol className="space-y-2 text-sm text-slate-600 dark:text-slate-300 list-decimal pl-4">
+                  <li>
+                    Tap the <strong className="text-slate-900 dark:text-white">Share</strong> button in your Safari toolbar.
+                  </li>
+                  <li>
+                    Scroll down and tap <strong className="text-slate-900 dark:text-white">Add to Home Screen</strong>.
+                  </li>
+                  <li>
+                    Tap <strong className="text-slate-900 dark:text-white">Add</strong> for instant one-tap access.
+                  </li>
+                </ol>
+                <button
+                  type="button"
+                  onClick={() => setShowIOSGuide(false)}
+                  className="w-full h-11 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  Got It
                 </button>
               </div>
-              <ol className="space-y-2 text-sm text-slate-600 list-decimal pl-4">
-                <li>
-                  Tap the <strong className="text-slate-900">Share</strong> button in your Safari toolbar.
-                </li>
-                <li>
-                  Scroll down and tap <strong className="text-slate-900">Add to Home Screen</strong>.
-                </li>
-                <li>
-                  Tap <strong className="text-slate-900">Add</strong> for instant one-tap access.
-                </li>
-              </ol>
-              <button
-                type="button"
-                onClick={() => setShowIOSGuide(false)}
-                className="w-full h-11 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-sm font-semibold transition-colors cursor-pointer"
-              >
-                Got It
-              </button>
             </div>
           </div>
         )}

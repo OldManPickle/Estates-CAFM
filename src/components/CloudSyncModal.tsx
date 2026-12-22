@@ -708,24 +708,21 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
       panelClassName="text-slate-900 dark:text-slate-100"
       onClose={onClose}
     >
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 bg-white dark:bg-slate-900">
+        {/* Unified Dark Drawer Header */}
+        <header className="px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-4 shrink-0 bg-slate-900 dark:bg-slate-950 text-white">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="p-2 rounded-lg bg-slate-900 dark:bg-slate-800 text-white shrink-0">
-              <Database className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-lg bg-amber-600/20 border border-amber-500/40 text-amber-300 flex items-center justify-center shrink-0">
+              <Database className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <h3 id="cloud-sync-modal-title" className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
-                  Cloud Backups &amp; Data Sync
-                </h3>
-                <span className="text-xs text-slate-500 dark:text-slate-400 font-normal">
-                  Estates CAFM · 7 individual sections
-                </span>
+              <div className="flex items-center gap-2 flex-wrap text-[11px] font-mono text-slate-400">
+                <span className="text-amber-300 font-semibold">CLOUD SYNC &amp; SNAPSHOTS</span>
+                <span className="text-slate-600">·</span>
+                <span>7 SECTIONS</span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                Create, restore, or live-sync individual sections or the complete database
-              </p>
+              <h2 id="cloud-sync-modal-title" className="text-base font-bold tracking-tight text-white leading-snug">
+                Cloud Backups &amp; Data Sync
+              </h2>
             </div>
           </div>
 
@@ -737,7 +734,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 setPurgeConfirmInput('');
                 setIsPurgeModalOpen(true);
               }}
-              className="px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-950/60 text-red-700 dark:text-red-300 text-xs font-medium transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              className="px-2.5 py-1.5 rounded-lg border border-rose-500/40 bg-rose-600/20 hover:bg-rose-600/30 text-rose-200 text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               title="Permanently purge all cloud and local data"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -747,13 +744,14 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
               id="btn-close-cloud-sync-modal"
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
               aria-label="Close modal"
+              title="Close"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
-        </div>
+        </header>
 
         {/* Tab Bar */}
         <div className="px-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 shrink-0 bg-slate-50/60 dark:bg-slate-900/80">
@@ -1466,28 +1464,29 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
             aria-modal="true"
           >
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl max-w-lg w-full overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-400">
+              <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-blue-600/20 border border-blue-500/40 text-blue-300 flex items-center justify-center shrink-0">
                     <RotateCcw className="w-4 h-4" />
                   </div>
-                  <div>
-                    <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
-                      Confirm Backup Restore
-                    </h4>
-                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate max-w-xs">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-mono text-slate-400 truncate max-w-xs">
                       {restoreConfirmSnapshot.fileName}
                     </p>
+                    <h4 className="text-base font-bold text-white tracking-tight leading-snug">
+                      Confirm Backup Restore
+                    </h4>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setRestoreConfirmSnapshot(null)}
-                  className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                  className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                  aria-label="Close"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-5 h-5" />
                 </button>
-              </div>
+              </header>
 
               <div className="p-5 space-y-4">
                 {restoreAvailableSections.length === 1 ? (
@@ -1624,17 +1623,19 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
             aria-modal="true"
           >
             <div className="bg-white dark:bg-slate-900 border border-red-300 dark:border-red-900 rounded-xl shadow-2xl max-w-md w-full overflow-hidden">
-              <div className="px-5 py-4 border-b border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 flex items-center gap-2.5">
-                <AlertOctagon className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0" />
+              <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-rose-600/20 border border-rose-500/40 text-rose-300 flex items-center justify-center shrink-0">
+                  <AlertOctagon className="w-4 h-4" />
+                </div>
                 <div>
-                  <h4 className="text-sm font-semibold text-red-900 dark:text-red-200">
+                  <div className="text-[11px] font-mono font-semibold text-rose-400">
+                    PERMANENT WIPE
+                  </div>
+                  <h4 className="text-base font-bold text-white tracking-tight leading-snug">
                     Confirm Complete System Purge
                   </h4>
-                  <p className="text-xs text-red-700 dark:text-red-300">
-                    Permanently deletes cloud and local records &amp; backups.
-                  </p>
                 </div>
-              </div>
+              </header>
               <div className="p-5 space-y-3">
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   Type <strong className="font-mono text-red-700 dark:text-red-400">PURGE</strong> below to confirm permanently wiping Estates CAFM data.

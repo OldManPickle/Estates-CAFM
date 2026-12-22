@@ -196,32 +196,35 @@ export const NewReactiveJobModal: React.FC<NewReactiveJobModalProps> = ({
       ariaLabelledBy="new-reactive-job-title"
       onClose={onClose}
     >
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+        <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-teal-600/20 border border-teal-500/40 text-teal-300 flex items-center justify-center shrink-0">
               <Wrench className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
+                <span className="text-teal-300 font-semibold">IN-HOUSE REACTIVE</span>
+                <span className="text-slate-600">·</span>
+                <span>REPORTED QUEUE</span>
+              </div>
               <h2
                 id="new-reactive-job-title"
-                className="text-base font-bold text-slate-900 dark:text-white"
+                className="text-base font-bold text-white tracking-tight leading-snug"
               >
                 Log Reactive Breakdown Job
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Adds directly to the Reported queue for engineer self-claim or dispatch
-              </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center transition cursor-pointer"
+            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
             aria-label="Close modal"
+            title="Close"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
-        </div>
+        </header>
 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
           {/* Site & Location */}

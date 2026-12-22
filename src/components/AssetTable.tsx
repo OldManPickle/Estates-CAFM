@@ -1239,18 +1239,30 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
       {assetToDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn overscroll-contain">
           <div className="bg-white dark:bg-slate-900 rounded-lg shadow-2xl border-2 border-slate-200 dark:border-slate-700 w-full max-w-md overflow-hidden animate-scaleUp">
-            <div className="bg-red-700 text-white px-5 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <AlertTriangle className="w-5 h-5 text-white" />
-                <h3 className="text-sm font-black uppercase tracking-wider">Delete Asset Confirmation</h3>
+            <header className="bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 px-5 py-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-rose-600/20 border border-rose-500/40 text-rose-300 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-mono font-semibold text-rose-400">
+                    PERMANENT REMOVAL
+                  </div>
+                  <h3 className="text-base font-bold text-white tracking-tight leading-snug">
+                    Delete Asset Confirmation
+                  </h3>
+                </div>
               </div>
               <button
+                type="button"
                 onClick={() => setAssetToDelete(null)}
-                className="text-red-100 hover:text-white p-1 rounded cursor-pointer"
+                className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                aria-label="Close"
+                title="Close"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
-            </div>
+            </header>
 
             <div className="p-5 space-y-4">
               <p className="text-xs text-slate-700 dark:text-slate-300 font-bold leading-relaxed">

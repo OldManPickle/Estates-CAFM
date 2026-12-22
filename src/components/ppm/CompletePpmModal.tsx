@@ -241,23 +241,34 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
       panelClassName="text-slate-900 dark:text-slate-100"
       onClose={onClose}
     >
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 bg-slate-50/70 dark:bg-slate-950/50 shrink-0">
+        {/* Unified Dark Drawer Header */}
+        <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-start justify-between gap-4 shrink-0">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="p-2 rounded-lg bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-400 shrink-0">
-              <CalendarCheck2 className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-lg bg-teal-600/20 border border-teal-500/40 text-teal-300 flex items-center justify-center shrink-0 mt-0.5">
+              <CalendarCheck2 className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3
+              <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
+                <span className="text-teal-300 font-semibold">
+                  {isBulkMode ? 'BULK PPM COMPLETION' : 'PPM COMPLETION'}
+                </span>
+                {singleAsset?.assetCode && (
+                  <>
+                    <span className="text-slate-600">·</span>
+                    <span className="text-slate-300">{singleAsset.assetCode}</span>
+                  </>
+                )}
+              </div>
+              <h2
                 id="complete-ppm-modal-title"
-                className="text-base font-bold text-slate-900 dark:text-white leading-snug truncate"
+                className="text-base font-bold text-white tracking-tight leading-snug truncate mt-0.5"
               >
                 {target.title ||
                   (isBulkMode
                     ? 'Mark Grouped PPMs Done'
                     : `Mark PPM Done · ${singleAsset?.assetCode || ''}`)}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5 truncate">
                 {target.subtitle ||
                   (singleAsset
                     ? `${singleAsset.assetDescription} · ${singleAsset.building || 'Site-wide'}`
@@ -271,11 +282,12 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
             onClick={onClose}
             disabled={isSubmitting}
             aria-label="Close PPM completion dialog"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            title="Close"
+            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
-        </div>
+        </header>
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">

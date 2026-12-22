@@ -1,20 +1,22 @@
-import React from 'react';
-import { 
-  X, 
-  PhoneCall, 
-  Wrench, 
-  Building2, 
-  MapPin, 
-  Calendar, 
-  AlertTriangle, 
-  Printer, 
-  User, 
+import React, { useState } from 'react';
+import {
+  X,
+  PhoneCall,
+  Wrench,
+  Building2,
+  MapPin,
+  Calendar,
+  AlertTriangle,
+  Printer,
+  User,
   Users,
-  ShieldCheck, 
-  Package, 
+  ShieldCheck,
+  Package,
   Edit3,
   ExternalLink,
-  History
+  History,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { AssetItem, CalloutRecord } from '../../types';
 import { isInHouseCallout } from '../../utils/calloutStorage';
@@ -44,6 +46,8 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
   onOpenAssetCard,
   onOpenAssetMaintenanceLog,
 }) => {
+  const [isMaximized, setIsMaximized] = useState(false);
+
   if (!isOpen || !callout) return null;
 
   const inHouse = isInHouseCallout(callout);
@@ -63,372 +67,490 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
       ? callout.partsRequired?.trim() || callout.unresolvedReason?.trim() || undefined
       : undefined;
 
+  const priorityTextClass =
+    callout.priority === 'Emergency'
+      ? 'text-rose-400 print:text-rose-700'
+      : callout.priority === 'Urgent'
+      ? 'text-amber-300 print:text-amber-700'
+      : 'text-blue-300 print:text-blue-700';
+
+  const statusTextClass =
+    callout.status === 'closed'
+      ? 'text-emerald-400 print:text-emerald-700'
+      : callout.status === 'ongoing'
+      ? 'text-amber-300 print:text-amber-700'
+      : 'text-blue-300 print:text-blue-700';
+
+  const statusLabel =
+    callout.status === 'closed'
+      ? 'Closed'
+      : callout.status === 'ongoing'
+      ? 'Ongoing Defect'
+      : 'Dispatched';
+
   return (
     <SlideOverDrawer
-      size="2xl"
-      ariaLabel={`Callout Record ${callout.referenceNumber}`}
+      size="3xl"
+      isMaximized={isMaximized}
+      ariaLabel={`Job Record ${callout.referenceNumber}`}
       backdropClassName="print:bg-white print:static"
       panelClassName="print:border-none print:shadow-none print:max-w-full print:h-auto"
       onClose={onClose}
     >
-        {/* Header */}
-        <div className="bg-slate-900 text-white p-5 flex items-center justify-between border-b border-slate-800 shrink-0 print:bg-white print:text-black">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-600/20 border border-blue-500/40 text-blue-400 flex items-center justify-center shrink-0">
-              <PhoneCall className="w-5 h-5" />
+      {/* Unified Dark Drawer Header */}
+      <header className="shrink-0 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 px-5 sm:px-6 py-4 print:bg-white print:text-black print:border-slate-200">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            <div
+              className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border mt-0.5 print:hidden ${
+                inHouse
+                  ? 'bg-teal-600/20 border-teal-500/40 text-teal-300'
+                  : 'bg-blue-600/20 border-blue-500/40 text-blue-300'
+              }`}
+            >
+              {inHouse ? <Wrench className="w-4 h-4" /> : <PhoneCall className="w-4 h-4" />}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-mono font-bold text-sm text-amber-300 print:text-black">
+            <div className="min-w-0 flex-1 space-y-1">
+              {/* Quiet metadata kicker */}
+              <div className="flex items-center flex-wrap gap-x-2 gap-y-1 text-[11px] font-mono text-slate-400 print:text-slate-600">
+                <span className="font-semibold text-blue-300 print:text-black">
                   {callout.referenceNumber}
                 </span>
-                <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded ${
-                  callout.priority === 'Emergency'
-                    ? 'bg-red-500/30 text-red-300 border border-red-500/40'
-                    : callout.priority === 'Urgent'
-                    ? 'bg-amber-500/30 text-amber-300 border border-amber-500/40'
-                    : 'bg-blue-500/30 text-blue-300 border border-blue-500/40'
-                }`}>
+                <span className="text-slate-600 print:text-slate-300">·</span>
+                <span className={`font-semibold ${priorityTextClass}`}>
                   {callout.priority} Priority
                 </span>
+                <span className="text-slate-600 print:text-slate-300">·</span>
+                <span className={`font-semibold ${statusTextClass}`}>{statusLabel}</span>
+                <span className="text-slate-600 print:text-slate-300">·</span>
+                <span className="font-sans font-medium text-slate-300 print:text-slate-700">
+                  {inHouse ? 'In-House Reactive' : 'External Contractor'}
+                </span>
               </div>
-              <h2 className="text-base sm:text-lg font-bold text-white tracking-tight mt-0.5 print:text-black">
-                Maintenance Callout Record & Lifecycle
-              </h2>
+
+              {/* Primary Title */}
+              <div className="flex items-start flex-wrap gap-2">
+                <h2 className="text-base font-bold tracking-tight text-white leading-snug break-words print:text-black">
+                  {callout.assetDescription || 'Maintenance Job Record & Lifecycle'}
+                </h2>
+                {isOverdue && (
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-400 print:text-rose-700 shrink-0 mt-0.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>SLA Overdue</span>
+                  </span>
+                )}
+              </div>
             </div>
           </div>
-          <div className="flex items-center gap-2 print:hidden">
+
+          {/* Header Utility Actions */}
+          <div className="flex items-center gap-1.5 shrink-0 print:hidden">
             <button
+              type="button"
               onClick={handlePrint}
-              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-              title="Print Callout Slip"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              title="Print Job Slip"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-3.5 h-3.5 text-slate-400" />
+              <span className="hidden sm:inline">Print Slip</span>
             </button>
             <button
+              type="button"
+              onClick={() => setIsMaximized(!isMaximized)}
+              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              title={isMaximized ? 'Restore drawer width' : 'Expand drawer'}
+              aria-label={isMaximized ? 'Restore drawer width' : 'Expand drawer'}
+            >
+              {isMaximized ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
               onClick={onClose}
-              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
               aria-label="Close"
+              title="Close"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
         </div>
+      </header>
 
-        {/* Content Body */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5 print:overflow-visible">
-          {/* Full Labeled Horizontal Job Status Stepper */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 px-4 py-3.5 space-y-2.5">
-            <JobStatusStepper
-              status={stepperStatus}
-              jobType="reactive"
-              isOverdue={isOverdue}
-              statusHint={stepperHint}
-            />
-            <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2 text-xs text-slate-500 font-mono">
-              <span>
-                Logged by: <strong className="text-slate-700 dark:text-slate-300">{callout.loggedBy}</strong>
-              </span>
-              <span>{new Date(callout.calloutDateTime).toLocaleString('en-GB')}</span>
-            </div>
+      {/* Scrollable Content Body */}
+      <div className="flex-1 overflow-y-auto overscroll-contain px-5 sm:px-6 py-5 space-y-6 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 print:overflow-visible">
+        {/* Full Labeled Horizontal Job Status Stepper */}
+        <div className="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-800/40 px-4 py-3.5 space-y-2.5">
+          <JobStatusStepper
+            status={stepperStatus}
+            jobType="reactive"
+            isOverdue={isOverdue}
+            statusHint={stepperHint}
+          />
+          <div className="pt-2.5 border-t border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between flex-wrap gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span>
+              Logged by{' '}
+              <strong className="font-medium text-slate-800 dark:text-slate-200">
+                {callout.loggedBy}
+              </strong>
+            </span>
+            <span className="font-mono tabular-nums">
+              {new Date(callout.calloutDateTime).toLocaleString('en-GB')}
+            </span>
           </div>
+        </div>
 
-          {/* Asset & Contractor Two-Column Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Linked Asset */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-col justify-between gap-2.5">
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 dark:text-blue-400 flex items-center gap-1.5 mb-2">
-                  <Wrench className="w-3.5 h-3.5" />
-                  Linked Equipment Asset
-                </span>
-                {linkedAsset && onOpenAssetCard ? (
+        {/* Asset & Dispatch Team Two-Column Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Linked Asset */}
+          <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 flex flex-col justify-between gap-3">
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                <Wrench className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                <span>Linked Equipment Asset</span>
+              </div>
+
+              {linkedAsset && onOpenAssetCard ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenAssetCard(linkedAsset);
+                  }}
+                  className="group text-left block w-full cursor-pointer space-y-0.5"
+                  title="Open Asset Passport"
+                >
+                  <div className="font-mono text-xs font-semibold text-blue-700 dark:text-blue-400 group-hover:underline inline-flex items-center gap-1">
+                    <span>{linkedAsset.assetCode || callout.assetCode}</span>
+                    <ExternalLink className="w-3 h-3 opacity-75" />
+                  </div>
+                  <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-blue-700 dark:group-hover:text-blue-300 transition-colors">
+                    {linkedAsset.assetDescription || callout.assetDescription}
+                  </div>
+                </button>
+              ) : (
+                <div className="space-y-0.5">
+                  <div className="font-mono text-xs font-semibold text-blue-700 dark:text-blue-400">
+                    {callout.assetCode}
+                  </div>
+                  <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {callout.assetDescription}
+                  </div>
+                </div>
+              )}
+
+              <div className="text-xs text-slate-600 dark:text-slate-400 space-y-1 pt-1">
+                <p className="flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span>
+                    Building:{' '}
+                    <strong className="font-medium text-slate-800 dark:text-slate-200">
+                      {callout.building}
+                    </strong>
+                  </span>
+                </p>
+                {callout.location && (
+                  <p className="flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span>
+                      Location:{' '}
+                      <strong className="font-medium text-slate-800 dark:text-slate-200">
+                        {callout.location}
+                      </strong>
+                    </span>
+                  </p>
+                )}
+                {callout.assetSystem && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    System: {callout.assetSystem}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {linkedAsset && (onOpenAssetCard || onOpenAssetMaintenanceLog) && (
+              <div className="print:hidden flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-slate-200/80 dark:border-slate-700/80">
+                {onOpenAssetCard && (
                   <button
                     type="button"
                     onClick={() => {
                       onClose();
                       onOpenAssetCard(linkedAsset);
                     }}
-                    className="group text-left block w-full cursor-pointer"
-                    title="Open Asset Card (Passport)"
+                    className="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
-                    <div className="font-mono text-xs font-bold text-blue-700 dark:text-blue-300 group-hover:underline bg-white dark:bg-slate-800 px-2 py-1 rounded border border-blue-200 dark:border-blue-800 inline-flex items-center gap-1.5 mb-1">
-                      <span>{linkedAsset.assetCode || callout.assetCode}</span>
-                      <ExternalLink className="w-3 h-3 opacity-70" />
-                    </div>
-                    <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 group-hover:text-blue-700 dark:group-hover:text-blue-300 transition-colors">
-                      {linkedAsset.assetDescription || callout.assetDescription}
-                    </h4>
+                    <ExternalLink className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <span>Asset Passport</span>
                   </button>
-                ) : (
-                  <>
-                    <div className="font-mono text-xs font-bold text-slate-900 dark:text-white bg-white dark:bg-slate-800 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 inline-block mb-1">
-                      {callout.assetCode}
-                    </div>
-                    <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                      {callout.assetDescription}
-                    </h4>
-                  </>
                 )}
-                <div className="mt-2 text-[11px] text-slate-500 space-y-1">
-                  <p className="flex items-center gap-1.5">
-                    <Building2 className="w-3.5 h-3.5 text-slate-400" />
-                    Building: <strong>{callout.building}</strong>
-                  </p>
-                  {callout.location && (
-                    <p className="flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                      Location: <strong>{callout.location}</strong>
-                    </p>
-                  )}
-                  {callout.assetSystem && (
-                    <p className="text-[10px] font-semibold text-slate-400">
-                      System: {callout.assetSystem}
-                    </p>
-                  )}
-                </div>
+                {onOpenAssetMaintenanceLog && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenAssetMaintenanceLog(linkedAsset, callout);
+                    }}
+                    className="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <History className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                    <span>Maintenance Log</span>
+                  </button>
+                )}
               </div>
-
-              {linkedAsset && (onOpenAssetCard || onOpenAssetMaintenanceLog) && (
-                <div className="print:hidden flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200 dark:border-slate-700">
-                  {onOpenAssetCard && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onOpenAssetCard(linkedAsset);
-                      }}
-                      className="px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg inline-flex items-center gap-1 transition cursor-pointer"
-                    >
-                      <ExternalLink className="w-3 h-3" />
-                      <span>Open Asset Card</span>
-                    </button>
-                  )}
-                  {onOpenAssetMaintenanceLog && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onOpenAssetMaintenanceLog(linkedAsset, callout);
-                      }}
-                      className="px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-blue-800 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 rounded-lg inline-flex items-center gap-1 transition cursor-pointer"
-                    >
-                      <History className="w-3 h-3" />
-                      <span>Asset Maintenance Log</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Linked Contractor or In-House Team */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-              <span
-                className={`text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 mb-2 ${
-                  inHouse
-                    ? 'text-teal-700 dark:text-teal-400'
-                    : 'text-emerald-600 dark:text-emerald-400'
-                }`}
-              >
-                {inHouse ? (
-                  <>
-                    <Users className="w-3.5 h-3.5" />
-                    In-House Engineer Team
-                  </>
-                ) : (
-                  <>
-                    <PhoneCall className="w-3.5 h-3.5" />
-                    Called Out Contractor
-                  </>
-                )}
-              </span>
-              <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                {callout.contractorName}
-              </h4>
-              <div className="mt-2 text-[11px] text-slate-500 space-y-1">
-                {inHouse && callout.assignedEngineerName && (
-                  <p className="text-slate-700 dark:text-slate-300">
-                    Assigned Engineer: <strong>{callout.assignedEngineerName}</strong>
-                  </p>
-                )}
-                {!inHouse && callout.contractorPhone && (
-                  <p className="font-bold text-blue-600 dark:text-blue-400">
-                    Telephone: {callout.contractorPhone}
-                  </p>
-                )}
-                {callout.tradeCategory && (
-                  <p className="text-slate-600 dark:text-slate-400">
-                    {inHouse ? 'Discipline' : 'Trade'}: <strong>{callout.tradeCategory}</strong>
-                  </p>
-                )}
-                <p className="text-[10px] text-slate-400 pt-1">
-                  {inHouse ? 'Dispatch Type: Internal Estates Team' : `Contractor ID: ${callout.contractorId}`}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Section: Reported Defect */}
-          <div className="p-4 rounded-xl bg-red-50/50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40">
-            <span className="text-[10px] font-black uppercase tracking-wider text-red-700 dark:text-red-400 flex items-center gap-1.5 mb-1.5">
-              <AlertTriangle className="w-3.5 h-3.5" />
-              Initial Defect / Fault Logged
-            </span>
-            <p className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap font-medium">
-              {callout.defectDescription}
-            </p>
-          </div>
-
-          {/* Section: Engineer Attendance & Notes */}
-          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase tracking-wider text-blue-600 dark:text-blue-400 flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5" />
-                {inHouse
-                  ? 'In-House Engineer Attendance & Arrival Diagnostic'
-                  : 'Contractor Engineer Attendance & Arrival Diagnostic'}
-              </span>
-              <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                callout.contractorAttended
-                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-              }`}>
-                {callout.contractorAttended ? 'Attended on Site' : 'Pending Attendance'}
-              </span>
-            </div>
-
-            {callout.contractorAttended ? (
-              <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-600 dark:text-slate-400 pb-2 border-b border-slate-200 dark:border-slate-700">
-                  <p>
-                    Attending Engineer: <strong className="text-slate-900 dark:text-white">{callout.attendingEngineerName || 'Unspecified'}</strong>
-                  </p>
-                  <p>
-                    Arrival Date & Time: <strong className="text-slate-900 dark:text-white">{callout.attendedDateTime ? new Date(callout.attendedDateTime).toLocaleString('en-GB') : 'Recorded'}</strong>
-                  </p>
-                </div>
-                <div>
-                  <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                    Engineer Findings & Work Completed:
-                  </span>
-                  <p className="text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed bg-white dark:bg-slate-800 p-3 rounded-lg border border-slate-200 dark:border-slate-700">
-                    {callout.engineerNotes || 'No additional notes provided by engineer.'}
-                  </p>
-                </div>
-              </>
-            ) : (
-              <p className="text-xs text-slate-500 italic py-2">
-                {inHouse
-                  ? `In-house engineer${callout.assignedEngineerName ? ` (${callout.assignedEngineerName})` : ''} has not yet recorded site attendance. Dispatched with priority SLA (${callout.priority}).`
-                  : `Contractor engineer has not yet arrived on site. Dispatched with priority SLA (${callout.priority}).`}
-              </p>
             )}
           </div>
 
-          {/* Section: Ongoing Defect Tracking (If status is Ongoing) */}
-          {callout.status === 'ongoing' && (
-            <div className="p-4 rounded-xl bg-amber-50/70 dark:bg-amber-950/40 border-2 border-amber-400/80 dark:border-amber-700 space-y-3">
-              <span className="text-[10px] font-black uppercase tracking-wider text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-amber-600" />
-                Ongoing Defect & Follow-Up Requirements
-              </span>
-
-              {callout.unresolvedReason && (
-                <div>
-                  <span className="text-[11px] font-bold text-amber-950 dark:text-amber-200 block mb-0.5">
-                    Reason Unresolved:
-                  </span>
-                  <p className="text-xs text-slate-800 dark:text-slate-200 bg-white/80 dark:bg-slate-800 p-2.5 rounded-lg border border-amber-200 dark:border-amber-800">
-                    {callout.unresolvedReason}
-                  </p>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                {callout.partsRequired && (
-                  <div>
-                    <span className="text-[11px] font-bold text-amber-950 dark:text-amber-200 flex items-center gap-1 mb-0.5">
-                      <Package className="w-3.5 h-3.5 text-amber-600" />
-                      Parts / Spares Required:
-                    </span>
-                    <p className="text-xs text-slate-800 dark:text-slate-200 bg-white/80 dark:bg-slate-800 p-2 rounded-lg border border-amber-200 dark:border-amber-800">
-                      {callout.partsRequired}
-                    </p>
-                  </div>
-                )}
-
-                {callout.nextScheduledVisit && (
-                  <div>
-                    <span className="text-[11px] font-bold text-amber-950 dark:text-amber-200 flex items-center gap-1 mb-0.5">
-                      <Calendar className="w-3.5 h-3.5 text-amber-600" />
-                      Next Return Visit ETA:
-                    </span>
-                    <p className="text-xs font-mono font-bold text-slate-900 dark:text-slate-100 bg-white/80 dark:bg-slate-800 p-2 rounded-lg border border-amber-200 dark:border-amber-800">
-                      {callout.nextScheduledVisit}
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {callout.temporaryMitigations && (
-                <div>
-                  <span className="text-[11px] font-bold text-amber-950 dark:text-amber-200 block mb-0.5">
-                    Temporary Mitigations / Isolations:
-                  </span>
-                  <p className="text-xs text-slate-800 dark:text-slate-200 bg-white/80 dark:bg-slate-800 p-2.5 rounded-lg border border-amber-200 dark:border-amber-800">
-                    {callout.temporaryMitigations}
-                  </p>
-                </div>
+          {/* Linked Contractor or In-House Team */}
+          <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 space-y-2">
+            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+              {inHouse ? (
+                <>
+                  <Users className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                  <span>In-House Engineer Team</span>
+                </>
+              ) : (
+                <>
+                  <PhoneCall className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>Assigned Contractor</span>
+                </>
               )}
             </div>
-          )}
 
-          {/* Section: Resolution & Sign-Off (If Closed) */}
-          {callout.status === 'closed' && (
-            <div className="p-4 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 space-y-2.5">
-              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                Job Completion & Estates Sign-Off
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-700 dark:text-slate-300">
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {callout.contractorName}
+            </div>
+
+            <div className="text-xs text-slate-600 dark:text-slate-400 space-y-1.5 pt-1">
+              {inHouse && callout.assignedEngineerName && (
                 <p>
-                  Resolved On: <strong className="text-slate-900 dark:text-white">{callout.resolvedDateTime ? new Date(callout.resolvedDateTime).toLocaleString('en-GB') : 'Recorded'}</strong>
+                  Assigned Engineer:{' '}
+                  <strong className="font-medium text-slate-900 dark:text-slate-100">
+                    {callout.assignedEngineerName}
+                  </strong>
                 </p>
+              )}
+              {!inHouse && callout.contractorPhone && (
                 <p>
-                  Signed Off By: <strong className="text-slate-900 dark:text-white">{callout.signedOffBy || 'Estates Staff'}</strong>
+                  Telephone:{' '}
+                  <a
+                    href={`tel:${callout.contractorPhone.replace(/\s+/g, '')}`}
+                    className="font-mono tabular-nums font-semibold text-blue-700 dark:text-blue-400 hover:underline"
+                  >
+                    {callout.contractorPhone}
+                  </a>
+                </p>
+              )}
+              {callout.tradeCategory && (
+                <p>
+                  {inHouse ? 'Discipline' : 'Trade'}:{' '}
+                  <strong className="font-medium text-slate-800 dark:text-slate-200">
+                    {callout.tradeCategory}
+                  </strong>
+                </p>
+              )}
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
+                {inHouse
+                  ? 'Dispatch Type: Internal Estates Team'
+                  : `Contractor Ref: ${callout.contractorId}`}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Reported Defect */}
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+            <span>Initial Defect / Fault Logged</span>
+          </h3>
+          <div className="p-3.5 rounded-xl bg-rose-50/60 dark:bg-rose-950/25 border border-rose-200/80 dark:border-rose-900/60 text-sm text-slate-900 dark:text-slate-100 leading-relaxed whitespace-pre-wrap">
+            {callout.defectDescription}
+          </div>
+        </div>
+
+        {/* Engineer Attendance & Diagnostic Notes */}
+        <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+              <User className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <span>
+                {inHouse
+                  ? 'In-House Engineer Attendance & Diagnostic'
+                  : 'Contractor Engineer Attendance & Diagnostic'}
+              </span>
+            </h3>
+            <span
+              className={`text-xs font-semibold ${
+                callout.contractorAttended
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : 'text-amber-700 dark:text-amber-400'
+              }`}
+            >
+              {callout.contractorAttended ? 'Attended on site' : 'Pending attendance'}
+            </span>
+          </div>
+
+          {callout.contractorAttended ? (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-600 dark:text-slate-400 pb-3 border-b border-slate-200/80 dark:border-slate-700/80">
+                <div>
+                  <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                    Attending Engineer
+                  </span>
+                  <strong className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                    {callout.attendingEngineerName || 'Unspecified'}
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                    Arrival Date &amp; Time
+                  </span>
+                  <strong className="text-sm font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
+                    {callout.attendedDateTime
+                      ? new Date(callout.attendedDateTime).toLocaleString('en-GB')
+                      : 'Recorded'}
+                  </strong>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                  Engineer Findings &amp; Work Completed
+                </span>
+                <p className="text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed bg-white dark:bg-slate-900 p-3 rounded-lg border border-slate-200 dark:border-slate-700">
+                  {callout.engineerNotes || 'No additional notes provided by engineer.'}
                 </p>
               </div>
-              {callout.resolutionNotes && (
-                <div className="pt-1">
-                  <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200 block mb-1">
-                    Resolution Verification & Tests:
-                  </span>
-                  <p className="text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed bg-white dark:bg-slate-800 p-3 rounded-lg border border-emerald-200 dark:border-emerald-800">
-                    {callout.resolutionNotes}
-                  </p>
-                </div>
-              )}
-            </div>
+            </>
+          ) : (
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {inHouse
+                ? `In-house engineer${
+                    callout.assignedEngineerName ? ` (${callout.assignedEngineerName})` : ''
+                  } has not yet recorded site attendance. Dispatched with ${callout.priority} priority SLA.`
+                : `Contractor engineer has not yet arrived on site. Dispatched with ${callout.priority} priority SLA.`}
+            </p>
           )}
         </div>
 
-        {/* Footer Actions */}
-        <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 print:hidden">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition cursor-pointer"
-          >
-            Close
-          </button>
-          <div className="flex items-center gap-2">
+        {/* Ongoing Defect Tracking */}
+        {callout.status === 'ongoing' && (
+          <div className="p-4 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/80 space-y-3">
+            <h3 className="text-sm font-semibold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              <span>Ongoing Defect &amp; Follow-Up Requirements</span>
+            </h3>
+
+            {callout.unresolvedReason && (
+              <div className="space-y-1">
+                <span className="text-xs font-semibold text-amber-900 dark:text-amber-200 block">
+                  Reason Unresolved
+                </span>
+                <p className="text-sm text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 p-3 rounded-lg border border-amber-200 dark:border-amber-800/70">
+                  {callout.unresolvedReason}
+                </p>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {callout.partsRequired && (
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold text-amber-900 dark:text-amber-200 flex items-center gap-1">
+                    <Package className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                    <span>Parts / Spares Required</span>
+                  </span>
+                  <p className="text-sm text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-amber-200 dark:border-amber-800/70">
+                    {callout.partsRequired}
+                  </p>
+                </div>
+              )}
+
+              {callout.nextScheduledVisit && (
+                <div className="space-y-1">
+                  <span className="text-xs font-semibold text-amber-900 dark:text-amber-200 flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                    <span>Next Return Visit ETA</span>
+                  </span>
+                  <p className="text-sm font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-amber-200 dark:border-amber-800/70">
+                    {callout.nextScheduledVisit}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {callout.temporaryMitigations && (
+              <div className="space-y-1">
+                <span className="text-xs font-semibold text-amber-900 dark:text-amber-200 block">
+                  Temporary Mitigations / Isolations
+                </span>
+                <p className="text-sm text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 p-3 rounded-lg border border-amber-200 dark:border-amber-800/70">
+                  {callout.temporaryMitigations}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Resolution & Sign-Off */}
+        {callout.status === 'closed' && (
+          <div className="p-4 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/80 space-y-3">
+            <h3 className="text-sm font-semibold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <span>Job Completion &amp; Estates Sign-Off</span>
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-700 dark:text-slate-300">
+              <div>
+                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                  Resolved On
+                </span>
+                <strong className="text-sm font-mono tabular-nums font-medium text-slate-900 dark:text-white">
+                  {callout.resolvedDateTime
+                    ? new Date(callout.resolvedDateTime).toLocaleString('en-GB')
+                    : 'Recorded'}
+                </strong>
+              </div>
+              <div>
+                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                  Signed Off By
+                </span>
+                <strong className="text-sm font-medium text-slate-900 dark:text-white">
+                  {callout.signedOffBy || 'Estates Staff'}
+                </strong>
+              </div>
+            </div>
+            {callout.resolutionNotes && (
+              <div className="space-y-1">
+                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block">
+                  Resolution Verification &amp; Tests
+                </span>
+                <p className="text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap leading-relaxed bg-white dark:bg-slate-900 p-3 rounded-lg border border-emerald-200 dark:border-emerald-800/70">
+                  {callout.resolutionNotes}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Sticky Bottom Action Footer — matching CAFM Editor */}
+      <footer className="shrink-0 px-5 sm:px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/75 print:hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
               onClick={handlePrint}
-              className="px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg hover:bg-slate-50 transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              className="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <Printer className="w-3.5 h-3.5" />
-              Print Slip
+              <Printer className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+              <span>Print Slip</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Close
             </button>
             <button
               type="button"
@@ -436,13 +558,14 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
                 onClose();
                 onOpenUpdateModal(callout);
               }}
-              className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-2xs"
             >
               <Edit3 className="w-3.5 h-3.5" />
-              Update / Log Attendance
+              <span>Update / Log Attendance</span>
             </button>
           </div>
         </div>
+      </footer>
     </SlideOverDrawer>
   );
 };

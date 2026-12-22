@@ -971,24 +971,33 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
         size="xl"
         ariaLabel="Create New Company Workspace"
       >
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">
-                  Create New Company Workspace
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  New companies start completely clean with isolated data and their own private sign-in code.
-                </p>
+            <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-4 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-blue-600/20 border border-blue-500/40 text-blue-300 flex items-center justify-center shrink-0">
+                  <Building2 className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
+                    <span className="text-blue-300 font-semibold">MULTI-TENANT PROVISIONING</span>
+                    <span className="text-slate-600">·</span>
+                    <span>ISOLATED WORKSPACE</span>
+                  </div>
+                  <h2 className="text-base font-bold text-white tracking-tight leading-snug">
+                    Create New Company Workspace
+                  </h2>
+                </div>
               </div>
               <button
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => setIsCreateOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
+                className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                aria-label="Close"
+                title="Close"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
-            </div>
+            </header>
 
             <form onSubmit={handleCreateSubmit} className="flex-1 p-5 space-y-4 overflow-y-auto">
               {formError && (
@@ -1216,19 +1225,31 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
         size="lg"
         ariaLabel="Edit Company Settings"
       >
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Edit Company Settings
-              </h3>
+            <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-4 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-blue-600/20 border border-blue-500/40 text-blue-300 flex items-center justify-center shrink-0">
+                  <Building2 className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-mono text-blue-300 font-semibold">
+                    WORKSPACE CONFIGURATION
+                  </div>
+                  <h2 className="text-base font-bold text-white tracking-tight leading-snug">
+                    Edit Company Settings
+                  </h2>
+                </div>
+              </div>
               <button
                 type="button"
                 disabled={isUpdating}
                 onClick={() => setEditingCompany(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
+                className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                aria-label="Close"
+                title="Close"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
-            </div>
+            </header>
 
             <form onSubmit={handleEditSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
               {editError && (

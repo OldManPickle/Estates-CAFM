@@ -4,17 +4,23 @@ import { STANDARD_ASSET_SYSTEMS, toNaturalLanguageSystem, getSystemCoverage, isU
 import { SFG20_CODES } from '../utils/sfg20Codes';
 import { ChangeConfirmationModal, FieldChangeDiff } from './ChangeConfirmationModal';
 import { SlideOverDrawer } from './shared/SlideOverDrawer';
-import { 
-  X, 
-  CheckSquare, 
-  CheckCircle2, 
-  Activity,
-  Briefcase,
+import {
+  X,
+  CheckCircle2,
   Phone,
   AlertTriangle,
   Trash2,
-  UserCheck
+  UserCheck,
+  Info,
 } from 'lucide-react';
+
+const INPUT_CLASS =
+  'w-full min-w-0 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-600 dark:focus:border-blue-400 focus:ring-2 focus:ring-blue-600/15 dark:focus:ring-blue-400/20 outline-none transition-colors';
+
+const SELECT_CLASS =
+  'w-full min-w-0 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100 focus:border-blue-600 dark:focus:border-blue-400 focus:ring-2 focus:ring-blue-600/15 dark:focus:ring-blue-400/20 outline-none transition-colors cursor-pointer';
+
+const LABEL_CLASS = 'block text-xs font-semibold text-slate-700 dark:text-slate-300';
 
 interface BatchEditModalProps {
   isOpen: boolean;
@@ -180,254 +186,279 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
         onClose={onClose}
       >
         
-        {/* Header - Bold Typography */}
-        <div className="bg-blue-900 dark:bg-blue-950 text-white px-6 py-4 flex items-center justify-between border-b-2 border-blue-950 dark:border-slate-800 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded bg-blue-800 dark:bg-blue-900 text-white font-bold shrink-0">
-              <CheckSquare className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-black tracking-tight uppercase">Batch Update Assets</h2>
-              <p className="text-xs font-bold text-slate-300 mt-0.5 uppercase tracking-wider">
-                Applying updates across {selectedCount} selected items
-              </p>
-            </div>
-          </div>
-          <button onClick={onClose} className="text-slate-300 hover:text-white p-1 rounded cursor-pointer">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Body Form */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
-          <div className="p-3 bg-blue-50 dark:bg-blue-950/40 border-2 border-blue-200 dark:border-blue-800/70 rounded-lg text-blue-950 dark:text-blue-200 font-bold uppercase text-[11px]">
-            Leave any field blank if you do not wish to modify that attribute.
-          </div>
-
-          {/* Building / Premise */}
-          <div>
-            <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
-              Building / Premise
-            </label>
-            <select
-              id="batch-edit-building"
-              value={building}
-              onChange={(e) => setBuilding(e.target.value)}
-              className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
-            >
-              <option value="">NO CHANGE (KEEP CURRENT)</option>
-              <option value="Unassigned">UNASSIGNED (AWAITING BUILDING ALLOCATION)</option>
-              {buildingOptions.map((b) => (
-                <option key={b} value={b}>{b.toUpperCase()}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Asset System */}
-          <div>
-            <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
-              Asset System / Discipline
-            </label>
-            <select
-              id="batch-edit-asset-system"
-              value={assetSystem}
-              onChange={(e) => setAssetSystem(e.target.value)}
-              className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-semibold focus:border-blue-700 dark:focus:border-blue-500 outline-none"
-            >
-              <option value="">No Change (Keep Current)</option>
-              {systemOptions.map((s) => (
-                <option key={s} value={s} title={`Covers: ${getSystemCoverage(s)}`}>
-                  {s}
-                </option>
-              ))}
-            </select>
-            {assetSystem && (
-              <div className="mt-1 px-2.5 py-1 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded text-[11px] text-slate-600 dark:text-slate-400">
-                <span className="font-bold text-slate-700 dark:text-slate-200">Covers: </span>
-                <span>{getSystemCoverage(assetSystem)}</span>
+        {/* Unified Black Window Header */}
+        <header className="shrink-0 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 px-5 py-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border bg-blue-600/20 border-blue-500/40 text-blue-300">
+                <CheckCircle2 className="w-4 h-4" />
               </div>
-            )}
-          </div>
-
-          {/* Set Asset Status */}
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label htmlFor="batch-edit-asset-status" className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase flex items-center gap-1.5">
-                <Activity className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
-                <span>Set Asset Status</span>
-              </label>
-              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Operational State</span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap text-[11px] font-mono text-slate-400">
+                  <span>BULK UPDATE</span>
+                  <span className="text-slate-600">·</span>
+                  <span className="font-semibold tabular-nums text-blue-300">
+                    {selectedCount} {selectedCount === 1 ? 'ASSET' : 'ASSETS'} SELECTED
+                  </span>
+                </div>
+                <h2 className="text-base font-bold tracking-tight text-white mt-0.5 leading-snug truncate">
+                  Batch Update Assets
+                </h2>
+              </div>
             </div>
-            <select
-              id="batch-edit-asset-status"
-              value={assetStatus}
-              onChange={(e) => setAssetStatus(e.target.value)}
-              className={`w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 rounded-lg text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none transition-colors ${
-                assetStatus
-                  ? 'border-blue-700 dark:border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 text-blue-950 dark:text-blue-100 ring-1 ring-blue-700/20'
-                  : 'border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'
-              }`}
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+              title="Close drawer"
+              aria-label="Close drawer"
             >
-              <option value="">NO CHANGE (KEEP CURRENT)</option>
-              <option value="Active">ACTIVE (OPERATIONAL / IN SERVICE)</option>
-              <option value="Under Repair">UNDER REPAIR (DEGRADED / DEFECTIVE)</option>
-              <option value="Decommissioned">DECOMMISSIONED (PERMANENTLY RETIRED)</option>
-              <option value="Redundant">REDUNDANT (SURPLUS / SPARE CAPACITY)</option>
-              <option value="Inactive">INACTIVE (MOTHBALLED / OUT OF SERVICE)</option>
-            </select>
-            {assetStatus && (
-              <div className="mt-1 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between">
-                <span className="font-semibold">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </header>
+
+        {/* Form Shell with Scrollable Body + Sticky Footer */}
+        <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+          <div className="flex-1 overflow-y-auto overscroll-contain px-5 sm:px-6 py-5 space-y-5 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300">
+            <div className="bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 rounded-xl px-4 py-3 flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-300">
+              <Info className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
+              <span>Leave any field unchanged if you do not wish to overwrite that attribute on the selected assets.</span>
+            </div>
+
+            {/* Building / Premise */}
+            <div>
+              <label htmlFor="batch-edit-building" className={`${LABEL_CLASS} mb-1.5`}>
+                Building / Premise
+              </label>
+              <select
+                id="batch-edit-building"
+                value={building}
+                onChange={(e) => setBuilding(e.target.value)}
+                className={SELECT_CLASS}
+              >
+                <option value="">No change (keep current)</option>
+                <option value="Unassigned">Unassigned (awaiting building allocation)</option>
+                {buildingOptions.map((b) => (
+                  <option key={b} value={b}>{b}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Asset System */}
+            <div>
+              <label htmlFor="batch-edit-asset-system" className={`${LABEL_CLASS} mb-1.5`}>
+                Asset System / Discipline
+              </label>
+              <select
+                id="batch-edit-asset-system"
+                value={assetSystem}
+                onChange={(e) => setAssetSystem(e.target.value)}
+                className={SELECT_CLASS}
+              >
+                <option value="">No change (keep current)</option>
+                {systemOptions.map((s) => (
+                  <option key={s} value={s} title={`Covers: ${getSystemCoverage(s)}`}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+              {assetSystem && (
+                <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">Covers:</span>{' '}
+                  {getSystemCoverage(assetSystem)}
+                </p>
+              )}
+            </div>
+
+            {/* Set Asset Status */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label htmlFor="batch-edit-asset-status" className={LABEL_CLASS}>
+                  Operational Status
+                </label>
+                {assetStatus && (
+                  <span
+                    className={`text-xs font-medium ${
+                      assetStatus === 'Active'
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : assetStatus === 'Under Repair'
+                        ? 'text-amber-700 dark:text-amber-400'
+                        : assetStatus === 'Decommissioned'
+                        ? 'text-red-700 dark:text-red-400'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    Will set to {assetStatus}
+                  </span>
+                )}
+              </div>
+              <select
+                id="batch-edit-asset-status"
+                value={assetStatus}
+                onChange={(e) => setAssetStatus(e.target.value)}
+                className={SELECT_CLASS}
+              >
+                <option value="">No change (keep current)</option>
+                <option value="Active">Active (Operational / in service)</option>
+                <option value="Under Repair">Under Repair (Degraded / defective)</option>
+                <option value="Decommissioned">Decommissioned (Permanently retired)</option>
+                <option value="Redundant">Redundant (Surplus / spare capacity)</option>
+                <option value="Inactive">Inactive (Mothballed / out of service)</option>
+              </select>
+              {assetStatus && (
+                <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
                   {assetStatus === 'Active' && 'Sets selected equipment to operational in-service status.'}
                   {assetStatus === 'Under Repair' && 'Marks equipment as degraded or undergoing active repair work.'}
                   {assetStatus === 'Decommissioned' && 'Permanently retired; automatically excluded from active PPM schedules.'}
                   {assetStatus === 'Redundant' && 'Marked surplus/redundant; excluded from routine active PPM requirements.'}
                   {assetStatus === 'Inactive' && 'Mothballed or temporarily offline.'}
-                </span>
-                <span className={`ml-2 px-2 py-0.5 rounded text-[10px] font-extrabold uppercase shrink-0 ${
-                  assetStatus === 'Active' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-800' :
-                  assetStatus === 'Under Repair' ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-800' :
-                  assetStatus === 'Decommissioned' ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-800' :
-                  assetStatus === 'Redundant' ? 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600' :
-                  'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700'
-                }`}>
-                  {assetStatus}
-                </span>
+                </p>
+              )}
+            </div>
+
+            {/* Compliance Section */}
+            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-4">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Compliance &amp; Scheduling
+              </h3>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* SFG20 Tier */}
+                <div>
+                  <label htmlFor="batch-edit-sfg20-tier" className={`${LABEL_CLASS} mb-1.5`}>
+                    SFG20 Compliance Tier
+                  </label>
+                  <select
+                    id="batch-edit-sfg20-tier"
+                    value={sfg20Tier}
+                    onChange={(e) => setSfg20Tier(e.target.value)}
+                    className={SELECT_CLASS}
+                  >
+                    <option value="">No change (keep current)</option>
+                    <option value="Statutory">Statutory (Legal requirement)</option>
+                    <option value="Mandatory">Mandatory (Business critical)</option>
+                    <option value="Discretionary">Discretionary (Good practice)</option>
+                  </select>
+                </div>
+
+                {/* BSRIA Risk */}
+                <div>
+                  <label htmlFor="batch-edit-bsria-risk" className={`${LABEL_CLASS} mb-1.5`}>
+                    BSRIA Criticality Risk
+                  </label>
+                  <select
+                    id="batch-edit-bsria-risk"
+                    value={bsriaRisk}
+                    onChange={(e) => setBsriaRisk(e.target.value)}
+                    className={SELECT_CLASS}
+                  >
+                    <option value="">No change (keep current)</option>
+                    <option value="Critical">Critical (Score 5)</option>
+                    <option value="High">High (Score 4)</option>
+                    <option value="Medium">Medium (Score 3)</option>
+                    <option value="Low">Low (Score 1–2)</option>
+                  </select>
+                </div>
               </div>
-            )}
-          </div>
 
-          {/* SFG20 Tier */}
-          <div>
-            <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
-              SFG20 Compliance Tier
-            </label>
-            <select
-              value={sfg20Tier}
-              onChange={(e) => setSfg20Tier(e.target.value)}
-              className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
-            >
-              <option value="">NO CHANGE (KEEP CURRENT)</option>
-              <option value="Statutory">STATUTORY (RED)</option>
-              <option value="Mandatory">MANDATORY (ORANGE)</option>
-              <option value="Discretionary">DISCRETIONARY (BLUE)</option>
-            </select>
-          </div>
+              {/* SFG20 Schedule Code */}
+              <div>
+                <label htmlFor="batch-edit-sfg20-code" className={`${LABEL_CLASS} mb-1.5`}>
+                  SFG20 Schedule Code &amp; Discipline
+                </label>
+                <select
+                  id="batch-edit-sfg20-code"
+                  value={sfg20Code}
+                  onChange={(e) => setSfg20Code(e.target.value)}
+                  className={SELECT_CLASS}
+                >
+                  <option value="">No change (keep current)</option>
+                  {SFG20_CODES.map((item) => (
+                    <option key={item.code} value={item.code}>
+                      {item.code} — {item.meaning}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          {/* SFG20 Schedule Code & Discipline */}
-          <div>
-            <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
-              SFG20 Discipline / Schedule Code
-            </label>
-            <select
-              value={sfg20Code}
-              onChange={(e) => setSfg20Code(e.target.value)}
-              className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold focus:border-blue-700 dark:focus:border-blue-500 outline-none"
-            >
-              <option value="">NO CHANGE (KEEP CURRENT)</option>
-              {SFG20_CODES.map((item) => (
-                <option key={item.code} value={item.code}>
-                  {item.code} — {item.meaning}
-                </option>
-              ))}
-            </select>
-          </div>
+              {/* PPM Frequency */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label htmlFor="batch-edit-ppm-freq" className={LABEL_CLASS}>
+                    PPM Frequency Interval
+                  </label>
+                  <span className="text-[11px] font-medium text-blue-700 dark:text-blue-400">SFG20 standards</span>
+                </div>
+                <select
+                  id="batch-edit-ppm-freq"
+                  value={ppmFrequency}
+                  onChange={(e) => setPpmFrequency(e.target.value)}
+                  className={SELECT_CLASS}
+                >
+                  <option value="">No change (keep current)</option>
+                  <option value="__auto_sfg20__">Auto-assign from SFG20 guidelines</option>
+                  <option value="Daily">Daily</option>
+                  <option value="Weekly">Weekly</option>
+                  <option value="Monthly">Monthly</option>
+                  <option value="Bi-Monthly">Bi-Monthly</option>
+                  <option value="Quarterly">Quarterly</option>
+                  <option value="Semi-Annual">Semi-Annual</option>
+                  <option value="Annual">Annual</option>
+                  <option value="2-Year">2-Year</option>
+                  <option value="3-Year">3-Year</option>
+                  <option value="5-Year">5-Year</option>
+                  <option value="None">None (reactive only)</option>
+                </select>
+                {ppmFrequency === '__auto_sfg20__' && (
+                  <p className="mt-1.5 text-xs text-blue-700 dark:text-blue-400">
+                    Automatically determines the recommended PPM interval per asset based on its SFG20 schedule code and discipline.
+                  </p>
+                )}
+              </div>
 
-          {/* BSRIA Risk */}
-          <div>
-            <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
-              BSRIA Risk Criticality
-            </label>
-            <select
-              value={bsriaRisk}
-              onChange={(e) => setBsriaRisk(e.target.value)}
-              className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none"
-            >
-              <option value="">NO CHANGE (KEEP CURRENT)</option>
-              <option value="Critical">CRITICAL (SCORE 5)</option>
-              <option value="High">HIGH (SCORE 4)</option>
-              <option value="Medium">MEDIUM (SCORE 3)</option>
-              <option value="Low">LOW (SCORE 1-2)</option>
-            </select>
-          </div>
-
-          {/* PPM Frequency */}
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase">
-                PPM Frequency Interval
-              </label>
-              <span className="text-[10px] font-bold text-blue-700 dark:text-blue-400 uppercase">SFG20 Standards</span>
-            </div>
-            <select
-              value={ppmFrequency}
-              onChange={(e) => setPpmFrequency(e.target.value)}
-              className={`w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 rounded-lg text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none ${
-                ppmFrequency === '__auto_sfg20__' ? 'border-blue-700 dark:border-blue-500 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200 ring-1 ring-blue-700/20' : 'border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'
-              }`}
-            >
-              <option value="">NO CHANGE (KEEP CURRENT)</option>
-              <option value="__auto_sfg20__">⚡ AUTO-ASSIGN ACCORDING TO SFG20 GUIDELINES</option>
-              <option value="Daily">DAILY (SFG20 Standard)</option>
-              <option value="Weekly">WEEKLY (SFG20 Standard)</option>
-              <option value="Monthly">MONTHLY (SFG20 Standard)</option>
-              <option value="Bi-Monthly">BI-MONTHLY (SFG20 Standard)</option>
-              <option value="Quarterly">QUARTERLY (SFG20 Standard)</option>
-              <option value="Semi-Annual">SEMI-ANNUAL (SFG20 Standard)</option>
-              <option value="Annual">ANNUAL (SFG20 Standard)</option>
-              <option value="2-Year">2-YEAR (SFG20 Standard)</option>
-              <option value="3-Year">3-YEAR (SFG20 Standard)</option>
-              <option value="5-Year">5-YEAR (SFG20 Standard)</option>
-              <option value="None">NONE (REACTIVE ONLY)</option>
-            </select>
-            {ppmFrequency === '__auto_sfg20__' && (
-              <p className="mt-1 text-[10px] text-blue-700 dark:text-blue-400 font-bold">
-                Automatically determines standard PPM interval per asset based on SFG20 schedule code &amp; discipline.
-              </p>
-            )}
-          </div>
-
-          {/* Next Due Date */}
-          <div>
-            <label className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase mb-1">
-              Set Next Due Date
-            </label>
-            <input
-              type="date"
-              value={nextDueDate}
-              disabled={clearScheduleDate}
-              onChange={(e) => setNextDueDate(e.target.value)}
-              className={`w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold focus:border-blue-700 dark:focus:border-blue-500 outline-none ${
-                clearScheduleDate ? 'opacity-50 bg-slate-100 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 cursor-not-allowed' : 'border-slate-200 dark:border-slate-700'
-              }`}
-            />
-            <label className="flex items-center gap-2 mt-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={clearScheduleDate}
-                onChange={(e) => {
-                  setClearScheduleDate(e.target.checked);
-                  if (e.target.checked) setNextDueDate('');
-                }}
-                className="rounded text-rose-600 focus:ring-rose-500"
-              />
-              <span className="text-[11px] font-bold text-rose-700 dark:text-rose-400">
-                Clear / Remove Next Service Date (Unschedule PPM for selected assets)
-              </span>
-            </label>
-          </div>
-
-          {/* Assigned Contractor / Supplier */}
-          <div className="pt-2 border-t-2 border-slate-100 dark:border-slate-800">
-            <div className="flex items-center justify-between mb-1">
-              <label htmlFor="batch-edit-contractor-select" className="block text-[11px] font-black tracking-wider text-slate-700 dark:text-slate-300 uppercase flex items-center gap-1.5">
-                <Briefcase className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
-                <span>Assigned Contractor / Supplier</span>
-              </label>
-              <span className="text-[10px] font-bold text-blue-700 dark:text-blue-400 uppercase">Approved Network / CLOC</span>
+              {/* Next Due Date */}
+              <div>
+                <label htmlFor="batch-edit-next-due" className={`${LABEL_CLASS} mb-1.5`}>
+                  Next Service Due Date
+                </label>
+                <input
+                  id="batch-edit-next-due"
+                  type="date"
+                  value={nextDueDate}
+                  disabled={clearScheduleDate}
+                  onChange={(e) => setNextDueDate(e.target.value)}
+                  className={`${INPUT_CLASS} font-mono tabular-nums ${
+                    clearScheduleDate ? 'opacity-50 cursor-not-allowed bg-slate-100 dark:bg-slate-800/50' : ''
+                  }`}
+                />
+                <label className="flex items-center gap-2 mt-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={clearScheduleDate}
+                    onChange={(e) => {
+                      setClearScheduleDate(e.target.checked);
+                      if (e.target.checked) setNextDueDate('');
+                    }}
+                    className="rounded border-slate-300 dark:border-slate-600 text-red-600 focus:ring-red-500 w-4 h-4 cursor-pointer"
+                  />
+                  <span className="text-xs font-medium text-red-700 dark:text-red-400">
+                    Clear next service date (unschedule PPM for selected assets)
+                  </span>
+                </label>
+              </div>
             </div>
 
-            <div className="space-y-2">
+            {/* Assigned Contractor / Supplier */}
+            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="flex items-center justify-between">
+                <label htmlFor="batch-edit-contractor-select" className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Assigned Contractor / Team
+                </label>
+                <span className="text-xs text-slate-500 dark:text-slate-400">Approved directory</span>
+              </div>
+
               <select
                 id="batch-edit-contractor-select"
                 value={clearContractor ? '__UNASSIGN__' : contractorSelection}
@@ -442,40 +473,36 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
                     setContractorSelection(val);
                   }
                 }}
-                className={`w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 rounded-lg text-slate-800 dark:text-slate-100 text-xs font-bold uppercase focus:border-blue-700 dark:focus:border-blue-500 outline-none cursor-pointer transition-colors ${
-                  clearContractor
-                    ? 'opacity-50 bg-slate-100 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 cursor-not-allowed'
-                    : contractorSelection && contractorSelection !== ''
-                    ? 'border-blue-700 dark:border-blue-500 bg-blue-50/60 dark:bg-blue-950/40 text-blue-950 dark:text-blue-100 ring-1 ring-blue-700/20'
-                    : 'border-slate-200 dark:border-slate-700'
+                className={`${SELECT_CLASS} ${
+                  clearContractor ? 'opacity-50 cursor-not-allowed bg-slate-100 dark:bg-slate-800/50' : ''
                 }`}
               >
-                <option value="">NO CHANGE (KEEP CURRENT ASSIGNMENT)</option>
-                <option value="__UNASSIGN__">🚫 CLEAR / UNASSIGN CONTRACTOR (REMOVE ASSIGNMENT)</option>
-                <option value="In-House Estates">🏛️ IN-HOUSE ESTATES TEAM</option>
+                <option value="">No change (keep current assignment)</option>
+                <option value="__UNASSIGN__">Clear / Unassign contractor</option>
+                <option value="In-House Estates">In-House Estates Team</option>
                 <optgroup label="Approved Contractors &amp; Suppliers">
                   {approvedContractors.map((c) => (
                     <option key={c.id} value={c.companyName}>
-                      {c.companyName.toUpperCase()} — {c.tradeCategory.toUpperCase()} ({c.status.toUpperCase()})
+                      {c.companyName} — {c.tradeCategory} ({c.status})
                     </option>
                   ))}
                 </optgroup>
-                <option value="__CUSTOM__">➕ ENTER CUSTOM CONTRACTOR / SUPPLIER...</option>
+                <option value="__CUSTOM__">+ Enter custom contractor / supplier…</option>
               </select>
 
               {/* Custom Contractor Text Input when __CUSTOM__ is chosen */}
               {contractorSelection === '__CUSTOM__' && !clearContractor && (
-                <div className="animate-fadeIn space-y-1">
+                <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-black text-slate-600 dark:text-slate-400 uppercase">
-                      Specify Custom Vendor / Supplier Name
-                    </span>
+                    <label htmlFor="batch-edit-contractor-custom" className={LABEL_CLASS}>
+                      Custom Vendor / Supplier Name
+                    </label>
                     <button
                       type="button"
                       onClick={() => setContractorSelection('')}
-                      className="text-[10px] font-bold text-blue-700 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300 underline uppercase cursor-pointer"
+                      className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
                     >
-                      ← Back to list
+                      Back to list
                     </button>
                   </div>
                   <input
@@ -483,15 +510,15 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
                     type="text"
                     value={customContractor}
                     onChange={(e) => setCustomContractor(e.target.value)}
-                    placeholder="E.G. APEX ENVIRONMENTAL & HVAC SERVICES LTD"
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-800 border-2 border-blue-600 dark:border-blue-500 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 text-xs font-bold uppercase focus:ring-1 focus:ring-blue-600 outline-none"
+                    placeholder="e.g. Apex Environmental & HVAC Services Ltd"
+                    className={INPUT_CLASS}
                     autoFocus
                   />
                 </div>
               )}
 
               {/* Clear Contractor Checkbox Toggle */}
-              <label className="flex items-center gap-2 mt-1 cursor-pointer">
+              <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   id="batch-edit-clear-contractor-chk"
                   type="checkbox"
@@ -504,61 +531,70 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
                       setContractorSelection('');
                     }
                   }}
-                  className="rounded text-rose-600 focus:ring-rose-500 w-4 h-4 cursor-pointer"
+                  className="rounded border-slate-300 dark:border-slate-600 text-red-600 focus:ring-red-500 w-4 h-4 cursor-pointer"
                 />
-                <span className="text-[11px] font-bold text-rose-700 dark:text-rose-400">
-                  Clear / Unassign Contractor (Set to Unassigned across selected assets)
+                <span className="text-xs font-medium text-red-700 dark:text-red-400">
+                  Clear / unassign contractor across selected assets
                 </span>
               </label>
 
               {/* Active Selection Details Preview */}
               {matchedContractor && !clearContractor && (
-                <div className="mt-2 p-3 bg-slate-50 dark:bg-slate-800/60 border-2 border-slate-200 dark:border-slate-700 rounded-lg space-y-2 animate-fadeIn">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-black text-slate-900 dark:text-white text-xs uppercase">{matchedContractor.companyName}</span>
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-200 border border-blue-200 dark:border-blue-800">
-                          {matchedContractor.tradeCategory}
+                <div className="bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/80 rounded-xl p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {matchedContractor.companyName}
+                        </span>
+                        <span className="text-xs text-slate-500 dark:text-slate-400">
+                          · {matchedContractor.tradeCategory}
                         </span>
                       </div>
                       {matchedContractor.primaryContactName && (
-                        <p className="text-[11px] text-slate-600 dark:text-slate-400 font-medium mt-0.5">
-                          Lead Contact: <strong className="text-slate-800 dark:text-slate-200">{matchedContractor.primaryContactName}</strong>
+                        <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                          Lead contact:{' '}
+                          <span className="font-medium text-slate-900 dark:text-slate-200">
+                            {matchedContractor.primaryContactName}
+                          </span>
                         </p>
                       )}
                     </div>
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase shrink-0 ${
-                      matchedContractor.status === 'Active' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-800' :
-                      matchedContractor.status === 'Suspended' ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-800' :
-                      'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600'
-                    }`}>
+                    <span
+                      className={`text-xs font-semibold shrink-0 ${
+                        matchedContractor.status === 'Active'
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : matchedContractor.status === 'Suspended'
+                          ? 'text-red-700 dark:text-red-400'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
                       {matchedContractor.status}
                     </span>
                   </div>
 
                   {matchedContractor.status === 'Suspended' && (
-                    <div className="p-2 bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 rounded text-[10px] text-rose-900 dark:text-rose-200 font-bold flex items-center gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
-                      <span>Warning: This contractor is currently marked as Suspended in the CAFM vendor directory.</span>
+                    <div className="p-2.5 bg-red-50/90 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded-lg text-xs text-red-800 dark:text-red-200 flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
+                      <span>This contractor is currently marked as Suspended in the vendor directory.</span>
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] font-bold text-slate-600 dark:text-slate-400 pt-1 border-t border-slate-200 dark:border-slate-700">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600 dark:text-slate-400 pt-2 border-t border-slate-200 dark:border-slate-700/80">
                     {matchedContractor.officePhone && (
-                      <span className="flex items-center gap-1">
-                        <Phone className="w-3 h-3 text-slate-400" />
+                      <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                        <Phone className="w-3.5 h-3.5 text-slate-400" />
                         <span>Office: {matchedContractor.officePhone}</span>
                       </span>
                     )}
                     {matchedContractor.emergencyPhone && (
-                      <span className="flex items-center gap-1 text-red-700 dark:text-red-400">
-                        <Phone className="w-3 h-3 text-red-600 dark:text-red-400" />
-                        <span>24/7 Emergency: {matchedContractor.emergencyPhone}</span>
+                      <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-red-700 dark:text-red-400 font-medium">
+                        <Phone className="w-3.5 h-3.5" />
+                        <span>24/7: {matchedContractor.emergencyPhone}</span>
                       </span>
                     )}
                     {matchedContractor.slaLevel && (
-                      <span className="text-blue-700 dark:text-blue-400">
+                      <span className="text-blue-700 dark:text-blue-400 font-medium">
                         SLA: {matchedContractor.slaLevel}
                       </span>
                     )}
@@ -567,41 +603,40 @@ export const BatchEditModal: React.FC<BatchEditModalProps> = ({
               )}
 
               {contractorSelection === 'In-House Estates' && !clearContractor && (
-                <div className="mt-2 p-2.5 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-lg text-[11px] text-blue-900 dark:text-blue-200 font-bold flex items-center gap-2 animate-fadeIn">
+                <div className="p-3 bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/60 rounded-xl text-xs text-blue-900 dark:text-blue-200 flex items-center gap-2">
                   <UserCheck className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
-                  <span>Assigned to Estates CAFM Internal Estates Maintenance Team &amp; Duty Engineers.</span>
+                  <span>Assigned to internal Estates Maintenance Team &amp; duty engineers.</span>
                 </div>
               )}
 
               {(clearContractor || contractorSelection === '__UNASSIGN__') && (
-                <div className="mt-2 p-2.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-lg text-[11px] text-rose-900 dark:text-rose-200 font-bold flex items-center gap-2 animate-fadeIn">
-                  <Trash2 className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                <div className="p-3 bg-red-50/80 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 rounded-xl text-xs text-red-900 dark:text-red-200 flex items-center gap-2">
+                  <Trash2 className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
                   <span>Will unassign and clear contractor on all {selectedCount} selected assets.</span>
                 </div>
               )}
             </div>
           </div>
 
-          {/* Footer Actions */}
-          <div className="pt-4 border-t-2 border-slate-200 dark:border-slate-800 flex items-center justify-end gap-3 sticky bottom-0 bg-white dark:bg-slate-900 z-10">
+          {/* Sticky Footer */}
+          <footer className="shrink-0 px-5 sm:px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/75 flex items-center justify-end gap-2.5">
             <button
               id="batch-edit-cancel-btn"
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border-2 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg transition-colors uppercase tracking-wider cursor-pointer"
+              className="px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               id="batch-edit-submit-btn"
               type="submit"
-              className="px-5 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors shadow-xs flex items-center gap-1.5 uppercase tracking-wider cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors shadow-2xs cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>Apply to {selectedCount} Assets</span>
+              <span>Apply to {selectedCount} {selectedCount === 1 ? 'Asset' : 'Assets'}</span>
             </button>
-          </div>
-
+          </footer>
         </form>
 
       </SlideOverDrawer>

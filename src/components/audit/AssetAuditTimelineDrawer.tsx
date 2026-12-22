@@ -107,37 +107,42 @@ export const AssetAuditTimelineDrawer: React.FC<AssetAuditTimelineDrawerProps> =
       ariaLabel={`Maintenance Audit Trail for ${asset.assetCode}`}
       onClose={onClose}
     >
-        {/* Top Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4 bg-slate-50/70 dark:bg-slate-950/60">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-              <span className="font-mono font-bold text-slate-900 dark:text-white">
-                {asset.assetCode}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{asset.building || 'Unassigned'}</span>
-              {asset.location && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="truncate">{asset.location}</span>
-                </>
-              )}
+        {/* Unified Dark Drawer Header */}
+        <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-start justify-between gap-4 shrink-0">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-amber-600/20 border border-amber-500/40 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+              <ShieldAlert className="w-4 h-4" />
             </div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight mt-1">
-              {asset.assetDescription}
-            </h3>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-              <span>{asset.assetSystem}</span>
-              <span aria-hidden="true">·</span>
-              <span>SFG20 {asset.sfg20Tier}</span>
-              <span aria-hidden="true">·</span>
-              <span>BSRIA {asset.bsriaRisk}</span>
-              {asset.assignedTo && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>{asset.assignedTo}</span>
-                </>
-              )}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-mono text-slate-400">
+                <span className="font-semibold text-amber-300">
+                  {asset.assetCode}
+                </span>
+                <span className="text-slate-600" aria-hidden="true">·</span>
+                <span className="font-sans text-slate-300">{asset.building || 'Unassigned'}</span>
+                {asset.location && (
+                  <>
+                    <span className="text-slate-600" aria-hidden="true">·</span>
+                    <span className="font-sans truncate">{asset.location}</span>
+                  </>
+                )}
+              </div>
+              <h2 className="text-base font-bold text-white tracking-tight leading-snug mt-0.5">
+                {asset.assetDescription}
+              </h2>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400">
+                <span>{asset.assetSystem}</span>
+                <span className="text-slate-600" aria-hidden="true">·</span>
+                <span>SFG20 {asset.sfg20Tier}</span>
+                <span className="text-slate-600" aria-hidden="true">·</span>
+                <span>BSRIA {asset.bsriaRisk}</span>
+                {asset.assignedTo && (
+                  <>
+                    <span className="text-slate-600" aria-hidden="true">·</span>
+                    <span className="text-slate-300">{asset.assignedTo}</span>
+                  </>
+                )}
+              </div>
             </div>
           </div>
 
@@ -145,11 +150,12 @@ export const AssetAuditTimelineDrawer: React.FC<AssetAuditTimelineDrawerProps> =
             type="button"
             onClick={onClose}
             aria-label="Close audit trail drawer"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition cursor-pointer shrink-0"
+            title="Close"
+            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
+        </header>
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">

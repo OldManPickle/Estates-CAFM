@@ -411,52 +411,55 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
         ariaLabel={`Edit Asset ${formData.assetCode || ''}`}
         onClose={onClose}
       >
-        {/* Clean Drawer Header */}
-        <header className="shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-5 sm:px-6 py-4">
+        {/* Unified Black Window Header */}
+        <header className="shrink-0 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 px-5 py-4">
           <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0 flex-1 space-y-1.5">
-              {/* Quiet metadata kicker */}
-              <div className="flex items-center flex-wrap gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                <span className="font-mono font-semibold text-blue-700 dark:text-blue-400">
-                  {formData.assetCode || 'NEW ASSET'}
-                </span>
-                {formData.building && (
-                  <>
-                    <span className="text-slate-300 dark:text-slate-700">·</span>
-                    <span className="font-medium text-slate-700 dark:text-slate-300 truncate max-w-[200px]">
-                      {formData.building}
-                    </span>
-                  </>
-                )}
-                <span className="text-slate-300 dark:text-slate-700">·</span>
-                <span className="font-medium">{formData.sfg20Tier}</span>
-                {formData.isVirtualParent && (
-                  <>
-                    <span className="text-slate-300 dark:text-slate-700">·</span>
-                    <span className="font-medium text-purple-700 dark:text-purple-300">
-                      Virtual Parent
-                    </span>
-                  </>
-                )}
+            <div className="flex items-start gap-3 min-w-0 flex-1">
+              <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border bg-blue-600/20 border-blue-500/40 text-blue-300 mt-0.5">
+                <Wrench className="w-4 h-4" />
               </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                {/* Quiet metadata kicker */}
+                <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[11px] font-mono text-slate-400">
+                  <span className="font-semibold text-blue-300">
+                    {formData.assetCode || 'NEW ASSET'}
+                  </span>
+                  {formData.building && (
+                    <>
+                      <span className="text-slate-600">·</span>
+                      <span className="text-slate-300 truncate max-w-[200px]">
+                        {formData.building}
+                      </span>
+                    </>
+                  )}
+                  <span className="text-slate-600">·</span>
+                  <span>{formData.sfg20Tier}</span>
+                  {formData.isVirtualParent && (
+                    <>
+                      <span className="text-slate-600">·</span>
+                      <span className="text-purple-300">Virtual Parent</span>
+                    </>
+                  )}
+                </div>
 
-              {/* Primary Asset Title + Inline Schedule Status */}
-              <div className="flex items-start flex-wrap gap-2">
-                <h2 className="text-base sm:text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-50 leading-snug break-words">
-                  {formData.assetDescription || 'Unnamed Asset'}
-                </h2>
-                {isAssetOverdue && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80 shrink-0 mt-0.5">
-                    <AlertTriangle className="w-3 h-3 shrink-0" />
-                    Overdue PPM
-                  </span>
-                )}
-                {isAssetDueSoon && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/80 shrink-0 mt-0.5">
-                    <Clock className="w-3 h-3 shrink-0" />
-                    Due within 30 days
-                  </span>
-                )}
+                {/* Primary Asset Title + Inline Schedule Status */}
+                <div className="flex items-start flex-wrap gap-2">
+                  <h2 className="text-base font-bold tracking-tight text-white leading-snug break-words">
+                    {formData.assetDescription || 'Unnamed Asset'}
+                  </h2>
+                  {isAssetOverdue && (
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-400 shrink-0 mt-0.5">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      Overdue PPM
+                    </span>
+                  )}
+                  {isAssetDueSoon && (
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 shrink-0 mt-0.5">
+                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                      Due within 30 days
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -466,10 +469,10 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenPassport(formData)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer"
                   title="Open full Asset Compliance Passport"
                 >
-                  <FileText className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                  <FileText className="w-3.5 h-3.5 text-blue-300" />
                   <span className="hidden sm:inline">Passport</span>
                 </button>
               )}
@@ -477,16 +480,16 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                 type="button"
                 id="btn-export-single-asset-pdf"
                 onClick={handleExportPdf}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer"
                 title="Export Asset Compliance Passport & Audit PDF"
               >
-                <FileCheck2 className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                <FileCheck2 className="w-3.5 h-3.5 text-slate-300" />
                 <span className="hidden sm:inline">Export PDF</span>
               </button>
               <button
                 type="button"
                 onClick={() => setIsMaximized(!isMaximized)}
-                className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
                 title={isMaximized ? 'Restore drawer width' : 'Expand drawer'}
               >
                 {isMaximized ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -494,7 +497,7 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
                 title="Close panel"
                 aria-label="Close panel"
               >

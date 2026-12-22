@@ -250,10 +250,10 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
 
   const urgencyColor =
     job.urgency === 'Emergency'
-      ? 'text-rose-700 dark:text-rose-400'
+      ? 'text-rose-400'
       : job.urgency === 'Urgent'
-      ? 'text-amber-700 dark:text-amber-400'
-      : 'text-slate-600 dark:text-slate-400';
+      ? 'text-amber-300'
+      : 'text-slate-300';
 
   const sortedNotes = [...(job.notes || [])].sort(
     (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
@@ -265,50 +265,56 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
       ariaLabelledBy="reactive-job-detail-title"
       onClose={onClose}
     >
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <div className="flex items-center flex-wrap gap-2">
-              <span
-                id="reactive-job-detail-title"
-                className="font-mono text-base font-bold text-slate-950 dark:text-white tabular-nums"
-              >
-                {job.referenceNumber}
-              </span>
-              <span className="text-xs text-slate-400">·</span>
-              <span className={`text-xs font-semibold ${urgencyColor}`}>
-                {job.urgency}
-              </span>
-              <span className="text-xs text-slate-400">·</span>
-              <span className="text-xs text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
-                {job.source === 'qr_portal' ? (
-                  <>
-                    <QrCode className="w-3.5 h-3.5" />
-                    QR Breakdown
-                  </>
-                ) : (
-                  'Manual Log'
-                )}
-              </span>
+        {/* Unified Dark Drawer Header */}
+        <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-start justify-between gap-4 shrink-0">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-teal-600/20 border border-teal-500/40 text-teal-300 flex items-center justify-center shrink-0 mt-0.5">
+              <Wrench className="w-4 h-4" />
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1.5 flex-wrap">
-              <MapPin className="w-3.5 h-3.5 shrink-0" />
-              <span className="font-medium text-slate-700 dark:text-slate-200">{job.site}</span>
-              <span>·</span>
-              <span>{job.location}</span>
-              <span>·</span>
-              <span>{job.category}</span>
-            </p>
+            <div className="min-w-0">
+              <div className="flex items-center flex-wrap gap-2 text-[11px] font-mono text-slate-400">
+                <span className="font-semibold text-teal-300 tabular-nums">
+                  {job.referenceNumber}
+                </span>
+                <span className="text-slate-600">·</span>
+                <span className={`font-semibold ${urgencyColor}`}>
+                  {job.urgency}
+                </span>
+                <span className="text-slate-600">·</span>
+                <span className="text-slate-300 inline-flex items-center gap-1 font-sans">
+                  {job.source === 'qr_portal' ? (
+                    <>
+                      <QrCode className="w-3.5 h-3.5 text-slate-400" />
+                      QR Breakdown
+                    </>
+                  ) : (
+                    'Manual Log'
+                  )}
+                </span>
+              </div>
+              <h2
+                id="reactive-job-detail-title"
+                className="text-base font-bold text-white tracking-tight leading-snug mt-0.5 flex items-center gap-1.5 flex-wrap"
+              >
+                <MapPin className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                <span>{job.site}</span>
+                <span className="text-slate-500 font-normal">·</span>
+                <span className="font-medium text-slate-200">{job.location}</span>
+                <span className="text-slate-500 font-normal">·</span>
+                <span className="text-xs font-medium text-slate-400">{job.category}</span>
+              </h2>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center shrink-0 transition cursor-pointer"
+            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
             aria-label="Close job detail"
+            title="Close"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
-        </div>
+        </header>
 
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">

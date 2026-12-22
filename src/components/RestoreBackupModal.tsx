@@ -337,31 +337,34 @@ export const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
       panelClassName="text-slate-900 dark:text-slate-100"
       onClose={onClose}
     >
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 bg-white dark:bg-slate-900">
+        {/* Unified Dark Drawer Header */}
+        <header className="px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-4 shrink-0 bg-slate-900 dark:bg-slate-950 text-white">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="p-2 rounded-lg bg-slate-900 dark:bg-slate-800 text-white shrink-0">
-              <CloudDownload className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-lg bg-amber-600/20 border border-amber-500/40 text-amber-300 flex items-center justify-center shrink-0">
+              <CloudDownload className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 id="restore-backup-modal-title" className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
+              <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
+                <span className="text-amber-300 font-semibold">DISASTER RECOVERY</span>
+                <span className="text-slate-600">·</span>
+                <span>SELECTIVE OR FULL RESTORE</span>
+              </div>
+              <h2 id="restore-backup-modal-title" className="text-base font-bold tracking-tight text-white leading-snug">
                 Restore Backup
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Restore an individual section, cherry-pick sections, or restore all Estates CAFM data
-              </p>
+              </h2>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             disabled={isRestoring}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
             aria-label="Close"
+            title="Close"
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
+        </header>
 
         {/* Scrollable Body */}
         <div className="p-5 overflow-y-auto space-y-5 overscroll-contain flex-1">

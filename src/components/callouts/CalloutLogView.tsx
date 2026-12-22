@@ -1587,19 +1587,30 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
             className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border-2 border-slate-200 dark:border-slate-700 w-full max-w-md overflow-hidden animate-scaleUp"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-red-700 text-white px-5 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <AlertTriangle className="w-5 h-5 text-white" />
-                <h3 className="text-sm font-black uppercase tracking-wider">Delete Callout Record</h3>
+            <header className="bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 px-5 py-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-rose-600/20 border border-rose-500/40 text-rose-300 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-mono font-semibold text-rose-400">
+                    PERMANENT REMOVAL
+                  </div>
+                  <h3 className="text-base font-bold text-white tracking-tight leading-snug">
+                    Delete Callout Record
+                  </h3>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setCalloutToDelete(null)}
-                className="text-red-100 hover:text-white p-1 rounded cursor-pointer"
+                className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                aria-label="Close"
+                title="Close"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
-            </div>
+            </header>
 
             <div className="p-5 space-y-4">
               <p className="text-xs text-slate-700 dark:text-slate-300 font-bold leading-relaxed">
@@ -1662,18 +1673,20 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
             className="relative max-w-2xl w-full bg-white dark:bg-slate-900 rounded-2xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-900 dark:text-white">
+            <header className="px-5 py-3.5 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-3">
+              <span className="text-sm font-bold text-white tracking-tight">
                 Reporter Fault Photo
               </span>
               <button
                 type="button"
                 onClick={() => setPreviewPhotoUrl(null)}
-                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+                className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                aria-label="Close photo preview"
+                title="Close"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
-            </div>
+            </header>
             <div className="p-4 bg-slate-950 flex items-center justify-center">
               <img
                 src={previewPhotoUrl}

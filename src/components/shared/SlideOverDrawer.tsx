@@ -189,7 +189,7 @@ export interface SlideOverHeaderProps {
   onClose?: () => void;
   closeDisabled?: boolean;
   closeLabel?: string;
-  /** Visual header tone. Defaults to 'subtle' (matches Maintenance Audit Trail drawer). */
+  /** Visual header tone. Defaults to 'solid' (unified dark slate-900 header). */
   tone?: 'subtle' | 'solid' | 'danger';
   className?: string;
 }
@@ -200,7 +200,7 @@ const HEADER_TONE_CLASSES: Record<NonNullable<SlideOverHeaderProps['tone']>, str
   solid:
     'bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800',
   danger:
-    'bg-red-900 text-white border-b border-red-800',
+    'bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800',
 };
 
 /**
@@ -218,13 +218,13 @@ export const SlideOverHeader: React.FC<SlideOverHeaderProps> = ({
   onClose,
   closeDisabled = false,
   closeLabel = 'Close panel',
-  tone = 'subtle',
+  tone = 'solid',
   className = '',
 }) => {
   const isDarkSurface = tone === 'solid' || tone === 'danger';
 
   const controlButtonClass = isDarkSurface
-    ? 'p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-50'
+    ? 'p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50'
     : 'p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50';
 
   return (
@@ -236,8 +236,8 @@ export const SlideOverHeader: React.FC<SlideOverHeaderProps> = ({
         <div className="min-w-0 flex-1">
           {kicker && (
             <div
-              className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs ${
-                isDarkSurface ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'
+              className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono ${
+                isDarkSurface ? 'text-slate-400' : 'text-slate-500 dark:text-slate-400'
               }`}
             >
               {kicker}
@@ -254,7 +254,7 @@ export const SlideOverHeader: React.FC<SlideOverHeaderProps> = ({
           {subtitle && (
             <div
               className={`mt-0.5 text-xs ${
-                isDarkSurface ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'
+                isDarkSurface ? 'text-slate-400' : 'text-slate-500 dark:text-slate-400'
               }`}
             >
               {subtitle}

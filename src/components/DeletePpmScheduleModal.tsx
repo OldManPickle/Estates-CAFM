@@ -64,32 +64,33 @@ export const DeletePpmScheduleModal: React.FC<DeletePpmScheduleModalProps> = ({
       ariaLabel="Delete Existing PPM Schedule"
       onClose={onClose}
     >
-        {/* Header */}
-        <div className="bg-gradient-to-r from-rose-50 via-white to-rose-50/40 dark:from-rose-950/60 dark:via-slate-900 dark:to-rose-950/30 p-5 border-b border-rose-100 dark:border-rose-900/50 flex items-start justify-between shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-rose-600 text-white rounded-xl shadow-xs shrink-0">
-              <Trash2 className="w-5 h-5 text-white" />
+        {/* Unified Dark Drawer Header */}
+        <header className="bg-slate-900 dark:bg-slate-950 text-white px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-rose-600/20 border border-rose-500/40 text-rose-300 flex items-center justify-center shrink-0">
+              <Trash2 className="w-4 h-4" />
             </div>
-            <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <span>Delete Existing PPM Schedule</span>
-                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-800">
-                  Danger Action
-                </span>
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Remove scheduled service dates from CAFM assets &amp; clear compliance matrix
-              </p>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
+                <span className="text-rose-400 font-semibold">DANGER ACTION</span>
+                <span className="text-slate-600">·</span>
+                <span>PPM SCHEDULE RESET</span>
+              </div>
+              <h2 className="text-base font-bold text-white tracking-tight leading-snug">
+                Delete Existing PPM Schedule
+              </h2>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
             aria-label="Close"
+            title="Close"
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
+        </header>
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
