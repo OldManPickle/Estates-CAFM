@@ -27,9 +27,11 @@ import {
   deleteField,
   Unsubscribe,
 } from 'firebase/firestore';
+import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
 import {
   AssetItem,
+  ComplianceDocument,
   ComplianceRiskSnapshotItem,
   ContractorSupplier,
   DatabaseSnapshot,
@@ -67,6 +69,7 @@ const app = initializeApp(firebaseConfig);
 // CRITICAL: The app will break without specifying firestoreDatabaseId
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 
 export enum OperationType {
@@ -2715,5 +2718,79 @@ export async function provisionPinAccountForUser(
     }
   }
 }
+
+// ============================================================================
+// Compliance Certificate & Document Vault (Firestore Metadata)
+// ============================================================================
+export const DOCUMENTS_PATH = 'documents';
+
+export async function fetchComplianceDocumentsFromCloud(
+  companyId?: string
+): Promise<ComplianceDocument[]> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const snapshot = await getDocs(
+      query(companyCollectionRef(DOCUMENTS_PATH, cid), limit(500))
+    );
+    const items: ComplianceDocument[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as ComplianceDocument;
+      if (data && data.id && data.title && data.storagePath) {
+        items.push({
+          ...data,
+          orgId: data.orgId || cid,
+        });
+      }
+    });
+    return items.sort((a, b) => (b.uploadedAt || '').localeCompare(a.uploadedAt || ''));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, companyPathLabel(DOCUMENTS_PATH, cid));
+  }
+}
+
+export async function saveComplianceDocumentToCloud(
+  docItem: ComplianceDocument,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId || docItem.orgId);
+  const safeId = sanitizeDocId(docItem.id);
+  const nowIso = new Date().toISOString();
+  const payload: ComplianceDocument = {
+    ...docItem,
+    id: safeId,
+    orgId: cid,
+    updatedAt: nowIso,
+  };
+  try {
+    await setDoc(
+      companyDocRef(DOCUMENTS_PATH, safeId, cid),
+      cleanForFirestore(payload)
+    );
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `${companyPathLabel(DOCUMENTS_PATH, cid)}/${safeId}`
+    );
+  }
+}
+
+export async function deleteComplianceDocumentFromCloud(
+  documentId: string,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
+  const safeId = sanitizeDocId(documentId);
+  try {
+    await deleteDoc(companyDocRef(DOCUMENTS_PATH, safeId, cid));
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `${companyPathLabel(DOCUMENTS_PATH, cid)}/${safeId}`
+    );
+  }
+}
+
 
 

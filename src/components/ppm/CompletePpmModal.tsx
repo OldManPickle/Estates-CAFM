@@ -1,14 +1,29 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   CalendarCheck2,
   Check,
   CheckCircle2,
+  FileCheck2,
   PhoneCall,
   Search,
+  UploadCloud,
   X,
 } from 'lucide-react';
-import type { AssetItem, CalloutAssignmentType, CalloutPriority } from '../../types';
+import type {
+  AssetItem,
+  CalloutAssignmentType,
+  CalloutPriority,
+  ComplianceDocument,
+  DocumentOutcome,
+} from '../../types';
+import {
+  UK_CERTIFICATE_TYPES,
+  formatFileSize,
+  validateDocumentFile,
+} from '../../services/documentVaultService';
+import type { DocumentUploadPayload } from '../documents/DocumentUploadModal';
 import {
   calculateNextDueDateFromFrequency,
   CompletePpmPayload,
@@ -46,6 +61,7 @@ interface CompletePpmModalProps {
   onClose: () => void;
   onConfirm: (payload: CompletePpmPayload) => Promise<void> | void;
   onEscalateAfterComplete?: (launch: PpmDefectEscalationLaunch) => void;
+  onUploadDocument?: (payload: DocumentUploadPayload) => Promise<ComplianceDocument>;
 }
 
 export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
@@ -54,6 +70,7 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
   onClose,
   onConfirm,
   onEscalateAfterComplete,
+  onUploadDocument,
 }) => {
   const isOpen = Boolean(target && target.assets.length > 0);
   useBodyScrollLock(isOpen);
@@ -71,6 +88,12 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
   const [customNextDueDate, setCustomNextDueDate] = useState<string>('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [assetSearch, setAssetSearch] = useState<string>('');
+  const [certFile, setCertFile] = useState<File | null>(null);
+  const [certType, setCertType] = useState<string>(UK_CERTIFICATE_TYPES[0]);
+  const [certNumber, setCertNumber] = useState<string>('');
+  const [certExpiryDate, setCertExpiryDate] = useState<string>('');
+  const [certOutcome, setCertOutcome] = useState<DocumentOutcome>('Pass');
+  const [requireStatutoryCert, setRequireStatutoryCert] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
@@ -106,6 +129,16 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
     setUseCustomNextDue(false);
     setCustomNextDueDate('');
     setAssetSearch('');
+    setCertFile(null);
+    setCertType(
+      firstAsset?.sfg20Tier === 'Statutory'
+        ? UK_CERTIFICATE_TYPES[0]
+        : 'PPM Service Sheet / Engineer Job Report'
+    );
+    setCertNumber('');
+    setCertExpiryDate('');
+    setCertOutcome('Pass');
+    setRequireStatutoryCert(false);
     setErrorMessage(null);
     setIsSubmitting(false);
 
@@ -217,6 +250,10 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
     setSelectedIds(new Set());
   };
 
+  const hasStatutorySelected = Boolean(
+    target?.assets.some((a) => selectedIds.has(a.id) && a.sfg20Tier === 'Statutory')
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
@@ -237,8 +274,43 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
       return;
     }
 
+    if (requireStatutoryCert && hasStatutorySelected && !certFile) {
+      setErrorMessage(
+        'A statutory certificate or service sheet attachment is required before closing this Statutory PPM.'
+      );
+      return;
+    }
+
     setIsSubmitting(true);
     try {
+      let uploadedDocIds: string[] | undefined;
+      let certificateSummary: string | undefined;
+
+      if (certFile && onUploadDocument) {
+        const primaryAsset =
+          singleAsset || target.assets.find((a) => selectedIds.has(a.id)) || target.assets[0];
+        const uploaded = await onUploadDocument({
+          file: certFile,
+          entityType: 'asset',
+          entityId: primaryAsset.id,
+          assetId: primaryAsset.id,
+          assetCode: primaryAsset.assetCode,
+          building: primaryAsset.building,
+          category: hasStatutorySelected ? 'statutory_certificate' : 'service_sheet',
+          title: `${certType} — ${primaryAsset.assetCode} (${completedDate})`,
+          certificateType: certType,
+          certificateNumber: certNumber.trim() || undefined,
+          issuedDate: completedDate,
+          expiryDate:
+            certExpiryDate ||
+            (!isBulkMode ? (useCustomNextDue ? customNextDueDate : singleCalculatedNextDue) : undefined),
+          outcome: certOutcome,
+          notes: notes.trim() || undefined,
+        });
+        uploadedDocIds = [uploaded.id];
+        certificateSummary = `${certType}${certNumber.trim() ? ` (${certNumber.trim()})` : ''} · ${certOutcome}`;
+      }
+
       await onConfirm({
         assetIds,
         completedDate,
@@ -250,6 +322,8 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
         overrideNextDueDate: !isBulkMode && useCustomNextDue ? customNextDueDate : undefined,
         scheduledMonth: target.scheduledMonth,
         groupLabel: target.groupLabel,
+        ...(uploadedDocIds ? { documentIds: uploadedDocIds } : {}),
+        ...(certificateSummary ? { certificateSummary } : {}),
       });
 
       const shouldLaunchEscalation = Boolean(escalateDefect && onEscalateAfterComplete);
@@ -790,6 +864,148 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
                         <option value="Emergency">Emergency (1h SLA)</option>
                         <option value="Urgent">Urgent (4h SLA)</option>
                         <option value="Routine">Routine (72h SLA)</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Certificate / Service Sheet Vault Upload */}
+            {onUploadDocument && (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    <FileCheck2 className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                    <span>
+                      {hasStatutorySelected
+                        ? 'Attach Statutory Compliance Certificate (Recommended)'
+                        : 'Attach PPM Service Sheet / Job Report (Optional)'}
+                    </span>
+                  </div>
+                  {hasStatutorySelected && (
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={requireStatutoryCert}
+                        onChange={(e) => setRequireStatutoryCert(e.target.checked)}
+                        className="rounded border-slate-300 dark:border-slate-600 text-teal-600 focus:ring-teal-500"
+                      />
+                      <span>Enforce cert before close</span>
+                    </label>
+                  )}
+                </div>
+
+                {hasStatutorySelected && !certFile && (
+                  <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-[11px] text-amber-900 dark:text-amber-200">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <span>
+                      This sign-off includes <strong>Statutory SFG20</strong> plant. Upload the
+                      Gas Safe, EICR, LOLER, L8, or BAFE PDF certificate now to link it directly to
+                      the asset&apos;s compliance audit trail.
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 cursor-pointer transition-colors">
+                    <UploadCloud className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                    <span>{certFile ? 'Replace File' : 'Choose PDF or Photo'}</span>
+                    <input
+                      type="file"
+                      accept="application/pdf,image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        const chosen = e.target.files?.[0] || null;
+                        if (!chosen) return;
+                        const check = validateDocumentFile(chosen);
+                        if (!check.valid) {
+                          setErrorMessage(check.error || 'Unsupported file.');
+                          return;
+                        }
+                        setErrorMessage(null);
+                        setCertFile(chosen);
+                      }}
+                    />
+                  </label>
+                  {certFile ? (
+                    <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-300 min-w-0">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate font-medium max-w-[240px]">{certFile.name}</span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+                        ({formatFileSize(certFile.size)})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setCertFile(null)}
+                        className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                        title="Remove file"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      PDF ≤15 MB or JPEG/PNG/WebP ≤5 MB
+                    </span>
+                  )}
+                </div>
+
+                {certFile && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Certificate Type
+                      </label>
+                      <select
+                        value={certType}
+                        onChange={(e) => setCertType(e.target.value)}
+                        className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-white"
+                      >
+                        {UK_CERTIFICATE_TYPES.map((ct) => (
+                          <option key={ct} value={ct}>
+                            {ct}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Certificate / Ref #
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={64}
+                        value={certNumber}
+                        onChange={(e) => setCertNumber(e.target.value)}
+                        placeholder="e.g. CP15-2026-4410"
+                        className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Certificate Expiry Date
+                      </label>
+                      <input
+                        type="date"
+                        value={certExpiryDate}
+                        onChange={(e) => setCertExpiryDate(e.target.value)}
+                        className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Cert Outcome
+                      </label>
+                      <select
+                        value={certOutcome}
+                        onChange={(e) => setCertOutcome(e.target.value as DocumentOutcome)}
+                        className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-white"
+                      >
+                        <option value="Pass">Pass</option>
+                        <option value="Advisory">Advisory</option>
+                        <option value="Fail">Fail</option>
+                        <option value="N/A">N/A</option>
                       </select>
                     </div>
                   </div>

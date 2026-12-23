@@ -1455,12 +1455,82 @@
         }
       },
       "required": ["id", "sessionId", "ownerUid", "role", "text", "createdAt"]
+    },
+    "ComplianceDocument": {
+      "title": "ComplianceDocument",
+      "description": "Metadata record for a compliance certificate, service sheet, RAMS, insurance PDF, O&M manual, or fault photo stored in Firebase Storage",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 64 },
+        "entityType": {
+          "type": "string",
+          "enum": ["asset", "ppm_log", "contractor", "callout", "reactive_job"]
+        },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "assetId": { "type": "string", "maxLength": 128 },
+        "assetCode": { "type": "string", "maxLength": 64 },
+        "building": { "type": "string", "maxLength": 128 },
+        "contractorId": { "type": "string", "maxLength": 128 },
+        "contractorName": { "type": "string", "maxLength": 256 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "statutory_certificate",
+            "service_sheet",
+            "rams",
+            "insurance",
+            "accreditation",
+            "om_manual",
+            "fault_photo",
+            "quote_or_invoice"
+          ]
+        },
+        "title": { "type": "string", "maxLength": 200 },
+        "certificateType": { "type": "string", "maxLength": 128 },
+        "certificateNumber": { "type": "string", "maxLength": 64 },
+        "issuedDate": { "type": "string", "maxLength": 32 },
+        "expiryDate": { "type": "string", "maxLength": 32 },
+        "outcome": { "type": "string", "enum": ["Pass", "Advisory", "Fail", "N/A"] },
+        "storagePath": { "type": "string", "maxLength": 512 },
+        "downloadUrl": { "type": "string", "maxLength": 2048 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "contentType": { "type": "string", "maxLength": 64 },
+        "fileSizeBytes": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "uploadedBy": { "type": "string", "maxLength": 128 },
+        "uploadedAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "orgId",
+        "entityType",
+        "entityId",
+        "category",
+        "title",
+        "storagePath",
+        "downloadUrl",
+        "fileName",
+        "contentType",
+        "fileSizeBytes",
+        "uploadedBy",
+        "uploadedAt"
+      ]
     }
   },
   "firestore": {
     "/assets/{assetId}": {
       "schema": "Asset",
       "description": "Collection of Goodenough College MEP and CAFM assets with PPM schedule data"
+    },
+    "/documents/{documentId}": {
+      "schema": "ComplianceDocument",
+      "description": "Primary tenant Compliance Certificate & Document Vault metadata referencing Firebase Storage objects"
+    },
+    "/companies/{companyId}/documents/{documentId}": {
+      "schema": "ComplianceDocument",
+      "description": "Company-isolated Compliance Certificate & Document Vault metadata referencing Firebase Storage objects"
     },
     "/contractors/{contractorId}": {
       "schema": "Contractor",

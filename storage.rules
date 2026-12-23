@@ -1,0 +1,53 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Default deny everything
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidCompanyId(cid) {
+      return cid.matches('^[a-zA-Z0-9_\\-]{2,64}$');
+    }
+
+    function isValidEntityType(entityType) {
+      return entityType in ['asset', 'ppm_log', 'contractor', 'callout', 'reactive_job'];
+    }
+
+    function isValidEntityId(entityId) {
+      return entityId.matches('^[a-zA-Z0-9_\\-]{1,128}$');
+    }
+
+    function isAllowedDocumentContent() {
+      return request.resource != null && (
+        (request.resource.contentType == 'application/pdf' && request.resource.size <= 15 * 1024 * 1024) ||
+        (request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp'] && request.resource.size <= 5 * 1024 * 1024)
+      );
+    }
+
+    // Tenant-isolated Compliance Certificate & Document Vault paths:
+    // /tenants/{companyId}/{entityType}/{entityId}/{fileName}
+    match /tenants/{companyId}/{entityType}/{entityId}/{fileName} {
+      allow read: if isSignedIn()
+        && isValidCompanyId(companyId)
+        && isValidEntityType(entityType)
+        && isValidEntityId(entityId);
+
+      allow create, update: if isSignedIn()
+        && isValidCompanyId(companyId)
+        && isValidEntityType(entityType)
+        && isValidEntityId(entityId)
+        && isAllowedDocumentContent();
+
+      allow delete: if isSignedIn()
+        && isValidCompanyId(companyId)
+        && isValidEntityType(entityType)
+        && isValidEntityId(entityId);
+    }
+  }
+}

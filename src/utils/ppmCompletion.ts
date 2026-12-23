@@ -22,6 +22,8 @@ export interface CompletePpmPayload {
   overrideNextDueDate?: string; // Optional manual override (single-asset mode)
   scheduledMonth?: string; // YYYY-MM scheduled bucket being signed off
   groupLabel?: string; // Optional servicing group or month context for audit trail
+  documentIds?: string[]; // Linked ComplianceDocument IDs uploaded with sign-off
+  certificateSummary?: string; // Short summary of uploaded certificate
 }
 
 export interface PpmCompletionTarget {
@@ -276,6 +278,12 @@ export function applyPpmCompletionToAsset(
       ? payload.scheduledMonth
       : undefined;
 
+  const cleanDocumentIds =
+    Array.isArray(payload.documentIds) && payload.documentIds.length > 0
+      ? payload.documentIds.filter((id) => typeof id === 'string' && id.trim().length > 0).slice(0, 10)
+      : undefined;
+  const cleanCertSummary = payload.certificateSummary?.trim().slice(0, 200) || undefined;
+
   const logEntry: MaintenanceLogEntry = {
     id: `LOG-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
     completedDate,
@@ -284,6 +292,8 @@ export function applyPpmCompletionToAsset(
     performedBy: cleanPerformedBy || asset.assignedTo || 'Estates Team',
     ...(cleanWorkOrder ? { workOrderNumber: cleanWorkOrder } : {}),
     conditionFound: cleanCondition,
+    ...(cleanDocumentIds ? { documentIds: cleanDocumentIds } : {}),
+    ...(cleanCertSummary ? { certificateSummary: cleanCertSummary } : {}),
     createdAt: nowIso,
   };
 

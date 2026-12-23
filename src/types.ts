@@ -25,6 +25,8 @@ export interface MaintenanceLogEntry {
   performedBy?: string; // Technician or Contractor name
   workOrderNumber?: string; // CAFM / WO Ref
   conditionFound?: string; // Satisfactory, Remediated, Follow-up Required, etc.
+  documentIds?: string[]; // Linked ComplianceDocument IDs in Document Vault
+  certificateSummary?: string; // Short human-readable summary of attached certificate
   createdAt?: string; // ISO Timestamp
 }
 
@@ -444,4 +446,59 @@ export interface ManagedTeamMember {
   createdAt: string; // ISO 8601 timestamp
   createdBy?: string;
   updatedAt: string; // ISO 8601 timestamp
+}
+
+export type DocumentCategory =
+  | 'statutory_certificate'
+  | 'service_sheet'
+  | 'rams'
+  | 'insurance'
+  | 'accreditation'
+  | 'om_manual'
+  | 'fault_photo'
+  | 'quote_or_invoice';
+
+export type DocumentEntityType =
+  | 'asset'
+  | 'ppm_log'
+  | 'contractor'
+  | 'callout'
+  | 'reactive_job';
+
+export type DocumentOutcome = 'Pass' | 'Advisory' | 'Fail' | 'N/A';
+
+export type DocumentExpiryStatus =
+  | 'expired'
+  | 'expiring_30d'
+  | 'expiring_60d'
+  | 'valid'
+  | 'no_expiry';
+
+export interface ComplianceDocument {
+  id: string;
+  orgId: string;
+  entityType: DocumentEntityType;
+  entityId: string;
+  assetId?: string;
+  assetCode?: string;
+  building?: string;
+  contractorId?: string;
+  contractorName?: string;
+  category: DocumentCategory;
+  title: string;
+  certificateType?: string;
+  certificateNumber?: string;
+  issuedDate?: string; // YYYY-MM-DD
+  expiryDate?: string; // YYYY-MM-DD
+  outcome?: DocumentOutcome;
+  storagePath: string; // tenants/{orgId}/{entityType}/{entityId}/{docId}_{fileName}
+  downloadUrl: string;
+  fileName: string;
+  contentType: string;
+  fileSizeBytes: number;
+  notes?: string;
+  uploadedBy: string;
+  uploadedAt: string; // ISO 8601 timestamp
+  updatedAt?: string;
+  isLocalFallback?: boolean;
 }

@@ -18,13 +18,16 @@ import {
   FileText,
   ExternalLink,
 } from 'lucide-react';
-import { AssetItem, CompanyMemberRole, ManagedTeamMember } from '../../types';
+import { AssetItem, CompanyMemberRole, ComplianceDocument, ManagedTeamMember } from '../../types';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import {
   EngineerActor,
   PAUSE_REASON_PRESETS,
   ReactiveBreakdownJob,
 } from '../../types/reactiveJob';
+import { getDocumentsForReactiveJob } from '../../services/documentVaultService';
+import { EntityDocumentsPanel } from '../documents/EntityDocumentsPanel';
+import type { DocumentUploadPayload } from '../documents/DocumentUploadModal';
 import {
   computeElapsedWorkSeconds,
   doesJobBelongToEngineer,
@@ -46,6 +49,9 @@ interface ReactiveJobDetailModalProps {
   onClose: () => void;
   teamMembers: ManagedTeamMember[];
   assets: AssetItem[];
+  documents?: ComplianceDocument[];
+  onUploadDocument?: (payload: DocumentUploadPayload) => Promise<ComplianceDocument>;
+  onDeleteDocument?: (doc: ComplianceDocument) => Promise<void> | void;
   currentActor: EngineerActor;
   isAdmin: boolean;
   canManageJobs: boolean;
@@ -84,6 +90,9 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
   onClose,
   teamMembers,
   assets,
+  documents = [],
+  onUploadDocument,
+  onDeleteDocument,
   currentActor,
   isAdmin,
   canManageJobs,
@@ -604,6 +613,26 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
                   src={job.photoThumbnail}
                   alt="Reported breakdown photo"
                   className="max-h-48 rounded-xl border border-slate-200 dark:border-slate-700 object-cover"
+                />
+              </div>
+            )}
+
+            {/* Multi-Photo Before/After & Job Attachments */}
+            {(onUploadDocument || getDocumentsForReactiveJob(documents, job.id).length > 0) && (
+              <div className="pt-2">
+                <EntityDocumentsPanel
+                  documents={getDocumentsForReactiveJob(documents, job.id)}
+                  entityType="reactive_job"
+                  entityId={job.id}
+                  asset={job.assetId ? assets.find((a) => a.id === job.assetId) || null : null}
+                  defaultCategory="fault_photo"
+                  heading="Before / After Photos & Job Reports"
+                  emptyLabel="No additional before/after photos or engineer reports attached yet."
+                  canUpload={Boolean(onUploadDocument)}
+                  canDelete={canManageJobs || isAdmin}
+                  compact
+                  onUploadDocument={onUploadDocument}
+                  onDeleteDocument={onDeleteDocument}
                 />
               </div>
             )}

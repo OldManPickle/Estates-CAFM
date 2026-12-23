@@ -1,6 +1,13 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue, Suspense, useCallback } from 'react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
-import { AssetAuditReviewStatus, AssetItem, BackupSectionKey, CalloutAssignmentType, CalloutPriority, CompanyMemberRole, CompanyRecord, FilterState, PPMFrequency, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
+import { AssetAuditReviewStatus, AssetItem, BackupSectionKey, CalloutAssignmentType, CalloutPriority, CompanyMemberRole, CompanyRecord, ComplianceDocument, FilterState, PPMFrequency, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
+import {
+  deleteComplianceDocument,
+  fetchAllCompanyDocuments,
+  loadLocalComplianceDocuments,
+  uploadComplianceDocument,
+} from './services/documentVaultService';
+import type { DocumentUploadPayload } from './components/documents/DocumentUploadModal';
 import { 
   loadStoredAssets, 
   saveAssetsToStorage, 
@@ -276,6 +283,7 @@ const ReactiveBreakdownView = lazyWithRetry(() => import('./components/reactive/
 const NavigationCustomizerView = lazyWithRetry(() => import('./components/settings/NavigationCustomizerView').then((m) => ({ default: m.NavigationCustomizerView })));
 const EngineerMobilePage = lazyWithRetry(() => import('./components/reactive/EngineerMobilePage').then((m) => ({ default: m.EngineerMobilePage })));
 const MaintenanceAuditTrailView = lazyWithRetry(() => import('./components/audit/MaintenanceAuditTrailView').then((m) => ({ default: m.MaintenanceAuditTrailView })));
+const DocumentVaultView = lazyWithRetry(() => import('./components/documents/DocumentVaultView').then((m) => ({ default: m.DocumentVaultView })));
 const PersonalJobTrackerView = lazyWithRetry(() => import('./components/personal-jobs/PersonalJobTrackerView').then((m) => ({ default: m.PersonalJobTrackerView })));
 const ChangeLogView = lazyWithRetry(() => import('./components/changelog/ChangeLogView').then((m) => ({ default: m.ChangeLogView })));
 const DataHubView = lazyWithRetry(() => import('./components/DataHubView').then((m) => ({ default: m.DataHubView })));
@@ -399,6 +407,7 @@ export default function App() {
     | 'reactive'
     | 'callouts'
     | 'audit-trail'
+    | 'document-vault'
     | 'my-jobs'
     | 'data-hub'
     | 'changelog'
@@ -407,6 +416,9 @@ export default function App() {
     | 'customize-nav'
   >('home');
   const lastWorkspaceViewRef = useRef<Exclude<typeof activeView, 'customize-nav'>>('home');
+  const [complianceDocuments, setComplianceDocuments] = useState<ComplianceDocument[]>(() =>
+    loadLocalComplianceDocuments(activeCompanyId)
+  );
   const [dataHubInitialTab, setDataHubInitialTab] = useState<DataHubTab>('exports');
   const [teamMembers, setTeamMembers] = useState<ManagedTeamMember[]>(() => loadStoredTeamMembers(activeCompanyId));
   const [hasLoadedTeamMembersFromCloud, setHasLoadedTeamMembersFromCloud] = useState<boolean>(false);
@@ -891,7 +903,28 @@ export default function App() {
     setReactiveJobs(bundle.reactiveJobs);
     setPersonalJobs(bundle.personalJobs);
     setSessionChanges(bundle.changeLogs);
+    setComplianceDocuments(bundle.documents);
   }, [isDemoMode, jamDemoShowcase]);
+
+  // Load tenant Compliance Documents from Firestore (falling back to scoped localStorage cache)
+  useEffect(() => {
+    if (isDemoMode) return;
+    setComplianceDocuments(loadLocalComplianceDocuments(activeCompanyId));
+    if (!user || !isCompanyScopeReady || cloudSyncStatus === 'quota_exceeded') return;
+    let cancelled = false;
+    fetchAllCompanyDocuments(activeCompanyId)
+      .then((docs) => {
+        if (!cancelled) {
+          setComplianceDocuments(docs);
+        }
+      })
+      .catch((err) => {
+        console.warn('Could not fetch compliance documents:', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCompanyId, isDemoMode, isCompanyScopeReady, user, cloudSyncStatus]);
 
   // Mirror JAM College's complete live dataset to /public_demo_showcase/{shardId} when a JAM College admin is active
   useEffect(() => {
@@ -6102,6 +6135,7 @@ export default function App() {
       setPersonalJobs(bundle.personalJobs);
       setAssignedByMeJobs([]);
       setSessionChanges(bundle.changeLogs);
+      setComplianceDocuments(bundle.documents);
       setSelectedIds([]);
       setFilters(INITIAL_FILTERS);
       setActiveView(targetView);
@@ -6135,14 +6169,56 @@ export default function App() {
     setPersonalJobs(bundle.personalJobs);
     setAssignedByMeJobs([]);
     setSessionChanges(bundle.changeLogs);
+    setComplianceDocuments(bundle.documents);
     setSelectedIds([]);
     setFilters(INITIAL_FILTERS);
     setPpmCompletionNotice({
       count: 0,
       headline: 'JAM College Sandbox Reset',
-      detail: 'All assets, PPM schedules, callouts, jobs, and audit logs have been restored to the fresh JAM College dataset.',
+      detail: 'All assets, PPM schedules, callouts, jobs, certificates, and audit logs have been restored to the fresh JAM College dataset.',
     });
   }, [jamDemoShowcase]);
+
+  // Compliance Certificate & Document Vault upload & delete handlers
+  const handleUploadComplianceDocument = useCallback(
+    async (payload: DocumentUploadPayload): Promise<ComplianceDocument> => {
+      const uploaded = await uploadComplianceDocument({
+        ...payload,
+        companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+        uploadedBy: currentIdentity || currentUserDisplayName || 'Estates Team',
+        isDemoMode,
+      });
+      setComplianceDocuments((prev) => [uploaded, ...prev.filter((d) => d.id !== uploaded.id)]);
+      const logged = recordSessionChange(
+        'create',
+        `Document Uploaded: ${uploaded.title}`.slice(0, 290),
+        `Uploaded ${uploaded.fileName} (${uploaded.category})${uploaded.assetCode ? ` · Asset: ${uploaded.assetCode}` : ''}${uploaded.contractorName ? ` · Contractor: ${uploaded.contractorName}` : ''}${uploaded.expiryDate ? ` · Expires: ${uploaded.expiryDate}` : ''}`.slice(0, 3800),
+        { assetCode: uploaded.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+      return uploaded;
+    },
+    [activeCompanyId, currentIdentity, currentUserDisplayName, isDemoMode]
+  );
+
+  const handleDeleteComplianceDocument = useCallback(
+    async (docItem: ComplianceDocument): Promise<void> => {
+      if (!isDemoMode && !canManageJobs && !isAdmin) return;
+      await deleteComplianceDocument(docItem, {
+        isDemoMode,
+        companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+      });
+      setComplianceDocuments((prev) => prev.filter((d) => d.id !== docItem.id));
+      const logged = recordSessionChange(
+        'delete',
+        `Document Removed: ${docItem.title}`.slice(0, 290),
+        `Deleted ${docItem.fileName} (${docItem.category}) from Document Vault.`,
+        { assetCode: docItem.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [activeCompanyId, canManageJobs, currentIdentity, isAdmin, isDemoMode]
+  );
 
   // Exit Interactive Live Demo and restore clean local state
   const handleExitDemoMode = useCallback(() => {
@@ -6725,6 +6801,7 @@ export default function App() {
         saveStatus={saveStatus}
         currentMonthPpmCount={currentMonthPpmCount}
         contractorsCount={contractors.length}
+        documentVaultCount={complianceDocuments.length}
         calloutsCount={linkedCallouts.length}
         statutoryAssetsCount={summaryStats.statutoryAssets}
         overdueAndSoonCount={summaryStats.overduePPMs + summaryStats.dueSoonPPMs}
@@ -6897,6 +6974,7 @@ export default function App() {
               callouts={linkedCallouts}
               reactiveJobs={effectiveReactiveJobs}
               personalJobs={personalJobs}
+              documents={complianceDocuments}
               stats={summaryStats}
               activeCompanyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
               userDisplayName={currentUserDisplayName}
@@ -7049,6 +7127,23 @@ export default function App() {
                 setCalloutInitialQrAssetId(null);
               }}
               openPopoutTrigger={reactivePopoutTrigger}
+              documents={complianceDocuments}
+              onUploadDocument={handleUploadComplianceDocument}
+              onDeleteDocument={handleDeleteComplianceDocument}
+            />
+          ) : activeView === 'document-vault' ? (
+            <DocumentVaultView
+              key={`document-vault-${activeCompanyId}`}
+              documents={complianceDocuments}
+              assets={assets}
+              contractors={contractors}
+              activeCompanyName={activeCompanyDisplayName}
+              canDelete={isDemoMode || canManageJobs || isAdmin}
+              isDemoMode={isDemoMode}
+              onUploadDocument={handleUploadComplianceDocument}
+              onDeleteDocument={handleDeleteComplianceDocument}
+              onOpenAssetPassport={handleOpenAssetPassport}
+              onOpenContractorPassport={handleOpenContractorPassport}
             />
           ) : activeView === 'audit-trail' ? (
             <MaintenanceAuditTrailView
@@ -7152,6 +7247,7 @@ export default function App() {
               contractors={contractors}
               callouts={linkedCallouts}
               reactiveJobs={effectiveReactiveJobs}
+              documents={complianceDocuments}
               isDemoMode={isDemoMode}
               initialTab={dataHubInitialTab}
               onOpenAssetImport={handleOpenUploadModal}
@@ -7523,6 +7619,10 @@ export default function App() {
             contractors={contractors}
             callouts={linkedCallouts}
             reactiveJobs={effectiveReactiveJobs}
+            documents={complianceDocuments}
+            canDeleteDocuments={isDemoMode || canManageJobs || isAdmin}
+            onUploadDocument={handleUploadComplianceDocument}
+            onDeleteDocument={handleDeleteComplianceDocument}
             initialTab={passportInitialTab}
             highlightedCalloutId={passportHighlightCalloutId}
             highlightedReactiveJobId={passportHighlightReactiveJobId}
@@ -7674,6 +7774,10 @@ export default function App() {
             isOpen={Boolean(viewingContractorPassport)}
             contractor={viewingContractorPassport}
             assets={assets}
+            documents={complianceDocuments}
+            canDeleteDocuments={isDemoMode || canManageJobs || isAdmin}
+            onUploadDocument={handleUploadComplianceDocument}
+            onDeleteDocument={handleDeleteComplianceDocument}
             onClose={() => setViewingContractorPassport(null)}
             onEdit={(contractor) => {
               setViewingContractorPassport(null);
@@ -7696,6 +7800,7 @@ export default function App() {
             onClose={() => setPpmCompletionTarget(null)}
             onConfirm={handleConfirmPpmCompletion}
             onEscalateAfterComplete={handleEscalatePpmAsset}
+            onUploadDocument={handleUploadComplianceDocument}
           />
         )}
 
@@ -7995,7 +8100,9 @@ export default function App() {
                 },
                 currentActor: currentEngineerActor,
                 jobs: effectiveReactiveJobs,
+                documents: complianceDocuments,
                 isDemoMode,
+                onUploadDocument: handleUploadComplianceDocument,
                 onClaimAndStart: handleClaimAndStartReactiveJob,
                 onStartJob: handleStartReactiveJob,
                 onPauseJob: handlePauseReactiveJob,

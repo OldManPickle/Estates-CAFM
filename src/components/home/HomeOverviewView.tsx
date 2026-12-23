@@ -24,6 +24,7 @@ import {
   AssetItem,
   BSRIARisk,
   CalloutRecord,
+  ComplianceDocument,
   ContractorSupplier,
   PersonalJob,
   PersonalJobPriority,
@@ -31,6 +32,7 @@ import {
   SFG20Tier,
   SummaryStats,
 } from '../../types';
+import { summarizeDocumentCompliance } from '../../services/documentVaultService';
 import { buildRolling12MonthPpmSchedule } from '../../utils/monthlyPpmSchedule';
 import { isAssetInactiveForPpm } from '../../utils/ppmCompletion';
 import { toNaturalLanguageSystem } from '../../utils/assetSystems';
@@ -62,6 +64,7 @@ export type WorkspaceViewId =
   | 'reactive'
   | 'callouts'
   | 'audit-trail'
+  | 'document-vault'
   | 'my-jobs'
   | 'changelog'
   | 'users'
@@ -73,6 +76,7 @@ interface HomeOverviewViewProps {
   callouts: CalloutRecord[];
   reactiveJobs?: ReactiveBreakdownJob[];
   personalJobs: PersonalJob[];
+  documents?: ComplianceDocument[];
   stats: SummaryStats;
   activeCompanyName: string;
   userDisplayName: string;
@@ -171,6 +175,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   callouts,
   reactiveJobs = [],
   personalJobs,
+  documents = [],
   stats,
   activeCompanyName,
   userDisplayName,
@@ -689,6 +694,17 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
             )}
 
             <button
+              id="home-document-vault-btn"
+              type="button"
+              onClick={() => onNavigateView('document-vault')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white bg-transparent hover:bg-slate-800/80 border border-slate-700/80 transition-colors cursor-pointer whitespace-nowrap"
+              title="Open Compliance Certificate & Document Vault"
+            >
+              <FileCheck2 className="w-3.5 h-3.5 text-teal-400" />
+              <span>Certificate Vault</span>
+            </button>
+
+            <button
               id="home-audit-trail-btn"
               type="button"
               onClick={() => onNavigateView('audit-trail')}
@@ -711,6 +727,56 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
           </div>
         </div>
       </section>
+
+      {/* Expiring / Expired Statutory Certificates Banner */}
+      {(() => {
+        const docStats = summarizeDocumentCompliance(documents);
+        if (docStats.expiredCount === 0 && docStats.expiring30Count === 0) return null;
+        return (
+          <section
+            id="home-certificate-expiry-alert"
+            className={`rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              docStats.expiredCount > 0
+                ? 'bg-rose-50/80 dark:bg-rose-950/35 border-rose-200 dark:border-rose-800/80'
+                : 'bg-amber-50/80 dark:bg-amber-950/35 border-amber-200 dark:border-amber-800/80'
+            }`}
+          >
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+              <FileCheck2
+                className={`w-4 h-4 shrink-0 mt-0.5 sm:mt-0 ${
+                  docStats.expiredCount > 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-amber-600 dark:text-amber-400'
+                }`}
+              />
+              <div className="text-xs text-slate-800 dark:text-slate-100">
+                <span className="font-bold">Certificate Vault Attention:</span>{' '}
+                {docStats.expiredCount > 0 && (
+                  <span className="font-semibold text-rose-700 dark:text-rose-300">
+                    {docStats.expiredCount} expired{' '}
+                    {docStats.expiredCount === 1 ? 'certificate' : 'certificates'}
+                  </span>
+                )}
+                {docStats.expiredCount > 0 && docStats.expiring30Count > 0 && ' · '}
+                {docStats.expiring30Count > 0 && (
+                  <span className="font-semibold text-amber-700 dark:text-amber-300">
+                    {docStats.expiring30Count} expiring within 30 days
+                  </span>
+                )}{' '}
+                across {docStats.total} stored compliance documents.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateView('document-vault')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+            >
+              <span>Review in Vault</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </section>
+        );
+      })()}
 
       {/* Visual PPM On-Time Completion SLA Target Progress Bar */}
       <section

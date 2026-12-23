@@ -18,15 +18,22 @@ import {
   Maximize2,
   Minimize2,
 } from 'lucide-react';
-import { ContractorSupplier, AssetItem } from '../../types';
+import { ContractorSupplier, AssetItem, ComplianceDocument } from '../../types';
 import { doesAssetMatchContractor } from '../../utils/storage';
 import { isAssetPpmDueOrOverdue, isAssetPpmOverdue } from '../../utils/ppmCompletion';
+import { getDocumentsForContractor } from '../../services/documentVaultService';
+import { EntityDocumentsPanel } from '../documents/EntityDocumentsPanel';
+import type { DocumentUploadPayload } from '../documents/DocumentUploadModal';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 
 interface ContractorPassportModalProps {
   isOpen: boolean;
   contractor: ContractorSupplier | null;
   assets?: AssetItem[];
+  documents?: ComplianceDocument[];
+  canDeleteDocuments?: boolean;
+  onUploadDocument?: (payload: DocumentUploadPayload) => Promise<ComplianceDocument>;
+  onDeleteDocument?: (doc: ComplianceDocument) => Promise<void> | void;
   onClose: () => void;
   onEdit?: (contractor: ContractorSupplier) => void;
   onViewContractorAssets?: (companyName: string) => void;
@@ -42,6 +49,10 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
   isOpen,
   contractor,
   assets = [],
+  documents = [],
+  canDeleteDocuments = false,
+  onUploadDocument,
+  onDeleteDocument,
   onClose,
   onEdit,
   onViewContractorAssets,
@@ -422,6 +433,24 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
               </p>
             </div>
           )}
+
+          {/* Contractor Insurance PDFs, Accreditations & RAMS Vault */}
+          <div className="pt-2">
+            <EntityDocumentsPanel
+              documents={getDocumentsForContractor(documents, contractor.id, contractor.companyName)}
+              entityType="contractor"
+              entityId={contractor.id}
+              contractor={contractor}
+              defaultCategory="insurance"
+              heading="Insurance Certificates, RAMS & Accreditations"
+              emptyLabel="No Public/Employers Liability PDFs, SafeContractor/CHAS accreditations, or RAMS uploaded for this contractor yet."
+              canUpload={Boolean(onUploadDocument)}
+              canDelete={canDeleteDocuments}
+              compact
+              onUploadDocument={onUploadDocument}
+              onDeleteDocument={onDeleteDocument}
+            />
+          </div>
         </div>
 
         {/* Assigned CAFM Assets List */}

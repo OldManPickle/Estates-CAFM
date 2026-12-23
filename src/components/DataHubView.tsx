@@ -19,8 +19,12 @@ import {
   UploadCloud,
   Users,
 } from 'lucide-react';
-import { AssetItem, CalloutRecord, ContractorSupplier } from '../types';
+import { AssetItem, CalloutRecord, ComplianceDocument, ContractorSupplier } from '../types';
 import type { ReactiveBreakdownJob } from '../types/reactiveJob';
+import {
+  downloadComplianceDocumentsCsv,
+  summarizeDocumentCompliance,
+} from '../services/documentVaultService';
 import {
   CompliancePackType,
   downloadAssetRegisterTemplate,
@@ -43,6 +47,7 @@ interface DataHubViewProps {
   contractors: ContractorSupplier[];
   callouts: CalloutRecord[];
   reactiveJobs?: ReactiveBreakdownJob[];
+  documents?: ComplianceDocument[];
   isDemoMode?: boolean;
   initialTab?: DataHubTab;
   onOpenAssetImport: () => void;
@@ -65,6 +70,7 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
   contractors,
   callouts,
   reactiveJobs = [],
+  documents = [],
   isDemoMode = false,
   initialTab = 'exports',
   onOpenAssetImport,
@@ -781,6 +787,44 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
                   </button>
                 </div>
               </div>
+            </div>
+
+            {/* Compliance Certificate Vault Index Export */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="p-2.5 rounded-lg bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400 shrink-0">
+                  <FileCheck2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Compliance Certificate &amp; Document Vault Index
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Audit-ready CSV index of all{' '}
+                    <span className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-200">
+                      {documents.length}
+                    </span>{' '}
+                    stored certificates, RAMS, insurance PDFs, and expiry dates (
+                    {summarizeDocumentCompliance(documents).expiredCount} expired ·{' '}
+                    {summarizeDocumentCompliance(documents).expiring30Count} due ≤30d).
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={busyKey !== null || documents.length === 0}
+                onClick={() =>
+                  void runAction(
+                    'vault-index-csv',
+                    () => downloadComplianceDocumentsCsv(documents, activeCompanyName),
+                    `Exported Certificate Vault Index CSV (${documents.length} documents)`
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export Vault CSV</span>
+              </button>
             </div>
           </div>
 
