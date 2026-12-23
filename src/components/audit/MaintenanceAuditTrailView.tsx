@@ -5,8 +5,10 @@ import {
   ClipboardCheck,
   Download,
   ExternalLink,
+  FileText,
   Flag,
   History,
+  Loader2,
   PhoneCall,
   RotateCcw,
   Search,
@@ -125,6 +127,7 @@ export const MaintenanceAuditTrailView: React.FC<MaintenanceAuditTrailViewProps>
   const [visibleLimit, setVisibleLimit] = useState<number>(30);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
   const [exportToast, setExportToast] = useState<string | null>(null);
+  const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
 
   const totalPhysicalAssets = useMemo(
     () => assets.filter((a) => !a.isVirtualParent).length,
@@ -319,6 +322,38 @@ export const MaintenanceAuditTrailView: React.FC<MaintenanceAuditTrailViewProps>
     window.setTimeout(() => setExportToast(null), 2800);
   };
 
+  const handleExportPdf = async () => {
+    if (filteredSummaries.length === 0 || isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      const { generateMaintenanceAuditTrailPdf } = await import('../../utils/auditTrailPdfGenerator');
+      const filteredHotspots = buildBuildingProblemHotspots(filteredSummaries);
+      generateMaintenanceAuditTrailPdf({
+        summaries: filteredSummaries,
+        buildingHotspots: filteredHotspots,
+        companyName: activeCompanyName,
+        totalPhysicalAssets,
+        timeWindow,
+        selectedBuilding,
+        selectedSystem,
+        workTypeFocus,
+        reviewFilter,
+        sortMode,
+        searchQuery,
+      });
+      setExportToast(
+        `Exported formatted PDF compliance report for ${filteredSummaries.length} audited asset${filteredSummaries.length === 1 ? '' : 's'}`
+      );
+      window.setTimeout(() => setExportToast(null), 3200);
+    } catch (err) {
+      console.error('Failed to generate Maintenance Audit Trail PDF report:', err);
+      setExportToast('Unable to generate PDF compliance report. Please try again.');
+      window.setTimeout(() => setExportToast(null), 3500);
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
   const visibleRows = filteredSummaries.slice(0, visibleLimit);
 
   return (
@@ -370,14 +405,30 @@ export const MaintenanceAuditTrailView: React.FC<MaintenanceAuditTrailViewProps>
             </div>
 
             <button
+              id="audit-export-pdf-btn"
+              type="button"
+              onClick={handleExportPdf}
+              disabled={filteredSummaries.length === 0 || isExportingPdf}
+              title="Download a formatted PDF compliance report for the currently filtered audit trail"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] rounded-lg transition cursor-pointer disabled:opacity-45 disabled:pointer-events-none whitespace-nowrap shrink-0"
+            >
+              {isExportingPdf ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <FileText className="w-3.5 h-3.5" />
+              )}
+              <span>{isExportingPdf ? 'Generating PDF…' : `Export PDF (${filteredSummaries.length})`}</span>
+            </button>
+
+            <button
               id="audit-export-csv-btn"
               type="button"
               onClick={handleExportCsv}
               disabled={filteredSummaries.length === 0}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 dark:bg-white dark:text-slate-950 hover:bg-slate-800 dark:hover:bg-slate-200 rounded-lg transition cursor-pointer disabled:opacity-45 disabled:pointer-events-none whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg transition cursor-pointer disabled:opacity-45 disabled:pointer-events-none whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Export CSV ({filteredSummaries.length})</span>
+              <span>Export CSV</span>
             </button>
           </div>
         </div>
@@ -1159,6 +1210,7 @@ export const MaintenanceAuditTrailView: React.FC<MaintenanceAuditTrailViewProps>
       {/* Slide-out Unified Timeline & Review Management Drawer */}
       <AssetAuditTimelineDrawer
         summary={selectedSummary}
+        companyName={activeCompanyName}
         onClose={() => setSelectedAssetId(null)}
         onSaveReview={onUpdateAssetReview}
         onLogCalloutForAsset={onLogCalloutForAsset}

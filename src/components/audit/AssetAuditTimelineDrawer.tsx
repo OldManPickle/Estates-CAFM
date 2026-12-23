@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import {
   Check,
   ExternalLink,
+  FileText,
   Flag,
+  Loader2,
   PhoneCall,
   Save,
   ShieldAlert,
@@ -20,6 +22,7 @@ import { VisualWorkHistoryTimeline } from './VisualWorkHistoryTimeline';
 
 interface AssetAuditTimelineDrawerProps {
   summary: AssetAuditSummary | null;
+  companyName?: string;
   onClose: () => void;
   onSaveReview: (asset: AssetItem, status: AssetAuditReviewStatus, note: string) => void;
   onLogCalloutForAsset: (asset: AssetItem) => void;
@@ -55,6 +58,7 @@ function getSeverityBarClass(band: AssetAuditSummary['severityBand']): string {
 
 export const AssetAuditTimelineDrawer: React.FC<AssetAuditTimelineDrawerProps> = ({
   summary,
+  companyName = 'Estates CAFM',
   onClose,
   onSaveReview,
   onLogCalloutForAsset,
@@ -64,6 +68,7 @@ export const AssetAuditTimelineDrawer: React.FC<AssetAuditTimelineDrawerProps> =
   const [reviewStatusDraft, setReviewStatusDraft] = useState<AssetAuditReviewStatus>('none');
   const [reviewNoteDraft, setReviewNoteDraft] = useState<string>('');
   const [justSaved, setJustSaved] = useState<boolean>(false);
+  const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
 
   useEffect(() => {
     if (!summary) return;
@@ -84,6 +89,19 @@ export const AssetAuditTimelineDrawer: React.FC<AssetAuditTimelineDrawerProps> =
     onSaveReview(asset, reviewStatusDraft, reviewNoteDraft.trim().slice(0, 1000));
     setJustSaved(true);
     window.setTimeout(() => setJustSaved(false), 2200);
+  };
+
+  const handleExportAssetPdf = async () => {
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      const { generateSingleAssetAuditPdf } = await import('../../utils/auditTrailPdfGenerator');
+      generateSingleAssetAuditPdf(summary, companyName);
+    } catch (err) {
+      console.error('Failed to generate single-asset audit PDF:', err);
+    } finally {
+      setIsExportingPdf(false);
+    }
   };
 
   return (
@@ -208,6 +226,20 @@ export const AssetAuditTimelineDrawer: React.FC<AssetAuditTimelineDrawerProps> =
                 >
                   <PhoneCall className="w-3.5 h-3.5" />
                   <span>Log Contractor Callout</span>
+                </button>
+                <button
+                  id="audit-drawer-export-pdf-btn"
+                  type="button"
+                  onClick={handleExportAssetPdf}
+                  disabled={isExportingPdf}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-slate-900 dark:bg-white dark:text-slate-950 hover:bg-slate-800 dark:hover:bg-slate-200 rounded-lg transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  {isExportingPdf ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <FileText className="w-3.5 h-3.5" />
+                  )}
+                  <span>{isExportingPdf ? 'Generating PDF…' : 'Export Audit PDF'}</span>
                 </button>
                 <button
                   id="audit-drawer-open-passport-btn"
