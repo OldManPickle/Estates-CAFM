@@ -1,0 +1,873 @@
+export type MarketingTopSectionId =
+  | 'home'
+  | 'live-speed'
+  | 'modules'
+  | 'field-proof'
+  | 'compliance';
+
+export type MarketingModuleSlug =
+  | 'home-overview'
+  | 'asset-register'
+  | 'ppm-schedule'
+  | 'certificate-vault'
+  | 'reactive-qr'
+  | 'contractors-callouts'
+  | 'audit-trail'
+  | 'risk-compliance';
+
+export type MarketingRoute =
+  | { kind: 'home' }
+  | { kind: 'live-speed' }
+  | { kind: 'modules-hub' }
+  | { kind: 'module-detail'; slug: MarketingModuleSlug }
+  | { kind: 'field-proof' }
+  | { kind: 'compliance' };
+
+export interface MarketingScreenshotSpec {
+  src: string;
+  alt: string;
+  caption: string;
+  urlLabel: string;
+  device?: 'desktop' | 'mobile';
+  highlights: string[];
+}
+
+export interface MarketingFeatureItem {
+  title: string;
+  description: string;
+}
+
+export interface MarketingWorkflowStep {
+  step: string;
+  title: string;
+  detail: string;
+}
+
+export interface MarketingModulePageData {
+  slug: MarketingModuleSlug;
+  number: string;
+  shortLabel: string;
+  navDescription: string;
+  badge?: string;
+  demoView:
+    | 'home'
+    | 'table'
+    | 'ppm-schedule'
+    | 'document-vault'
+    | 'reactive'
+    | 'contractors'
+    | 'audit-trail'
+    | 'risk-intelligence';
+  eyebrow: string;
+  headline: string;
+  subheadline: string;
+  audiences: string[];
+  screenshots: MarketingScreenshotSpec[];
+  features: MarketingFeatureItem[];
+  workflow: MarketingWorkflowStep[];
+  complianceNote: string;
+}
+
+export const MARKETING_MODULE_PAGES: MarketingModulePageData[] = [
+  {
+    slug: 'home-overview',
+    number: '01',
+    shortLabel: 'Home & Building Health',
+    navDescription: 'Building compliance rings, daily work hub & Cmd+K quick jump',
+    badge: 'New UI',
+    demoView: 'home',
+    eyebrow: 'Module 01 · Single-Vantage Operations Hub',
+    headline: 'Start every shift with live building health rings and instant ⌘K search.',
+    subheadline:
+      'Unite multi-building PPM compliance, expiring statutory certificates, overdue plant, reactive breakdowns, and your personal job queue in one calm command centre.',
+    audiences: ['Estates Directors', 'Facilities Managers', 'Shift Supervisors'],
+    screenshots: [
+      {
+        src: '/screenshots/home-overview.png',
+        alt: 'Estates CAFM Home Overview showing Estate Building Health cards with live compliance rings, Certificate Vault expiry alert, and PPM On-Time SLA bar',
+        caption: 'Home Overview with interactive Estate Building Health Cards, Certificate Vault alerts, and SLA progress bar.',
+        urlLabel: 'estatescafm.com/app/home',
+        device: 'desktop',
+        highlights: [
+          'Click any Building Health Card to scope the entire dashboard to that building',
+          'Live Certificate Vault expiry banner surfaces expired & 30-day renewals immediately',
+          'Configurable PPM SLA target bar (90% / 95% / 98% / 100%) with overdue count',
+        ],
+      },
+      {
+        src: '/screenshots/command-palette.png',
+        alt: 'Global Cmd+K Command Palette searching across plant assets, PPM regimes, certificates, and contractors',
+        caption: 'Global ⌘K / Ctrl+K Command Palette jumps straight to any asset, regime, certificate, or contractor.',
+        urlLabel: 'estatescafm.com/app — Quick Jump (⌘K)',
+        device: 'desktop',
+        highlights: [
+          'Multi-token instant search across Asset Codes, Regimes, Certificates, and Contractors',
+          'Full keyboard navigation (↑ / ↓ / Enter / Esc) from any workspace screen',
+          'Quick-launch actions for New Asset, Log Callout, 24/7 Emergency, and Light/Dark mode',
+        ],
+      },
+    ],
+    features: [
+      {
+        title: 'Interactive Estate Building Health Grid',
+        description:
+          'Every building renders a live compliance ring alongside active asset counts, multi-frequency regimes, open reactive jobs, and certificate warnings.',
+      },
+      {
+        title: 'Today’s Work Hub & Focus Triage',
+        description:
+          'Switch between Work Queue and Charts & Insights without leaving Home. Filter breakdowns, personal jobs, and due PPMs from one strip.',
+      },
+      {
+        title: 'Live PPM SLA Target Tracker',
+        description:
+          'Set your campus SLA benchmark (90%–100%) and see exactly how many overdue tasks remain to hit board compliance targets.',
+      },
+      {
+        title: 'Global ⌘K Command Palette',
+        description:
+          'Jump from anywhere in the CAFM to a boiler passport, expiring CP15 certificate, or emergency contractor in two keystrokes.',
+      },
+      {
+        title: 'Certificate Vault Expiry Strip',
+        description:
+          'Automatic amber and rose banners highlight expired statutory certificates and upcoming 30-day renewals before audits arrive.',
+      },
+      {
+        title: 'One-Click 24/7 Emergency Escalation',
+        description:
+          'Immediate access to out-of-hours specialist contractor phone numbers filtered by trade directly from the top command band.',
+      },
+    ],
+    workflow: [
+      {
+        step: '01',
+        title: 'Scan Building Health Rings',
+        detail: 'Spot which building has overdue PPMs, open breakdowns, or expiring certificates in under 5 seconds.',
+      },
+      {
+        step: '02',
+        title: 'Click a Site or Hit ⌘K',
+        detail: 'Scope Today’s Work Hub to a specific building or press ⌘K to jump straight to an asset code.',
+      },
+      {
+        step: '03',
+        title: 'Sign Off or Dispatch In-Place',
+        detail: 'Complete due PPMs, open slide-over passports, or dispatch contractors without losing dashboard context.',
+      },
+    ],
+    complianceNote:
+      'Designed for UK Estates Directors who need daily statutory visibility across multi-building campuses without waiting for weekly spreadsheet rollups.',
+  },
+  {
+    slug: 'asset-register',
+    number: '02',
+    shortLabel: 'Asset Register & Passports',
+    navDescription: 'Sub-millisecond filtering, system icons, density toggle & QR passports',
+    demoView: 'table',
+    eyebrow: 'Module 02 · Multi-Building Plant Register',
+    headline: 'Every plant asset, SFG20 code, and QR passport—filtered in under a millisecond.',
+    subheadline:
+      'Replace fragile spreadsheets with a scannable, high-density plant register featuring UK building-services icons, left-edge status strips, bulk tools, and universal slide-over passports.',
+    audiences: ['Compliance Managers', 'Estates Administrators', 'Maintenance Engineers'],
+    screenshots: [
+      {
+        src: '/screenshots/asset-register.png',
+        alt: 'Estates CAFM Asset Register showing BSRIA Risk Triage pills, Comfortable/Compact row density toggle, UK system category icons, and status accent rows',
+        caption: 'Polished Asset Register with BSRIA Risk Triage, Comfortable/Compact density toggle, and building-system icons.',
+        urlLabel: 'estatescafm.com/app/assets',
+        device: 'desktop',
+        highlights: [
+          'Instant BSRIA Risk Triage pills and 1-click "Sort: Critical First" prioritisation',
+          'UK building-services icon avatars (Fire, Water/L8, Heating, HVAC, Electrical, Lifts)',
+          'Subtle 3px left status accent edges flag overdue and due-soon assets without clutter',
+        ],
+      },
+      {
+        src: '/screenshots/asset-passport-regimes.png',
+        alt: 'Slide-over Asset Passport modal open to the PPM Schedule tab displaying Multi-Frequency PPM Regimes',
+        caption: 'Right-hand slide-over Asset Passport keeps the register visible while inspecting specs, documents, regimes, and logs.',
+        urlLabel: 'estatescafm.com/app/assets — Slide-Over Passport',
+        device: 'desktop',
+        highlights: [
+          'Consistent slide-over drawer across Assets, Contractors, PPMs, and Callouts',
+          'Built-in printable QR sticker generator and 1-click Asset Passport Compliance PDF',
+          'Full maintenance history combining PPM sign-offs, contractor callouts, and reactive repairs',
+        ],
+      },
+    ],
+    features: [
+      {
+        title: '6-Facet Instant Filtering',
+        description:
+          'Combine Building, System, SFG20 Tier, BSRIA Risk, Contractor, and Due Status filters with zero page reloads.',
+      },
+      {
+        title: 'Comfortable & Compact Density',
+        description:
+          'Switch between generous reading rows and high-density scanning rows—saved automatically per user.',
+      },
+      {
+        title: 'Slide-Over Asset Passports',
+        description:
+          'Inspect specs, SFG20 scope, certificates, multi-frequency regimes, and full audit history without losing your table position.',
+      },
+      {
+        title: 'Cohesive Bulk Action Toolbar',
+        description:
+          'Select multiple assets to Mark PPM Done, print batch A4 QR sticker sheets, align SFG20 intervals, clone, or batch-edit in seconds.',
+      },
+      {
+        title: 'Smart Excel & CSV Ingestion',
+        description:
+          'Import existing estate asset registers via Excel/CSV with automatic SFG20 code mapping and duplicate protection.',
+      },
+      {
+        title: 'Printable QR Asset Stickers',
+        description:
+          'Generate branded QR stickers that open the exact asset passport or fault-reporting form on any smartphone.',
+      },
+    ],
+    workflow: [
+      {
+        step: '01',
+        title: 'Filter or Triage by Risk',
+        detail: 'Use BSRIA quick pills or search by asset code, room, or contractor to isolate target equipment.',
+      },
+      {
+        step: '02',
+        title: 'Inspect in the Slide-Over Passport',
+        detail: 'Review statutory certificates, overlapping PPM regimes, and past breakdown logs side by side.',
+      },
+      {
+        step: '03',
+        title: 'Act Individually or in Bulk',
+        detail: 'Sign off PPMs, log a callout, export a Compliance PDF Passport, or print QR labels straight from the row.',
+      },
+    ],
+    complianceNote:
+      'Every asset record tracks SFG20 statutory/mandatory tiers, BSRIA criticality scores, permit-to-work requirements, and immutable update timestamps.',
+  },
+  {
+    slug: 'ppm-schedule',
+    number: '03',
+    shortLabel: 'Multi-Frequency PPM & SFG20',
+    navDescription: 'Overlapping regimes per asset, 14 UK SFG20 checklists & 12-month views',
+    badge: 'Phase 2',
+    demoView: 'ppm-schedule',
+    eyebrow: 'Module 03 · Multi-Frequency PPMs & SFG20 Checklists',
+    headline: 'Run Weekly, Monthly, 6-Monthly, and Annual regimes on the same asset—with live SFG20 checklists.',
+    subheadline:
+      'Real plant rarely has just one service interval. Schedule overlapping In-House and Specialist Contractor regimes per asset, capture numeric test readings with live breach alerts, and auto-escalate failures.',
+    audiences: ['Compliance Leads', 'In-House Engineers', 'Contract Managers'],
+    screenshots: [
+      {
+        src: '/screenshots/ppm-schedule.png',
+        alt: 'Rolling 12-Month PPM Schedule showing stacked compliance workload bar chart and servicing groups with Multi-Frequency Regime badges',
+        caption: 'Rolling 12-Month PPM Schedule routing In-House and Specialist Contractor regimes into dedicated servicing groups.',
+        urlLabel: 'estatescafm.com/app/ppm-schedule',
+        device: 'desktop',
+        highlights: [
+          'Concurrent regimes on the same asset route independently (e.g. Weekly In-House vs 6M BAFE Contractor)',
+          'Switch seamlessly between Contractor Board, Monthly Calendar Grid, and 12-Month Matrix',
+          'Stacked 12-month workload chart breaks down Overdue, Statutory, Mandatory, and Discretionary visits',
+        ],
+      },
+      {
+        src: '/screenshots/ppm-checklist-modal.png',
+        alt: 'Mark PPM Done slide-over modal displaying interactive SFG20 Combustion Monthly Commercial Boiler Plant Check with numeric pressure reading and certificate attachment',
+        caption: 'Interactive SFG20 Checklist execution inside Mark PPM Done with live min/max threshold validation and certificate upload.',
+        urlLabel: 'estatescafm.com/app/ppm-schedule — SFG20 Checklist Sign-Off',
+        device: 'desktop',
+        highlights: [
+          '14 built-in UK statutory/mandatory templates (L8 Temps, TMV3, BS 5839, EmLt, CP15, AHU, F-Gas, LOLER, EICR)',
+          'Numeric threshold checks flag breaches in real time (e.g., DHW < 50°C or LTHW outside 1.0–2.5 bar)',
+          'Statutory step failures auto-flag Remedial Action Required and pre-fill Defect Escalation',
+        ],
+      },
+      {
+        src: '/screenshots/asset-passport-regimes.png',
+        alt: 'Asset Passport PPM Schedule tab showing Multi-Frequency PPM Regimes panel with 1-click starter regime setup',
+        caption: 'Configure overlapping regimes per asset with 1-click "Create Default UK Regimes" starter presets.',
+        urlLabel: 'estatescafm.com/app/assets — Multi-Frequency Regimes',
+        device: 'desktop',
+        highlights: [
+          'Independent frequency, assignee, next due date, checklist template, and certificate requirement per regime',
+          'Completing a Weekly check rolls only the Weekly date forward without falsely closing the 6-Monthly service',
+          'Full checklist pass/fail readings are saved to the maintenance log and Asset Passport PDF export',
+        ],
+      },
+    ],
+    features: [
+      {
+        title: 'Overlapping Multi-Frequency Regimes',
+        description:
+          'Attach Weekly In-House checks, Monthly checks, 6-Monthly statutory visits, and Annual certifications to a single asset.',
+      },
+      {
+        title: '14 Built-In UK SFG20 Templates',
+        description:
+          'Ready-to-run statutory checklists for L8 Legionella, BS 5839 Fire, BS 5266 Emergency Lighting, Gas CP15, AHU, F-Gas, LOLER, and EICR.',
+      },
+      {
+        title: 'Live Numeric Threshold Validation',
+        description:
+          'Enter temperatures, pressures, or durations and get immediate green/red validation against UK statutory bounds.',
+      },
+      {
+        title: 'Automatic Remedial Escalation',
+        description:
+          'Any failed statutory step flags Remedial Action Required and launches a pre-filled reactive/contractor job containing the exact failed readings.',
+      },
+      {
+        title: '3 Switchable Planning Views',
+        description:
+          'Move effortlessly between the Contractor Servicing Board, Monthly Calendar Grid, and 12-Month Matrix view.',
+      },
+      {
+        title: 'Mandatory Certificate Gate',
+        description:
+          'Regimes flagged "Requires Certificate" prompt or enforce attaching the statutory PDF (CP15, LOLER, BAFE, EICR) at sign-off.',
+      },
+    ],
+    workflow: [
+      {
+        step: '01',
+        title: 'Apply Default UK Regimes in 1 Click',
+        detail: 'Open any Boiler, Fire Panel, Calorifier, or Lift passport and add recommended overlapping SFG20 regimes.',
+      },
+      {
+        step: '02',
+        title: 'Execute Checklists & Readings',
+        detail: 'Engineers record Pass/Fail checks and numeric readings while attaching the statutory PDF certificate.',
+      },
+      {
+        step: '03',
+        title: 'Auto-Roll Forward & Audit Trail',
+        detail: 'Only the completed regime advances its Next Due Date while structured results save directly into the PDF audit log.',
+      },
+    ],
+    complianceNote:
+      'Built directly around UK statutory guidance: HSE ACOP L8 / HSG274, BS 5839-1, BS 5266-1, Gas Safety (CP15), LOLER 1998, F-Gas, and BS 7671 EICR.',
+  },
+  {
+    slug: 'certificate-vault',
+    number: '04',
+    shortLabel: 'Certificate & Document Vault',
+    navDescription: 'Central Firebase Storage vault with RAG expiry tracking & asset linking',
+    badge: 'Phase 1',
+    demoView: 'document-vault',
+    eyebrow: 'Module 04 · Statutory Evidence & Document Vault',
+    headline: 'Every CP15, LOLER, L8, BAFE, EICR, insurance policy, and RAMS—audit-ready in seconds.',
+    subheadline:
+      'Store compliance PDFs and site photos directly in isolated multi-tenant Firebase Storage, linked automatically to assets, contractors, and reactive jobs with automated RAG expiry tracking.',
+    audiences: ['Compliance Officers', 'Health & Safety Leads', 'External Auditors'],
+    screenshots: [
+      {
+        src: '/screenshots/certificate-vault.png',
+        alt: 'Compliance Certificate & Document Vault showing Total Vault Documents, Expired Certificates, Expiring within 30 Days, Statutory Certificates KPI cards and searchable table',
+        caption: 'Central Compliance Certificate & Document Vault with instant Expired, ≤30-Day Renewal, and Valid status triage.',
+        urlLabel: 'estatescafm.com/app/document-vault',
+        device: 'desktop',
+        highlights: [
+          'Instant KPI cards isolate Expired Certificates and renewals due within 30 days',
+          'Filter by Category (Statutory Cert, Insurance, RAMS, O&M Manual, Photo), Expiry State, or Building',
+          'Every certificate links straight to its parent Plant Asset or Approved Contractor',
+        ],
+      },
+      {
+        src: '/screenshots/ppm-checklist-modal.png',
+        alt: 'Uploading a statutory compliance certificate directly inside the Mark PPM Done sign-off flow',
+        caption: 'Attach statutory certificates right inside Mark PPM Done, Asset Passports, Contractor Profiles, or Mobile Job sign-off.',
+        urlLabel: 'estatescafm.com/app/ppm-schedule — Inline Cert Upload',
+        device: 'desktop',
+        highlights: [
+          'Upload PDFs up to 15 MB or site photos up to 5 MB with certificate number, outcome, and expiry date',
+          'Strict tenant-scoped Firebase Storage rules guarantee zero cross-company file access',
+          'One-click CSV Compliance Index export for insurance and governing-body audits',
+        ],
+      },
+    ],
+    features: [
+      {
+        title: 'UK Statutory Certificate Taxonomy',
+        description:
+          'Pre-configured types for Gas Safe CP15/CP17, Fixed Wire EICR, LOLER 6M/12M, L8 Legionella, BS 5839 Fire, BS 5266 EmLt, F-Gas, TMV3, Insurance, and RAMS.',
+      },
+      {
+        title: 'Automated RAG Expiry Tracking',
+        description:
+          'Every dated certificate calculates live Valid, Expiring ≤30d, Expiring 31–60d, and Expired states surfaced on Home and Vault views.',
+      },
+      {
+        title: 'Contextual Upload Everywhere',
+        description:
+          'Upload evidence inside PPM sign-off, Asset Passports, Contractor Passports, Reactive Jobs, or directly in the central Vault.',
+      },
+      {
+        title: 'Pass / Advisory / Fail Outcomes',
+        description:
+          'Track inspection outcomes (e.g., LOLER Category B advisories or EICR C2 remedials) right alongside the certificate record.',
+      },
+      {
+        title: 'Contractor Insurance & RAMS Governance',
+        description:
+          'Monitor £10M Public/Employers Liability expiry and annual SafeContractor RAMS packs per supplier.',
+      },
+      {
+        title: 'Audit-Ready CSV Register Export',
+        description:
+          'Export a full structured certificate register index for trustees, insurers, or HSE inspections in one click.',
+      },
+    ],
+    workflow: [
+      {
+        step: '01',
+        title: 'Upload at Sign-Off or in Vault',
+        detail: 'Attach the engineer’s PDF certificate with reference number, outcome, and renewal expiry date.',
+      },
+      {
+        step: '02',
+        title: 'Track Renewals Automatically',
+        detail: 'Home Overview and Vault KPIs highlight expiring certificates 30 days ahead so nothing lapses silently.',
+      },
+      {
+        step: '03',
+        title: 'Produce Proof Instantly',
+        detail: 'Open any Asset Passport or filter the Vault by building to download or present statutory proof in seconds.',
+      },
+    ],
+    complianceNote:
+      'All binary files are stored under tenant-isolated Firebase Storage paths (`tenants/{companyId}/...`) guarded by role-based Firestore & Storage security rules.',
+  },
+  {
+    slug: 'reactive-qr',
+    number: '05',
+    shortLabel: 'Reactive Breakdowns & QR Mobile',
+    navDescription: 'Zero-login QR fault reporting, 3-stage dispatch board & 6-digit PIN mobile PWA',
+    demoView: 'reactive',
+    eyebrow: 'Module 05 · Reactive Dispatch & Field Mobile',
+    headline: 'From occupant QR scan to engineer stopwatch sign-off—without a single phone tag.',
+    subheadline:
+      'Put branded QR fault posters across every building so staff and residents report issues in seconds, while in-house engineers claim jobs on an installable mobile PWA using a fast 6-digit PIN.',
+    audiences: ['Helpdesk Coordinators', 'In-House Engineers', 'Building Occupants'],
+    screenshots: [
+      {
+        src: '/screenshots/reactive-dispatch.png',
+        alt: 'Reactive Breakdowns & QR Portal Studio showing Reported, Ongoing, and Completed dispatch board columns',
+        caption: 'Live 3-stage Reported → Ongoing → Completed Reactive Dispatch Board with SLA timers and engineer assignment.',
+        urlLabel: 'estatescafm.com/app/reactive',
+        device: 'desktop',
+        highlights: [
+          'Instant visual Kanban columns (Reported, Ongoing, Completed) plus filterable table mode',
+          'Manager assignment to any in-house engineer or 1-tap engineer self-claim',
+          'Built-in QR Portal Studio generates branded company & room fault-reporting posters',
+        ],
+      },
+      {
+        src: '/screenshots/engineer-mobile.png',
+        alt: 'Mobile 390x844 view of the Estates CAFM Engineer Breakdown Console PWA',
+        caption: 'Installable Engineer Mobile PWA designed for plant rooms—fast 6-digit PIN access, live stopwatch, pause reasons, and photo evidence.',
+        urlLabel: 'estatescafm.com/mobile',
+        device: 'mobile',
+        highlights: [
+          'Zero-friction 6-digit PIN sign-in designed for phone screens in basements and risers',
+          'Live work stopwatch tracks labour time with Pause for Parts / Access hold states',
+          'Upload site photos and close jobs straight into the Asset Passport audit trail',
+        ],
+      },
+    ],
+    features: [
+      {
+        title: 'Zero-Login Branded QR Fault Portal',
+        description:
+          'Occupants scan a room or equipment QR poster, pick breakdown type and urgency, and submit with a photo in 20 seconds.',
+      },
+      {
+        title: '3-Stage Live Dispatch Board',
+        description:
+          'Track every breakdown from Reported → Ongoing → Completed with real-time SLA overdue indicators.',
+      },
+      {
+        title: 'Installable Engineer Mobile PWA',
+        description:
+          'Works like a native phone app with offline resilience, 6-digit PIN login, and thumb-friendly job actions.',
+      },
+      {
+        title: 'Live Work Timer & Pause Reasons',
+        description:
+          'Engineers start, pause (awaiting parts / contractor / access), and complete jobs with accurate labour logs.',
+      },
+      {
+        title: 'One-Click Escalation to External Contractor',
+        description:
+          'If an in-house fault requires a specialist, escalate straight into a linked Contractor Callout carrying full job notes.',
+      },
+      {
+        title: 'Automatic Asset History Linking',
+        description:
+          'Every closed breakdown writes directly to the linked plant asset’s chronological Maintenance Audit Trail.',
+      },
+    ],
+    workflow: [
+      {
+        step: '01',
+        title: 'Occupant Scans QR Poster',
+        detail: 'Fault arrives on the Dispatch Board pre-tagged with building, location, asset code, and urgency.',
+      },
+      {
+        step: '02',
+        title: 'Engineer Claims on Mobile',
+        detail: 'Technician signs in via 6-digit PIN, starts the live work timer, and logs updates or pause reasons.',
+      },
+      {
+        step: '03',
+        title: 'Close with Photo & Notes',
+        detail: 'Completion notes and photos sync instantly to the Asset Passport and management audit trail.',
+      },
+    ],
+    complianceNote:
+      'Supports full separation of public occupant submission routes from private tenant operational data via scoped Firestore rules.',
+  },
+  {
+    slug: 'contractors-callouts',
+    number: '06',
+    shortLabel: 'Contractors & 24/7 Callouts',
+    navDescription: 'Approved supplier directory, linked asset portfolios & emergency escalation',
+    demoView: 'contractors',
+    eyebrow: 'Module 06 · Supply Chain & Out-of-Hours Dispatch',
+    headline: 'Every approved specialist contractor, SLA tier, and 24/7 emergency line—linked to your plant.',
+    subheadline:
+      'Stop hunting through Outlook threads when a boiler locks out at 10pm. Keep trades, SLAs, insurance expiry dates, linked plant portfolios, and contractor callout tickets in one directory.',
+    audiences: ['Estates Managers', 'Duty Engineers', 'Procurement & Admin'],
+    screenshots: [
+      {
+        src: '/screenshots/contractors-directory.png',
+        alt: 'Contractors & Suppliers Directory showing trade filters, active suppliers, linked asset counts, and 24/7 emergency numbers',
+        caption: 'Contractors Directory linking specialist suppliers directly to their maintained plant portfolio and 24/7 emergency numbers.',
+        urlLabel: 'estatescafm.com/app/contractors',
+        device: 'desktop',
+        highlights: [
+          'Live linked-asset counts show every piece of plant each specialist maintains',
+          'Dedicated 24/7 Emergency Escalation Directory filtered by trade for duty staff',
+          'Contractor Passports house insurance certificates, RAMS packs, and bulk PPM sign-off',
+        ],
+      },
+      {
+        src: '/screenshots/audit-trail.png',
+        alt: 'Maintenance and Callout Audit Trail showing contractor callout history and repeat-fault rankings',
+        caption: 'Every contractor callout feeds directly into the asset history and Maintenance Audit Trail.',
+        urlLabel: 'estatescafm.com/app/audit-trail',
+        device: 'desktop',
+        highlights: [
+          'Log Emergency, Urgent, and Routine callouts tied to exact buildings, assets, and job references',
+          'Track attendance timestamps, parts on order, and shift handover updates cleanly',
+          'Spot contractors with repeat callbacks on the same asset before contract renewal',
+        ],
+      },
+    ],
+    features: [
+      {
+        title: 'Approved Contractor Passports',
+        description:
+          'Slide-over supplier profiles showing primary contacts, 24/7 out-of-hours numbers, SLA levels, and contract renewal dates.',
+      },
+      {
+        title: 'Live Asset Portfolio Linking',
+        description:
+          'See every plant item assigned to a contractor and bulk-complete their monthly PPM visit straight from their profile.',
+      },
+      {
+        title: '24/7 Emergency Directory',
+        description:
+          'One-click trade-filtered directory with direct tel: links so duty engineers reach the right out-of-hours desk immediately.',
+      },
+      {
+        title: 'Insurance & RAMS Vault Integration',
+        description:
+          'Attach Public/Employers Liability policies and SafeContractor RAMS packs directly inside each Contractor Passport.',
+      },
+      {
+        title: 'End-to-End Callout Tracking',
+        description:
+          'Track callout status from dispatch through engineer attendance, temporary mitigation, parts-on-order, and resolution.',
+      },
+      {
+        title: 'Pre-Filled Contractor Brief Emails',
+        description:
+          'Generate structured monthly PPM work briefs or escalation emails for any servicing contractor in one click.',
+      },
+    ],
+    workflow: [
+      {
+        step: '01',
+        title: 'Find Approved Trade in Seconds',
+        detail: 'Filter by HVAC, Fire, Lifts, Water Hygiene, or Electrical—or open the 24/7 Emergency Directory.',
+      },
+      {
+        step: '02',
+        title: 'Log Linked Callout Ticket',
+        detail: 'Tie the callout to the exact plant asset so the full history appears on both Asset and Contractor Passports.',
+      },
+      {
+        step: '03',
+        title: 'Track Attendance & Close Out',
+        detail: 'Record attendance time, remedial notes, and upload the service worksheet PDF on completion.',
+      },
+    ],
+    complianceNote:
+      'Tracks supplier insurance expiries and approved RAMS validity alongside service delivery history for complete contractor governance.',
+  },
+  {
+    slug: 'audit-trail',
+    number: '07',
+    shortLabel: 'Maintenance Audit Trail',
+    navDescription: 'Problem Asset Radar ranking repeat breakdowns across PPMs, callouts & reactives',
+    demoView: 'audit-trail',
+    eyebrow: 'Module 07 · Repeat-Fault Intelligence & Audit Trail',
+    headline: 'Spot failing plant early with automated Problem Asset Radar and immutable timelines.',
+    subheadline:
+      'Combine every completed PPM, specialist contractor callout, and in-house reactive breakdown into a single ranked intelligence view so capital replacement decisions are backed by hard data.',
+    audiences: ['Estates Directors', 'Asset Managers', 'Capital Planning Teams'],
+    screenshots: [
+      {
+        src: '/screenshots/audit-trail.png',
+        alt: 'Maintenance & Callout Audit Trail showing Problem Asset Radar, fault analytics charts, and asset audit scores',
+        caption: 'Maintenance & Callout Audit Trail automatically ranking repeat-fault assets across all workstreams.',
+        urlLabel: 'estatescafm.com/app/audit-trail',
+        device: 'desktop',
+        highlights: [
+          '0–100 Problem Asset Risk Score flags chronic breakdown equipment automatically',
+          'Unified timeline merges PPM logs, contractor callouts, and in-house reactive repairs',
+          'Flag assets as Watchlist, Under Review, or Replace Planned for CapEx board packs',
+        ],
+      },
+      {
+        src: '/screenshots/home-overview.png',
+        alt: 'Home Overview showing live building health and quick jump to Maintenance Audit Trail',
+        caption: 'Direct drill-down from Home Overview and Asset Register straight into any asset’s chronological timeline.',
+        urlLabel: 'estatescafm.com/app/home',
+        device: 'desktop',
+        highlights: [
+          'Export full Maintenance Audit Trail PDFs for insurance and committee reviews',
+          'Zero manual cross-referencing between contractor spreadsheets and helpdesk logs',
+          'Filter by building, asset system, audit review status, or repeat-fault threshold',
+        ],
+      },
+    ],
+    features: [
+      {
+        title: 'Automated Problem Asset Radar',
+        description:
+          'Ranks every asset by breakdown frequency, emergency callouts, overdue PPM exposure, and repeat faults.',
+      },
+      {
+        title: 'Unified Chronological Timeline',
+        description:
+          'View every PPM checklist sign-off, contractor callout, and in-house repair for an asset in one linear audit log.',
+      },
+      {
+        title: 'CapEx Review Workflow States',
+        description:
+          'Tag high-fault plant as Watchlist, Under Review, Replace Planned, or Resolved with timestamped manager notes.',
+      },
+      {
+        title: 'Monthly Callout Volume Charts',
+        description:
+          'Visualise seasonal breakdown spikes across heating, cooling, lifts, and water systems.',
+      },
+      {
+        title: 'Slide-Over Timeline Inspection',
+        description:
+          'Inspect any ranked asset’s complete evidence history in a slide-over drawer without losing your filtered radar.',
+      },
+      {
+        title: 'Committee-Ready PDF Audit Export',
+        description:
+          'Generate formatted Audit Trail PDF packs showing repeat-fault evidence to justify lifecycle replacement budgets.',
+      },
+    ],
+    workflow: [
+      {
+        step: '01',
+        title: 'Review Top Problem Assets',
+        detail: 'Open Audit Trail to see which boilers, lifts, or pumps are generating repeat callouts this quarter.',
+      },
+      {
+        step: '02',
+        title: 'Inspect Unified Evidence',
+        detail: 'Click any asset to inspect every PPM reading, callout report, and repair duration in chronological order.',
+      },
+      {
+        step: '03',
+        title: 'Mark for Review & Export PDF',
+        detail: 'Tag the asset as Replace Planned and export an evidence-backed PDF pack for the estates committee.',
+      },
+    ],
+    complianceNote:
+      'Maintains a complete immutable audit trail linking statutory inspections, checklist readings, certificates, and remedial repairs.',
+  },
+  {
+    slug: 'risk-compliance',
+    number: '08',
+    shortLabel: 'Risk & BSRIA Intelligence',
+    navDescription: 'Clickable BSRIA Risk × Building heatmaps, statutory KPIs & board PDF packs',
+    demoView: 'risk-intelligence',
+    eyebrow: 'Module 08 · Statutory Exposure & BSRIA Matrix',
+    headline: 'Board-ready BSRIA Risk heatmaps and statutory compliance intelligence—clickable down to every asset.',
+    subheadline:
+      'Visualise statutory exposure, overdue clusters, and quarterly completion trends across every building. Click any heatmap cell to drill straight into the exact matching plant records.',
+    audiences: ['Estates Directors', 'Governing Bodies', 'Insurers & Auditors'],
+    screenshots: [
+      {
+        src: '/screenshots/risk-compliance.png',
+        alt: 'Risk & Compliance BSRIA Risk and Building Compliance Distribution Grid heatmap',
+        caption: 'Clickable BSRIA Risk × Building heatmap exposing Critical and High risk plant clusters across every site.',
+        urlLabel: 'estatescafm.com/app/risk-intelligence',
+        device: 'desktop',
+        highlights: [
+          'Click any Building × BSRIA Risk cell to filter the Asset Register to those exact assets',
+          'Instant visibility of Critical, High, Medium, and Low criticality distribution per building',
+          'Track quarterly completion trends and statutory compliance rate for board packs',
+        ],
+      },
+      {
+        src: '/screenshots/certificate-vault.png',
+        alt: 'Compliance Certificate & Document Vault paired with Risk Intelligence for full audit readiness',
+        caption: 'Paired directly with the Certificate Vault so every statutory KPI is backed by downloadable proof.',
+        urlLabel: 'estatescafm.com/app/document-vault',
+        device: 'desktop',
+        highlights: [
+          'Statutory SFG20 asset compliance tracked separately from Mandatory and Discretionary plant',
+          'One-click Board Compliance PDF and Overdue Action Pack exports',
+          'Multi-tenant Row-Level Security (RLS) audit panel verifies strict data isolation',
+        ],
+      },
+    ],
+    features: [
+      {
+        title: 'Clickable BSRIA Risk × Building Heatmap',
+        description:
+          'Spot where Critical and High risk assets are concentrated and jump straight into filtered register rows with one click.',
+      },
+      {
+        title: 'Statutory vs Mandatory Breakdown',
+        description:
+          'Separate legally required SFG20 Statutory obligations from Mandatory and Discretionary maintenance.',
+      },
+      {
+        title: 'Quarterly Completion Trend Analytics',
+        description:
+          'Compare current-quarter compliance performance against the previous four quarters to prove continuous improvement.',
+      },
+      {
+        title: 'One-Click Board Compliance Packs',
+        description:
+          'Export formatted PDF, Excel, and CSV statutory compliance packs ready for trustees, governors, and insurers.',
+      },
+      {
+        title: 'Cloud Snapshots & Recovery',
+        description:
+          'Daily automated snapshots and section-level cloud backups ensure operational data is always recoverable.',
+      },
+      {
+        title: 'Built-In RLS Security Audit Panel',
+        description:
+          'Super admins can run live automated Row-Level Security probes verifying strict tenant data isolation.',
+      },
+    ],
+    workflow: [
+      {
+        step: '01',
+        title: 'Inspect the Risk Heatmap',
+        detail: 'Identify Critical/High risk plant clusters across your estate buildings at a glance.',
+      },
+      {
+        step: '02',
+        title: 'Drill Down in One Click',
+        detail: 'Click any heatmap cell or KPI card to jump straight to the underlying assets and overdue tasks.',
+      },
+      {
+        step: '03',
+        title: 'Export Board-Ready Evidence',
+        detail: 'Download Compliance PDFs and Certificate Vault indexes for committee packs in seconds.',
+      },
+    ],
+    complianceNote:
+      'Aligned to BSRIA BG 29/BG 50 criticality scoring and SFG20 statutory maintenance governance standards across UK public and private estates.',
+  },
+];
+
+export function getMarketingModuleBySlug(
+  slug: string
+): MarketingModulePageData | undefined {
+  return MARKETING_MODULE_PAGES.find((m) => m.slug === slug);
+}
+
+export function routeToHash(route: MarketingRoute): string {
+  switch (route.kind) {
+    case 'home':
+      return '#/';
+    case 'live-speed':
+      return '#/live-speed';
+    case 'modules-hub':
+      return '#/modules';
+    case 'module-detail':
+      return `#/modules/${route.slug}`;
+    case 'field-proof':
+      return '#/field-proof';
+    case 'compliance':
+      return '#/compliance';
+  }
+}
+
+/**
+ * Parses either hash routes (`#/live-speed`, `#/modules/ppm-schedule`) or clean path routes
+ * (`/live-speed`, `/modules/ppm-schedule`) into a typed MarketingRoute.
+ */
+export function parseMarketingRoute(hash: string, pathname = '/'): MarketingRoute {
+  const cleanHash = (hash || '').trim();
+  let normalized = '';
+
+  if (cleanHash.startsWith('#/')) {
+    normalized = cleanHash.slice(1).toLowerCase();
+  } else if (cleanHash === '#live-speed' || cleanHash === '#modules' || cleanHash === '#field-proof' || cleanHash === '#compliance') {
+    normalized = `/${cleanHash.slice(1).toLowerCase()}`;
+  } else if (pathname && pathname !== '/' && !pathname.startsWith('/portal') && !pathname.startsWith('/mobile')) {
+    normalized = pathname.toLowerCase();
+  }
+
+  normalized = normalized.replace(/\/+$/, '');
+
+  if (normalized === '/live-speed') return { kind: 'live-speed' };
+  if (normalized === '/modules') return { kind: 'modules-hub' };
+  if (normalized === '/field-proof') return { kind: 'field-proof' };
+  if (normalized === '/compliance') return { kind: 'compliance' };
+
+  if (normalized.startsWith('/modules/')) {
+    const slug = normalized.slice('/modules/'.length);
+    const matched = getMarketingModuleBySlug(slug);
+    if (matched) {
+      return { kind: 'module-detail', slug: matched.slug };
+    }
+    return { kind: 'modules-hub' };
+  }
+
+  return { kind: 'home' };
+}
+
+export function getActiveTopSection(route: MarketingRoute): MarketingTopSectionId {
+  switch (route.kind) {
+    case 'home':
+      return 'home';
+    case 'live-speed':
+      return 'live-speed';
+    case 'modules-hub':
+    case 'module-detail':
+      return 'modules';
+    case 'field-proof':
+      return 'field-proof';
+    case 'compliance':
+      return 'compliance';
+  }
+}

@@ -1,14 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
-  Building2,
   CheckCircle2,
+  ChevronDown,
   Compass,
+  Lock,
   Menu,
   Moon,
   Play,
   QrCode,
   ShieldCheck,
+  Sparkles,
   Sun,
   X,
 } from 'lucide-react';
@@ -19,8 +21,17 @@ import {
   type DemoPreviewCounts,
   type GoodenoughDemoBundle,
 } from '../../data/liveDemoData';
+import plantroomImg from '../../assets/images/engineer_tablet_plantroom_1797022829850.jpg';
+import campusImg from '../../assets/images/estate_campus_architecture_1797022832859.jpg';
 import { LiveSpeedSandbox } from './LiveSpeedSandbox';
-import { ModulesShowcase } from './ModulesShowcase';
+import { MarketingFeaturePage } from './MarketingFeaturePage';
+import {
+  MARKETING_MODULE_PAGES,
+  getActiveTopSection,
+  parseMarketingRoute,
+  routeToHash,
+  type MarketingRoute,
+} from './marketingRoutes';
 
 export type LandingDemoTargetView =
   | 'home'
@@ -31,6 +42,7 @@ export type LandingDemoTargetView =
   | 'reactive'
   | 'callouts'
   | 'audit-trail'
+  | 'document-vault'
   | 'my-jobs'
   | 'data-hub'
   | 'customize-nav'
@@ -47,9 +59,40 @@ interface EstatesLandingPageProps {
   demoPreviewCounts?: DemoPreviewCounts;
 }
 
-const HERO_IMAGE_SRC = '/src/assets/images/hero_estates_facility_1797022830609.jpg';
-const PLANTROOM_IMAGE_SRC = '/src/assets/images/engineer_tablet_plantroom_1797022829850.jpg';
-const CAMPUS_IMAGE_SRC = '/src/assets/images/estate_campus_architecture_1797022832859.jpg';
+const HERO_PREVIEW_TABS = [
+  {
+    id: 'home',
+    label: 'Building Health',
+    src: '/screenshots/home-overview.png',
+    url: 'estatescafm.com/app/home',
+    caption: 'Live building compliance rings, SLA bar & daily work hub',
+    route: { kind: 'module-detail', slug: 'home-overview' } as MarketingRoute,
+  },
+  {
+    id: 'ppm',
+    label: 'SFG20 Checklists',
+    src: '/screenshots/ppm-checklist-modal.png',
+    url: 'estatescafm.com/app/ppm-schedule',
+    caption: 'Multi-frequency regimes & 14 built-in UK SFG20 checklists',
+    route: { kind: 'module-detail', slug: 'ppm-schedule' } as MarketingRoute,
+  },
+  {
+    id: 'vault',
+    label: 'Certificate Vault',
+    src: '/screenshots/certificate-vault.png',
+    url: 'estatescafm.com/app/document-vault',
+    caption: 'Centralised CP15, LOLER, L8, BS 5839 & EICR expiry tracking',
+    route: { kind: 'module-detail', slug: 'certificate-vault' } as MarketingRoute,
+  },
+  {
+    id: 'cmd',
+    label: '⌘K Quick Jump',
+    src: '/screenshots/command-palette.png',
+    url: 'estatescafm.com/app — ⌘K',
+    caption: 'Jump to any asset, regime, cert, or contractor in milliseconds',
+    route: { kind: 'live-speed' } as MarketingRoute,
+  },
+] as const;
 
 export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
   onLaunchGuidedTour,
@@ -61,10 +104,14 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
   demoBundle: externalDemoBundle,
   demoPreviewCounts: externalDemoPreviewCounts,
 }) => {
+  const [activeRoute, setActiveRoute] = useState<MarketingRoute>(() => {
+    if (typeof window === 'undefined') return { kind: 'home' };
+    return parseMarketingRoute(window.location.hash, window.location.pathname);
+  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [heroImgFailed, setHeroImgFailed] = useState(false);
-  const [plantImgFailed, setPlantImgFailed] = useState(false);
-  const [campusImgFailed, setCampusImgFailed] = useState(false);
+  const [modulesDropdownOpen, setModulesDropdownOpen] = useState(false);
+  const [activeHeroPreviewId, setActiveHeroPreviewId] = useState<string>('home');
+  const modulesDropdownRef = useRef<HTMLDivElement | null>(null);
 
   const demoBundle = useMemo(
     () => externalDemoBundle ?? buildGoodenoughDemoBundle(),
@@ -76,32 +123,99 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
     [externalDemoPreviewCounts, demoBundle]
   );
 
+  // Sync browser Back/Forward navigation with marketing pages
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncRouteFromLocation = () => {
+      setActiveRoute(parseMarketingRoute(window.location.hash, window.location.pathname));
+    };
+    window.addEventListener('hashchange', syncRouteFromLocation);
+    window.addEventListener('popstate', syncRouteFromLocation);
+    return () => {
+      window.removeEventListener('hashchange', syncRouteFromLocation);
+      window.removeEventListener('popstate', syncRouteFromLocation);
+    };
+  }, []);
+
+  // Close Modules dropdown on outside click or Escape
+  useEffect(() => {
+    if (!modulesDropdownOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (
+        modulesDropdownRef.current &&
+        !modulesDropdownRef.current.contains(e.target as Node)
+      ) {
+        setModulesDropdownOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModulesDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [modulesDropdownOpen]);
+
+  const navigateToRoute = (nextRoute: MarketingRoute) => {
+    setActiveRoute(nextRoute);
+    setMobileMenuOpen(false);
+    setModulesDropdownOpen(false);
+    if (typeof window !== 'undefined') {
+      const targetHash = routeToHash(nextRoute);
+      if (window.location.hash !== targetHash) {
+        window.history.pushState({}, '', targetHash);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   const handleLaunchTour = (targetView: LandingDemoTargetView = 'home') => {
     setMobileMenuOpen(false);
+    setModulesDropdownOpen(false);
     onLaunchGuidedTour(targetView);
   };
 
   const handleSignIn = () => {
     setMobileMenuOpen(false);
+    setModulesDropdownOpen(false);
     onOpenSignIn();
   };
 
   const handleRequestAccess = () => {
     setMobileMenuOpen(false);
+    setModulesDropdownOpen(false);
     onOpenRequestAccess();
   };
+
+  const activeTopSection = getActiveTopSection(activeRoute);
+  const activeHeroTab =
+    HERO_PREVIEW_TABS.find((t) => t.id === activeHeroPreviewId) || HERO_PREVIEW_TABS[0];
+
+  const navLinkClass = (section: ReturnType<typeof getActiveTopSection>) =>
+    `relative py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+      activeTopSection === section
+        ? 'text-slate-950 dark:text-white font-semibold after:content-[""] after:absolute after:left-0 after:right-0 after:-bottom-1 after:h-[2px] after:rounded-full after:bg-[#EA580C]'
+        : 'text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
+    }`;
 
   return (
     <div
       id="estates-landing-page"
       className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col antialiased"
     >
-      {/* Strict 3-Zone Top Bar Contract */}
+      {/* Clean 3-Zone Top Bar — Every Section Opens Its Own Dedicated Page */}
       <header className="sticky top-0 z-40 bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Single-line Brand Wordmark */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-6">
+          {/* Zone 1: Brand Wordmark */}
           <a
-            href="#top"
+            href="#/"
+            onClick={(e) => {
+              e.preventDefault();
+              navigateToRoute({ kind: 'home' });
+            }}
             className="inline-flex items-center gap-2.5 text-base sm:text-lg font-bold tracking-tight text-slate-950 dark:text-white whitespace-nowrap shrink-0"
           >
             <img
@@ -113,39 +227,136 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
             <span>{BRAND_NAME}</span>
           </a>
 
-          {/* Zone 2: 5 Concise Single-Line Text Navigation Links */}
+          {/* Zone 2: Dedicated Section Pages Navigation */}
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-300"
+            className="hidden md:flex items-center gap-6 lg:gap-7 text-sm font-medium"
           >
             <a
-              href="#live-speed"
-              className="hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+              href={routeToHash({ kind: 'live-speed' })}
+              onClick={(e) => {
+                e.preventDefault();
+                navigateToRoute({ kind: 'live-speed' });
+              }}
+              className={navLinkClass('live-speed')}
             >
               Live Speed
             </a>
+
+            {/* Modules Dropdown + Hub Page Link */}
+            <div className="relative" ref={modulesDropdownRef}>
+              <button
+                type="button"
+                aria-expanded={modulesDropdownOpen}
+                aria-haspopup="menu"
+                onClick={() => setModulesDropdownOpen((prev) => !prev)}
+                className={`inline-flex items-center gap-1 ${navLinkClass('modules')}`}
+              >
+                <span>Modules</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                    modulesDropdownOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {modulesDropdownOpen && (
+                <div
+                  role="menu"
+                  aria-label="Platform module pages"
+                  className="absolute left-1/2 -translate-x-1/2 mt-3 w-[640px] max-w-[92vw] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-3 z-50 animate-fadeIn"
+                >
+                  <div className="px-2.5 pb-2 mb-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                      Dedicated Module Guides &amp; Screenshots
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => navigateToRoute({ kind: 'modules-hub' })}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#EA580C] dark:text-orange-400 hover:underline cursor-pointer"
+                    >
+                      <span>View All 8 Modules</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {MARKETING_MODULE_PAGES.map((mod) => {
+                      const isCurrent =
+                        activeRoute.kind === 'module-detail' && activeRoute.slug === mod.slug;
+                      return (
+                        <a
+                          key={mod.slug}
+                          role="menuitem"
+                          href={routeToHash({ kind: 'module-detail', slug: mod.slug })}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            navigateToRoute({ kind: 'module-detail', slug: mod.slug });
+                          }}
+                          className={`p-2.5 rounded-xl transition-colors flex items-start gap-2.5 ${
+                            isCurrent
+                              ? 'bg-orange-50/80 dark:bg-orange-950/40'
+                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/80'
+                          }`}
+                        >
+                          <span className="text-[11px] font-mono font-bold text-slate-400 dark:text-slate-500 mt-0.5 shrink-0">
+                            {mod.number}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                {mod.shortLabel}
+                              </span>
+                              {mod.badge && (
+                                <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 shrink-0">
+                                  {mod.badge}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5 line-clamp-2">
+                              {mod.navDescription}
+                            </p>
+                          </div>
+                        </a>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <a
-              href="#modules"
-              className="hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Modules
-            </a>
-            <a
-              href="#field-proof"
-              className="hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+              href={routeToHash({ kind: 'field-proof' })}
+              onClick={(e) => {
+                e.preventDefault();
+                navigateToRoute({ kind: 'field-proof' });
+              }}
+              className={navLinkClass('field-proof')}
             >
               Field Proof
             </a>
+
+            <a
+              href={routeToHash({ kind: 'compliance' })}
+              onClick={(e) => {
+                e.preventDefault();
+                navigateToRoute({ kind: 'compliance' });
+              }}
+              className={navLinkClass('compliance')}
+            >
+              Compliance
+            </a>
+
             <button
               type="button"
               onClick={handleSignIn}
-              className="hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Sign In
             </button>
           </nav>
 
-          {/* Zone 3: 1 Primary Action + Mobile Drawer Toggle */}
+          {/* Zone 3: Primary CTA + Mobile Drawer Toggle */}
           <div className="flex items-center gap-3 shrink-0">
             <button
               id="landing-nav-launch-demo-btn"
@@ -170,56 +381,82 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
 
         {/* Mobile Navigation Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 py-4">
-            <div className="flex flex-col gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
-              <a
-                href="#live-speed"
-                onClick={() => setMobileMenuOpen(false)}
-                className="py-2 hover:text-slate-950 dark:hover:text-white"
-              >
-                Live Speed Proof
-              </a>
-              <a
-                href="#modules"
-                onClick={() => setMobileMenuOpen(false)}
-                className="py-2 hover:text-slate-950 dark:hover:text-white"
-              >
-                All 10 Modules
-              </a>
-              <a
-                href="#field-proof"
-                onClick={() => setMobileMenuOpen(false)}
-                className="py-2 hover:text-slate-950 dark:hover:text-white"
-              >
-                Field &amp; Campus Proof
-              </a>
+          <div className="md:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 py-4 max-h-[80vh] overflow-y-auto">
+            <div className="flex flex-col gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">
               <button
                 type="button"
-                onClick={handleRequestAccess}
+                onClick={() => navigateToRoute({ kind: 'home' })}
                 className="py-2 text-left hover:text-slate-950 dark:hover:text-white cursor-pointer"
               >
-                Request Company Access
+                Home Overview
               </button>
               <button
                 type="button"
-                onClick={handleSignIn}
-                className="py-2 text-left font-semibold text-slate-950 dark:text-white cursor-pointer"
+                onClick={() => navigateToRoute({ kind: 'live-speed' })}
+                className="py-2 text-left hover:text-slate-950 dark:hover:text-white cursor-pointer"
               >
-                Sign In
+                Live Speed Proof
               </button>
-              {onOpenOccupantPortal && (
+              <button
+                type="button"
+                onClick={() => navigateToRoute({ kind: 'modules-hub' })}
+                className="py-2 text-left hover:text-slate-950 dark:hover:text-white cursor-pointer"
+              >
+                All 8 Modules (Hub)
+              </button>
+              <div className="pl-3 border-l-2 border-slate-200 dark:border-slate-800 space-y-1 my-1">
+                {MARKETING_MODULE_PAGES.map((mod) => (
+                  <button
+                    key={mod.slug}
+                    type="button"
+                    onClick={() => navigateToRoute({ kind: 'module-detail', slug: mod.slug })}
+                    className="block w-full text-left py-1 text-xs text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                  >
+                    {mod.number} · {mod.shortLabel}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => navigateToRoute({ kind: 'field-proof' })}
+                className="py-2 text-left hover:text-slate-950 dark:hover:text-white cursor-pointer"
+              >
+                Field &amp; Mobile Proof
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToRoute({ kind: 'compliance' })}
+                className="py-2 text-left hover:text-slate-950 dark:hover:text-white cursor-pointer"
+              >
+                Compliance &amp; Security
+              </button>
+              <div className="pt-2 mt-1 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
                 <button
                   type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onOpenOccupantPortal('report');
-                  }}
-                  className="py-2 text-left text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                  onClick={handleRequestAccess}
+                  className="block w-full py-2 text-left hover:text-slate-950 dark:hover:text-white cursor-pointer"
                 >
-                  QR Fault Portal
+                  Request Company Access
                 </button>
-              )}
-              <div className="pt-2 mt-1 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={handleSignIn}
+                  className="block w-full py-2 text-left font-semibold text-slate-950 dark:text-white cursor-pointer"
+                >
+                  Sign In
+                </button>
+                {onOpenOccupantPortal && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onOpenOccupantPortal('report');
+                    }}
+                    className="block w-full py-2 text-left text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                  >
+                    QR Fault Portal
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={onToggleTheme}
@@ -234,440 +471,681 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
         )}
       </header>
 
+      {/* Route Body: Either Dedicated Section/Module Page OR Punchy Homepage */}
       <main id="top" className="flex-1">
-        {/* 1. PROPOSITION — Asymmetric 2-Column Hero Split + Full-Width Live Estate Metric Strip */}
-        <section className="py-16 sm:py-20 lg:py-24 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
-              {/* Left Proposition Column */}
-              <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
-                <p className="text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
-                  UK Estates CAFM · SFG20 &amp; BSRIA Aligned · Built for Speed
-                </p>
+        {activeRoute.kind !== 'home' ? (
+          <MarketingFeaturePage
+            route={activeRoute}
+            demoBundle={demoBundle}
+            onNavigateRoute={navigateToRoute}
+            onLaunchTour={handleLaunchTour}
+            onRequestAccess={handleRequestAccess}
+            onOpenOccupantPortal={onOpenOccupantPortal}
+          />
+        ) : (
+          <>
+            {/* 1. HERO — Sharp Proposition + Interactive Live Product Screenshot Preview */}
+            <section className="py-14 sm:py-18 lg:py-20 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-10 items-center">
+                  {/* Left Proposition Column */}
+                  <div className="lg:col-span-5 flex flex-col justify-center space-y-5">
+                    <p className="text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
+                      UK Estates CAFM · SFG20 &amp; BSRIA Aligned · Built for Speed
+                    </p>
 
-                <h1 className="text-[clamp(2.25rem,4vw,3.75rem)] font-bold tracking-tight leading-[1.08] text-slate-950 dark:text-white [text-wrap:balance]">
-                  Estates compliance and maintenance without legacy CAFM drag.
-                </h1>
+                    <h1 className="text-[clamp(2.1rem,3.6vw,3.35rem)] font-bold tracking-tight leading-[1.08] text-slate-950 dark:text-white [text-wrap:balance]">
+                      Estates compliance and maintenance without legacy CAFM drag.
+                    </h1>
 
-                <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
-                  Manage every plant asset, rolling 12-month SFG20 PPM schedule, reactive breakdown dispatch, contractor callout, and Maintenance Audit Trail—with consistent slide-over inspection sidebars across every module.
-                </p>
+                    <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                      Run overlapping multi-frequency SFG20 PPM regimes, centralise statutory certificates in your Document Vault, dispatch reactive breakdowns via QR &amp; mobile PWA, and inspect every asset in instant slide-over sidebars.
+                    </p>
 
-                <div className="flex flex-wrap items-center gap-4 pt-2">
+                    <div className="flex flex-wrap items-center gap-3.5 pt-1">
+                      <button
+                        id="landing-hero-launch-tour-btn"
+                        type="button"
+                        onClick={() => handleLaunchTour('home')}
+                        className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Play className="w-4 h-4 fill-current shrink-0" />
+                        <span>Launch Live JAM College Tour</span>
+                      </button>
+
+                      <button
+                        id="landing-hero-request-access-btn"
+                        type="button"
+                        onClick={handleRequestAccess}
+                        className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <span>Request Company Workspace</span>
+                        <ArrowRight className="w-4 h-4 shrink-0" />
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400 pt-1">
+                      <span>Zero-login interactive sandbox</span>
+                      <span aria-hidden="true">·</span>
+                      <span>6-digit PIN mobile access</span>
+                      <span aria-hidden="true">·</span>
+                      <button
+                        type="button"
+                        onClick={handleSignIn}
+                        className="font-semibold text-slate-800 dark:text-slate-200 hover:underline cursor-pointer"
+                      >
+                        Already have a workspace? Sign in
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Right Interactive Real Product Screenshot Showcase */}
+                  <div className="lg:col-span-7">
+                    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-lg overflow-hidden">
+                      {/* Browser Frame Top + Live Screen Switcher */}
+                      <div className="px-3.5 py-2.5 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2 border-b border-slate-800">
+                        <div className="flex items-center gap-1.5" aria-hidden="true">
+                          <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
+                          <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
+                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
+                          <span className="ml-2 text-[11px] font-mono text-slate-400 hidden sm:inline">
+                            {activeHeroTab.url}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1 flex-wrap" role="tablist" aria-label="Product preview screens">
+                          {HERO_PREVIEW_TABS.map((tab) => (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={activeHeroTab.id === tab.id}
+                              onClick={() => setActiveHeroPreviewId(tab.id)}
+                              className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                                activeHeroTab.id === tab.id
+                                  ? 'bg-[#EA580C] text-white'
+                                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                              }`}
+                            >
+                              {tab.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Real Live Product Screenshot */}
+                      <div className="bg-slate-100 dark:bg-slate-950 aspect-[16/10] overflow-hidden">
+                        <img
+                          src={activeHeroTab.src}
+                          alt={activeHeroTab.caption}
+                          className="w-full h-full object-cover object-top"
+                        />
+                      </div>
+
+                      {/* Caption & Deep-Dive Page Link */}
+                      <div className="px-4 py-3 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                          {activeHeroTab.caption}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => navigateToRoute(activeHeroTab.route)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#EA580C] dark:text-orange-400 hover:underline cursor-pointer whitespace-nowrap"
+                        >
+                          <span>See Full Guide &amp; Screenshots</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Full-Width 4-Column Live Estate KPI Strip */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
                   <button
-                    id="landing-hero-launch-tour-btn"
+                    type="button"
+                    onClick={() => navigateToRoute({ kind: 'module-detail', slug: 'asset-register' })}
+                    className="cafm-card-lift cafm-surface-card text-left rounded-xl p-5 cursor-pointer"
+                  >
+                    <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-950 dark:text-white">
+                      {previewCounts.assets}
+                    </div>
+                    <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mt-1">
+                      Live Plant Assets
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      {previewCounts.statutoryAssets} Statutory SFG20 items
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => navigateToRoute({ kind: 'module-detail', slug: 'ppm-schedule' })}
+                    className="cafm-card-lift cafm-surface-card text-left rounded-xl p-5 cursor-pointer"
+                  >
+                    <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-950 dark:text-white">
+                      14
+                    </div>
+                    <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mt-1">
+                      UK SFG20 Checklists
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      L8, Fire, CP15, LOLER, EICR &amp; F-Gas
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => navigateToRoute({ kind: 'module-detail', slug: 'certificate-vault' })}
+                    className="cafm-card-lift cafm-surface-card text-left rounded-xl p-5 cursor-pointer"
+                  >
+                    <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-950 dark:text-white">
+                      {demoBundle.documents.length}
+                    </div>
+                    <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mt-1">
+                      Certificate Vault Docs
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Automated RAG expiry tracking
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => navigateToRoute({ kind: 'module-detail', slug: 'contractors-callouts' })}
+                    className="cafm-card-lift cafm-surface-card text-left rounded-xl p-5 cursor-pointer"
+                  >
+                    <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-950 dark:text-white">
+                      {previewCounts.contractors}
+                    </div>
+                    <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mt-1">
+                      Specialist Contractors
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Linked SLAs &amp; 24/7 contacts
+                    </div>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* 2. LIVE SPEED PROOF — Interactive Browser Filter Bench */}
+            <LiveSpeedSandbox
+              assets={demoBundle.assets}
+              onLaunchDemoAtView={(view) => handleLaunchTour(view)}
+            />
+
+            {/* 3. COMPLETE PLATFORM — Visual 8-Module Directory Linking to Dedicated Screenshot Pages */}
+            <section
+              id="modules"
+              className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950"
+            >
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                  <div className="max-w-3xl space-y-3">
+                    <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
+                      <Sparkles className="w-4 h-4" />
+                      <span>Complete Platform · 8 Dedicated Module Guides</span>
+                    </p>
+                    <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
+                      Everything your estates team runs daily—each with full screenshots.
+                    </h2>
+                    <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                      Click any module below to inspect its dedicated guide page with zoomed product screenshots, full feature breakdown, and live sandbox entry.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => navigateToRoute({ kind: 'modules-hub' })}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0 self-start md:self-auto"
+                  >
+                    <span>Open Full Modules Hub</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                  {MARKETING_MODULE_PAGES.map((mod) => {
+                    const thumb = mod.screenshots[0];
+                    return (
+                      <article
+                        key={mod.slug}
+                        className="cafm-card-lift cafm-surface-card rounded-xl overflow-hidden flex flex-col justify-between"
+                      >
+                        <div>
+                          <a
+                            href={routeToHash({ kind: 'module-detail', slug: mod.slug })}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              navigateToRoute({ kind: 'module-detail', slug: mod.slug });
+                            }}
+                            className="block relative aspect-[16/10] bg-slate-100 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 overflow-hidden group"
+                          >
+                            <img
+                              src={thumb.src}
+                              alt={thumb.alt}
+                              loading="lazy"
+                              className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
+                            />
+                            <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                              <span className="px-1.5 py-0.5 rounded bg-slate-900/90 text-white text-[10px] font-mono font-bold">
+                                {mod.number}
+                              </span>
+                              {mod.badge && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#EA580C] text-white text-[9px] font-bold uppercase tracking-wide">
+                                  {mod.badge}
+                                </span>
+                              )}
+                            </div>
+                          </a>
+
+                          <div className="p-4 space-y-1.5">
+                            <h3 className="text-sm font-bold text-slate-950 dark:text-white leading-snug">
+                              {mod.shortLabel}
+                            </h3>
+                            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-2">
+                              {mod.navDescription}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => navigateToRoute({ kind: 'module-detail', slug: mod.slug })}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#EA580C] dark:text-orange-400 hover:underline cursor-pointer"
+                          >
+                            <span>Guide &amp; Screenshots</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleLaunchTour(mod.demoView)}
+                            className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                          >
+                            Try Live
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
+            {/* 4. FIELD & CAMPUS PROOF — Working Bundled Photography + Links to Dedicated Pages */}
+            <section
+              id="field-proof"
+              className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40"
+            >
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                  <div className="max-w-3xl space-y-3">
+                    <p className="text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
+                      Plant Room to Boardroom · Built for Real Estates Teams
+                    </p>
+                    <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
+                      Fast enough for plant-room engineers. Rigorous enough for statutory audits.
+                    </h2>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => navigateToRoute({ kind: 'field-proof' })}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0 self-start md:self-auto"
+                  >
+                    <span>Explore Field Proof Page</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                  {/* Card 1: Field & Plant Room */}
+                  <article className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900 overflow-hidden flex flex-col">
+                    <div className="aspect-[16/10] w-full bg-slate-900 overflow-hidden">
+                      <img
+                        src={plantroomImg}
+                        alt="Estates engineer inspecting mechanical plant room equipment on a tablet"
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+
+                    <div className="p-6 sm:p-8 flex-1 flex flex-col justify-between gap-6">
+                      <div className="space-y-4">
+                        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                          01 · Plant Room &amp; Field Operations
+                        </p>
+                        <h3 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white">
+                          Scan a QR sticker, sign in with a 6-digit PIN, and close jobs on site
+                        </h3>
+                        <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                          Occupants scan a branded QR poster to report faults in seconds with zero login. Engineers claim jobs on mobile with a 6-digit PIN, run live work timers, complete SFG20 checklists, and attach photos straight into asset history.
+                        </p>
+                        <ul className="space-y-2 text-sm text-slate-700 dark:text-slate-300 pt-1">
+                          <li className="flex items-start gap-2.5">
+                            <CheckCircle2 className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
+                            <span>Printable A4 QR asset stickers and company fault-reporting posters</span>
+                          </li>
+                          <li className="flex items-start gap-2.5">
+                            <CheckCircle2 className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
+                            <span>Installable PWA mobile job cards with live stopwatch &amp; pause tracking</span>
+                          </li>
+                          <li className="flex items-start gap-2.5">
+                            <CheckCircle2 className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
+                            <span>Live SFG20 numeric checks with automatic defect escalation on failure</span>
+                          </li>
+                        </ul>
+                      </div>
+
+                      <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-x-5 gap-y-2">
+                        <button
+                          type="button"
+                          onClick={() => navigateToRoute({ kind: 'field-proof' })}
+                          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#EA580C] dark:text-orange-400 hover:underline cursor-pointer"
+                        >
+                          <span>View Mobile &amp; QR Screenshots</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleLaunchTour('reactive')}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                        >
+                          <QrCode className="w-3.5 h-3.5" />
+                          <span>Try Dispatch Live</span>
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+
+                  {/* Card 2: Multi-Building Campus Governance */}
+                  <article className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900 overflow-hidden flex flex-col">
+                    <div className="aspect-[16/10] w-full bg-slate-900 overflow-hidden">
+                      <img
+                        src={campusImg}
+                        alt="Multi-building UK university campus estate"
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+
+                    <div className="p-6 sm:p-8 flex-1 flex flex-col justify-between gap-6">
+                      <div className="space-y-4">
+                        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                          02 · Multi-Building Compliance &amp; Audit Readiness
+                        </p>
+                        <h3 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white">
+                          Centralise statutory certificates, spot problem plant, and export board packs
+                        </h3>
+                        <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                          Keep CP15, LOLER, L8, BS 5839, and EICR certificates under live RAG expiry tracking, rank repeat-fault equipment in the Maintenance Audit Trail, and export board-ready PDF packs in one click.
+                        </p>
+                        <ul className="space-y-2 text-sm text-slate-700 dark:text-slate-300 pt-1">
+                          <li className="flex items-start gap-2.5">
+                            <CheckCircle2 className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
+                            <span>Tenant-isolated Firebase Storage Certificate &amp; Document Vault</span>
+                          </li>
+                          <li className="flex items-start gap-2.5">
+                            <CheckCircle2 className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
+                            <span>Clickable BSRIA Risk × Building heatmaps &amp; Estate Building Health rings</span>
+                          </li>
+                          <li className="flex items-start gap-2.5">
+                            <CheckCircle2 className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
+                            <span>Verified Row-Level Security (RLS) multi-tenant data isolation</span>
+                          </li>
+                        </ul>
+                      </div>
+
+                      <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-x-5 gap-y-2">
+                        <button
+                          type="button"
+                          onClick={() => navigateToRoute({ kind: 'compliance' })}
+                          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#EA580C] dark:text-orange-400 hover:underline cursor-pointer"
+                        >
+                          <span>View Compliance &amp; Security Page</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleLaunchTour('document-vault')}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>Open Certificate Vault</span>
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                </div>
+              </div>
+            </section>
+
+            {/* 5. TRUST & ONBOARDING CLARITY BAND */}
+            <section className="py-14 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                <div className="cafm-surface-card rounded-xl p-5 space-y-1.5">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-700 dark:text-teal-400">
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>UK Statutory Aligned</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Pre-mapped to SFG20 tiers, BSRIA risk scoring, HSE L8, BS 5839, CP15, LOLER, and EICR.
+                  </p>
+                </div>
+
+                <div className="cafm-surface-card rounded-xl p-5 space-y-1.5">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                    <Lock className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                    <span>Isolated Multi-Tenant Cloud</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Company-scoped Firestore &amp; Storage paths with built-in Row-Level Security verification.
+                  </p>
+                </div>
+
+                <div className="cafm-surface-card rounded-xl p-5 space-y-1.5">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                    <Compass className="w-4 h-4 text-[#EA580C]" />
+                    <span>Zero Consultant Fees</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Import your Excel asset register and go live across all buildings in days—not 6-month implementations.
+                  </p>
+                </div>
+
+                <div className="cafm-surface-card rounded-xl p-5 space-y-1.5">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                    <Play className="w-4 h-4 text-[#EA580C]" />
+                    <span>Guided Pilot Onboarding</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Try the JAM College sandbox free today, then request a dedicated workspace tailored to your portfolio size.
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            {/* 6. CONVERSION — Direct Live Demo & Workspace Onboarding Band */}
+            <section className="py-20 sm:py-24 bg-[#0F172A] text-white">
+              <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
+                <p className="text-xs sm:text-sm font-semibold tracking-wide text-orange-400">
+                  Ready in Minutes · Zero Implementation Consultants
+                </p>
+                <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-white [text-wrap:balance]">
+                  Walk through the live JAM College estate right now.
+                </h2>
+                <p className="text-base text-slate-300 max-w-2xl mx-auto leading-relaxed">
+                  Test every module—from Building Health Cards and Multi-Frequency SFG20 Checklists to the Certificate Vault, Reactive Dispatch, and Maintenance Audit Trail—before onboarding your own sites.
+                </p>
+
+                <div className="flex flex-wrap items-center justify-center gap-4 pt-3">
+                  <button
+                    id="landing-cta-launch-tour-btn"
                     type="button"
                     onClick={() => handleLaunchTour('home')}
                     className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Play className="w-4 h-4 fill-current shrink-0" />
-                    <span>Launch Live JAM College Tour</span>
+                    <span>Start Interactive Guided Tour</span>
                   </button>
 
                   <button
-                    id="landing-hero-request-access-btn"
                     type="button"
                     onClick={handleRequestAccess}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg text-sm font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-slate-950 bg-white hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <span>Request Company Workspace</span>
                     <ArrowRight className="w-4 h-4 shrink-0" />
                   </button>
-                </div>
 
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400 pt-1">
-                  <span>Zero-login interactive sandbox</span>
-                  <span aria-hidden="true">·</span>
-                  <span>6-digit PIN engineer mobile access</span>
-                  <span aria-hidden="true">·</span>
                   <button
                     type="button"
                     onClick={handleSignIn}
-                    className="font-semibold text-slate-800 dark:text-slate-200 hover:underline cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg text-sm font-semibold text-slate-200 border border-slate-700 hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    Already have a workspace? Sign in
+                    <span>Sign In</span>
                   </button>
                 </div>
               </div>
-
-              {/* Right High-Impact Architectural Photography Frame */}
-              <div className="lg:col-span-6 flex">
-                <div className="relative w-full min-h-[300px] sm:min-h-[380px] lg:h-full rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900">
-                  {!heroImgFailed ? (
-                    <img
-                      src={HERO_IMAGE_SRC}
-                      alt="Modern university estates plant room and building control facility"
-                      referrerPolicy="no-referrer"
-                      onError={() => setHeroImgFailed(true)}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950 flex flex-col items-center justify-center p-8 text-center">
-                      <Building2 className="w-12 h-12 text-orange-400 mb-3" />
-                      <p className="text-base font-semibold text-white">
-                        JAM College Live Estates Workspace
-                      </p>
-                      <p className="text-xs text-slate-300 mt-1 max-w-sm">
-                        SFG20 statutory schedules, BSRIA risk intelligence, QR passports, and reactive dispatch.
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Measured Contrast Scrim with Real Estate Summary */}
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-6 pt-16 text-white">
-                    <div className="flex flex-wrap items-end justify-between gap-4">
-                      <div className="space-y-1">
-                        <p className="text-xs font-medium text-orange-300">
-                          Interactive Live Showcase · JAM College
-                        </p>
-                        <p className="text-base sm:text-lg font-semibold leading-snug">
-                          Explore real multi-building plant data with zero signup required
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleLaunchTour('table')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-white text-slate-950 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <Compass className="w-3.5 h-3.5 text-[#EA580C]" />
-                        <span>Inspect Register</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Full-Width 4-Column Live Estate KPI Strip Below Hero Split */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
-              <button
-                type="button"
-                onClick={() => handleLaunchTour('table')}
-                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer"
-              >
-                <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-950 dark:text-white">
-                  {previewCounts.assets}
-                </div>
-                <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mt-1">
-                  Live Plant Assets
-                </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {previewCounts.statutoryAssets} Statutory SFG20 items
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleLaunchTour('risk-intelligence')}
-                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer"
-              >
-                <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-950 dark:text-white">
-                  {previewCounts.buildings}
-                </div>
-                <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mt-1">
-                  Managed Buildings
-                </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  BSRIA Risk × Building matrix
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleLaunchTour('contractors')}
-                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer"
-              >
-                <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-950 dark:text-white">
-                  {previewCounts.contractors}
-                </div>
-                <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mt-1">
-                  Specialist Contractors
-                </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Linked SLAs &amp; 24/7 contacts
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleLaunchTour('audit-trail')}
-                className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer"
-              >
-                <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-950 dark:text-white">
-                  {previewCounts.reactiveJobs + previewCounts.callouts}
-                </div>
-                <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mt-1">
-                  Reactive &amp; Callout Logs
-                </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Ranked in Maintenance Audit Trail
-                </div>
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {/* 2. LIVE SPEED PROOF — Interactive Browser Filter Bench & Workflow Comparison */}
-        <LiveSpeedSandbox
-          assets={demoBundle.assets}
-          onLaunchDemoAtView={(view) => handleLaunchTour(view)}
-        />
-
-        {/* 3. COMPLETE PLATFORM — Interactive 10-Module Live-Data Showcase */}
-        <ModulesShowcase
-          demoBundle={demoBundle}
-          onLaunchDemoAtView={(view) => handleLaunchTour(view)}
-        />
-
-        {/* 4. FIELD & CAMPUS PROOF — Two Editorial Visual Stories */}
-        <section
-          id="field-proof"
-          className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40"
-        >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-            <div className="max-w-3xl space-y-3">
-              <p className="text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
-                Plant Room to Boardroom · Built for Real Estates Teams
-              </p>
-              <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
-                Fast enough for plant-room engineers. Rigorous enough for statutory audits.
-              </h2>
-              <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                Every workflow bridges on-site technicians and estates leadership without forcing teams into separate apps, consultants, or manual spreadsheet reconciliation.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              {/* Card 1: Field & Plant Room */}
-              <article className="rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900 overflow-hidden flex flex-col">
-                <div className="aspect-[16/10] w-full bg-slate-900 overflow-hidden">
-                  {!plantImgFailed ? (
-                    <img
-                      src={PLANTROOM_IMAGE_SRC}
-                      alt="Estates engineer inspecting mechanical plant room equipment on a tablet"
-                      referrerPolicy="no-referrer"
-                      onError={() => setPlantImgFailed(true)}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full bg-gradient-to-br from-slate-800 to-slate-950 flex flex-col items-center justify-center p-6 text-center">
-                      <QrCode className="w-10 h-10 text-orange-400 mb-2" />
-                      <span className="text-sm font-semibold text-white">
-                        Plant-Room Mobile &amp; QR Passports
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="p-6 sm:p-8 flex-1 flex flex-col justify-between gap-6">
-                  <div className="space-y-4">
-                    <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      01 · Plant Room &amp; Field Operations
-                    </p>
-                    <h3 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white">
-                      Scan a QR sticker, sign in with a 6-digit PIN, and close jobs on site
-                    </h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                      Occupants scan a branded QR poster to report faults in seconds with zero login. Engineers claim jobs on mobile with a 6-digit PIN, run live work timers, pause for parts, and capture completion notes straight into the asset history.
-                    </p>
-                    <ul className="space-y-2 text-sm text-slate-700 dark:text-slate-300 pt-1">
-                      <li className="flex items-start gap-2.5">
-                        <CheckCircle2 className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
-                        <span>Printable A4 QR asset stickers and company fault-reporting posters</span>
-                      </li>
-                      <li className="flex items-start gap-2.5">
-                        <CheckCircle2 className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
-                        <span>Installable PWA mobile job cards with live stopwatch &amp; pause tracking</span>
-                      </li>
-                      <li className="flex items-start gap-2.5">
-                        <CheckCircle2 className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
-                        <span>Every completed repair automatically updates the Asset Passport timeline</span>
-                      </li>
-                    </ul>
-                  </div>
-
-                  <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
-                    <button
-                      type="button"
-                      onClick={() => handleLaunchTour('reactive')}
-                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#EA580C] dark:text-orange-400 hover:text-[#C2410C] dark:hover:text-orange-300 transition-colors cursor-pointer"
-                    >
-                      <span>Explore Reactive Dispatch &amp; QR Flow</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              </article>
-
-              {/* Card 2: Multi-Building Campus Governance */}
-              <article className="rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900 overflow-hidden flex flex-col">
-                <div className="aspect-[16/10] w-full bg-slate-900 overflow-hidden">
-                  {!campusImgFailed ? (
-                    <img
-                      src={CAMPUS_IMAGE_SRC}
-                      alt="Multi-building historic university campus estate"
-                      referrerPolicy="no-referrer"
-                      onError={() => setCampusImgFailed(true)}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full bg-gradient-to-br from-slate-800 to-slate-950 flex flex-col items-center justify-center p-6 text-center">
-                      <ShieldCheck className="w-10 h-10 text-orange-400 mb-2" />
-                      <span className="text-sm font-semibold text-white">
-                        Multi-Building Statutory Governance
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="p-6 sm:p-8 flex-1 flex flex-col justify-between gap-6">
-                  <div className="space-y-4">
-                    <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      02 · Multi-Building Compliance &amp; Audit Readiness
-                    </p>
-                    <h3 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white">
-                      Spot problem plant early, inspect in slide-over sidebars, and export board packs in one click
-                    </h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                      Every module opens records in a consistent right-hand slide-over sidebar so managers never lose table context. Rank repeat-fault equipment in the Maintenance &amp; Callout Audit Trail and export committee-ready CSV, Excel, and PDF packs in one click.
-                    </p>
-                    <ul className="space-y-2 text-sm text-slate-700 dark:text-slate-300 pt-1">
-                      <li className="flex items-start gap-2.5">
-                        <CheckCircle2 className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
-                        <span>Maintenance &amp; Callout Audit Trail ranking problem assets across PPMs, Callouts &amp; Reactives with 0–100 risk scores</span>
-                      </li>
-                      <li className="flex items-start gap-2.5">
-                        <CheckCircle2 className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
-                        <span>Universal slide-over inspection sidebars across every register, contractor, PPM, and callout screen</span>
-                      </li>
-                      <li className="flex items-start gap-2.5">
-                        <CheckCircle2 className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
-                        <span>Compact 5-tab customizable navigation, clickable BSRIA heatmaps, and cloud recovery snapshots</span>
-                      </li>
-                    </ul>
-                  </div>
-
-                  <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-x-5 gap-y-2">
-                    <button
-                      type="button"
-                      onClick={() => handleLaunchTour('audit-trail')}
-                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#EA580C] dark:text-orange-400 hover:text-[#C2410C] dark:hover:text-orange-300 transition-colors cursor-pointer"
-                    >
-                      <span>Explore Maintenance Audit Trail</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleLaunchTour('ppm-schedule')}
-                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer"
-                    >
-                      <span>12-Month PPM &amp; Risk Tools</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              </article>
-            </div>
-          </div>
-        </section>
-
-        {/* 5. CONVERSION — Direct Live Demo & Workspace Onboarding Band */}
-        <section className="py-20 sm:py-24 bg-[#0F172A] text-white">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
-            <p className="text-xs sm:text-sm font-semibold tracking-wide text-orange-400">
-              Ready in Minutes · Zero Implementation Consultants
-            </p>
-            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-white [text-wrap:balance]">
-              Walk through the live JAM College estate right now.
-            </h2>
-            <p className="text-base text-slate-300 max-w-2xl mx-auto leading-relaxed">
-              Test every module—from slide-over Asset Passports and 12-Month PPM Schedules to Reactive Breakdowns, Contractor Callouts, and the Maintenance &amp; Callout Audit Trail—before onboarding your own sites.
-            </p>
-
-            <div className="flex flex-wrap items-center justify-center gap-4 pt-3">
-              <button
-                id="landing-cta-launch-tour-btn"
-                type="button"
-                onClick={() => handleLaunchTour('home')}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Play className="w-4 h-4 fill-current shrink-0" />
-                <span>Start Interactive Guided Tour</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleRequestAccess}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-slate-950 bg-white hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <span>Request Company Workspace</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
-
-              <button
-                type="button"
-                onClick={handleSignIn}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg text-sm font-semibold text-slate-200 border border-slate-700 hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <span>Sign In</span>
-              </button>
-            </div>
-          </div>
-        </section>
+            </section>
+          </>
+        )}
       </main>
 
-      {/* Quiet Minimalist Footer with Light/Dark Theme Toggle */}
-      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 py-8">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
-          <div className="flex items-center gap-2.5">
-            <img
-              src={BRAND_ICON_SRC}
-              alt=""
-              aria-hidden="true"
-              className="w-5 h-5 rounded-sm object-contain bg-white border border-slate-200 dark:border-slate-700 p-0.5 shrink-0"
-            />
-            <span className="font-semibold text-slate-900 dark:text-white">{BRAND_NAME}</span>
-            <span aria-hidden="true">·</span>
-            <span>UK Estates &amp; Facilities Management</span>
+      {/* Structured Multi-Column Footer Linking to Every Dedicated Page */}
+      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 py-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 text-xs">
+            <div className="space-y-3">
+              <div className="flex items-center gap-2.5">
+                <img
+                  src={BRAND_ICON_SRC}
+                  alt=""
+                  aria-hidden="true"
+                  className="w-6 h-6 rounded-sm object-contain bg-white border border-slate-200 dark:border-slate-700 p-0.5 shrink-0"
+                />
+                <span className="font-bold text-sm text-slate-900 dark:text-white">{BRAND_NAME}</span>
+              </div>
+              <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
+                Modern UK Estates &amp; Facilities Management software built around SFG20 compliance, BSRIA risk intelligence, and plant-room speed.
+              </p>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="font-bold uppercase tracking-wider text-[11px] text-slate-900 dark:text-white">
+                Platform Pages
+              </div>
+              <ul className="space-y-1.5 text-slate-500 dark:text-slate-400">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => navigateToRoute({ kind: 'live-speed' })}
+                    className="hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                  >
+                    Live Speed Proof
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => navigateToRoute({ kind: 'modules-hub' })}
+                    className="hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                  >
+                    All 8 Modules Hub
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => navigateToRoute({ kind: 'field-proof' })}
+                    className="hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                  >
+                    Field &amp; Mobile Proof
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => navigateToRoute({ kind: 'compliance' })}
+                    className="hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                  >
+                    Compliance &amp; Security
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="font-bold uppercase tracking-wider text-[11px] text-slate-900 dark:text-white">
+                Popular Module Guides
+              </div>
+              <ul className="space-y-1.5 text-slate-500 dark:text-slate-400">
+                {MARKETING_MODULE_PAGES.slice(0, 4).map((m) => (
+                  <li key={m.slug}>
+                    <button
+                      type="button"
+                      onClick={() => navigateToRoute({ kind: 'module-detail', slug: m.slug })}
+                      className="hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                    >
+                      {m.shortLabel}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="font-bold uppercase tracking-wider text-[11px] text-slate-900 dark:text-white">
+                Workspace &amp; Access
+              </div>
+              <ul className="space-y-1.5 text-slate-500 dark:text-slate-400">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => handleLaunchTour('home')}
+                    className="hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                  >
+                    Launch Live JAM College Tour
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={handleRequestAccess}
+                    className="hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                  >
+                    Request Company Workspace
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={handleSignIn}
+                    className="hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                  >
+                    Workspace Sign In
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={onToggleTheme}
+                    aria-label={`Switch to ${isDarkMode ? 'light' : 'dark'} mode`}
+                    className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                  >
+                    {isDarkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                    <span>Switch to {isDarkMode ? 'Light' : 'Dark'} Mode</span>
+                  </button>
+                </li>
+              </ul>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-5">
-            <a href="#live-speed" className="hover:text-slate-950 dark:hover:text-white transition-colors">
-              Live Speed
-            </a>
-            <a href="#modules" className="hover:text-slate-950 dark:hover:text-white transition-colors">
-              Modules
-            </a>
-            <button
-              type="button"
-              onClick={() => handleLaunchTour('home')}
-              className="hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer"
-            >
-              Guided Tour
-            </button>
-            <button
-              type="button"
-              onClick={handleRequestAccess}
-              className="hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer"
-            >
-              Request Access
-            </button>
-            <button
-              type="button"
-              onClick={handleSignIn}
-              className="hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer"
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label={`Switch to ${isDarkMode ? 'light' : 'dark'} mode`}
-              className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer"
-            >
-              {isDarkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-              <span>{isDarkMode ? 'Light' : 'Dark'}</span>
-            </button>
+          <div className="pt-6 border-t border-slate-100 dark:border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-400 dark:text-slate-500">
+            <span>© {new Date().getFullYear()} {BRAND_NAME} · UK Estates &amp; Facilities Management</span>
+            <span>UK GDPR Aligned · Multi-Tenant Isolated · SFG20 &amp; BSRIA Ready</span>
           </div>
         </div>
       </footer>
