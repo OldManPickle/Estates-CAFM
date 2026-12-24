@@ -1,5 +1,15 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { AssetItem, SFG20Tier, BSRIARisk, ContractorSupplier, CalloutRecord, MaintenanceLogEntry, ComplianceDocument } from '../types';
+import {
+  AssetItem,
+  AssetPpmRegime,
+  ChecklistTemplate,
+  SFG20Tier,
+  BSRIARisk,
+  ContractorSupplier,
+  CalloutRecord,
+  MaintenanceLogEntry,
+  ComplianceDocument,
+} from '../types';
 import type { ReactiveBreakdownJob } from '../types/reactiveJob';
 import { toNaturalLanguageSystem } from '../utils/assetSystems';
 import {
@@ -23,6 +33,7 @@ import {
 } from '../services/documentVaultService';
 import { EntityDocumentsPanel } from './documents/EntityDocumentsPanel';
 import type { DocumentUploadPayload } from './documents/DocumentUploadModal';
+import { AssetRegimesPanel } from './ppm/AssetRegimesPanel';
 import { AssetBreakdownAuditCard } from './shared/AssetBreakdownAuditCard';
 import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import {
@@ -54,6 +65,7 @@ import {
   Minimize2,
   Tag,
   ClipboardList,
+  ClipboardCheck,
   Package,
 } from 'lucide-react';
 
@@ -81,6 +93,13 @@ interface AssetPassportModalProps {
   canDeleteDocuments?: boolean;
   onUploadDocument?: (payload: DocumentUploadPayload) => Promise<ComplianceDocument>;
   onDeleteDocument?: (doc: ComplianceDocument) => Promise<void> | void;
+  ppmRegimes?: AssetPpmRegime[];
+  customChecklistTemplates?: ChecklistTemplate[];
+  orgId?: string;
+  canEditRegimes?: boolean;
+  onSaveRegime?: (regime: AssetPpmRegime) => Promise<void> | void;
+  onDeleteRegime?: (regimeId: string) => Promise<void> | void;
+  onCompleteRegime?: (asset: AssetItem, regime: AssetPpmRegime) => void;
   initialTab?: PassportTab;
   highlightedCalloutId?: string | null;
   highlightedReactiveJobId?: string | null;
@@ -146,6 +165,13 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
   canDeleteDocuments = false,
   onUploadDocument,
   onDeleteDocument,
+  ppmRegimes = [],
+  customChecklistTemplates = [],
+  orgId = 'goodenough',
+  canEditRegimes = true,
+  onSaveRegime,
+  onDeleteRegime,
+  onCompleteRegime,
   initialTab = 'overview',
   highlightedCalloutId = null,
   highlightedReactiveJobId = null,
@@ -810,6 +836,26 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
           </div>
         )}
       </div>
+
+      {/* Multi-Frequency PPM Regimes & SFG20 Checklists */}
+      <AssetRegimesPanel
+        asset={asset}
+        regimes={ppmRegimes}
+        customChecklistTemplates={customChecklistTemplates}
+        contractors={contractors}
+        orgId={orgId}
+        canEdit={canEditRegimes && Boolean(onSaveRegime)}
+        onSaveRegime={onSaveRegime}
+        onDeleteRegime={onDeleteRegime}
+        onCompleteRegime={
+          onCompleteRegime
+            ? (targetAsset, regime) => {
+                onClose();
+                onCompleteRegime(targetAsset, regime);
+              }
+            : undefined
+        }
+      />
     </div>
   );
 
@@ -1513,6 +1559,9 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
             }
 
             const { log, index } = entry;
+            const checklistResults = log.checklistResults || [];
+            const checklistPassed = checklistResults.filter((r) => r.passed).length;
+            const checklistFailed = checklistResults.filter((r) => !r.passed).length;
             return (
               <div
                 key={log.id || index}
@@ -1522,7 +1571,7 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
                   <div className="flex items-center gap-x-2 gap-y-1 flex-wrap">
                     <span className="inline-flex items-center gap-1 font-semibold text-blue-700 dark:text-blue-400">
                       <CalendarCheck2 className="w-3.5 h-3.5" />
-                      <span>PPM / Service</span>
+                      <span>{log.regimeName || 'PPM / Service'}</span>
                     </span>
                     <span className="text-slate-300 dark:text-slate-700">·</span>
                     <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
@@ -1536,8 +1585,32 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
                         </span>
                       </>
                     )}
+                    {checklistResults.length > 0 && (
+                      <>
+                        <span className="text-slate-300 dark:text-slate-700">·</span>
+                        <span
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-semibold text-[11px] ${
+                            checklistFailed > 0
+                              ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300'
+                              : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                          }`}
+                        >
+                          <ClipboardCheck className="w-3 h-3" />
+                          <span>
+                            {checklistPassed}/{checklistResults.length} Passed
+                            {checklistFailed > 0 ? ` · ${checklistFailed} Failed` : ''}
+                          </span>
+                        </span>
+                      </>
+                    )}
                   </div>
-                  <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                  <span
+                    className={`font-medium ${
+                      checklistFailed > 0 || (log.conditionFound || '').toLowerCase().includes('remedial')
+                        ? 'text-rose-700 dark:text-rose-400'
+                        : 'text-emerald-700 dark:text-emerald-400'
+                    }`}
+                  >
                     {log.conditionFound || 'Satisfactory'}
                   </span>
                 </div>
@@ -1554,9 +1627,37 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
                       </span>
                     </div>
                   )}
+                  {log.certificateSummary && (
+                    <div className="text-xs text-teal-800 dark:text-teal-300 flex items-center gap-1.5">
+                      <FileCheck2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                      <span>{log.certificateSummary}</span>
+                    </div>
+                  )}
                   <div className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed bg-slate-50/80 dark:bg-slate-800/50 px-3 py-2.5 rounded-lg border border-slate-100 dark:border-slate-700/70 whitespace-pre-wrap">
                     {log.notes}
                   </div>
+                  {checklistResults.length > 0 && (
+                    <div className="pt-1 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {checklistResults.map((stepRes) => (
+                        <div
+                          key={stepRes.stepId}
+                          className={`px-2.5 py-1.5 rounded-md border text-[11px] flex items-center justify-between gap-2 ${
+                            stepRes.passed
+                              ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200/70 dark:border-emerald-800/50 text-slate-700 dark:text-slate-300'
+                              : 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800/70 text-rose-900 dark:text-rose-200'
+                          }`}
+                        >
+                          <span className="truncate font-medium" title={stepRes.label}>
+                            {stepRes.label}
+                          </span>
+                          <span className="font-mono font-semibold shrink-0">
+                            {stepRes.value}
+                            {stepRes.unit ? stepRes.unit : ''}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             );

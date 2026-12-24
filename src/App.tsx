@@ -1,12 +1,21 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue, Suspense, useCallback } from 'react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
-import { AssetAuditReviewStatus, AssetItem, BackupSectionKey, CalloutAssignmentType, CalloutPriority, CompanyMemberRole, CompanyRecord, ComplianceDocument, FilterState, PPMFrequency, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
+import { AssetAuditReviewStatus, AssetItem, AssetPpmRegime, BackupSectionKey, CalloutAssignmentType, CalloutPriority, ChecklistTemplate, CompanyMemberRole, CompanyRecord, ComplianceDocument, FilterState, PPMFrequency, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
 import {
   deleteComplianceDocument,
   fetchAllCompanyDocuments,
   loadLocalComplianceDocuments,
   uploadComplianceDocument,
 } from './services/documentVaultService';
+import {
+  fetchAllCompanyChecklistTemplates,
+  fetchAllCompanyPpmRegimes,
+  loadLocalChecklistTemplates,
+  loadLocalPpmRegimes,
+  removeCompanyPpmRegime,
+  syncAssetSummaryFromRegimes,
+  upsertCompanyPpmRegime,
+} from './services/ppmRegimeService';
 import type { DocumentUploadPayload } from './components/documents/DocumentUploadModal';
 import { 
   loadStoredAssets, 
@@ -78,6 +87,7 @@ import {
 } from './utils/branding';
 import {
   applyPpmCompletionToAsset,
+  applyPpmCompletionToRegime,
   formatShortUkDate,
   getAssetPpmCompletionForMonth,
   type CompletePpmPayload,
@@ -418,6 +428,12 @@ export default function App() {
   const lastWorkspaceViewRef = useRef<Exclude<typeof activeView, 'customize-nav'>>('home');
   const [complianceDocuments, setComplianceDocuments] = useState<ComplianceDocument[]>(() =>
     loadLocalComplianceDocuments(activeCompanyId)
+  );
+  const [ppmRegimes, setPpmRegimes] = useState<AssetPpmRegime[]>(() =>
+    loadLocalPpmRegimes(activeCompanyId)
+  );
+  const [customChecklistTemplates, setCustomChecklistTemplates] = useState<ChecklistTemplate[]>(() =>
+    loadLocalChecklistTemplates(activeCompanyId)
   );
   const [dataHubInitialTab, setDataHubInitialTab] = useState<DataHubTab>('exports');
   const [teamMembers, setTeamMembers] = useState<ManagedTeamMember[]>(() => loadStoredTeamMembers(activeCompanyId));
@@ -904,6 +920,7 @@ export default function App() {
     setPersonalJobs(bundle.personalJobs);
     setSessionChanges(bundle.changeLogs);
     setComplianceDocuments(bundle.documents);
+    setPpmRegimes(bundle.ppmRegimes);
   }, [isDemoMode, jamDemoShowcase]);
 
   // Load tenant Compliance Documents from Firestore (falling back to scoped localStorage cache)
@@ -920,6 +937,31 @@ export default function App() {
       })
       .catch((err) => {
         console.warn('Could not fetch compliance documents:', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCompanyId, isDemoMode, isCompanyScopeReady, user, cloudSyncStatus]);
+
+  // Load tenant Multi-Frequency PPM Regimes & Custom Checklist Templates from Firestore
+  useEffect(() => {
+    if (isDemoMode) return;
+    setPpmRegimes(loadLocalPpmRegimes(activeCompanyId));
+    setCustomChecklistTemplates(loadLocalChecklistTemplates(activeCompanyId));
+    if (!user || !isCompanyScopeReady || cloudSyncStatus === 'quota_exceeded') return;
+    let cancelled = false;
+    Promise.all([
+      fetchAllCompanyPpmRegimes(activeCompanyId),
+      fetchAllCompanyChecklistTemplates(activeCompanyId),
+    ])
+      .then(([regimes, templates]) => {
+        if (!cancelled) {
+          setPpmRegimes(regimes);
+          setCustomChecklistTemplates(templates);
+        }
+      })
+      .catch((err) => {
+        console.warn('Could not fetch PPM regimes / checklist templates:', err);
       });
     return () => {
       cancelled = true;
@@ -3706,8 +3748,8 @@ export default function App() {
 
   // Count of PPM tasks scheduled in the current calendar month for the header tab badge
   const currentMonthPpmCount = useMemo(() => {
-    return getCurrentMonthPpmCount(assets);
-  }, [assets]);
+    return getCurrentMonthPpmCount(assets, new Date(), ppmRegimes);
+  }, [assets, ppmRegimes]);
 
   const systems = useMemo(() => {
     const set = new Set<string>(STANDARD_ASSET_SYSTEMS);
@@ -4238,19 +4280,31 @@ export default function App() {
       asset: AssetItem,
       defaultPerformedBy?: string,
       scheduledMonth?: string,
-      groupLabel?: string
+      groupLabel?: string,
+      regimeOrId?: AssetPpmRegime | string
     ) => {
+      const resolvedRegime =
+        typeof regimeOrId === 'string'
+          ? ppmRegimes.find((r) => r.id === regimeOrId) || null
+          : regimeOrId || null;
+
       setPpmCompletionTarget({
         mode: 'single',
         assets: [asset],
-        title: `Mark PPM Done · ${asset.assetCode}`,
-        subtitle: asset.assetDescription || asset.assetSystem,
-        defaultPerformedBy: defaultPerformedBy || asset.assignedTo || currentIdentity,
+        title: resolvedRegime
+          ? `Mark PPM Done · ${asset.assetCode} (${resolvedRegime.regimeName})`
+          : `Mark PPM Done · ${asset.assetCode}`,
+        subtitle: resolvedRegime
+          ? `${resolvedRegime.frequency} regime · ${asset.assetDescription || asset.assetSystem}`
+          : asset.assetDescription || asset.assetSystem,
+        defaultPerformedBy:
+          defaultPerformedBy || resolvedRegime?.assignedTo || asset.assignedTo || currentIdentity,
         scheduledMonth,
         groupLabel,
+        regime: resolvedRegime,
       });
     },
-    [currentIdentity]
+    [currentIdentity, ppmRegimes]
   );
 
   // Open grouped / bulk Mark PPM Done modal (enabled live in JAM College sandbox)
@@ -4386,10 +4440,36 @@ export default function App() {
       const targetIdSet = new Set(payload.assetIds);
       const nowIso = new Date().toISOString();
       const changedMap = new Map<string, AssetItem>();
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+
+      // If this completion targets a specific AssetPpmRegime, advance that regime independently
+      let nextRegimesSnapshot = ppmRegimes;
+      let updatedRegime: AssetPpmRegime | null = null;
+      if (payload.regimeId) {
+        const matchedRegime = ppmRegimes.find((r) => r.id === payload.regimeId);
+        if (matchedRegime) {
+          updatedRegime = applyPpmCompletionToRegime(matchedRegime, payload, nowIso);
+          nextRegimesSnapshot = ppmRegimes.map((r) =>
+            r.id === updatedRegime!.id ? updatedRegime! : r
+          );
+          setPpmRegimes(nextRegimesSnapshot);
+          upsertCompanyPpmRegime(updatedRegime, {
+            isDemoMode,
+            companyId: effectiveOrgId,
+          }).catch((err) => {
+            console.error('Cloud PPM regime completion sync error:', err);
+          });
+        }
+      }
 
       const updatedAssetsList = assets.map((asset) => {
         if (!targetIdSet.has(asset.id)) return asset;
-        const updated = applyPpmCompletionToAsset(asset, payload, nowIso);
+        let updated = applyPpmCompletionToAsset(asset, payload, nowIso);
+        // Keep parent AssetItem summary aligned with earliest upcoming active regime if regimes exist
+        const assetRegimes = nextRegimesSnapshot.filter((r) => r.assetId === asset.id);
+        if (assetRegimes.length > 0) {
+          updated = syncAssetSummaryFromRegimes(updated, assetRegimes);
+        }
         changedMap.set(updated.id, updated);
         return updated;
       });
@@ -4424,11 +4504,19 @@ export default function App() {
         ? ` • Notes: ${payload.notes.trim().slice(0, 180)}`
         : '';
 
+      const checklistSnippet =
+        payload.checklistResults && payload.checklistResults.length > 0
+          ? ` • Checklist: ${payload.checklistResults.filter((r) => r.passed).length}/${payload.checklistResults.length} passed${
+              payload.failedStepCount ? ` (${payload.failedStepCount} failed)` : ''
+            }`
+          : '';
+
       if (changedItems.length === 1) {
         const single = changedItems[0];
-        const nextDueLabel = formatShortUkDate(single.nextDueDate);
-        const title = `PPM Completed: ${single.assetCode}${payload.groupLabel ? ` (${payload.groupLabel})` : ''}`.slice(0, 290);
-        const details = `${single.assetDescription ? `${single.assetDescription} • ` : ''}Marked done on ${completedLabel} by ${payload.performedBy} (${payload.conditionFound}) • Next Due moved to ${nextDueLabel} (${modeLabel})${payload.workOrderNumber ? ` • WO: ${payload.workOrderNumber}` : ''}${notesSnippet}`.slice(0, 3800);
+        const nextDueLabel = formatShortUkDate(updatedRegime?.nextDueDate || single.nextDueDate);
+        const regimeSuffix = payload.regimeName ? ` · ${payload.regimeName}` : '';
+        const title = `PPM Completed: ${single.assetCode}${regimeSuffix}${payload.groupLabel ? ` (${payload.groupLabel})` : ''}`.slice(0, 290);
+        const details = `${single.assetDescription ? `${single.assetDescription} • ` : ''}Marked done on ${completedLabel} by ${payload.performedBy} (${payload.conditionFound}) • Next Due moved to ${nextDueLabel} (${modeLabel})${payload.workOrderNumber ? ` • WO: ${payload.workOrderNumber}` : ''}${checklistSnippet}${notesSnippet}`.slice(0, 3800);
         const logged = recordSessionChange(
           'update',
           title,
@@ -4438,8 +4526,8 @@ export default function App() {
         setSessionChanges((prev) => [logged, ...prev]);
         setPpmCompletionNotice({
           count: 1,
-          headline: `PPM Completed · ${single.assetCode}`,
-          detail: `Logged ${completedLabel} by ${payload.performedBy} (${payload.conditionFound}) — Next Due moved to ${nextDueLabel}.`,
+          headline: `PPM Completed · ${single.assetCode}${regimeSuffix}`,
+          detail: `Logged ${completedLabel} by ${payload.performedBy} (${payload.conditionFound})${checklistSnippet} — Next Due moved to ${nextDueLabel}.`,
         });
       } else {
         const allCodes = changedItems.map((item) => item.assetCode).filter(Boolean);
@@ -4464,7 +4552,7 @@ export default function App() {
         });
       }
     },
-    [assets, currentIdentity, isDemoMode, requireAuthOrDemo, user]
+    [activeCompanyId, assets, currentIdentity, isDemoMode, ppmRegimes, requireAuthOrDemo, user]
   );
 
   // Auto assign SFG20 standard PPM frequencies to specific or selected assets
@@ -6136,6 +6224,7 @@ export default function App() {
       setAssignedByMeJobs([]);
       setSessionChanges(bundle.changeLogs);
       setComplianceDocuments(bundle.documents);
+      setPpmRegimes(bundle.ppmRegimes);
       setSelectedIds([]);
       setFilters(INITIAL_FILTERS);
       setActiveView(targetView);
@@ -6170,6 +6259,7 @@ export default function App() {
     setAssignedByMeJobs([]);
     setSessionChanges(bundle.changeLogs);
     setComplianceDocuments(bundle.documents);
+    setPpmRegimes(bundle.ppmRegimes);
     setSelectedIds([]);
     setFilters(INITIAL_FILTERS);
     setPpmCompletionNotice({
@@ -6218,6 +6308,92 @@ export default function App() {
       setSessionChanges((prev) => [logged, ...prev]);
     },
     [activeCompanyId, canManageJobs, currentIdentity, isAdmin, isDemoMode]
+  );
+
+  // Multi-Frequency PPM Regime CRUD handlers
+  const handleSavePpmRegime = useCallback(
+    async (regime: AssetPpmRegime): Promise<void> => {
+      if (!requireAuthOrDemo('manage PPM regimes')) return;
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const normalizedRegime: AssetPpmRegime = {
+        ...regime,
+        orgId: effectiveOrgId,
+        updatedAt: new Date().toISOString(),
+      };
+      const nextRegimes = [
+        ...ppmRegimes.filter((r) => r.id !== normalizedRegime.id),
+        normalizedRegime,
+      ];
+      setPpmRegimes(nextRegimes);
+      await upsertCompanyPpmRegime(normalizedRegime, {
+        isDemoMode,
+        companyId: effectiveOrgId,
+      });
+
+      // Keep parent asset summary nextDueDate / frequency synced to earliest active regime
+      const targetAsset = assets.find((a) => a.id === normalizedRegime.assetId);
+      if (targetAsset) {
+        const assetRegimes = nextRegimes.filter((r) => r.assetId === targetAsset.id);
+        const syncedAsset = syncAssetSummaryFromRegimes(targetAsset, assetRegimes);
+        setAssets((prev) => prev.map((a) => (a.id === syncedAsset.id ? syncedAsset : a)));
+        setViewingPassportAsset((prev) => (prev && prev.id === syncedAsset.id ? syncedAsset : prev));
+        if (!isDemoMode && user) {
+          seedAssetsToCloud([syncedAsset], currentIdentity).catch((err) => {
+            console.error('Cloud asset regime summary sync error:', err);
+          });
+        }
+      }
+
+      const logged = recordSessionChange(
+        'update',
+        `PPM Regime Saved: ${normalizedRegime.regimeName}`.slice(0, 290),
+        `${normalizedRegime.frequency} (${normalizedRegime.sfg20Tier}) · Next due: ${normalizedRegime.nextDueDate || 'Not set'}${normalizedRegime.assignedTo ? ` · Assigned: ${normalizedRegime.assignedTo}` : ''}`.slice(0, 3800),
+        { assetCode: targetAsset?.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [activeCompanyId, assets, currentIdentity, isDemoMode, ppmRegimes, requireAuthOrDemo, user]
+  );
+
+  const handleDeletePpmRegime = useCallback(
+    async (regimeId: string): Promise<void> => {
+      if (!requireAuthOrDemo('delete PPM regimes')) return;
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const existing = ppmRegimes.find((r) => r.id === regimeId);
+      const nextRegimes = ppmRegimes.filter((r) => r.id !== regimeId);
+      setPpmRegimes(nextRegimes);
+      await removeCompanyPpmRegime(regimeId, {
+        isDemoMode,
+        companyId: effectiveOrgId,
+      });
+
+      if (existing) {
+        const targetAsset = assets.find((a) => a.id === existing.assetId);
+        if (targetAsset) {
+          const remaining = nextRegimes.filter((r) => r.assetId === targetAsset.id);
+          if (remaining.length > 0) {
+            const syncedAsset = syncAssetSummaryFromRegimes(targetAsset, remaining);
+            setAssets((prev) => prev.map((a) => (a.id === syncedAsset.id ? syncedAsset : a)));
+            setViewingPassportAsset((prev) =>
+              prev && prev.id === syncedAsset.id ? syncedAsset : prev
+            );
+            if (!isDemoMode && user) {
+              seedAssetsToCloud([syncedAsset], currentIdentity).catch((err) => {
+                console.error('Cloud asset regime delete sync error:', err);
+              });
+            }
+          }
+        }
+        const logged = recordSessionChange(
+          'delete',
+          `PPM Regime Removed: ${existing.regimeName}`.slice(0, 290),
+          `Deleted ${existing.frequency} regime (${existing.sfg20Tier}).`,
+          { count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
+        );
+        setSessionChanges((prev) => [logged, ...prev]);
+      }
+    },
+    [activeCompanyId, assets, currentIdentity, isDemoMode, ppmRegimes, requireAuthOrDemo, user]
   );
 
   // Exit Interactive Live Demo and restore clean local state
@@ -7012,6 +7188,7 @@ export default function App() {
             <MonthlyPpmScheduleView
               key={`ppm-${activeCompanyId}`}
               assets={assets}
+              ppmRegimes={ppmRegimes}
               contractors={contractors}
               callouts={linkedCallouts}
               reactiveJobs={effectiveReactiveJobs}
@@ -7598,6 +7775,11 @@ export default function App() {
             existingAssets={assets}
             callouts={linkedCallouts}
             reactiveJobs={effectiveReactiveJobs}
+            ppmRegimes={ppmRegimes}
+            customChecklistTemplates={customChecklistTemplates}
+            orgId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
+            onSaveRegime={handleSavePpmRegime}
+            onDeleteRegime={handleDeletePpmRegime}
             initialTab={editingAssetInitialTab}
             highlightedCalloutId={editingAssetHighlightCalloutId}
             highlightedReactiveJobId={editingAssetHighlightReactiveJobId}
@@ -7623,6 +7805,21 @@ export default function App() {
             canDeleteDocuments={isDemoMode || canManageJobs || isAdmin}
             onUploadDocument={handleUploadComplianceDocument}
             onDeleteDocument={handleDeleteComplianceDocument}
+            ppmRegimes={ppmRegimes}
+            customChecklistTemplates={customChecklistTemplates}
+            orgId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
+            canEditRegimes={isDemoMode || canManageJobs || isAdmin}
+            onSaveRegime={handleSavePpmRegime}
+            onDeleteRegime={handleDeletePpmRegime}
+            onCompleteRegime={(asset, regime) =>
+              handleOpenSinglePpmComplete(
+                asset,
+                regime.assignedTo || asset.assignedTo,
+                undefined,
+                undefined,
+                regime
+              )
+            }
             initialTab={passportInitialTab}
             highlightedCalloutId={passportHighlightCalloutId}
             highlightedReactiveJobId={passportHighlightReactiveJobId}
@@ -7797,6 +7994,7 @@ export default function App() {
           <CompletePpmModal
             target={ppmCompletionTarget}
             currentUserName={currentIdentity}
+            customChecklistTemplates={customChecklistTemplates}
             onClose={() => setPpmCompletionTarget(null)}
             onConfirm={handleConfirmPpmCompletion}
             onEscalateAfterComplete={handleEscalatePpmAsset}

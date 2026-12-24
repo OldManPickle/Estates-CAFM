@@ -1,5 +1,6 @@
 import {
   AssetItem,
+  AssetPpmRegime,
   CalloutRecord,
   CompanyRecord,
   ContractorSupplier,
@@ -9,6 +10,7 @@ import {
 import { INITIAL_GOODENOUGH_ASSETS } from './initialAssets';
 import { INITIAL_GOODENOUGH_CONTRACTORS } from './initialContractors';
 import { INITIAL_GOODENOUGH_CALLOUTS } from './defaultCallouts';
+import { suggestDefaultRegimesForAsset } from './sfg20ChecklistTemplates';
 import {
   loadCalloutsFromStorage,
   migrateCalloutDatesAwayFromNovDec,
@@ -435,6 +437,7 @@ export interface GoodenoughDemoBundle {
   personalJobs: PersonalJob[];
   changeLogs: SessionChangeLogEntry[];
   documents: import('../types').ComplianceDocument[];
+  ppmRegimes: AssetPpmRegime[];
 }
 
 function formatOffsetDate(daysOffset: number): string {
@@ -1091,6 +1094,19 @@ export function buildGoodenoughDemoBundle(
     },
   ];
 
+  // Seed multi-frequency UK PPM regimes (e.g., Weekly In-House + 6M/Annual Specialist Contractor)
+  const demoRegimeAssets: AssetItem[] = [];
+  const seenRegimeAssetIds = new Set<string>();
+  for (const candidate of [demoBoiler, demoFire, demoWater, demoLift]) {
+    if (candidate && !seenRegimeAssetIds.has(candidate.id)) {
+      seenRegimeAssetIds.add(candidate.id);
+      demoRegimeAssets.push(candidate);
+    }
+  }
+  const demoPpmRegimes: AssetPpmRegime[] = demoRegimeAssets.flatMap((asset) =>
+    suggestDefaultRegimesForAsset(asset, DEMO_COMPANY_RECORD.id)
+  );
+
   return {
     assets: enrichedAssets,
     contractors,
@@ -1099,6 +1115,7 @@ export function buildGoodenoughDemoBundle(
     personalJobs,
     changeLogs,
     documents: demoDocuments,
+    ppmRegimes: demoPpmRegimes,
   };
 }
 

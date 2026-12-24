@@ -485,13 +485,31 @@ export function generateSingleAssetPdf(asset: AssetItem): void {
 
   const logs = asset.maintenanceLogs || [];
   if (logs.length > 0) {
-    const logRows = logs.map((log) => [
-      log.completedDate || 'N/A',
-      log.workOrderNumber || 'N/A',
-      log.performedBy || 'Technician',
-      log.conditionFound || 'Satisfactory / Pass',
-      log.notes,
-    ]);
+    const logRows = logs.map((log) => {
+      const detailParts: string[] = [];
+      if (log.regimeName) detailParts.push(`[Regime: ${log.regimeName}]`);
+      if (log.notes) detailParts.push(log.notes);
+      if (log.certificateSummary) detailParts.push(`Cert: ${log.certificateSummary}`);
+      if (Array.isArray(log.checklistResults) && log.checklistResults.length > 0) {
+        const passed = log.checklistResults.filter((r) => r.passed).length;
+        const failed = log.checklistResults.length - passed;
+        const readings = log.checklistResults
+          .filter((r) => r.unit || !r.passed)
+          .slice(0, 4)
+          .map((r) => `${r.label}: ${r.value}${r.unit ? ` ${r.unit}` : ''}${r.passed ? '' : ' [FAIL]'}`)
+          .join('; ');
+        detailParts.push(
+          `Checklist: ${passed}/${log.checklistResults.length} Passed${failed > 0 ? ` (${failed} Failed)` : ''}${readings ? ` — ${readings}` : ''}`
+        );
+      }
+      return [
+        log.completedDate || 'N/A',
+        log.workOrderNumber || 'N/A',
+        log.performedBy || 'Technician',
+        log.conditionFound || 'Satisfactory / Pass',
+        detailParts.join(' | ') || 'Completed',
+      ];
+    });
 
     autoTable(doc, {
       startY: currentY,

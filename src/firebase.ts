@@ -31,6 +31,8 @@ import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
 import {
   AssetItem,
+  AssetPpmRegime,
+  ChecklistTemplate,
   ComplianceDocument,
   ComplianceRiskSnapshotItem,
   ContractorSupplier,
@@ -2791,6 +2793,129 @@ export async function deleteComplianceDocumentFromCloud(
     );
   }
 }
+
+// ============================================================================
+// Multi-Frequency PPM Regimes & SFG20 Checklist Templates
+// ============================================================================
+export const PPM_REGIMES_PATH = 'ppm_regimes';
+export const CHECKLIST_TEMPLATES_PATH = 'checklist_templates';
+
+export async function fetchPpmRegimesFromCloud(companyId?: string): Promise<AssetPpmRegime[]> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const snapshot = await getDocs(
+      query(companyCollectionRef(PPM_REGIMES_PATH, cid), limit(1000))
+    );
+    const items: AssetPpmRegime[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as AssetPpmRegime;
+      if (data && data.id && data.assetId && data.regimeName) {
+        items.push({
+          ...data,
+          orgId: data.orgId || cid,
+        });
+      }
+    });
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, companyPathLabel(PPM_REGIMES_PATH, cid));
+  }
+}
+
+export async function savePpmRegimeToCloud(
+  regime: AssetPpmRegime,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId || regime.orgId);
+  const safeId = sanitizeDocId(regime.id);
+  const payload: AssetPpmRegime = {
+    ...regime,
+    id: safeId,
+    orgId: cid,
+    updatedAt: new Date().toISOString(),
+  };
+  try {
+    await setDoc(companyDocRef(PPM_REGIMES_PATH, safeId, cid), cleanForFirestore(payload));
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `${companyPathLabel(PPM_REGIMES_PATH, cid)}/${safeId}`
+    );
+  }
+}
+
+export async function deletePpmRegimeFromCloud(
+  regimeId: string,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
+  const safeId = sanitizeDocId(regimeId);
+  try {
+    await deleteDoc(companyDocRef(PPM_REGIMES_PATH, safeId, cid));
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `${companyPathLabel(PPM_REGIMES_PATH, cid)}/${safeId}`
+    );
+  }
+}
+
+export async function fetchChecklistTemplatesFromCloud(
+  companyId?: string
+): Promise<ChecklistTemplate[]> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const snapshot = await getDocs(
+      query(companyCollectionRef(CHECKLIST_TEMPLATES_PATH, cid), limit(200))
+    );
+    const items: ChecklistTemplate[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as ChecklistTemplate;
+      if (data && data.id && data.name && Array.isArray(data.steps)) {
+        items.push({
+          ...data,
+          orgId: data.orgId || cid,
+        });
+      }
+    });
+    return items;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.LIST,
+      companyPathLabel(CHECKLIST_TEMPLATES_PATH, cid)
+    );
+  }
+}
+
+export async function saveChecklistTemplateToCloud(
+  template: ChecklistTemplate,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId || template.orgId);
+  const safeId = sanitizeDocId(template.id);
+  const payload: ChecklistTemplate = {
+    ...template,
+    id: safeId,
+    orgId: cid,
+    updatedAt: new Date().toISOString(),
+  };
+  try {
+    await setDoc(
+      companyDocRef(CHECKLIST_TEMPLATES_PATH, safeId, cid),
+      cleanForFirestore(payload)
+    );
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `${companyPathLabel(CHECKLIST_TEMPLATES_PATH, cid)}/${safeId}`
+    );
+  }
+}
+
 
 
 

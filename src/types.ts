@@ -27,6 +27,11 @@ export interface MaintenanceLogEntry {
   conditionFound?: string; // Satisfactory, Remediated, Follow-up Required, etc.
   documentIds?: string[]; // Linked ComplianceDocument IDs in Document Vault
   certificateSummary?: string; // Short human-readable summary of attached certificate
+  regimeId?: string; // Linked AssetPpmRegime ID (for multi-frequency PPMs)
+  regimeName?: string; // Human-readable regime title (e.g. "Weekly Call-Point Test")
+  checklistTemplateId?: string; // Linked SFG20 ChecklistTemplate ID
+  checklistResults?: ChecklistStepResult[]; // Recorded pass/fail & numeric test readings
+  failedStepCount?: number; // Number of failed checklist steps on this sign-off
   createdAt?: string; // ISO Timestamp
 }
 
@@ -323,6 +328,11 @@ export interface PPMTaskRecord {
   permit_required?: string;
   estimated_hours?: number;
   is_major_annual?: boolean;
+  // Multi-frequency regime & SFG20 checklist linkage
+  regime_id?: string;
+  regime_name?: string;
+  checklist_template_id?: string;
+  requires_certificate?: boolean;
 }
 
 export type CalloutPriority = 'Emergency' | 'Urgent' | 'Routine';
@@ -501,4 +511,59 @@ export interface ComplianceDocument {
   uploadedAt: string; // ISO 8601 timestamp
   updatedAt?: string;
   isLocalFallback?: boolean;
+}
+
+export type ChecklistStepInputType = 'pass_fail' | 'numeric_reading' | 'yes_no_na' | 'text';
+
+export interface ChecklistStep {
+  id: string;
+  order: number;
+  label: string;
+  inputType: ChecklistStepInputType;
+  unit?: string;
+  minThreshold?: number;
+  maxThreshold?: number;
+  criticality: 'statutory' | 'advisory';
+  autoRaiseRemedialOnFail: boolean;
+}
+
+export interface ChecklistTemplate {
+  id: string;
+  orgId: string; // 'system_default' or companyId
+  sfg20ScheduleCode: string;
+  name: string;
+  assetSystem: string;
+  frequency: PPMFrequency;
+  steps: ChecklistStep[];
+  updatedAt?: string;
+}
+
+export interface ChecklistStepResult {
+  stepId: string;
+  label: string;
+  value: string | number;
+  passed: boolean;
+  unit?: string;
+  breachReason?: string;
+  notes?: string;
+}
+
+export interface AssetPpmRegime {
+  id: string;
+  orgId: string;
+  assetId: string;
+  regimeName: string;
+  sfg20ScheduleCode?: string;
+  sfg20Tier: SFG20Tier;
+  frequency: PPMFrequency;
+  anchorMode: 'from_completion' | 'fixed_schedule';
+  nextDueDate: string; // YYYY-MM-DD
+  lastCompletedDate?: string; // YYYY-MM-DD
+  assignedTo: string;
+  checklistTemplateId?: string;
+  requiresCertificate: boolean;
+  estimatedHours: number;
+  active: boolean;
+  notes?: string;
+  updatedAt: string;
 }

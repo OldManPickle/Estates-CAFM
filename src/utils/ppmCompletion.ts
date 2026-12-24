@@ -1,4 +1,10 @@
-import { AssetItem, MaintenanceLogEntry, PPMFrequency } from '../types';
+import {
+  AssetItem,
+  AssetPpmRegime,
+  ChecklistStepResult,
+  MaintenanceLogEntry,
+  PPMFrequency,
+} from '../types';
 
 export const PPM_CONDITION_OPTIONS = [
   'Satisfactory',
@@ -24,6 +30,11 @@ export interface CompletePpmPayload {
   groupLabel?: string; // Optional servicing group or month context for audit trail
   documentIds?: string[]; // Linked ComplianceDocument IDs uploaded with sign-off
   certificateSummary?: string; // Short summary of uploaded certificate
+  regimeId?: string; // Linked multi-frequency AssetPpmRegime ID
+  regimeName?: string; // Human-readable regime title
+  checklistTemplateId?: string; // Linked SFG20 ChecklistTemplate ID
+  checklistResults?: ChecklistStepResult[]; // Recorded pass/fail & numeric test readings
+  failedStepCount?: number; // Number of failed checklist items
 }
 
 export interface PpmCompletionTarget {
@@ -40,6 +51,8 @@ export interface PpmCompletionTarget {
   scheduledMonth?: string;
   /** Optional servicing group or schedule batch label for audit trail attribution */
   groupLabel?: string;
+  /** Optional specific multi-frequency regime being signed off */
+  regime?: AssetPpmRegime | null;
 }
 
 export interface AssetMonthPpmCompletion {
@@ -210,21 +223,26 @@ export function formatShortUkDate(isoDate?: string): string {
 }
 
 /**
- * Checks whether an asset has a recorded PPM completion satisfying the given calendar month (YYYY-MM).
- * Matches either an explicit `scheduledMonth === monthId` tag or a completion date falling inside `monthId`.
+ * Checks whether an asset (or specific multi-frequency regime) has a recorded PPM completion
+ * satisfying the given calendar month (YYYY-MM).
  */
 export function getAssetPpmCompletionForMonth(
   asset: AssetItem,
-  monthId: string
+  monthId: string,
+  regimeId?: string
 ): AssetMonthPpmCompletion {
   if (!monthId) return { isCompleted: false };
 
   const logs = Array.isArray(asset.maintenanceLogs) ? asset.maintenanceLogs : [];
-  const matchedLog = logs.find(
-    (log) =>
+  const matchedLog = logs.find((log) => {
+    if (regimeId) {
+      if (log.regimeId !== regimeId) return false;
+    }
+    return (
       log.scheduledMonth === monthId ||
       (typeof log.completedDate === 'string' && log.completedDate.startsWith(monthId))
-  );
+    );
+  });
 
   if (matchedLog) {
     return {
@@ -234,7 +252,11 @@ export function getAssetPpmCompletionForMonth(
     };
   }
 
-  if (typeof asset.lastCompletedDate === 'string' && asset.lastCompletedDate.startsWith(monthId)) {
+  if (
+    !regimeId &&
+    typeof asset.lastCompletedDate === 'string' &&
+    asset.lastCompletedDate.startsWith(monthId)
+  ) {
     return {
       isCompleted: true,
       completedDate: asset.lastCompletedDate,
@@ -243,6 +265,36 @@ export function getAssetPpmCompletionForMonth(
   }
 
   return { isCompleted: false };
+}
+
+/**
+ * Produces an updated AssetPpmRegime with advanced nextDueDate and lastCompletedDate.
+ */
+export function applyPpmCompletionToRegime(
+  regime: AssetPpmRegime,
+  payload: Omit<CompletePpmPayload, 'assetIds'>,
+  nowIso: string = new Date().toISOString()
+): AssetPpmRegime {
+  const completedDate = isValidIsoDate(payload.completedDate)
+    ? payload.completedDate
+    : getTodayIsoDate();
+
+  const nextDueDate =
+    payload.overrideNextDueDate && isValidIsoDate(payload.overrideNextDueDate)
+      ? payload.overrideNextDueDate
+      : calculateNextDueDateFromFrequency(
+          completedDate,
+          regime.frequency,
+          regime.nextDueDate,
+          payload.scheduleMode || regime.anchorMode
+        );
+
+  return {
+    ...regime,
+    lastCompletedDate: completedDate,
+    ...(nextDueDate ? { nextDueDate } : {}),
+    updatedAt: nowIso,
+  };
 }
 
 /**
@@ -272,7 +324,7 @@ export function applyPpmCompletionToAsset(
   const cleanCondition = payload.conditionFound.trim().slice(0, 64) || 'Satisfactory';
   const cleanNotes =
     payload.notes.trim().slice(0, 600) ||
-    `Planned preventative maintenance (${asset.ppmFrequency}) completed.`;
+    `Planned preventative maintenance (${payload.regimeName || asset.ppmFrequency}) completed.`;
   const cleanScheduledMonth =
     payload.scheduledMonth && /^\d{4}-\d{2}$/.test(payload.scheduledMonth)
       ? payload.scheduledMonth
@@ -283,6 +335,13 @@ export function applyPpmCompletionToAsset(
       ? payload.documentIds.filter((id) => typeof id === 'string' && id.trim().length > 0).slice(0, 10)
       : undefined;
   const cleanCertSummary = payload.certificateSummary?.trim().slice(0, 200) || undefined;
+  const cleanChecklistResults =
+    Array.isArray(payload.checklistResults) && payload.checklistResults.length > 0
+      ? payload.checklistResults.slice(0, 50)
+      : undefined;
+  const failedStepCount = cleanChecklistResults
+    ? cleanChecklistResults.filter((r) => !r.passed).length
+    : payload.failedStepCount;
 
   const logEntry: MaintenanceLogEntry = {
     id: `LOG-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
@@ -294,6 +353,11 @@ export function applyPpmCompletionToAsset(
     conditionFound: cleanCondition,
     ...(cleanDocumentIds ? { documentIds: cleanDocumentIds } : {}),
     ...(cleanCertSummary ? { certificateSummary: cleanCertSummary } : {}),
+    ...(payload.regimeId ? { regimeId: payload.regimeId } : {}),
+    ...(payload.regimeName ? { regimeName: payload.regimeName.slice(0, 160) } : {}),
+    ...(payload.checklistTemplateId ? { checklistTemplateId: payload.checklistTemplateId } : {}),
+    ...(cleanChecklistResults ? { checklistResults: cleanChecklistResults } : {}),
+    ...(typeof failedStepCount === 'number' ? { failedStepCount } : {}),
     createdAt: nowIso,
   };
 
@@ -303,7 +367,7 @@ export function applyPpmCompletionToAsset(
   return {
     ...asset,
     lastCompletedDate: completedDate,
-    ...(nextDueDate ? { nextDueDate } : {}),
+    ...(!payload.regimeId && nextDueDate ? { nextDueDate } : {}),
     maintenanceLogs: updatedLogs,
     updatedAt: nowIso,
   };

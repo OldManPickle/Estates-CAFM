@@ -107,6 +107,8 @@ export interface RunRlsAuditOptions {
 const TENANT_OPERATIONAL_COLLECTIONS = [
   'assets',
   'ppm_schedules',
+  'ppm_regimes',
+  'checklist_templates',
   'contractors',
   'callouts',
   'documents',

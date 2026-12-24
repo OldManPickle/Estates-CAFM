@@ -575,9 +575,19 @@ export function calculateTargetDateAndWeek(
  */
 export function generateAnnualPpmSchedule(
   assets: AssetItem[],
-  selectedYear: number = 2026
+  selectedYear: number = 2026,
+  regimes: import('../types').AssetPpmRegime[] = []
 ): PPMTaskRecord[] {
   const tasks: PPMTaskRecord[] = [];
+
+  // Index active multi-frequency regimes by assetId
+  const activeRegimesByAssetId = new Map<string, import('../types').AssetPpmRegime[]>();
+  for (const reg of regimes) {
+    if (!reg.active || !reg.frequency || reg.frequency === 'None') continue;
+    const list = activeRegimesByAssetId.get(reg.assetId) || [];
+    list.push(reg);
+    activeRegimesByAssetId.set(reg.assetId, list);
+  }
 
   // Filter out virtual parent categories & non-operational plant
   // PPM scheduler looks for assetStatus: Decommissioned and Redundant assets are excluded from active PPM
@@ -585,24 +595,33 @@ export function generateAnnualPpmSchedule(
     (a) => !a.isVirtualParent && a.assetStatus !== 'Decommissioned' && a.assetStatus !== 'Redundant' && a.assetStatus !== 'Inactive'
   );
 
-  // Group assets by category and type to preserve batched target windows
-  schedulableAssets.forEach((asset) => {
-    // If asset has no frequency or Frequency is 'None', skip
-    if (!asset.ppmFrequency || asset.ppmFrequency === 'None') {
-      return;
+  const emitTasksForSpec = (
+    asset: AssetItem,
+    spec: {
+      frequency: PPMFrequency;
+      nextDueDate?: string;
+      assignedTo?: string;
+      sfg20Tier: AssetItem['sfg20Tier'];
+      sfg20Code?: string;
+      estimatedHours?: number;
+      regimeId?: string;
+      regimeName?: string;
+      checklistTemplateId?: string;
+      requiresCertificate?: boolean;
     }
+  ) => {
+    if (!spec.frequency || spec.frequency === 'None') return;
 
     const { group_category, asset_type, anchor_month: defaultAnchorMonth } = detectAssetGroupAndType(asset);
 
-    // Parse Next Service Date from the CAFM asset register:
     let explicitDueMonth: number | null = null;
     let explicitDueDay: number | null = null;
     let explicitDueYear: number | null = null;
     let explicitWeek: number | null = null;
     let normalizedDueDate: string | undefined = undefined;
 
-    if (asset.nextDueDate && asset.nextDueDate.trim() !== '' && asset.nextDueDate !== 'Unscheduled') {
-      normalizedDueDate = parseScheduleDate(asset.nextDueDate, selectedYear);
+    if (spec.nextDueDate && spec.nextDueDate.trim() !== '' && spec.nextDueDate !== 'Unscheduled') {
+      normalizedDueDate = parseScheduleDate(spec.nextDueDate, selectedYear);
       if (normalizedDueDate) {
         const parts = normalizedDueDate.split('-');
         if (parts.length === 3) {
@@ -614,11 +633,10 @@ export function generateAnnualPpmSchedule(
       }
     }
 
-    // Anchor around the asset list's explicit Next Service Date month if present, else category default
     const anchor_month = explicitDueMonth || defaultAnchorMonth;
     const anchor_day = explicitDueDay || 15;
 
-    const radiating = calculateRadiatingMonths(anchor_month, asset.ppmFrequency);
+    const radiating = calculateRadiatingMonths(anchor_month, spec.frequency);
     const categoryConfig = PPM_CATEGORY_CONFIGS[group_category];
     const defaultWeekOfMonth = Math.max(1, ((categoryConfig.default_anchor_week - 1) % 4) + 1);
 
@@ -626,13 +644,11 @@ export function generateAnnualPpmSchedule(
       let target_date: string;
       let scheduled_week_num: number;
 
-      // 1. If this radiating month matches the asset's explicit Next Service Date:
       if (explicitDueMonth === month && normalizedDueDate) {
         if (explicitDueYear === selectedYear) {
           target_date = normalizedDueDate;
           scheduled_week_num = explicitWeek || (getIsoWeekNum(normalizedDueDate) ?? 38);
         } else {
-          // If viewing another calendar year, align to the same day and month
           const maxDays = new Date(selectedYear, month, 0).getDate();
           const targetDay = Math.min(anchor_day, maxDays);
           const mStr = String(month).padStart(2, '0');
@@ -641,8 +657,6 @@ export function generateAnnualPpmSchedule(
           scheduled_week_num = getIsoWeekNum(target_date) || Math.min(52, Math.max(1, Math.round(month * 4.33)));
         }
       } else if (explicitDueDay) {
-        // 2. For other recurring cycles (e.g. quarterly/semi-annual visits),
-        // keep the exact day-of-month cadence anchored from the asset list Next Service Date
         const maxDays = new Date(selectedYear, month, 0).getDate();
         const targetDay = Math.min(explicitDueDay, maxDays);
         const mStr = String(month).padStart(2, '0');
@@ -650,39 +664,76 @@ export function generateAnnualPpmSchedule(
         target_date = `${selectedYear}-${mStr}-${dStr}`;
         scheduled_week_num = getIsoWeekNum(target_date) || Math.min(52, Math.max(1, Math.round(month * 4.33)));
       } else {
-        // 3. Fallback when asset has no Next Service Date assigned
         const defaultCalc = calculateTargetDateAndWeek(selectedYear, month, defaultWeekOfMonth);
         target_date = defaultCalc.target_date;
         scheduled_week_num = defaultCalc.scheduled_week_num;
       }
 
       const taskRecord: PPMTaskRecord = {
-        id: `PPM-${asset.id}-${selectedYear}-M${month}`,
+        id: spec.regimeId
+          ? `PPM-${asset.id}-${spec.regimeId}-${selectedYear}-M${month}`
+          : `PPM-${asset.id}-${selectedYear}-M${month}`,
         asset_id: asset.id,
         asset_type,
         group_category,
-        task_frequency: asset.ppmFrequency || 'Annual',
+        task_frequency: spec.frequency || 'Annual',
         scheduled_month: month,
         scheduled_week_num,
         target_date,
-        
-        // CAFM Context: PPM scheduler preserves building, status, and service date
         asset_code: asset.assetCode,
         asset_description: asset.assetDescription,
         building: asset.building || 'Estate Main Campus',
         location: asset.location || 'Plant Room',
         asset_status: asset.assetStatus || 'Active',
-        next_service_date: normalizedDueDate || asset.nextDueDate,
-        sfg20_tier: asset.sfg20Tier || 'Mandatory',
-        sfg20_code: asset.sfg20Code,
+        next_service_date: normalizedDueDate || spec.nextDueDate,
+        sfg20_tier: spec.sfg20Tier || 'Mandatory',
+        sfg20_code: spec.sfg20Code || asset.sfg20Code,
         bsria_risk: asset.bsriaRisk || 'Medium',
-        assigned_to: asset.assignedTo || categoryConfig.tradeSpecialist,
+        assigned_to: spec.assignedTo || categoryConfig.tradeSpecialist,
         permit_required: asset.permitRequired,
-        estimated_hours: asset.estimatedHours || (isMajorAnnual ? 4 : 2),
+        estimated_hours: spec.estimatedHours ?? asset.estimatedHours ?? (isMajorAnnual ? 4 : 2),
         is_major_annual: isMajorAnnual,
+        ...(spec.regimeId ? { regime_id: spec.regimeId } : {}),
+        ...(spec.regimeName ? { regime_name: spec.regimeName } : {}),
+        ...(spec.checklistTemplateId ? { checklist_template_id: spec.checklistTemplateId } : {}),
+        ...(spec.requiresCertificate !== undefined
+          ? { requires_certificate: spec.requiresCertificate }
+          : {}),
       };
 
       tasks.push(taskRecord);
+    });
+  };
+
+  // Group assets by category and type to preserve batched target windows
+  schedulableAssets.forEach((asset) => {
+    const assetRegimes = activeRegimesByAssetId.get(asset.id);
+    if (assetRegimes && assetRegimes.length > 0) {
+      assetRegimes.forEach((regime) => {
+        emitTasksForSpec(asset, {
+          frequency: regime.frequency,
+          nextDueDate: regime.nextDueDate,
+          assignedTo: regime.assignedTo,
+          sfg20Tier: regime.sfg20Tier,
+          sfg20Code: regime.sfg20ScheduleCode || asset.sfg20Code,
+          estimatedHours: regime.estimatedHours,
+          regimeId: regime.id,
+          regimeName: regime.regimeName,
+          checklistTemplateId: regime.checklistTemplateId,
+          requiresCertificate: regime.requiresCertificate,
+        });
+      });
+      return;
+    }
+
+    // Legacy single-frequency fallback
+    emitTasksForSpec(asset, {
+      frequency: asset.ppmFrequency,
+      nextDueDate: asset.nextDueDate,
+      assignedTo: asset.assignedTo,
+      sfg20Tier: asset.sfg20Tier || 'Mandatory',
+      sfg20Code: asset.sfg20Code,
+      estimatedHours: asset.estimatedHours,
     });
   });
 
