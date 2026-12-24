@@ -287,7 +287,9 @@ import {
   isExpectedPinAuthError,
   isFirestoreQuotaError,
   isQuotaCooldownActive,
+  markQuotaExceededNow,
   clearQuotaCooldown,
+  probeFirestoreReadQuota,
   withTimeout,
 } from './firebase';
 
@@ -986,7 +988,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeCompanyId, isDemoMode, isCompanyScopeReady, user, cloudSyncStatus]);
+  }, [activeCompanyId, isDemoMode, isCompanyScopeReady, user?.uid, cloudSyncStatus === 'quota_exceeded']);
 
   // Load tenant Multi-Frequency PPM Regimes & Custom Checklist Templates from Firestore
   useEffect(() => {
@@ -1011,7 +1013,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeCompanyId, isDemoMode, isCompanyScopeReady, user, cloudSyncStatus]);
+  }, [activeCompanyId, isDemoMode, isCompanyScopeReady, user?.uid, cloudSyncStatus === 'quota_exceeded']);
 
   // Load tenant Purchase Orders, Cost Codes & Delegated Approval Threshold from Firestore
   useEffect(() => {
@@ -1037,7 +1039,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeCompanyId, isDemoMode, isCompanyScopeReady, user, cloudSyncStatus]);
+  }, [activeCompanyId, isDemoMode, isCompanyScopeReady, user?.uid, cloudSyncStatus === 'quota_exceeded']);
 
   // Mirror JAM College's complete live dataset to /public_demo_showcase/{shardId} when a JAM College admin is active
   useEffect(() => {
@@ -1332,47 +1334,215 @@ export default function App() {
         console.warn('Could not bootstrap default company record:', err);
       });
 
-    // Quota optimization: live onSnapshot ONLY when viewing Companies tab; otherwise one-time fetch
-    if (activeView === 'companies') {
-      const unsubCompanies = subscribeToCompanies(
-        (list) => {
-          if (isUnsubscribed) return;
-          cacheCompanies(list);
-        },
-        (err) => {
-          if (isUnsubscribed) return;
-          if (isFirestoreQuotaError(err)) {
-            setCloudSyncStatus('quota_exceeded');
-            return;
-          }
-          console.warn('Firestore companies subscription error:', err);
+    // Quota optimization: one-time fetch on sign-in (never re-run bootstrap or re-read /companies on tab switches)
+    fetchCompaniesOnce()
+      .then((list) => {
+        if (isUnsubscribed) return;
+        cacheCompanies(list);
+      })
+      .catch((err) => {
+        if (isUnsubscribed) return;
+        if (isFirestoreQuotaError(err)) {
+          setCloudSyncStatus('quota_exceeded');
+          return;
         }
-      );
+        console.warn('Firestore companies fetch error:', err);
+      });
 
-      return () => {
-        isUnsubscribed = true;
-        unsubCompanies();
-      };
-    } else {
-      fetchCompaniesOnce()
-        .then((list) => {
-          if (isUnsubscribed) return;
-          cacheCompanies(list);
-        })
-        .catch((err) => {
-          if (isUnsubscribed) return;
-          if (isFirestoreQuotaError(err)) {
-            setCloudSyncStatus('quota_exceeded');
-            return;
-          }
-          console.warn('Firestore companies fetch error:', err);
-        });
+    return () => {
+      isUnsubscribed = true;
+    };
+  }, [user?.uid, isRealSuperAdmin, cloudSyncStatus === 'quota_exceeded']);
 
-      return () => {
-        isUnsubscribed = true;
+  // Session-scoped latch for on-demand Firestore listeners keyed by (uid, activeCompanyId).
+  // Prevents tearing down and re-reading entire collections every time the user switches tabs or toggles modals.
+  const syncLatchScopeKey = `${user?.uid || ''}:${activeCompanyId}`;
+  const [latchedSyncCollections, setLatchedSyncCollections] = useState<{
+    scopeKey: string;
+    companies: boolean;
+    teamMembers: boolean;
+    contractors: boolean;
+    callouts: boolean;
+    reactiveJobs: boolean;
+    changeLogs: boolean;
+    personalJobs: boolean;
+  }>({
+    scopeKey: '',
+    companies: false,
+    teamMembers: false,
+    contractors: false,
+    callouts: false,
+    reactiveJobs: false,
+    changeLogs: false,
+    personalJobs: false,
+  });
+
+  const activeLatch =
+    latchedSyncCollections.scopeKey === syncLatchScopeKey
+      ? latchedSyncCollections
+      : {
+          scopeKey: syncLatchScopeKey,
+          companies: false,
+          teamMembers: false,
+          contractors: false,
+          callouts: false,
+          reactiveJobs: false,
+          changeLogs: false,
+          personalJobs: false,
+        };
+
+  const wantCompaniesLive = Boolean(user?.uid && isRealSuperAdmin && activeView === 'companies');
+  const wantTeamMembersNow = Boolean(
+    user?.uid &&
+      (isRealSuperAdmin ||
+        activeView === 'home' ||
+        activeView === 'my-jobs' ||
+        activeView === 'users' ||
+        activeView === 'reactive' ||
+        isPersonalJobModalOpen ||
+        isEngineerMobileOpen ||
+        isNewCalloutOpen ||
+        Boolean(calloutToUpdate) ||
+        isPinUser(user))
+  );
+  const wantContractorsNow = Boolean(
+    user?.uid &&
+      isCompanyScopeReady &&
+      (activeView === 'home' ||
+        activeView === 'contractors' ||
+        activeView === 'ppm-schedule' ||
+        activeView === 'table' ||
+        activeView === 'data-hub' ||
+        isContractorModalOpen ||
+        isContractorImportModalOpen ||
+        isEmergencyDirectoryOpen)
+  );
+  const wantCalloutsNow = Boolean(
+    user?.uid &&
+      isCompanyScopeReady &&
+      (activeView === 'home' ||
+        activeView === 'table' ||
+        activeView === 'ppm-schedule' ||
+        activeView === 'reactive' ||
+        activeView === 'callouts' ||
+        activeView === 'audit-trail' ||
+        activeView === 'data-hub' ||
+        isEngineerMobileOpen ||
+        isNewCalloutOpen ||
+        Boolean(calloutToUpdate) ||
+        Boolean(viewingCalloutDetail) ||
+        Boolean(editingAsset) ||
+        Boolean(viewingPassportAsset))
+  );
+  const wantReactiveJobsNow = Boolean(
+    user?.uid &&
+      isCompanyScopeReady &&
+      !isDemoMode &&
+      (activeView === 'home' ||
+        activeView === 'ppm-schedule' ||
+        activeView === 'reactive' ||
+        activeView === 'callouts' ||
+        activeView === 'audit-trail' ||
+        activeView === 'data-hub' ||
+        isEngineerMobileOpen)
+  );
+  const wantChangeLogsNow = Boolean(
+    user?.uid && isCompanyScopeReady && activeView === 'changelog'
+  );
+  const wantPersonalJobsNow = Boolean(
+    user?.uid &&
+      !isImpersonating &&
+      isCompanyScopeReady &&
+      (activeView === 'home' || activeView === 'my-jobs' || isPersonalJobModalOpen)
+  );
+
+  useEffect(() => {
+    setLatchedSyncCollections((prev) => {
+      const base =
+        prev.scopeKey === syncLatchScopeKey
+          ? prev
+          : {
+              scopeKey: syncLatchScopeKey,
+              companies: false,
+              teamMembers: false,
+              contractors: false,
+              callouts: false,
+              reactiveJobs: false,
+              changeLogs: false,
+              personalJobs: false,
+            };
+      const next = {
+        scopeKey: syncLatchScopeKey,
+        companies: base.companies || wantCompaniesLive,
+        teamMembers: base.teamMembers || wantTeamMembersNow,
+        contractors: base.contractors || wantContractorsNow,
+        callouts: base.callouts || wantCalloutsNow,
+        reactiveJobs: base.reactiveJobs || wantReactiveJobsNow,
+        changeLogs: base.changeLogs || wantChangeLogsNow,
+        personalJobs: base.personalJobs || wantPersonalJobsNow,
       };
-    }
-  }, [user?.uid, isRealSuperAdmin, activeView === 'companies', cloudSyncStatus === 'quota_exceeded']);
+      if (
+        prev.scopeKey === next.scopeKey &&
+        prev.companies === next.companies &&
+        prev.teamMembers === next.teamMembers &&
+        prev.contractors === next.contractors &&
+        prev.callouts === next.callouts &&
+        prev.reactiveJobs === next.reactiveJobs &&
+        prev.changeLogs === next.changeLogs &&
+        prev.personalJobs === next.personalJobs
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, [
+    syncLatchScopeKey,
+    wantCompaniesLive,
+    wantTeamMembersNow,
+    wantContractorsNow,
+    wantCalloutsNow,
+    wantReactiveJobsNow,
+    wantChangeLogsNow,
+    wantPersonalJobsNow,
+  ]);
+
+  // Super Admin live /companies listener (latched once Companies tab is visited so tab-switching never re-reads)
+  const shouldSyncCompaniesLive = Boolean(
+    user?.uid &&
+      isRealSuperAdmin &&
+      cloudSyncStatus !== 'quota_exceeded' &&
+      (activeLatch.companies || wantCompaniesLive)
+  );
+
+  useEffect(() => {
+    if (!shouldSyncCompaniesLive) return;
+    let isUnsubscribed = false;
+
+    const unsubCompanies = subscribeToCompanies(
+      (list) => {
+        if (isUnsubscribed) return;
+        setCompanies(list);
+        try {
+          localStorage.setItem('estates_cafm_superadmin_companies_cache_v1', JSON.stringify(list));
+        } catch {
+          // ignore storage errors
+        }
+      },
+      (err) => {
+        if (isUnsubscribed) return;
+        if (isFirestoreQuotaError(err)) {
+          setCloudSyncStatus('quota_exceeded');
+          return;
+        }
+        console.warn('Firestore companies subscription error:', err);
+      }
+    );
+
+    return () => {
+      isUnsubscribed = true;
+      unsubCompanies();
+    };
+  }, [shouldSyncCompaniesLive]);
 
   // Non-Super-Admin users: subscribe to /user_memberships/{uid} & lock strictly to their assigned company
   useEffect(() => {
@@ -1465,22 +1635,11 @@ export default function App() {
     };
   }, [user?.uid, isRealSuperAdmin, activeCompanyId, cloudSyncStatus === 'quota_exceeded']);
 
-  // On-demand Team Members roster subscription (scoped strictly to activeCompanyId)
-  // Quota optimization: attach live listener when needed or for Super Admin user switching
-  // (Cloud Sync modal counts are fetched via lightweight getCountFromServer in Effect #5)
+  // On-demand Team Members roster subscription (latched per company session to avoid tab-switch re-reads)
   const shouldSyncTeamMembers = Boolean(
     user?.uid &&
       cloudSyncStatus !== 'quota_exceeded' &&
-      (isRealSuperAdmin ||
-        activeView === 'home' ||
-        activeView === 'my-jobs' ||
-        activeView === 'users' ||
-        activeView === 'reactive' ||
-        isPersonalJobModalOpen ||
-        isEngineerMobileOpen ||
-        isNewCalloutOpen ||
-        Boolean(calloutToUpdate) ||
-        isPinUser(user))
+      (activeLatch.teamMembers || wantTeamMembersNow)
   );
 
   useEffect(() => {
@@ -1783,19 +1942,12 @@ export default function App() {
     };
   }, [user?.uid, isCompanyScopeReady, activeCompanyId, cloudSyncStatus === 'quota_exceeded']);
 
-  // 2. On-demand Contractors listener (scoped to activeCompanyId)
+  // 2. On-demand Contractors listener (latched per company session to avoid tab-switch re-reads)
   const shouldSyncContractors = Boolean(
     user?.uid &&
       isCompanyScopeReady &&
       cloudSyncStatus !== 'quota_exceeded' &&
-      (activeView === 'home' ||
-        activeView === 'contractors' ||
-        activeView === 'ppm-schedule' ||
-        activeView === 'table' ||
-        activeView === 'data-hub' ||
-        isContractorModalOpen ||
-        isContractorImportModalOpen ||
-        isEmergencyDirectoryOpen)
+      (activeLatch.contractors || wantContractorsNow)
   );
 
   useEffect(() => {
@@ -1841,24 +1993,12 @@ export default function App() {
     };
   }, [shouldSyncContractors, activeCompanyId]);
 
-  // 3. On-demand Callouts listener (scoped to activeCompanyId)
+  // 3. On-demand Callouts listener (latched per company session to avoid tab-switch re-reads)
   const shouldSyncCallouts = Boolean(
     user?.uid &&
       isCompanyScopeReady &&
       cloudSyncStatus !== 'quota_exceeded' &&
-      (activeView === 'home' ||
-        activeView === 'table' ||
-        activeView === 'ppm-schedule' ||
-        activeView === 'reactive' ||
-        activeView === 'callouts' ||
-        activeView === 'audit-trail' ||
-        activeView === 'data-hub' ||
-        isEngineerMobileOpen ||
-        isNewCalloutOpen ||
-        Boolean(calloutToUpdate) ||
-        Boolean(viewingCalloutDetail) ||
-        Boolean(editingAsset) ||
-        Boolean(viewingPassportAsset))
+      (activeLatch.callouts || wantCalloutsNow)
   );
 
   useEffect(() => {
@@ -1905,19 +2045,13 @@ export default function App() {
     };
   }, [shouldSyncCallouts, activeCompanyId]);
 
-  // 3b. On-demand Reactive / Breakdown Jobs listener (scoped to activeCompanyId)
+  // 3b. On-demand Reactive / Breakdown Jobs listener (latched per company session to avoid tab-switch re-reads)
   const shouldSyncReactiveJobs = Boolean(
     user?.uid &&
       isCompanyScopeReady &&
       !isDemoMode &&
       cloudSyncStatus !== 'quota_exceeded' &&
-      (activeView === 'home' ||
-        activeView === 'ppm-schedule' ||
-        activeView === 'reactive' ||
-        activeView === 'callouts' ||
-        activeView === 'audit-trail' ||
-        activeView === 'data-hub' ||
-        isEngineerMobileOpen)
+      (activeLatch.reactiveJobs || wantReactiveJobsNow)
   );
 
   useEffect(() => {
@@ -2018,12 +2152,12 @@ export default function App() {
     cloudSyncStatus,
   ]);
 
-  // 4. On-demand Change Log listener (scoped to activeCompanyId)
+  // 4. On-demand Change Log listener (latched per company session to avoid tab-switch re-reads)
   const shouldSyncChangeLogs = Boolean(
     user?.uid &&
       isCompanyScopeReady &&
       cloudSyncStatus !== 'quota_exceeded' &&
-      activeView === 'changelog'
+      (activeLatch.changeLogs || wantChangeLogsNow)
   );
 
   useEffect(() => {
@@ -2157,13 +2291,13 @@ export default function App() {
     };
   }, [effectivePersonalJobsOwnerUid, activePersonalJobsMemberId, activeCompanyId, isDemoMode, isImpersonating, canManageJobs]);
 
-  // 7. On-demand ownerUid + ownerMemberId subscription for Personal Job Tracker (scoped to activeCompanyId)
+  // 7. On-demand ownerUid + ownerMemberId subscription for Personal Job Tracker (latched per company session)
   const shouldSyncPersonalJobs = Boolean(
     user?.uid &&
       !isImpersonating &&
       isCompanyScopeReady &&
       cloudSyncStatus !== 'quota_exceeded' &&
-      (activeView === 'home' || activeView === 'my-jobs' || isPersonalJobModalOpen)
+      (activeLatch.personalJobs || wantPersonalJobsNow)
   );
 
   useEffect(() => {
@@ -2937,14 +3071,34 @@ export default function App() {
         setCloudUsersCount(teamMembers.length);
       }
     } catch (err) {
-      console.error('Push to cloud error:', err);
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
-      throw err;
+      throw handleCloudOperationFailure(err, 'Push to cloud error');
     }
   };
 
+  const QUOTA_EXCEEDED_USER_MESSAGE =
+    'Free daily Firestore read quota reached. Cloud sync is paused and the app is running in local storage mode. Free quota resets at midnight Pacific Time, or you can upgrade in Firebase Console.';
+
+  const handleCloudOperationFailure = (err: unknown, contextLabel: string): Error => {
+    if (isFirestoreQuotaError(err)) {
+      markQuotaExceededNow();
+      setCloudSyncStatus('quota_exceeded');
+      setCloudErrorMessage(QUOTA_EXCEEDED_USER_MESSAGE);
+      console.warn(`${contextLabel}: Firestore free daily quota reached; running in local storage mode.`);
+      return new Error(QUOTA_EXCEEDED_USER_MESSAGE);
+    }
+    console.error(`${contextLabel}:`, err);
+    setCloudSyncStatus('error');
+    const msg = err instanceof Error ? err.message : String(err);
+    setCloudErrorMessage(msg);
+    return err instanceof Error ? err : new Error(msg);
+  };
+
   const handlePullFromCloud = async () => {
+    if (isQuotaCooldownActive()) {
+      setCloudSyncStatus('quota_exceeded');
+      setCloudErrorMessage(QUOTA_EXCEEDED_USER_MESSAGE);
+      throw new Error(QUOTA_EXCEEDED_USER_MESSAGE);
+    }
     setCloudSyncStatus('syncing');
     setCloudErrorMessage(null);
     try {
@@ -3026,18 +3180,26 @@ export default function App() {
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('Pull from cloud error:', err);
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
-      throw err;
+      throw handleCloudOperationFailure(err, 'Pull from cloud error');
     }
   };
 
-  // One-click manual retry for cloud synchronization
+  // One-click manual retry for cloud synchronization (probes with 1 read first before pulling collections)
   const handleRetryCloudSync = async () => {
     clearQuotaCooldown();
     setCloudSyncStatus('syncing');
     setCloudErrorMessage(null);
+    const probeResult = await probeFirestoreReadQuota(activeCompanyId);
+    if (probeResult === 'quota_exceeded') {
+      setCloudSyncStatus('quota_exceeded');
+      setCloudErrorMessage(QUOTA_EXCEEDED_USER_MESSAGE);
+      return;
+    }
+    if (probeResult === 'error') {
+      setCloudSyncStatus('error');
+      setCloudErrorMessage('Cloud connection could not be reached. Please check your network and try again.');
+      return;
+    }
     try {
       await handlePullFromCloud();
       setCloudSyncStatus('connected');
@@ -3045,9 +3207,7 @@ export default function App() {
     } catch (err) {
       if (isFirestoreQuotaError(err)) {
         setCloudSyncStatus('quota_exceeded');
-        setCloudErrorMessage(
-          'Free daily Firestore read quota is still exhausted. Free quota resets at midnight Pacific Time, or you can upgrade in Firebase Console.'
-        );
+        setCloudErrorMessage(QUOTA_EXCEEDED_USER_MESSAGE);
       } else {
         setCloudSyncStatus('error');
         setCloudErrorMessage(err instanceof Error ? err.message : 'Cloud connection timed out');
@@ -3072,10 +3232,7 @@ export default function App() {
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('Push compliance & risk schedule to cloud error:', err);
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
-      throw err;
+      throw handleCloudOperationFailure(err, 'Push compliance & risk schedule to cloud error');
     }
   };
 
@@ -3104,10 +3261,7 @@ export default function App() {
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('Pull compliance & risk schedule from cloud error:', err);
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
-      throw err;
+      throw handleCloudOperationFailure(err, 'Pull compliance & risk schedule from cloud error');
     }
   };
 
@@ -3130,10 +3284,7 @@ export default function App() {
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('Push assets to cloud error:', err);
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
-      throw err;
+      throw handleCloudOperationFailure(err, 'Push assets to cloud error');
     }
   };
 
@@ -3151,10 +3302,7 @@ export default function App() {
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('Pull assets from cloud error:', err);
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
-      throw err;
+      throw handleCloudOperationFailure(err, 'Pull assets from cloud error');
     }
   };
 
@@ -3177,10 +3325,7 @@ export default function App() {
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('Push contractors to cloud error:', err);
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
-      throw err;
+      throw handleCloudOperationFailure(err, 'Push contractors to cloud error');
     }
   };
 
@@ -3198,10 +3343,7 @@ export default function App() {
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('Pull contractors from cloud error:', err);
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
-      throw err;
+      throw handleCloudOperationFailure(err, 'Pull contractors from cloud error');
     }
   };
 
@@ -3218,10 +3360,7 @@ export default function App() {
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('Push callouts to cloud error:', err);
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
-      throw err;
+      throw handleCloudOperationFailure(err, 'Push callouts to cloud error');
     }
   };
 
@@ -3239,10 +3378,7 @@ export default function App() {
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('Pull callouts from cloud error:', err);
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
-      throw err;
+      throw handleCloudOperationFailure(err, 'Pull callouts from cloud error');
     }
   };
 
@@ -3266,10 +3402,7 @@ export default function App() {
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('Push private My Jobs to cloud error:', err);
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
-      throw err;
+      throw handleCloudOperationFailure(err, 'Push private My Jobs to cloud error');
     }
   };
 
@@ -3295,10 +3428,7 @@ export default function App() {
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('Pull private My Jobs from cloud error:', err);
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
-      throw err;
+      throw handleCloudOperationFailure(err, 'Pull private My Jobs from cloud error');
     }
   };
 
@@ -3315,10 +3445,7 @@ export default function App() {
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('Push change log to cloud error:', err);
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
-      throw err;
+      throw handleCloudOperationFailure(err, 'Push change log to cloud error');
     }
   };
 
@@ -3337,10 +3464,7 @@ export default function App() {
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('Pull change log from cloud error:', err);
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
-      throw err;
+      throw handleCloudOperationFailure(err, 'Pull change log from cloud error');
     }
   };
 
@@ -3358,10 +3482,7 @@ export default function App() {
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('Push users roster to cloud error:', err);
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
-      throw err;
+      throw handleCloudOperationFailure(err, 'Push users roster to cloud error');
     }
   };
 
@@ -3381,10 +3502,7 @@ export default function App() {
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
     } catch (err) {
-      console.error('Pull users roster from cloud error:', err);
-      setCloudSyncStatus('error');
-      setCloudErrorMessage(err instanceof Error ? err.message : String(err));
-      throw err;
+      throw handleCloudOperationFailure(err, 'Pull users roster from cloud error');
     }
   };
 

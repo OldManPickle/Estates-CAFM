@@ -304,8 +304,11 @@ export const RestoreBackupModal: React.FC<RestoreBackupModalProps> = ({
       await onRestoreLiveCloud();
       onClose();
     } catch (err) {
-      console.error('Live cloud sync error:', err);
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to synchronize with live cloud database.');
+      const msg = err instanceof Error ? err.message : 'Failed to synchronize with live cloud database.';
+      if (!msg.toLowerCase().includes('quota')) {
+        console.error('Live cloud sync error:', err);
+      }
+      setErrorMessage(msg);
       setIsRestoring(false);
       setRestoreActionType(null);
     }

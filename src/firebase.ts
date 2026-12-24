@@ -105,7 +105,7 @@ export interface FirestoreErrorInfo {
 const QUOTA_COOLDOWN_STORAGE_KEY = 'estates_cafm_quota_cooldown_until_v1';
 const DEFAULT_COMPANY_BOOTSTRAPPED_KEY = 'estates_cafm_default_company_bootstrapped_v2';
 const LEGACY_COMPANY_RENAME_MIGRATED_KEY = 'jam_college_cloud_brand_migration_v2';
-const QUOTA_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes cooldown before automatic retry (manual Retry clears immediately)
+const QUOTA_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes cooldown before automatic retry (manual Retry probes with 1 read)
 
 export function isQuotaCooldownActive(): boolean {
   try {
@@ -240,6 +240,31 @@ export async function testConnection(): Promise<boolean> {
     }
     // Expected if document doesn't exist yet, but server answered
     return true;
+  }
+}
+
+/**
+ * Lightweight 1-document read probe used by manual Retry Sync so we never blast
+ * 7 full-collection reads while the free daily Firestore read quota is still exhausted.
+ */
+export async function probeFirestoreReadQuota(
+  companyId?: string
+): Promise<'ok' | 'quota_exceeded' | 'error'> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    await withTimeout(
+      getDocs(query(companyCollectionRef(ASSETS_PATH, cid), limit(1))),
+      5000,
+      'Cloud probe timed out after 5 seconds'
+    );
+    clearQuotaCooldown();
+    return 'ok';
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      markQuotaExceededNow();
+      return 'quota_exceeded';
+    }
+    return 'error';
   }
 }
 

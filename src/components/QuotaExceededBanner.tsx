@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { AlertCircle, ExternalLink, X, CheckCircle2, RefreshCw } from 'lucide-react';
+import firebaseConfig from '../../firebase-applet-config.json';
 
 interface QuotaExceededBannerProps {
   projectId?: string;
@@ -9,8 +10,8 @@ interface QuotaExceededBannerProps {
 }
 
 export const QuotaExceededBanner: React.FC<QuotaExceededBannerProps> = ({
-  projectId = 'local-alchemy-b07pf',
-  databaseId = 'ai-studio-goodenoughcolleg-a4fd536f-6929-4f6f-8d21-932e940519ab',
+  projectId = firebaseConfig.projectId,
+  databaseId = firebaseConfig.firestoreDatabaseId,
   onDismiss,
   onRetry,
 }) => {
@@ -19,6 +20,7 @@ export const QuotaExceededBanner: React.FC<QuotaExceededBannerProps> = ({
   if (isDismissed) return null;
 
   const upgradeUrl = `https://console.firebase.google.com/project/${projectId}/firestore/databases/${databaseId}/data?openUpgradeDialog=true`;
+  const pricingUrl = 'https://firebase.google.com/pricing#cloud-firestore';
 
   const handleClose = () => {
     setIsDismissed(true);
@@ -46,9 +48,20 @@ export const QuotaExceededBanner: React.FC<QuotaExceededBannerProps> = ({
             <p className="text-xs text-amber-900 dark:text-amber-200/90 leading-relaxed">
               Your Firebase database has hit its free daily read limit. Cloud listeners are paused automatically and the app is running smoothly in <strong>Local Storage Mode</strong> with all cached data preserved on this device.
             </p>
-            <div className="flex items-center gap-2 text-[11px] text-amber-800 dark:text-amber-300 font-medium pt-0.5">
+            <div className="flex items-center gap-2 flex-wrap text-[11px] text-amber-800 dark:text-amber-300 font-medium pt-0.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Free daily quota resets at midnight Pacific Time, or you can upgrade in Firebase Console.</span>
+              <span>
+                Free daily quota resets at midnight Pacific Time (see{' '}
+                <a
+                  href={pricingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline font-semibold hover:text-amber-950 dark:hover:text-amber-100"
+                >
+                  Spark Enterprise limits
+                </a>
+                ), or upgrade in Firebase Console.
+              </span>
             </div>
           </div>
         </div>

@@ -15,6 +15,19 @@ import './index.css';
 
 migrateLegacyLocalStorageToJamCollege();
 
+if (import.meta.env.DEV && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  navigator.serviceWorker
+    .getRegistrations()
+    .then((regs) => {
+      regs.forEach((reg) => {
+        if (reg.active?.scriptURL.includes('dev-sw')) {
+          void reg.unregister();
+        }
+      });
+    })
+    .catch(() => {});
+}
+
 const App = lazyWithRetry(() => import('./App.tsx'));
 const BrandedPublicPortalPage = lazyWithRetry(() =>
   import('./components/portal/BrandedPublicPortalPage.tsx').then((m) => ({

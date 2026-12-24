@@ -30,6 +30,21 @@ function parseFirestoreError(message: string): ParsedFirestoreError | null {
   return null;
 }
 
+const STALE_REACT_RELOAD_KEY = 'estates_cafm_stale_react_reload_ts_v1';
+
+function isStaleReactBundleError(error: Error | null): boolean {
+  if (!error) return false;
+  const combined = `${error.message || ''} ${error.stack || ''}`.toLowerCase();
+  return (
+    combined.includes("reading 'usestate'") ||
+    combined.includes("reading 'useeffect'") ||
+    combined.includes("reading 'usecontext'") ||
+    combined.includes("reading 'usememo'") ||
+    combined.includes("reading 'useref'") ||
+    combined.includes('invalid hook call')
+  );
+}
+
 export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
   public state: ErrorBoundaryState = {
     hasError: false,
@@ -54,11 +69,23 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    if (isStaleReactBundleError(error) || isDynamicImportError(error)) {
+      try {
+        const lastReload = Number(sessionStorage.getItem(STALE_REACT_RELOAD_KEY) || '0');
+        if (!Number.isFinite(lastReload) || Date.now() - lastReload > 15000) {
+          sessionStorage.setItem(STALE_REACT_RELOAD_KEY, String(Date.now()));
+          window.location.reload();
+          return;
+        }
+      } catch {
+        // Fallback to recovery screen if sessionStorage is unavailable
+      }
+    }
     console.error('[Estates CAFM] Unhandled application error:', error, errorInfo);
   }
 
   handleReset = () => {
-    if (isDynamicImportError(this.state.error)) {
+    if (isDynamicImportError(this.state.error) || isStaleReactBundleError(this.state.error)) {
       window.location.reload();
       return;
     }
@@ -82,7 +109,8 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     const isQuotaError =
       firestoreInfo?.error?.toLowerCase().includes('quota') ||
       rawMessage.toLowerCase().includes('resource-exhausted');
-    const isChunkError = isDynamicImportError(this.state.error);
+    const isChunkError =
+      isDynamicImportError(this.state.error) || isStaleReactBundleError(this.state.error);
 
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-center justify-center p-4">
