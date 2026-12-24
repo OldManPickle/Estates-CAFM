@@ -402,7 +402,7 @@ export const ModulesShowcase: React.FC<ModulesShowcaseProps> = ({
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-medium text-slate-900 dark:text-slate-100">{b.name}</span>
                     <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                      {b.health}% · {b.total} assets
+                      {b.health}% · {b.total} {b.total === 1 ? 'asset' : 'assets'}
                     </span>
                   </div>
                   <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
