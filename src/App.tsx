@@ -549,7 +549,7 @@ export default function App() {
   const [assetsToClone, setAssetsToClone] = useState<AssetItem[] | null>(null);
   const [cloneSuccessNotice, setCloneSuccessNotice] = useState<{ count: number; firstCode: string } | null>(null);
   const [viewingPassportAsset, setViewingPassportAsset] = useState<AssetItem | null>(null);
-  const [passportInitialTab, setPassportInitialTab] = useState<'overview' | 'ppm' | 'compliance' | 'ownership' | 'logs'>('overview');
+  const [passportInitialTab, setPassportInitialTab] = useState<'overview' | 'ppm' | 'compliance' | 'documents' | 'costing' | 'ownership' | 'logs'>('overview');
   const [passportHighlightCalloutId, setPassportHighlightCalloutId] = useState<string | null>(null);
   const [passportHighlightReactiveJobId, setPassportHighlightReactiveJobId] = useState<string | null>(null);
   const [qrStickerAssets, setQrStickerAssets] = useState<AssetItem[] | null>(null);
@@ -6984,12 +6984,18 @@ export default function App() {
 
   const handleOpenSingleQrSticker = useCallback((asset: AssetItem) => setQrStickerAssets([asset]), []);
   const handleOpenBatchQrStickers = useCallback((batch: AssetItem[]) => setQrStickerAssets(batch), []);
-  const handleOpenAssetPassport = useCallback((asset: AssetItem) => {
-    setPassportInitialTab('overview');
-    setPassportHighlightCalloutId(null);
-    setPassportHighlightReactiveJobId(null);
-    setViewingPassportAsset(asset);
-  }, []);
+  const handleOpenAssetPassport = useCallback(
+    (
+      asset: AssetItem,
+      tab: 'overview' | 'ppm' | 'compliance' | 'documents' | 'costing' | 'ownership' | 'logs' = 'overview'
+    ) => {
+      setPassportInitialTab(tab);
+      setPassportHighlightCalloutId(null);
+      setPassportHighlightReactiveJobId(null);
+      setViewingPassportAsset(asset);
+    },
+    []
+  );
 
   const handleOpenCloneAssets = useCallback((batch: AssetItem[]) => {
     setAssetsToClone(batch);

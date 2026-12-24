@@ -263,7 +263,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
                   onClick={() => onNavigateRoute({ kind: 'modules-hub' })}
                   className="inline-flex items-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 >
-                  <span>Explore All 8 Modules</span>
+                  <span>Explore All 9 Modules</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -323,7 +323,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
             <div className="max-w-3xl space-y-4">
               <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
                 <Sparkles className="w-4 h-4" />
-                <span>Complete UK Estates Platform · 8 Integrated Modules</span>
+                <span>Complete UK Estates Platform · 9 Integrated Modules</span>
               </p>
               <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-slate-950 dark:text-white leading-[1.08] [text-wrap:balance]">
                 Every estates workflow—one unified system with real product walkthroughs.
@@ -337,7 +337,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
 
         <section className="py-14 sm:py-20 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7">
               {MARKETING_MODULE_PAGES.map((mod) => {
                 const leadShot = mod.screenshots[0];
                 return (
@@ -418,8 +418,8 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
         </section>
 
         {renderPageCtaBanner(
-          'See all 8 modules working together in the live JAM College estate.',
-          'Switch seamlessly between Building Health Cards, Asset Register, Multi-Frequency PPMs, Certificate Vault, and Mobile Dispatch.',
+          'See all 9 modules working together in the live JAM College estate.',
+          'Switch seamlessly between Building Health Cards, Asset Register, Multi-Frequency PPMs, Certificate Vault, Job Costing & POs, and Mobile Dispatch.',
           'home',
           'Launch Live JAM College Tour'
         )}

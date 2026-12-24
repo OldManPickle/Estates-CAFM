@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { ContractorSupplier, CostCodeBudget, PurchaseOrderRecord } from '../../types';
 import {
+  DEFAULT_APPROVAL_THRESHOLD_GBP,
   buildFinanceLedgerCsv,
   calculateLineTotals,
   computeAssetSpendSummary,
@@ -10,6 +11,7 @@ import {
   createDefaultUkCostCodes,
   evaluateApprovalRequirement,
   generateNextPoNumber,
+  loadApprovalThresholdGbp,
   summarizeEstateFinance,
 } from '../jobCostingService';
 
@@ -109,6 +111,8 @@ test('evaluateApprovalRequirement enforces delegated spend thresholds by user ro
     }),
     { requiresApproval: false, recommendedStatus: 'approved' }
   );
+
+  assert.equal(loadApprovalThresholdGbp('test-unset-company'), DEFAULT_APPROVAL_THRESHOLD_GBP);
 });
 
 test('generateNextPoNumber produces sequential year-scoped PO references', () => {

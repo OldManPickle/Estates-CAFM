@@ -583,9 +583,11 @@ export function loadApprovalThresholdGbp(companyId?: string): number {
   try {
     if (typeof localStorage === 'undefined') return DEFAULT_APPROVAL_THRESHOLD_GBP;
     const cid = sanitizeCompanyId(companyId || getActiveCompanyId());
-    const raw = Number(
-      localStorage.getItem(scopedStorageKey(APPROVAL_THRESHOLD_STORAGE_KEY_BASE, cid))
+    const stored = localStorage.getItem(
+      scopedStorageKey(APPROVAL_THRESHOLD_STORAGE_KEY_BASE, cid)
     );
+    if (stored === null || stored.trim() === '') return DEFAULT_APPROVAL_THRESHOLD_GBP;
+    const raw = Number(stored);
     return Number.isFinite(raw) && raw >= 0 ? raw : DEFAULT_APPROVAL_THRESHOLD_GBP;
   } catch {
     return DEFAULT_APPROVAL_THRESHOLD_GBP;

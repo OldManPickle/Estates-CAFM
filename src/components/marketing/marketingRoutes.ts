@@ -10,6 +10,7 @@ export type MarketingModuleSlug =
   | 'asset-register'
   | 'ppm-schedule'
   | 'certificate-vault'
+  | 'job-costing'
   | 'reactive-qr'
   | 'contractors-callouts'
   | 'audit-trail'
@@ -54,6 +55,7 @@ export interface MarketingModulePageData {
     | 'table'
     | 'ppm-schedule'
     | 'document-vault'
+    | 'job-costing'
     | 'reactive'
     | 'contractors'
     | 'audit-trail'
@@ -795,6 +797,123 @@ export const MARKETING_MODULE_PAGES: MarketingModulePageData[] = [
     ],
     complianceNote:
       'Aligned to BSRIA BG 29/BG 50 criticality scoring and SFG20 statutory maintenance governance standards across UK public and private estates.',
+  },
+  {
+    slug: 'job-costing',
+    number: '09',
+    shortLabel: 'Job Costing & POs',
+    navDescription: 'In-app & uploaded Finance POs, 3-way match, UK VAT budgets & Asset TCO',
+    badge: 'Phase 3',
+    demoView: 'job-costing',
+    eyebrow: 'Module 09 · Commercial Control, Purchase Orders & Asset TCO',
+    headline: 'Control estates spend from contractor quote to approved PO, final invoice, and Asset TCO.',
+    subheadline:
+      'Raise auto-numbered UK Purchase Orders or upload external Finance POs, attach contractor quotes and invoices straight into your Document Vault, catch invoice overruns automatically, and track annual budgets by nominal cost code.',
+    audiences: ['Estates Directors', 'Finance Controllers', 'Facilities Managers'],
+    screenshots: [
+      {
+        src: '/screenshots/job-costing-pos.png',
+        alt: 'Job Costing, Purchase Orders & Budgets dashboard showing Committed Open POs, Actual Spend, Pending Approval, Variance Alerts, and UK Nominal Cost Code budget bars',
+        caption: 'Executive commercial dashboard with delegated £1,000 approval limit, live KPIs, and UK nominal cost code budgets (6100–6600).',
+        urlLabel: 'estatescafm.com/app/job-costing',
+        device: 'desktop',
+        highlights: [
+          'Live Committed (Open POs) vs Actual Spend (Invoiced/Paid) rolled up across your estate budget',
+          'Configurable delegated approval threshold (£500–£10,000) routes high-value POs for manager sign-off',
+          'Clickable UK nominal cost code cards (6100–6600) filter the ledger in one click and allow inline budget edits',
+        ],
+      },
+      {
+        src: '/screenshots/job-costing-ledger.png',
+        alt: 'Purchase Order ledger displaying Pending Approval Approve/Reject actions, External Finance PO FIN-88412, +£156.00 invoice variance alert, and clickable uploaded PDF document links',
+        caption: 'Filterable PO ledger with 1-click Approve/Reject, External Finance PO tracking, 3-way match variance alerts, and Vault PDF links.',
+        urlLabel: 'estatescafm.com/app/job-costing — PO Ledger',
+        device: 'desktop',
+        highlights: [
+          'Inline Approve & Reject controls with timestamped audit trail for orders exceeding delegated spend limits',
+          'Automatic amber & rose 3-way match badges flag final invoices exceeding approved PO gross (>10% or >£250)',
+          'One-click branded Purchase Order PDF download and Sage / Xero / QuickBooks CSV ledger export',
+        ],
+      },
+      {
+        src: '/screenshots/purchase-order-modal.png',
+        alt: 'Purchase Order & Job Costing slide-over drawer showing Quick Lump Sum / Detailed Line Items UK VAT calculator, 3-Way Match variance alert, and Commercial Documents synced to Document Vault',
+        caption: 'Slide-over PO drawer with UK VAT (20% / 5% / 0%), live 3-way match check, and direct PDF uploads for POs, Quotes & Invoices.',
+        urlLabel: 'estatescafm.com/app/job-costing — Edit PO & Upload Docs',
+        device: 'desktop',
+        highlights: [
+          'Switch seamlessly between Quick Lump Sum (for fast contractor PDF logging) and Detailed Line Items',
+          'Upload external Finance PO PDFs, contractor quotes, and final invoices directly into Firebase Storage Document Vault',
+          'Every uploaded commercial document auto-links to the PO, Plant Asset, Contractor, and central Vault',
+        ],
+      },
+      {
+        src: '/screenshots/asset-passport-tco.png',
+        alt: 'Asset Passport Costing & POs tab showing 12-Month TCO, Lifetime Spend, Open Committed, and linked Purchase Orders for a commercial boiler',
+        caption: 'Asset Total Cost of Ownership (TCO) rolled directly onto every Asset Passport for repair-vs-replace decisions.',
+        urlLabel: 'estatescafm.com/app/assets — Asset Passport (Costing & POs)',
+        device: 'desktop',
+        highlights: [
+          'Instant 12-Month TCO, Lifetime Spend, and Open Committed metrics per boiler, lift, chiller, or panel',
+          'Raise a new PO or upload a contractor quote directly from Asset Passports, Callouts, Reactive Jobs, or Contractors',
+          'Spot high-spend problem plant before commissioning capital replacement proposals',
+        ],
+      },
+    ],
+    features: [
+      {
+        title: 'In-App Auto-Numbered POs & External Finance POs',
+        description:
+          'Generate sequential Estates POs (PO-2026-0001) with branded A4 PDFs, or record external Sage/Xero PO numbers and upload the Finance PO PDF directly.',
+      },
+      {
+        title: 'Direct Quote, PO & Invoice PDF Uploads',
+        description:
+          'Attach supplier quotes, job costings, and final invoices inside the PO drawer—automatically stored in tenant-isolated Firebase Storage and visible in the Document Vault.',
+      },
+      {
+        title: 'Automatic 3-Way Match Variance Alerts',
+        description:
+          'Compare Quoted Gross → Approved PO Gross → Final Invoiced Gross with live amber warnings and rose critical alerts when invoices overrun by >10% or >£250.',
+      },
+      {
+        title: 'UK VAT (20% / 5% / 0%) & Delegated Approvals',
+        description:
+          'Log a quick lump sum or itemised Labour, Parts, Callout Fee, and Plant Hire lines. Orders above your configurable GBP limit automatically route for Manager sign-off.',
+      },
+      {
+        title: 'Nominal Cost Codes & Annual Budget Bars',
+        description:
+          'Track spend across pre-configured UK estates nominal codes (6100–6600) with stacked Actual + Committed utilisation bars and inline annual budget management.',
+      },
+      {
+        title: 'Asset TCO & Sage / Xero / QuickBooks CSV Export',
+        description:
+          'Every PO rolls up into 12-Month & Lifetime Asset TCO on the Asset Passport, and exports cleanly with Supplier Account Numbers and VAT splits for finance teams.',
+      },
+    ],
+    workflow: [
+      {
+        step: '01',
+        title: 'Upload Quote or Raise Estates PO',
+        detail:
+          'Create a PO from the Job Costing hub, Asset Passport, Callout, or Reactive Job—attach a contractor quote PDF or external Finance PO.',
+      },
+      {
+        step: '02',
+        title: 'Sign Off & Issue Branded PO PDF',
+        detail:
+          'Orders above your delegated spend limit route to Pending Approval; once approved, download a branded PO PDF ready to email to the supplier.',
+      },
+      {
+        step: '03',
+        title: 'Reconcile Invoice & Export to Finance',
+        detail:
+          'Upload the final invoice PDF to trigger automatic 3-way match variance checks, update Asset TCO, and export the reconciled ledger to Sage or Xero.',
+      },
+    ],
+    complianceNote:
+      'Built for UK estates commercial governance: supports standard 20%, reduced 5%, and 0% UK VAT rates, delegated approval audit trails, nominal cost code budgeting, and Sage / Xero / QuickBooks CSV reconciliation.',
   },
 ];
 
