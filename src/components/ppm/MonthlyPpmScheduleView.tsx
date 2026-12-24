@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  ClipboardCheck,
   Clock,
   Copy,
   FileSpreadsheet,
@@ -29,6 +30,7 @@ import {
 } from 'lucide-react';
 import {
   AssetItem,
+  AssetPpmRegime,
   CalloutAssignmentType,
   CalloutPriority,
   CalloutRecord,
@@ -73,6 +75,7 @@ export interface PpmEscalationRequest {
 
 interface MonthlyPpmScheduleViewProps {
   assets: AssetItem[];
+  ppmRegimes?: AssetPpmRegime[];
   contractors: ContractorSupplier[];
   callouts?: CalloutRecord[];
   reactiveJobs?: ReactiveBreakdownJob[];
@@ -89,7 +92,8 @@ interface MonthlyPpmScheduleViewProps {
     asset: AssetItem,
     defaultPerformedBy?: string,
     scheduledMonth?: string,
-    groupLabel?: string
+    groupLabel?: string,
+    regimeId?: string
   ) => void;
   onCompletePpmGroup?: (
     group: MonthlyContractorGroup,
@@ -281,6 +285,7 @@ function projectMonths(
 
 export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = React.memo(({
   assets,
+  ppmRegimes = [],
   contractors,
   callouts = [],
   reactiveJobs = [],
@@ -340,8 +345,8 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
 
   // Rolling 12-month schedule anchored to today's calendar month
   const rollingSchedule = useMemo(
-    () => buildRolling12MonthPpmSchedule(assets, contractors),
-    [assets, contractors]
+    () => buildRolling12MonthPpmSchedule(assets, contractors, new Date(), ppmRegimes),
+    [assets, contractors, ppmRegimes]
   );
 
   const currentMonthId = rollingSchedule[0]?.id || '';
@@ -1840,6 +1845,16 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                                         </span>
                                       )}
                                     </div>
+                                    {task.regime_name && (
+                                      <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800/70">
+                                          {task.checklist_template_id && (
+                                            <ClipboardCheck className="w-3 h-3 shrink-0" />
+                                          )}
+                                          <span>{task.regime_name}</span>
+                                        </span>
+                                      </div>
+                                    )}
                                     <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                                       <span>
                                         {[asset.building, asset.location].filter(Boolean).join(' · ') ||
@@ -1962,7 +1977,8 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                                               asset,
                                               group.kind === 'unassigned' ? undefined : group.displayName,
                                               bucket.id,
-                                              `${group.displayName} · ${bucket.fullLabel}`
+                                              `${group.displayName} · ${bucket.fullLabel}`,
+                                              task.regime_id
                                             )
                                           }
                                           className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${

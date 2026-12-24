@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   AssetItem,
+  AssetPpmRegime,
+  ChecklistTemplate,
   SFG20Tier,
   BSRIARisk,
   PPMFrequency,
@@ -33,6 +35,7 @@ import {
 } from '../utils/maintenanceAuditTrail';
 import { AssetBreakdownAuditCard } from './shared/AssetBreakdownAuditCard';
 import { SlideOverDrawer } from './shared/SlideOverDrawer';
+import { AssetRegimesPanel } from './ppm/AssetRegimesPanel';
 import {
   X,
   Calendar,
@@ -83,6 +86,11 @@ interface AssetEditWindowModalProps {
   existingAssets?: AssetItem[];
   callouts?: CalloutRecord[];
   reactiveJobs?: ReactiveBreakdownJob[];
+  ppmRegimes?: AssetPpmRegime[];
+  customChecklistTemplates?: ChecklistTemplate[];
+  orgId?: string;
+  onSaveRegime?: (regime: AssetPpmRegime) => Promise<void> | void;
+  onDeleteRegime?: (regimeId: string) => Promise<void> | void;
   initialTab?: AssetEditTab;
   highlightedCalloutId?: string | null;
   highlightedReactiveJobId?: string | null;
@@ -133,6 +141,11 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
   existingAssets = [],
   callouts = [],
   reactiveJobs = [],
+  ppmRegimes = [],
+  customChecklistTemplates = [],
+  orgId = 'goodenough',
+  onSaveRegime,
+  onDeleteRegime,
   initialTab = 'details',
   highlightedCalloutId = null,
   highlightedReactiveJobId = null,
@@ -1066,6 +1079,21 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     </button>
                   </div>
                 </div>
+
+                {formData.id && (
+                  <div className="pt-2">
+                    <AssetRegimesPanel
+                      asset={formData}
+                      regimes={ppmRegimes}
+                      customChecklistTemplates={customChecklistTemplates}
+                      contractors={contractors}
+                      orgId={orgId}
+                      canEdit={Boolean(onSaveRegime)}
+                      onSaveRegime={onSaveRegime}
+                      onDeleteRegime={onDeleteRegime}
+                    />
+                  </div>
+                )}
               </div>
             )}
 

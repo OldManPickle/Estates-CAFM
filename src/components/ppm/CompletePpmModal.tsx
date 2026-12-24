@@ -15,6 +15,7 @@ import type {
   AssetItem,
   CalloutAssignmentType,
   CalloutPriority,
+  ChecklistTemplate,
   ComplianceDocument,
   DocumentOutcome,
 } from '../../types';
@@ -23,7 +24,16 @@ import {
   formatFileSize,
   validateDocumentFile,
 } from '../../services/documentVaultService';
+import {
+  getAllChecklistTemplates,
+  getChecklistTemplateById,
+} from '../../data/sfg20ChecklistTemplates';
+import {
+  buildChecklistFailureSummary,
+  evaluateChecklistResponses,
+} from '../../services/ppmRegimeService';
 import type { DocumentUploadPayload } from '../documents/DocumentUploadModal';
+import { ChecklistExecutionPanel } from './ChecklistExecutionPanel';
 import {
   calculateNextDueDateFromFrequency,
   CompletePpmPayload,
@@ -58,6 +68,7 @@ export interface PpmDefectEscalationLaunch {
 interface CompletePpmModalProps {
   target: PpmCompletionTarget | null;
   currentUserName: string;
+  customChecklistTemplates?: ChecklistTemplate[];
   onClose: () => void;
   onConfirm: (payload: CompletePpmPayload) => Promise<void> | void;
   onEscalateAfterComplete?: (launch: PpmDefectEscalationLaunch) => void;
@@ -67,6 +78,7 @@ interface CompletePpmModalProps {
 export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
   target,
   currentUserName,
+  customChecklistTemplates = [],
   onClose,
   onConfirm,
   onEscalateAfterComplete,
@@ -94,8 +106,29 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
   const [certExpiryDate, setCertExpiryDate] = useState<string>('');
   const [certOutcome, setCertOutcome] = useState<DocumentOutcome>('Pass');
   const [requireStatutoryCert, setRequireStatutoryCert] = useState<boolean>(false);
+  const [selectedChecklistId, setSelectedChecklistId] = useState<string>('');
+  const [checklistValues, setChecklistValues] = useState<Record<string, string | number>>({});
+  const [checklistNotes, setChecklistNotes] = useState<Record<string, string>>({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  const allChecklistTemplates = useMemo(
+    () => getAllChecklistTemplates(customChecklistTemplates),
+    [customChecklistTemplates]
+  );
+
+  const activeChecklistTemplate = useMemo(
+    () => getChecklistTemplateById(selectedChecklistId, customChecklistTemplates),
+    [selectedChecklistId, customChecklistTemplates]
+  );
+
+  const checklistEvaluation = useMemo(
+    () =>
+      activeChecklistTemplate
+        ? evaluateChecklistResponses(activeChecklistTemplate, checklistValues, checklistNotes)
+        : null,
+    [activeChecklistTemplate, checklistValues, checklistNotes]
+  );
 
   // Initialize form whenever a new completion target opens
   useEffect(() => {
@@ -103,11 +136,13 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
 
     const today = getTodayIsoDate();
     setCompletedDate(today);
-    setScheduleMode(target.defaultScheduleMode || 'from_completion');
+    setScheduleMode(target.regime?.anchorMode || target.defaultScheduleMode || 'from_completion');
 
+    const firstAsset = target.assets[0];
     const defaultActor =
+      target.regime?.assignedTo ||
       target.defaultPerformedBy ||
-      (target.assets.length === 1 ? target.assets[0].assignedTo : '') ||
+      (target.assets.length === 1 ? firstAsset.assignedTo : '') ||
       currentUserName ||
       'Estates Team';
     setPerformedBy(defaultActor);
@@ -115,14 +150,12 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
     setConditionFound(PPM_CONDITION_OPTIONS[0]);
     setNotes('');
     setEscalateDefect(false);
-    const firstAsset = target.assets[0];
     setEscalationRoute(
-      firstAsset?.assignedTo && isInHouseAssigneeText(firstAsset.assignedTo)
-        ? 'in_house'
-        : 'contractor'
+      defaultActor && isInHouseAssigneeText(defaultActor) ? 'in_house' : 'contractor'
     );
     setEscalationPriority(
-      firstAsset?.sfg20Tier === 'Statutory' || firstAsset?.bsriaRisk === 'Critical'
+      (target.regime?.sfg20Tier || firstAsset?.sfg20Tier) === 'Statutory' ||
+        firstAsset?.bsriaRisk === 'Critical'
         ? 'Urgent'
         : 'Routine'
     );
@@ -131,14 +164,17 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
     setAssetSearch('');
     setCertFile(null);
     setCertType(
-      firstAsset?.sfg20Tier === 'Statutory'
+      (target.regime?.sfg20Tier || firstAsset?.sfg20Tier) === 'Statutory'
         ? UK_CERTIFICATE_TYPES[0]
         : 'PPM Service Sheet / Engineer Job Report'
     );
     setCertNumber('');
     setCertExpiryDate('');
     setCertOutcome('Pass');
-    setRequireStatutoryCert(false);
+    setRequireStatutoryCert(Boolean(target.regime?.requiresCertificate));
+    setSelectedChecklistId(target.regime?.checklistTemplateId || '');
+    setChecklistValues({});
+    setChecklistNotes({});
     setErrorMessage(null);
     setIsSubmitting(false);
 
@@ -157,6 +193,15 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
       }
     }
   }, [target, currentUserName]);
+
+  // Automatically flag Remedial Action & arm escalation when a critical SFG20 checklist step fails
+  useEffect(() => {
+    if (!checklistEvaluation || checklistEvaluation.failedCount === 0) return;
+    setConditionFound('Remedial Action Required');
+    if (checklistEvaluation.autoEscalationTriggered) {
+      setEscalateDefect(true);
+    }
+  }, [checklistEvaluation?.failedCount, checklistEvaluation?.autoEscalationTriggered]);
 
   // Close on Escape
   useEffect(() => {
@@ -178,11 +223,11 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
     if (!singleAsset) return '';
     return calculateNextDueDateFromFrequency(
       completedDate,
-      singleAsset.ppmFrequency,
-      singleAsset.nextDueDate,
+      target?.regime?.frequency || singleAsset.ppmFrequency,
+      target?.regime?.nextDueDate || singleAsset.nextDueDate,
       scheduleMode
     );
-  }, [singleAsset, completedDate, scheduleMode]);
+  }, [singleAsset, target?.regime, completedDate, scheduleMode]);
 
   // Keep custom override date synced when toggled on
   useEffect(() => {
@@ -251,7 +296,8 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
   };
 
   const hasStatutorySelected = Boolean(
-    target?.assets.some((a) => selectedIds.has(a.id) && a.sfg20Tier === 'Statutory')
+    target?.regime?.sfg20Tier === 'Statutory' ||
+      target?.assets.some((a) => selectedIds.has(a.id) && a.sfg20Tier === 'Statutory')
   );
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -274,9 +320,9 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
       return;
     }
 
-    if (requireStatutoryCert && hasStatutorySelected && !certFile) {
+    if (requireStatutoryCert && (hasStatutorySelected || target.regime?.requiresCertificate) && !certFile) {
       setErrorMessage(
-        'A statutory certificate or service sheet attachment is required before closing this Statutory PPM.'
+        'A statutory certificate or service sheet attachment is required before closing this PPM.'
       );
       return;
     }
@@ -311,6 +357,15 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
         certificateSummary = `${certType}${certNumber.trim() ? ` (${certNumber.trim()})` : ''} · ${certOutcome}`;
       }
 
+      const checklistFailureText =
+        activeChecklistTemplate && checklistEvaluation && checklistEvaluation.failedCount > 0
+          ? buildChecklistFailureSummary(
+              activeChecklistTemplate.name,
+              checklistEvaluation.failedResults
+            )
+          : '';
+      const combinedNotes = [notes.trim(), checklistFailureText].filter(Boolean).join('\n\n');
+
       await onConfirm({
         assetIds,
         completedDate,
@@ -318,12 +373,20 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
         performedBy: performedBy.trim() || currentUserName || 'Estates Team',
         workOrderNumber: workOrderNumber.trim() || undefined,
         conditionFound,
-        notes: notes.trim(),
+        notes: combinedNotes,
         overrideNextDueDate: !isBulkMode && useCustomNextDue ? customNextDueDate : undefined,
         scheduledMonth: target.scheduledMonth,
         groupLabel: target.groupLabel,
         ...(uploadedDocIds ? { documentIds: uploadedDocIds } : {}),
         ...(certificateSummary ? { certificateSummary } : {}),
+        ...(target.regime ? { regimeId: target.regime.id, regimeName: target.regime.regimeName } : {}),
+        ...(activeChecklistTemplate ? { checklistTemplateId: activeChecklistTemplate.id } : {}),
+        ...(checklistEvaluation && checklistEvaluation.results.length > 0
+          ? {
+              checklistResults: checklistEvaluation.results,
+              failedStepCount: checklistEvaluation.failedCount,
+            }
+          : {}),
       });
 
       const shouldLaunchEscalation = Boolean(escalateDefect && onEscalateAfterComplete);
@@ -343,7 +406,7 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
             asset: escalationAsset,
             sla,
             conditionFound,
-            notes: `${notes.trim()}${woSuffix}`.trim(),
+            notes: `${combinedNotes}${woSuffix}`.trim(),
           }),
         });
       }
@@ -870,6 +933,45 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
                 )}
               </div>
             )}
+
+            {/* Interactive SFG20 Task Checklist */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  SFG20 Task Checklist {target.regime ? `(${target.regime.regimeName})` : '(Optional)'}
+                </label>
+                <select
+                  value={selectedChecklistId}
+                  onChange={(e) => {
+                    setSelectedChecklistId(e.target.value);
+                    setChecklistValues({});
+                    setChecklistNotes({});
+                  }}
+                  className="px-2.5 py-1 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200 max-w-full"
+                >
+                  <option value="">No checklist selected</option>
+                  {allChecklistTemplates.map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      [{tpl.sfg20ScheduleCode}] {tpl.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {activeChecklistTemplate && (
+                <ChecklistExecutionPanel
+                  template={activeChecklistTemplate}
+                  values={checklistValues}
+                  notes={checklistNotes}
+                  onChangeValue={(stepId, val) =>
+                    setChecklistValues((prev) => ({ ...prev, [stepId]: val }))
+                  }
+                  onChangeNote={(stepId, noteText) =>
+                    setChecklistNotes((prev) => ({ ...prev, [stepId]: noteText }))
+                  }
+                />
+              )}
+            </div>
 
             {/* Certificate / Service Sheet Vault Upload */}
             {onUploadDocument && (

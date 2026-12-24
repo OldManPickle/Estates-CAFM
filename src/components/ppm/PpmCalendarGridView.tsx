@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
   Clock,
   PhoneCall,
   QrCode,
@@ -35,7 +36,8 @@ interface PpmCalendarGridViewProps {
     asset: AssetItem,
     defaultPerformedBy?: string,
     scheduledMonth?: string,
-    groupLabel?: string
+    groupLabel?: string,
+    regimeId?: string
   ) => void;
   onCompletePpmDayBatch?: (assets: AssetItem[], label: string, monthId?: string) => void;
   onEscalatePpmAsset?: (request: {
@@ -545,6 +547,16 @@ export const PpmCalendarGridView: React.FC<PpmCalendarGridViewProps> = React.mem
                         <div className="text-xs font-semibold text-slate-900 dark:text-white mt-1 leading-snug">
                           {asset.assetDescription}
                         </div>
+                        {task.regime_name && (
+                          <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800/70">
+                              {task.checklist_template_id && (
+                                <ClipboardCheck className="w-3 h-3 shrink-0" />
+                              )}
+                              <span>{task.regime_name}</span>
+                            </span>
+                          </div>
+                        )}
 
                         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
                           <AssignedTeamBadge
@@ -604,7 +616,8 @@ export const PpmCalendarGridView: React.FC<PpmCalendarGridViewProps> = React.mem
                               asset,
                               item.groupKind === 'unassigned' ? undefined : item.groupDisplayName,
                               bucket.id,
-                              `${item.groupDisplayName} · ${bucket.fullLabel}`
+                              `${item.groupDisplayName} · ${bucket.fullLabel}`,
+                              task.regime_id
                             )
                           }
                           className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${

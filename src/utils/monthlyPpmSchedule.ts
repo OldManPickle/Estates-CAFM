@@ -124,9 +124,10 @@ interface ResolvedServicingMeta {
 
 function resolveServicingGroup(
   asset: AssetItem,
-  contractors: ContractorSupplier[]
+  contractors: ContractorSupplier[],
+  assignedOverride?: string
 ): ResolvedServicingMeta {
-  const rawAssigned = (asset.assignedTo || '').trim();
+  const rawAssigned = (assignedOverride !== undefined ? assignedOverride : asset.assignedTo || '').trim();
 
   if (!rawAssigned || UNASSIGNED_PATTERN.test(rawAssigned)) {
     return {
@@ -196,12 +197,13 @@ function groupSortPriority(kind: ServicingGroupKind): number {
 
 /**
  * Generates a rolling 12-month PPM schedule starting from the current calendar month,
- * grouping every scheduled asset under its linked servicing company (or In-House / Unassigned).
+ * grouping every scheduled asset (or multi-frequency regime) under its linked servicing company.
  */
 export function buildRolling12MonthPpmSchedule(
   assets: AssetItem[],
   contractors: ContractorSupplier[],
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  regimes: import('../types').AssetPpmRegime[] = []
 ): RollingMonthBucket[] {
   const startYear = referenceDate.getFullYear();
   const startMonthIndex = referenceDate.getMonth(); // 0-11
@@ -238,7 +240,7 @@ export function buildRolling12MonthPpmSchedule(
   }
 
   for (const year of distinctYears) {
-    const annualTasks = generateAnnualPpmSchedule(assets, year);
+    const annualTasks = generateAnnualPpmSchedule(assets, year, regimes);
     for (const task of annualTasks) {
       const monthId = `${year}-${String(task.scheduled_month).padStart(2, '0')}`;
       const bucketList = tasksByMonthId.get(monthId);
@@ -280,10 +282,15 @@ export function buildRolling12MonthPpmSchedule(
       const asset = assetById.get(task.asset_id);
       if (!asset) continue;
 
-      const meta = resolveServicingGroup(asset, contractors);
-      const monthCompletion = getAssetPpmCompletionForMonth(asset, slot.id);
+      const meta = resolveServicingGroup(
+        asset,
+        contractors,
+        task.regime_id ? task.assigned_to : undefined
+      );
+      const monthCompletion = getAssetPpmCompletionForMonth(asset, slot.id, task.regime_id);
+      const effectiveDueDate = task.regime_id ? task.next_service_date || task.target_date : asset.nextDueDate;
       const isOverdue =
-        !monthCompletion.isCompleted && Boolean(asset.nextDueDate && asset.nextDueDate < todayIso);
+        !monthCompletion.isCompleted && Boolean(effectiveDueDate && effectiveDueDate < todayIso);
       const entry: ScheduledAssetEntry = {
         task,
         asset,
@@ -443,12 +450,13 @@ export function buildRolling12MonthPpmSchedule(
  */
 export function getCurrentMonthPpmCount(
   assets: AssetItem[],
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  regimes: import('../types').AssetPpmRegime[] = []
 ): number {
   if (!assets.length) return 0;
   const year = referenceDate.getFullYear();
   const month = referenceDate.getMonth() + 1;
-  const annual = generateAnnualPpmSchedule(assets, year);
+  const annual = generateAnnualPpmSchedule(assets, year, regimes);
   let count = 0;
   for (const task of annual) {
     if (task.scheduled_month === month) count += 1;

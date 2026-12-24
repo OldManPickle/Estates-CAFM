@@ -473,6 +473,54 @@ service cloud.firestore {
         && (!('isLocalFallback' in data) || data.isLocalFallback is bool);
     }
 
+    function isValidPpmRegime(data) {
+      return data.keys().hasAll([
+          'id', 'orgId', 'assetId', 'regimeName', 'sfg20Tier', 'frequency',
+          'anchorMode', 'nextDueDate', 'assignedTo', 'requiresCertificate',
+          'estimatedHours', 'active', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'assetId', 'regimeName', 'sfg20ScheduleCode', 'sfg20Tier',
+          'frequency', 'anchorMode', 'nextDueDate', 'lastCompletedDate', 'assignedTo',
+          'checklistTemplateId', 'requiresCertificate', 'estimatedHours', 'active',
+          'notes', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidCompanyId(data.orgId)
+        && data.assetId is string && data.assetId.size() >= 1 && data.assetId.size() <= 128
+        && data.regimeName is string && data.regimeName.size() >= 1 && data.regimeName.size() <= 160
+        && data.sfg20Tier in ['Statutory', 'Mandatory', 'Discretionary']
+        && data.frequency in ['Daily', 'Weekly', 'Monthly', 'Bi-Monthly', 'Quarterly', 'Semi-Annual', 'Annual', '2-Year', '3-Year', '5-Year', 'None']
+        && data.anchorMode in ['from_completion', 'fixed_schedule']
+        && data.nextDueDate is string && data.nextDueDate.size() >= 1 && data.nextDueDate.size() <= 32
+        && data.assignedTo is string && data.assignedTo.size() >= 1 && data.assignedTo.size() <= 128
+        && data.requiresCertificate is bool
+        && data.estimatedHours is number && data.estimatedHours >= 0 && data.estimatedHours <= 1000
+        && data.active is bool
+        && data.updatedAt is string && data.updatedAt.size() <= 64
+        && (!('sfg20ScheduleCode' in data) || (data.sfg20ScheduleCode is string && data.sfg20ScheduleCode.size() <= 32))
+        && (!('lastCompletedDate' in data) || (data.lastCompletedDate is string && data.lastCompletedDate.size() <= 32))
+        && (!('checklistTemplateId' in data) || (data.checklistTemplateId is string && data.checklistTemplateId.size() <= 128))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000));
+    }
+
+    function isValidChecklistTemplate(data) {
+      return data.keys().hasAll([
+          'id', 'orgId', 'sfg20ScheduleCode', 'name', 'assetSystem', 'frequency', 'steps'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'sfg20ScheduleCode', 'name', 'assetSystem', 'frequency', 'steps', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidCompanyId(data.orgId)
+        && data.sfg20ScheduleCode is string && data.sfg20ScheduleCode.size() <= 32
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.assetSystem is string && data.assetSystem.size() <= 128
+        && data.frequency in ['Daily', 'Weekly', 'Monthly', 'Bi-Monthly', 'Quarterly', 'Semi-Annual', 'Annual', '2-Year', '3-Year', '5-Year', 'None']
+        && data.steps is list && data.steps.size() <= 50
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
     function isValidPersonalJob(data) {
       return data.keys().hasAll([
           'id', 'ownerUid', 'ownerName', 'title', 'stage', 'priority', 'createdAt', 'updatedAt'
@@ -854,6 +902,36 @@ service cloud.firestore {
         allow delete: if canManageCompanyJobs(companyId) && isValidId(documentId);
       }
 
+      match /ppm_regimes/{regimeId} {
+        allow get, list: if canAccessCompany(companyId);
+        allow create: if canAccessCompany(companyId)
+          && isValidId(regimeId)
+          && isValidPpmRegime(incoming())
+          && incoming().id == regimeId
+          && incoming().orgId == companyId;
+        allow update: if canAccessCompany(companyId)
+          && isValidId(regimeId)
+          && isValidPpmRegime(incoming())
+          && incoming().id == existing().id
+          && incoming().orgId == existing().orgId;
+        allow delete: if canManageCompanyJobs(companyId) && isValidId(regimeId);
+      }
+
+      match /checklist_templates/{templateId} {
+        allow get, list: if canAccessCompany(companyId);
+        allow create: if canManageCompanyJobs(companyId)
+          && isValidId(templateId)
+          && isValidChecklistTemplate(incoming())
+          && incoming().id == templateId
+          && incoming().orgId == companyId;
+        allow update: if canManageCompanyJobs(companyId)
+          && isValidId(templateId)
+          && isValidChecklistTemplate(incoming())
+          && incoming().id == existing().id
+          && incoming().orgId == existing().orgId;
+        allow delete: if canManageCompanyJobs(companyId) && isValidId(templateId);
+      }
+
       match /changelog/{changeId} {
         allow get, list: if canAccessCompany(companyId);
         allow create: if canAccessCompany(companyId)
@@ -1126,6 +1204,36 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().orgId == existing().orgId;
       allow delete: if canManageCompanyJobs('goodenough') && isValidId(documentId);
+    }
+
+    match /ppm_regimes/{regimeId} {
+      allow get, list: if canAccessCompany('goodenough');
+      allow create: if canAccessCompany('goodenough')
+        && isValidId(regimeId)
+        && isValidPpmRegime(incoming())
+        && incoming().id == regimeId
+        && incoming().orgId == 'goodenough';
+      allow update: if canAccessCompany('goodenough')
+        && isValidId(regimeId)
+        && isValidPpmRegime(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId;
+      allow delete: if canManageCompanyJobs('goodenough') && isValidId(regimeId);
+    }
+
+    match /checklist_templates/{templateId} {
+      allow get, list: if canAccessCompany('goodenough');
+      allow create: if canManageCompanyJobs('goodenough')
+        && isValidId(templateId)
+        && isValidChecklistTemplate(incoming())
+        && incoming().id == templateId
+        && incoming().orgId == 'goodenough';
+      allow update: if canManageCompanyJobs('goodenough')
+        && isValidId(templateId)
+        && isValidChecklistTemplate(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId;
+      allow delete: if canManageCompanyJobs('goodenough') && isValidId(templateId);
     }
 
     match /changelog/{changeId} {

@@ -1517,6 +1517,47 @@
         "uploadedBy",
         "uploadedAt"
       ]
+    },
+    "AssetPpmRegime": {
+      "title": "AssetPpmRegime",
+      "description": "Per-asset multi-frequency PPM schedule regime linked to an optional SFG20 checklist template",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 64 },
+        "assetId": { "type": "string", "maxLength": 128 },
+        "regimeName": { "type": "string", "maxLength": 160 },
+        "sfg20ScheduleCode": { "type": "string", "maxLength": 32 },
+        "sfg20Tier": { "type": "string", "enum": ["Statutory", "Mandatory", "Discretionary"] },
+        "frequency": { "type": "string", "maxLength": 32 },
+        "anchorMode": { "type": "string", "enum": ["from_completion", "fixed_schedule"] },
+        "nextDueDate": { "type": "string", "maxLength": 32 },
+        "lastCompletedDate": { "type": "string", "maxLength": 32 },
+        "assignedTo": { "type": "string", "maxLength": 128 },
+        "checklistTemplateId": { "type": "string", "maxLength": 128 },
+        "requiresCertificate": { "type": "boolean" },
+        "estimatedHours": { "type": "number" },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "orgId", "assetId", "regimeName", "sfg20Tier", "frequency", "anchorMode", "nextDueDate", "assignedTo", "requiresCertificate", "estimatedHours", "active", "updatedAt"]
+    },
+    "ChecklistTemplate": {
+      "title": "ChecklistTemplate",
+      "description": "Custom or SFG20-aligned pass/fail and numeric threshold task checklist for PPM sign-offs",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 64 },
+        "sfg20ScheduleCode": { "type": "string", "maxLength": 32 },
+        "name": { "type": "string", "maxLength": 160 },
+        "assetSystem": { "type": "string", "maxLength": 128 },
+        "frequency": { "type": "string", "maxLength": 32 },
+        "steps": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "orgId", "sfg20ScheduleCode", "name", "assetSystem", "frequency", "steps"]
     }
   },
   "firestore": {
@@ -1531,6 +1572,22 @@
     "/companies/{companyId}/documents/{documentId}": {
       "schema": "ComplianceDocument",
       "description": "Company-isolated Compliance Certificate & Document Vault metadata referencing Firebase Storage objects"
+    },
+    "/ppm_regimes/{regimeId}": {
+      "schema": "AssetPpmRegime",
+      "description": "Primary tenant multi-frequency PPM schedule regimes per asset"
+    },
+    "/companies/{companyId}/ppm_regimes/{regimeId}": {
+      "schema": "AssetPpmRegime",
+      "description": "Company-isolated multi-frequency PPM schedule regimes per asset"
+    },
+    "/checklist_templates/{templateId}": {
+      "schema": "ChecklistTemplate",
+      "description": "Primary tenant custom SFG20 checklist templates"
+    },
+    "/companies/{companyId}/checklist_templates/{templateId}": {
+      "schema": "ChecklistTemplate",
+      "description": "Company-isolated custom SFG20 checklist templates"
     },
     "/contractors/{contractorId}": {
       "schema": "Contractor",
