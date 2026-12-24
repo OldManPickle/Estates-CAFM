@@ -617,21 +617,23 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   return (
     <div id="home-overview-view" className="space-y-6 animate-fadeIn">
       {/* Calm Command Header: Switch Effortlessly Between Daily Work Queue & Visual Insights */}
-      <section className="rounded-2xl bg-gradient-to-br from-slate-900 via-[#0F172A] to-slate-900 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 border border-slate-800/90 shadow-sm px-5 sm:px-6 py-5 text-white">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-400">
-              <span className="font-semibold text-slate-200">{activeCompanyName}</span>
-              <span aria-hidden="true">·</span>
+      <section className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs px-5 sm:px-6 py-4 sm:py-5">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-semibold text-slate-700 dark:text-slate-200">
+                {activeCompanyName}
+              </span>
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
               <span>{todayFormatted}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums text-slate-300">
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+              <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
                 {homeMode === 'work'
                   ? `${totalOpenWorkCount} active work item${totalOpenWorkCount === 1 ? '' : 's'}`
                   : `${physicalAssets.length} active plant assets`}
               </span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white [text-wrap:balance]">
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white leading-snug">
               {homeMode === 'work'
                 ? `Today's Work Hub — Ready when you are, ${firstName}`
                 : `Estates Overview & Insights — ${activeCompanyName}`}
@@ -643,7 +645,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
             <div
               role="tablist"
               aria-label="Home workspace mode"
-              className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-800/90 border border-slate-700"
+              className="inline-flex h-9 items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
             >
               <button
                 id="home-mode-work-btn"
@@ -651,13 +653,13 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
                 role="tab"
                 aria-selected={homeMode === 'work'}
                 onClick={() => setHomeMode('work')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex h-7 items-center gap-1.5 px-3 rounded-md text-xs font-semibold leading-none transition-colors cursor-pointer whitespace-nowrap ${
                   homeMode === 'work'
-                    ? 'bg-white text-slate-950 shadow-2xs'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                <ListChecks className="w-3.5 h-3.5" />
+                <ListChecks className="w-3.5 h-3.5 shrink-0" />
                 <span>Work Queue</span>
               </button>
               <button
@@ -666,35 +668,21 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
                 role="tab"
                 aria-selected={homeMode === 'insights'}
                 onClick={() => setHomeMode('insights')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex h-7 items-center gap-1.5 px-3 rounded-md text-xs font-semibold leading-none transition-colors cursor-pointer whitespace-nowrap ${
                   homeMode === 'insights'
-                    ? 'bg-white text-slate-950 shadow-2xs'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                <BarChart3 className="w-3.5 h-3.5" />
+                <BarChart3 className="w-3.5 h-3.5 shrink-0" />
                 <span>Charts &amp; Insights</span>
               </button>
             </div>
 
-            {onOpenCommandPalette && (
-              <button
-                id="home-quick-jump-btn"
-                type="button"
-                onClick={onOpenCommandPalette}
-                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-slate-200 hover:text-white bg-slate-800/80 hover:bg-slate-800 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
-                title="Instant jump to any asset, PPM regime, certificate, or contractor (Cmd/Ctrl+K)"
-              >
-                <Search className="w-3.5 h-3.5 text-slate-400" />
-                <span>Quick Jump</span>
-                <kbd className="cafm-kbd text-slate-300 border-slate-600 bg-slate-900/80">⌘K</kbd>
-              </button>
-            )}
-
             {/* Live Building Scope Switcher */}
             {availableBuildings.length > 1 && (
-              <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-800/90 border border-slate-700 text-xs">
-                <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <div className="inline-flex h-9 items-center gap-2 px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+                <Filter className="w-3.5 h-3.5 text-slate-400 dark:text-slate-400 shrink-0" />
                 <label htmlFor="home-building-scope" className="sr-only">
                   Filter workspace by building
                 </label>
@@ -702,28 +690,46 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
                   id="home-building-scope"
                   value={selectedBuilding}
                   onChange={(e) => setSelectedBuilding(e.target.value)}
-                  className="bg-transparent text-slate-100 font-semibold focus:outline-none cursor-pointer pr-1 max-w-[180px]"
+                  className="bg-transparent text-slate-800 dark:text-slate-100 font-semibold leading-none focus:outline-none cursor-pointer pr-1 max-w-[180px]"
                 >
-                  <option value="ALL" className="bg-slate-900 text-white">
+                  <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
                     All Buildings
                   </option>
                   {availableBuildings.map((b) => (
-                    <option key={b} value={b} className="bg-slate-900 text-white">
+                    <option key={b} value={b} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
                       {b}
                     </option>
                   ))}
                 </select>
               </div>
             )}
+          </div>
+        </div>
+
+        <div className="mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenCommandPalette && (
+              <button
+                id="home-quick-jump-btn"
+                type="button"
+                onClick={onOpenCommandPalette}
+                className="inline-flex h-8 items-center gap-2 px-2.5 rounded-lg text-xs font-medium leading-none text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
+                title="Instant jump to any asset, PPM regime, certificate, or contractor (Cmd/Ctrl+K)"
+              >
+                <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span>Quick Jump</span>
+                <kbd className="cafm-kbd text-slate-500 dark:text-slate-300 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900">⌘K</kbd>
+              </button>
+            )}
 
             <button
               id="home-document-vault-btn"
               type="button"
               onClick={() => onNavigateView('document-vault')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white bg-transparent hover:bg-slate-800/80 border border-slate-700/80 transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium leading-none text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
               title="Open Compliance Certificate & Document Vault"
             >
-              <FileCheck2 className="w-3.5 h-3.5 text-teal-400" />
+              <FileCheck2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
               <span>Certificate Vault</span>
             </button>
 
@@ -731,34 +737,34 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
               id="home-job-costing-btn"
               type="button"
               onClick={() => onNavigateView('job-costing')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white bg-transparent hover:bg-slate-800/80 border border-slate-700/80 transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium leading-none text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
               title="Open Job Costing, Purchase Orders & Budgets"
             >
-              <Receipt className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Job Costing & POs</span>
+              <Receipt className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>Job Costing &amp; POs</span>
             </button>
 
             <button
               id="home-audit-trail-btn"
               type="button"
               onClick={() => onNavigateView('audit-trail')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white bg-transparent hover:bg-slate-800/80 border border-slate-700/80 transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium leading-none text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
               title="Inspect repeat-fault problem assets across PPMs, Callouts, and Reactives"
             >
-              <ClipboardCheck className="w-3.5 h-3.5 text-slate-300" />
+              <ClipboardCheck className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
               <span>Audit Trail</span>
             </button>
-
-            <button
-              id="home-emergency-dir-btn"
-              type="button"
-              onClick={onOpenEmergencyDirectory}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white bg-transparent hover:bg-slate-800/80 border border-slate-700/80 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
-              <span>24/7 Emergency</span>
-            </button>
           </div>
+
+          <button
+            id="home-emergency-dir-btn"
+            type="button"
+            onClick={onOpenEmergencyDirectory}
+            className="inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg text-xs font-semibold leading-none text-rose-700 dark:text-rose-300 hover:text-rose-800 dark:hover:text-rose-200 bg-rose-50/70 dark:bg-rose-950/40 hover:bg-rose-100/80 dark:hover:bg-rose-950/70 border border-rose-200 dark:border-rose-800/80 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+            <span>24/7 Emergency</span>
+          </button>
         </div>
       </section>
 
