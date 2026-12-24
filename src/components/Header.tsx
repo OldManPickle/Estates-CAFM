@@ -139,6 +139,7 @@ interface HeaderProps {
   onOpenNewCallout?: () => void;
   onOpenNewPersonalJob?: () => void;
   onOpenEmergencyDirectory?: () => void;
+  onOpenCommandPalette?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = React.memo(({
@@ -212,6 +213,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   onOpenNewCallout,
   onOpenNewPersonalJob,
   onOpenEmergencyDirectory,
+  onOpenCommandPalette,
 }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCompanySwitcherOpen, setIsCompanySwitcherOpen] = useState(false);
@@ -967,6 +969,21 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   <span>Batch Edit ({selectedCount})</span>
                 </button>
               </div>
+            )}
+
+            {/* Compact Global Cmd+K Command Palette Trigger */}
+            {onOpenCommandPalette && (
+              <button
+                id="header-command-palette-btn"
+                type="button"
+                onClick={onOpenCommandPalette}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-800/80 hover:bg-slate-800 border border-slate-700/90 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                title="Quick Jump & Global Search (Cmd+K / Ctrl+K)"
+                aria-label="Open global quick jump and search"
+              >
+                <Search className="w-3.5 h-3.5 text-slate-400" />
+                <kbd className="cafm-kbd text-slate-300 border-slate-600 bg-slate-900/90">⌘K</kbd>
+              </button>
             )}
 
             {/* Engineer Mobile App Header Toggle */}

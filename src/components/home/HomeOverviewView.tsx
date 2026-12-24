@@ -16,12 +16,14 @@ import {
   ListChecks,
   PhoneCall,
   Plus,
+  Search,
   ShieldAlert,
   Target,
   Users,
 } from 'lucide-react';
 import {
   AssetItem,
+  AssetPpmRegime,
   BSRIARisk,
   CalloutRecord,
   ComplianceDocument,
@@ -47,6 +49,7 @@ import {
   TopSystemsBarChart,
   TwelveMonthPpmChart,
 } from './HomeDashboardCharts';
+import { BuildingHealthGrid } from './BuildingHealthGrid';
 import { DailyWorkHub } from './DailyWorkHub';
 import type { ReactiveBreakdownJob } from '../../types/reactiveJob';
 import {
@@ -72,6 +75,7 @@ export type WorkspaceViewId =
 
 interface HomeOverviewViewProps {
   assets: AssetItem[];
+  ppmRegimes?: AssetPpmRegime[];
   contractors: ContractorSupplier[];
   callouts: CalloutRecord[];
   reactiveJobs?: ReactiveBreakdownJob[];
@@ -81,6 +85,7 @@ interface HomeOverviewViewProps {
   activeCompanyName: string;
   userDisplayName: string;
   onNavigateView: (view: WorkspaceViewId) => void;
+  onOpenCommandPalette?: () => void;
   onFilterOverdueInRegister: () => void;
   onFilterBuildingInRegister: (building: string) => void;
   onFilterBSRIAInRegister?: (risk: BSRIARisk | '') => void;
@@ -171,6 +176,7 @@ function formatPersonalStageLabel(stage: PersonalJob['stage']): string {
 
 export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   assets,
+  ppmRegimes = [],
   contractors,
   callouts,
   reactiveJobs = [],
@@ -180,6 +186,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   activeCompanyName,
   userDisplayName,
   onNavigateView,
+  onOpenCommandPalette,
   onFilterOverdueInRegister,
   onFilterBuildingInRegister,
   onFilterBSRIAInRegister,
@@ -608,7 +615,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   return (
     <div id="home-overview-view" className="space-y-6 animate-fadeIn">
       {/* Calm Command Header: Switch Effortlessly Between Daily Work Queue & Visual Insights */}
-      <section className="rounded-xl bg-[#0F172A] dark:bg-slate-900 border border-slate-800 px-5 sm:px-6 py-5 text-white">
+      <section className="rounded-2xl bg-gradient-to-br from-slate-900 via-[#0F172A] to-slate-900 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950 border border-slate-800/90 shadow-sm px-5 sm:px-6 py-5 text-white">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-400">
@@ -629,7 +636,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {/* Clean 2-Mode Switcher: Work Queue (Calm Default) vs Visual Charts */}
             <div
               role="tablist"
@@ -667,6 +674,20 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
                 <span>Charts &amp; Insights</span>
               </button>
             </div>
+
+            {onOpenCommandPalette && (
+              <button
+                id="home-quick-jump-btn"
+                type="button"
+                onClick={onOpenCommandPalette}
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-slate-200 hover:text-white bg-slate-800/80 hover:bg-slate-800 border border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
+                title="Instant jump to any asset, PPM regime, certificate, or contractor (Cmd/Ctrl+K)"
+              >
+                <Search className="w-3.5 h-3.5 text-slate-400" />
+                <span>Quick Jump</span>
+                <kbd className="cafm-kbd text-slate-300 border-slate-600 bg-slate-900/80">⌘K</kbd>
+              </button>
+            )}
 
             {/* Live Building Scope Switcher */}
             {availableBuildings.length > 1 && (
@@ -711,7 +732,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white bg-transparent hover:bg-slate-800/80 border border-slate-700/80 transition-colors cursor-pointer whitespace-nowrap"
               title="Inspect repeat-fault problem assets across PPMs, Callouts, and Reactives"
             >
-              <ClipboardCheck className="w-3.5 h-3.5 text-orange-400" />
+              <ClipboardCheck className="w-3.5 h-3.5 text-slate-300" />
               <span>Audit Trail</span>
             </button>
 
@@ -721,12 +742,23 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
               onClick={onOpenEmergencyDirectory}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white bg-transparent hover:bg-slate-800/80 border border-slate-700/80 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
+              <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
               <span>24/7 Emergency</span>
             </button>
           </div>
         </div>
       </section>
+
+      {/* Interactive Visual Building Health Cards */}
+      <BuildingHealthGrid
+        assets={assets}
+        callouts={callouts}
+        reactiveJobs={reactiveJobs}
+        documents={documents}
+        ppmRegimes={ppmRegimes}
+        selectedBuilding={selectedBuilding}
+        onSelectBuilding={setSelectedBuilding}
+      />
 
       {/* Expiring / Expired Statutory Certificates Banner */}
       {(() => {
@@ -782,7 +814,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
       <section
         id="home-ppm-sla-bar"
         aria-label="PPM on-time completion SLA target progress"
-        className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-5 py-4"
+        className="cafm-surface-card rounded-xl px-5 py-4"
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-start sm:items-center gap-3 min-w-0">

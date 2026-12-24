@@ -149,6 +149,44 @@
 .stagger-card-2 { animation-delay: 110ms; }
 .stagger-card-3 { animation-delay: 165ms; }
 
+/* Executive UI Polish: Command Palette & Refined Surfaces */
+@keyframes commandPaletteIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-command-palette {
+  animation: commandPaletteIn 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.cafm-surface-card {
+  background-color: #ffffff;
+  border: 1px solid rgba(226, 232, 240, 0.92);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 4px 12px -4px rgba(15, 23, 42, 0.04);
+}
+
+.dark .cafm-surface-card {
+  background-color: #0f172a;
+  border-color: rgba(51, 65, 85, 0.72);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 6px 16px -6px rgba(0, 0, 0, 0.35);
+}
+
+.cafm-kbd {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(148, 163, 184, 0.12);
+}
+
 @keyframes demoTourCardEnter {
   from {
     opacity: 0;

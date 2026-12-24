@@ -106,6 +106,7 @@ import {
 } from 'lucide-react';
 import { Header } from './components/Header';
 import { FooterClock } from './components/FooterClock';
+import { CommandPaletteModal } from './components/shared/CommandPaletteModal';
 import type { ImportPpmSummary } from './components/ImportPpmScheduleModal';
 import type { AssetImportCommitMeta } from './components/FileUploadModal';
 import type { DataHubTab } from './components/DataHubView';
@@ -449,6 +450,19 @@ export default function App() {
   const [isContractorImportModalOpen, setIsContractorImportModalOpen] = useState<boolean>(false);
   const [contractorImportNotice, setContractorImportNotice] = useState<{ count: number; mode: string } | null>(null);
   const [isEmergencyDirectoryOpen, setIsEmergencyDirectoryOpen] = useState<boolean>(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+
+  // Global Cmd+K / Ctrl+K shortcut for instant Command Palette Quick Jump
+  useEffect(() => {
+    const handleGlobalCommandShortcut = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalCommandShortcut);
+    return () => window.removeEventListener('keydown', handleGlobalCommandShortcut);
+  }, []);
   const [deletingContractor, setDeletingContractor] = useState<ContractorSupplier | null>(null);
 
   // Callouts & Breakdown Defect Log Module State
@@ -7021,6 +7035,7 @@ export default function App() {
         }}
         onOpenNewPersonalJob={() => handleOpenNewPersonalJob('aware')}
         onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
+        onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
       />
 
       {/* Persistent Super Admin User-Testing Banner */}
@@ -7146,6 +7161,7 @@ export default function App() {
             <HomeOverviewView
               key={`home-${activeCompanyId}`}
               assets={assets}
+              ppmRegimes={ppmRegimes}
               contractors={contractors}
               callouts={linkedCallouts}
               reactiveJobs={effectiveReactiveJobs}
@@ -7155,6 +7171,7 @@ export default function App() {
               activeCompanyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
               userDisplayName={currentUserDisplayName}
               onNavigateView={(view) => handleHeaderSetActiveView(view)}
+              onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
               onFilterOverdueInRegister={handleFilterOverdueFromBanner}
               onFilterBuildingInRegister={handleFilterBuildingFromSummary}
               onFilterBSRIAInRegister={handleFilterBSRIAFromSummary}
@@ -8009,6 +8026,40 @@ export default function App() {
             contractors={contractors}
           />
         )}
+
+        <CommandPaletteModal
+          isOpen={isCommandPaletteOpen}
+          onClose={() => setIsCommandPaletteOpen(false)}
+          assets={assets}
+          ppmRegimes={ppmRegimes}
+          documents={complianceDocuments}
+          contractors={contractors}
+          callouts={linkedCallouts}
+          reactiveJobs={effectiveReactiveJobs}
+          isDarkTheme={isDark}
+          onToggleTheme={() => setTheme(isDark ? 'light' : 'dark')}
+          onNavigateView={(view) => handleHeaderSetActiveView(view)}
+          onOpenAssetPassport={handleOpenAssetPassport}
+          onCompleteRegime={(asset, regime) =>
+            handleOpenSinglePpmComplete(
+              asset,
+              regime.assignedTo || asset.assignedTo,
+              undefined,
+              undefined,
+              regime
+            )
+          }
+          onOpenContractorPassport={(contractor) => setViewingContractorPassport(contractor)}
+          onOpenCalloutDetail={handleOpenCalloutDetail}
+          onOpenNewAsset={handleOpenNewAssetModal}
+          onOpenNewCallout={() => {
+            setPreselectedAssetIdForCallout(undefined);
+            setNewJobDefaultType(undefined);
+            setNewJobInitialContext(null);
+            setIsNewCalloutOpen(true);
+          }}
+          onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
+        />
 
         {deletingContractor && (
           <ContractorDeleteConfirmModal
