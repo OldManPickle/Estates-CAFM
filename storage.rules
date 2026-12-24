@@ -16,7 +16,7 @@ service firebase.storage {
     }
 
     function isValidEntityType(entityType) {
-      return entityType in ['asset', 'ppm_log', 'contractor', 'callout', 'reactive_job'];
+      return entityType in ['asset', 'ppm_log', 'contractor', 'callout', 'reactive_job', 'purchase_order'];
     }
 
     function isValidEntityId(entityId) {

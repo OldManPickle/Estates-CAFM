@@ -466,14 +466,18 @@ export type DocumentCategory =
   | 'accreditation'
   | 'om_manual'
   | 'fault_photo'
-  | 'quote_or_invoice';
+  | 'quote_or_invoice'
+  | 'purchase_order'
+  | 'contractor_quote'
+  | 'invoice';
 
 export type DocumentEntityType =
   | 'asset'
   | 'ppm_log'
   | 'contractor'
   | 'callout'
-  | 'reactive_job';
+  | 'reactive_job'
+  | 'purchase_order';
 
 export type DocumentOutcome = 'Pass' | 'Advisory' | 'Fail' | 'N/A';
 
@@ -567,3 +571,97 @@ export interface AssetPpmRegime {
   notes?: string;
   updatedAt: string;
 }
+
+// Phase 3: Job Costing, Purchase Orders & Budget Tracking
+export type PurchaseOrderStatus =
+  | 'draft'
+  | 'pending_approval'
+  | 'approved'
+  | 'issued'
+  | 'invoiced'
+  | 'paid'
+  | 'rejected'
+  | 'cancelled';
+
+export type CostLineCategory =
+  | 'labour'
+  | 'parts'
+  | 'callout_fee'
+  | 'plant_hire'
+  | 'subcontractor'
+  | 'other';
+
+export type VatRate = 0 | 5 | 20;
+
+export type PurchaseOrderSourceType =
+  | 'callout'
+  | 'reactive'
+  | 'ppm'
+  | 'asset'
+  | 'general';
+
+export interface PurchaseOrderLineItem {
+  id: string;
+  description: string;
+  category: CostLineCategory;
+  quantity: number;
+  unitCost: number;
+  vatRate: VatRate;
+}
+
+export interface PurchaseOrderRecord {
+  id: string;
+  orgId: string;
+  poNumber: string; // e.g. PO-2026-0001 (or external PO ref when uploaded)
+  isExternalPo?: boolean;
+  externalPoReference?: string;
+  title: string;
+  description?: string;
+  status: PurchaseOrderStatus;
+  sourceType: PurchaseOrderSourceType;
+  calloutId?: string;
+  calloutRef?: string;
+  reactiveJobId?: string;
+  reactiveJobRef?: string;
+  assetId?: string;
+  assetCode?: string;
+  building?: string;
+  contractorId?: string;
+  contractorName: string;
+  costCodeId?: string;
+  costCodeLabel?: string;
+  lineItems: PurchaseOrderLineItem[];
+  netAmount: number;
+  vatAmount: number;
+  grossAmount: number;
+  quotedAmount?: number; // Gross quoted figure from contractor estimate
+  invoicedNetAmount?: number;
+  invoicedGrossAmount?: number; // Final invoice gross for 3-way match variance
+  invoiceNumber?: string;
+  invoiceDate?: string; // YYYY-MM-DD
+  poDocumentId?: string; // Linked ComplianceDocument ID (uploaded PO PDF)
+  quoteDocumentId?: string; // Linked ComplianceDocument ID (uploaded contractor quote)
+  invoiceDocumentId?: string; // Linked ComplianceDocument ID (uploaded contractor invoice / job costing)
+  approvalThresholdExceeded?: boolean;
+  requestedBy: string;
+  requestedAt: string; // ISO 8601 timestamp
+  approvedBy?: string;
+  approvedAt?: string;
+  rejectedReason?: string;
+  issuedAt?: string;
+  paidAt?: string;
+  notes?: string;
+  updatedAt: string;
+}
+
+export interface CostCodeBudget {
+  id: string;
+  orgId: string;
+  code: string; // e.g. "6100"
+  name: string; // e.g. "Statutory PPM"
+  annualBudget: number; // GBP
+  building?: string;
+  notes?: string;
+  updatedAt: string;
+}
+

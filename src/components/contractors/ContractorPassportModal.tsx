@@ -18,12 +18,14 @@ import {
   Maximize2,
   Minimize2,
 } from 'lucide-react';
-import { ContractorSupplier, AssetItem, ComplianceDocument } from '../../types';
+import { ContractorSupplier, AssetItem, ComplianceDocument, PurchaseOrderRecord } from '../../types';
 import { doesAssetMatchContractor } from '../../utils/storage';
 import { isAssetPpmDueOrOverdue, isAssetPpmOverdue } from '../../utils/ppmCompletion';
 import { getDocumentsForContractor } from '../../services/documentVaultService';
 import { EntityDocumentsPanel } from '../documents/EntityDocumentsPanel';
 import type { DocumentUploadPayload } from '../documents/DocumentUploadModal';
+import { EntityCostingPanel } from '../finance/EntityCostingPanel';
+import type { PurchaseOrderPrefillContext } from '../finance/PurchaseOrderModal';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 
 interface ContractorPassportModalProps {
@@ -31,9 +33,15 @@ interface ContractorPassportModalProps {
   contractor: ContractorSupplier | null;
   assets?: AssetItem[];
   documents?: ComplianceDocument[];
+  purchaseOrders?: PurchaseOrderRecord[];
   canDeleteDocuments?: boolean;
+  canApprovePurchaseOrders?: boolean;
   onUploadDocument?: (payload: DocumentUploadPayload) => Promise<ComplianceDocument>;
   onDeleteDocument?: (doc: ComplianceDocument) => Promise<void> | void;
+  onCreatePurchaseOrder?: (prefill: PurchaseOrderPrefillContext) => void;
+  onEditPurchaseOrder?: (po: PurchaseOrderRecord) => void;
+  onDownloadPurchaseOrderPdf?: (po: PurchaseOrderRecord) => void;
+  onApprovePurchaseOrder?: (po: PurchaseOrderRecord) => void;
   onClose: () => void;
   onEdit?: (contractor: ContractorSupplier) => void;
   onViewContractorAssets?: (companyName: string) => void;
@@ -50,9 +58,15 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
   contractor,
   assets = [],
   documents = [],
+  purchaseOrders = [],
   canDeleteDocuments = false,
+  canApprovePurchaseOrders = false,
   onUploadDocument,
   onDeleteDocument,
+  onCreatePurchaseOrder,
+  onEditPurchaseOrder,
+  onDownloadPurchaseOrderPdf,
+  onApprovePurchaseOrder,
   onClose,
   onEdit,
   onViewContractorAssets,
@@ -451,6 +465,31 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
               onDeleteDocument={onDeleteDocument}
             />
           </div>
+
+          {/* Supplier Purchase Orders, Quotes & Spend History */}
+          {onCreatePurchaseOrder && (
+            <div className="pt-2">
+              <EntityCostingPanel
+                title="Supplier Purchase Orders & Spend"
+                subtitle="POs, contractor quotes, and invoices linked to this service partner"
+                purchaseOrders={purchaseOrders}
+                documents={documents}
+                contractorId={contractor.id}
+                contractorName={contractor.companyName}
+                prefill={{
+                  sourceType: 'general',
+                  contractorId: contractor.id,
+                  contractorName: contractor.companyName,
+                }}
+                canEdit={Boolean(onCreatePurchaseOrder)}
+                canApprove={canApprovePurchaseOrders}
+                onCreatePo={(pf) => onCreatePurchaseOrder(pf)}
+                onEditPo={(po) => onEditPurchaseOrder?.(po)}
+                onDownloadPoPdf={onDownloadPurchaseOrderPdf}
+                onApprovePo={onApprovePurchaseOrder}
+              />
+            </div>
+          )}
         </div>
 
         {/* Assigned CAFM Assets List */}

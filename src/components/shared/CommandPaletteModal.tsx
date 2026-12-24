@@ -11,6 +11,7 @@ import {
   Moon,
   PhoneCall,
   Plus,
+  Receipt,
   Search,
   ShieldAlert,
   Sun,
@@ -25,14 +26,16 @@ import type {
   CalloutRecord,
   ComplianceDocument,
   ContractorSupplier,
+  PurchaseOrderRecord,
 } from '../../types';
 import type { ReactiveBreakdownJob } from '../../types/reactiveJob';
 import { SystemIconAvatar } from '../../utils/visualSystemIcons';
 import { getDocumentExpiryStatus } from '../../services/documentVaultService';
+import { formatGbp, PURCHASE_ORDER_STATUS_META } from '../../services/jobCostingService';
 
 export interface CommandPaletteItem {
   id: string;
-  group: 'Quick Actions' | 'Navigate' | 'Plant Assets' | 'PPM Regimes' | 'Certificate Vault' | 'Contractors' | 'Open Callouts & Jobs';
+  group: 'Quick Actions' | 'Navigate' | 'Plant Assets' | 'PPM Regimes' | 'Certificate Vault' | 'Purchase Orders' | 'Contractors' | 'Open Callouts & Jobs';
   title: string;
   subtitle: string;
   badge?: string;
@@ -51,6 +54,7 @@ interface CommandPaletteModalProps {
   contractors: ContractorSupplier[];
   callouts: CalloutRecord[];
   reactiveJobs: ReactiveBreakdownJob[];
+  purchaseOrders?: PurchaseOrderRecord[];
   isDarkTheme: boolean;
   onToggleTheme?: () => void;
   onNavigateView: (
@@ -64,6 +68,7 @@ interface CommandPaletteModalProps {
       | 'callouts'
       | 'audit-trail'
       | 'document-vault'
+      | 'job-costing'
       | 'my-jobs'
       | 'data-hub'
   ) => void;
@@ -73,6 +78,8 @@ interface CommandPaletteModalProps {
   onOpenCalloutDetail: (callout: CalloutRecord) => void;
   onOpenNewAsset: () => void;
   onOpenNewCallout: () => void;
+  onOpenNewPo?: () => void;
+  onEditPo?: (po: PurchaseOrderRecord) => void;
   onOpenEmergencyDirectory: () => void;
 }
 
@@ -106,6 +113,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   contractors,
   callouts,
   reactiveJobs,
+  purchaseOrders = [],
   isDarkTheme,
   onToggleTheme,
   onNavigateView,
@@ -115,6 +123,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onOpenCalloutDetail,
   onOpenNewAsset,
   onOpenNewCallout,
+  onOpenNewPo,
+  onEditPo,
   onOpenEmergencyDirectory,
 }) => {
   const [query, setQuery] = useState('');
@@ -169,6 +179,21 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         keywords: 'breakdown fault repair emergency callout',
         onSelect: closeAndRun(onOpenNewCallout),
       },
+      ...(onOpenNewPo
+        ? [
+            {
+              id: 'act-new-po',
+              group: 'Quick Actions' as const,
+              title: 'Raise Purchase Order / Upload Job Costing',
+              subtitle: 'Create in-app PO or upload external Finance PO, quote or invoice',
+              badge: 'Finance',
+              badgeTone: 'emerald' as const,
+              icon: <Receipt className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+              keywords: 'po purchase order quote invoice cost budget vat',
+              onSelect: closeAndRun(onOpenNewPo),
+            },
+          ]
+        : []),
       {
         id: 'act-emergency',
         group: 'Quick Actions',
@@ -234,6 +259,15 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         icon: <FileCheck2 className="w-4 h-4 text-teal-600 dark:text-teal-400" />,
         keywords: 'cp15 loler eicr l8 bafe pdf',
         onSelect: closeAndRun(() => onNavigateView('document-vault')),
+      },
+      {
+        id: 'nav-job-costing',
+        group: 'Navigate',
+        title: 'Job Costing & Purchase Orders',
+        subtitle: `${purchaseOrders.length} purchase orders, budgets & contractor invoices`,
+        icon: <Receipt className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+        keywords: 'finance po budget invoice quote sage xero vat tco spend',
+        onSelect: closeAndRun(() => onNavigateView('job-costing')),
       },
       {
         id: 'nav-reactive',
@@ -342,6 +376,34 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       };
     });
 
+    const poItems: CommandPaletteItem[] = purchaseOrders.map((po) => {
+      const meta = PURCHASE_ORDER_STATUS_META[po.status];
+      return {
+        id: `po-${po.id}`,
+        group: 'Purchase Orders',
+        title: `${po.poNumber} — ${po.title}`,
+        subtitle: `${po.contractorName} · ${formatGbp(po.grossAmount)}${po.building ? ` · ${po.building}` : ''}`,
+        badge: meta.label,
+        badgeTone:
+          po.status === 'pending_approval'
+            ? 'amber'
+            : po.status === 'paid'
+            ? 'emerald'
+            : po.status === 'rejected'
+            ? 'rose'
+            : 'teal',
+        icon: <Receipt className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+        keywords: `${po.externalPoReference || ''} ${po.invoiceNumber || ''} ${po.assetCode || ''} ${po.costCodeLabel || ''}`,
+        onSelect: closeAndRun(() => {
+          if (onEditPo) {
+            onEditPo(po);
+          } else {
+            onNavigateView('job-costing');
+          }
+        }),
+      };
+    });
+
     const contractorItems: CommandPaletteItem[] = contractors.map((c) => ({
       id: `contractor-${c.id}`,
       group: 'Contractors',
@@ -374,12 +436,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         ...navItems,
         ...assetItems.slice(0, 4),
         ...regimeItems.slice(0, 3),
+        ...poItems.slice(0, 2),
       ];
     }
 
     return [
       ...quickActions,
       ...navItems,
+      ...poItems,
       ...assetItems,
       ...regimeItems,
       ...docItems,
@@ -395,6 +459,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     isDarkTheme,
     onClose,
     onCompleteRegime,
+    onEditPo,
     onNavigateView,
     onOpenAssetPassport,
     onOpenCalloutDetail,
@@ -402,8 +467,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     onOpenEmergencyDirectory,
     onOpenNewAsset,
     onOpenNewCallout,
+    onOpenNewPo,
     onToggleTheme,
     ppmRegimes,
+    purchaseOrders,
     query,
     reactiveJobs,
     todayIso,

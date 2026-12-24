@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue, Suspense, useCallback } from 'react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
-import { AssetAuditReviewStatus, AssetItem, AssetPpmRegime, BackupSectionKey, CalloutAssignmentType, CalloutPriority, ChecklistTemplate, CompanyMemberRole, CompanyRecord, ComplianceDocument, FilterState, PPMFrequency, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
+import { AssetAuditReviewStatus, AssetItem, AssetPpmRegime, BackupSectionKey, CalloutAssignmentType, CalloutPriority, ChecklistTemplate, CompanyMemberRole, CompanyRecord, ComplianceDocument, CostCodeBudget, FilterState, PPMFrequency, PurchaseOrderRecord, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
 import {
   deleteComplianceDocument,
   fetchAllCompanyDocuments,
@@ -16,7 +16,21 @@ import {
   syncAssetSummaryFromRegimes,
   upsertCompanyPpmRegime,
 } from './services/ppmRegimeService';
+import {
+  fetchAllCompanyCostCodes,
+  fetchAllCompanyPurchaseOrders,
+  loadApprovalThresholdGbp,
+  loadLocalCostCodes,
+  loadLocalPurchaseOrders,
+  removeCompanyCostCode,
+  removeCompanyPurchaseOrder,
+  saveApprovalThresholdGbp,
+  upsertCompanyCostCode,
+  upsertCompanyPurchaseOrder,
+} from './services/jobCostingService';
+import { generatePurchaseOrderPdf } from './utils/purchaseOrderPdf';
 import type { DocumentUploadPayload } from './components/documents/DocumentUploadModal';
+import type { PurchaseOrderPrefillContext } from './components/finance/PurchaseOrderModal';
 import { 
   loadStoredAssets, 
   saveAssetsToStorage, 
@@ -295,6 +309,8 @@ const NavigationCustomizerView = lazyWithRetry(() => import('./components/settin
 const EngineerMobilePage = lazyWithRetry(() => import('./components/reactive/EngineerMobilePage').then((m) => ({ default: m.EngineerMobilePage })));
 const MaintenanceAuditTrailView = lazyWithRetry(() => import('./components/audit/MaintenanceAuditTrailView').then((m) => ({ default: m.MaintenanceAuditTrailView })));
 const DocumentVaultView = lazyWithRetry(() => import('./components/documents/DocumentVaultView').then((m) => ({ default: m.DocumentVaultView })));
+const JobCostingView = lazyWithRetry(() => import('./components/finance/JobCostingView').then((m) => ({ default: m.JobCostingView })));
+const PurchaseOrderModal = lazyWithRetry(() => import('./components/finance/PurchaseOrderModal').then((m) => ({ default: m.PurchaseOrderModal })));
 const PersonalJobTrackerView = lazyWithRetry(() => import('./components/personal-jobs/PersonalJobTrackerView').then((m) => ({ default: m.PersonalJobTrackerView })));
 const ChangeLogView = lazyWithRetry(() => import('./components/changelog/ChangeLogView').then((m) => ({ default: m.ChangeLogView })));
 const DataHubView = lazyWithRetry(() => import('./components/DataHubView').then((m) => ({ default: m.DataHubView })));
@@ -419,6 +435,7 @@ export default function App() {
     | 'callouts'
     | 'audit-trail'
     | 'document-vault'
+    | 'job-costing'
     | 'my-jobs'
     | 'data-hub'
     | 'changelog'
@@ -436,6 +453,18 @@ export default function App() {
   const [customChecklistTemplates, setCustomChecklistTemplates] = useState<ChecklistTemplate[]>(() =>
     loadLocalChecklistTemplates(activeCompanyId)
   );
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrderRecord[]>(() =>
+    loadLocalPurchaseOrders(activeCompanyId)
+  );
+  const [costCodes, setCostCodes] = useState<CostCodeBudget[]>(() =>
+    loadLocalCostCodes(activeCompanyId)
+  );
+  const [poApprovalThresholdGbp, setPoApprovalThresholdGbp] = useState<number>(() =>
+    loadApprovalThresholdGbp(activeCompanyId)
+  );
+  const [isPurchaseOrderModalOpen, setIsPurchaseOrderModalOpen] = useState<boolean>(false);
+  const [editingPurchaseOrder, setEditingPurchaseOrder] = useState<PurchaseOrderRecord | null>(null);
+  const [purchaseOrderPrefill, setPurchaseOrderPrefill] = useState<PurchaseOrderPrefillContext | null>(null);
   const [dataHubInitialTab, setDataHubInitialTab] = useState<DataHubTab>('exports');
   const [teamMembers, setTeamMembers] = useState<ManagedTeamMember[]>(() => loadStoredTeamMembers(activeCompanyId));
   const [hasLoadedTeamMembersFromCloud, setHasLoadedTeamMembersFromCloud] = useState<boolean>(false);
@@ -935,6 +964,8 @@ export default function App() {
     setSessionChanges(bundle.changeLogs);
     setComplianceDocuments(bundle.documents);
     setPpmRegimes(bundle.ppmRegimes);
+    setPurchaseOrders(bundle.purchaseOrders);
+    setCostCodes(bundle.costCodes);
   }, [isDemoMode, jamDemoShowcase]);
 
   // Load tenant Compliance Documents from Firestore (falling back to scoped localStorage cache)
@@ -976,6 +1007,32 @@ export default function App() {
       })
       .catch((err) => {
         console.warn('Could not fetch PPM regimes / checklist templates:', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCompanyId, isDemoMode, isCompanyScopeReady, user, cloudSyncStatus]);
+
+  // Load tenant Purchase Orders, Cost Codes & Delegated Approval Threshold from Firestore
+  useEffect(() => {
+    if (isDemoMode) return;
+    setPurchaseOrders(loadLocalPurchaseOrders(activeCompanyId));
+    setCostCodes(loadLocalCostCodes(activeCompanyId));
+    setPoApprovalThresholdGbp(loadApprovalThresholdGbp(activeCompanyId));
+    if (!user || !isCompanyScopeReady || cloudSyncStatus === 'quota_exceeded') return;
+    let cancelled = false;
+    Promise.all([
+      fetchAllCompanyPurchaseOrders(activeCompanyId),
+      fetchAllCompanyCostCodes(activeCompanyId),
+    ])
+      .then(([pos, codes]) => {
+        if (!cancelled) {
+          setPurchaseOrders(pos);
+          setCostCodes(codes);
+        }
+      })
+      .catch((err) => {
+        console.warn('Could not fetch purchase orders / cost codes:', err);
       });
     return () => {
       cancelled = true;
@@ -6239,6 +6296,8 @@ export default function App() {
       setSessionChanges(bundle.changeLogs);
       setComplianceDocuments(bundle.documents);
       setPpmRegimes(bundle.ppmRegimes);
+      setPurchaseOrders(bundle.purchaseOrders);
+      setCostCodes(bundle.costCodes);
       setSelectedIds([]);
       setFilters(INITIAL_FILTERS);
       setActiveView(targetView);
@@ -6274,12 +6333,14 @@ export default function App() {
     setSessionChanges(bundle.changeLogs);
     setComplianceDocuments(bundle.documents);
     setPpmRegimes(bundle.ppmRegimes);
+    setPurchaseOrders(bundle.purchaseOrders);
+    setCostCodes(bundle.costCodes);
     setSelectedIds([]);
     setFilters(INITIAL_FILTERS);
     setPpmCompletionNotice({
       count: 0,
       headline: 'JAM College Sandbox Reset',
-      detail: 'All assets, PPM schedules, callouts, jobs, certificates, and audit logs have been restored to the fresh JAM College dataset.',
+      detail: 'All assets, PPM schedules, callouts, jobs, certificates, purchase orders, and audit logs have been restored to the fresh JAM College dataset.',
     });
   }, [jamDemoShowcase]);
 
@@ -6322,6 +6383,142 @@ export default function App() {
       setSessionChanges((prev) => [logged, ...prev]);
     },
     [activeCompanyId, canManageJobs, currentIdentity, isAdmin, isDemoMode]
+  );
+
+  // Phase 3: Job Costing, Purchase Orders & Cost Code Budget handlers
+  const handleOpenCreatePo = useCallback((prefill?: PurchaseOrderPrefillContext) => {
+    setEditingPurchaseOrder(null);
+    setPurchaseOrderPrefill(prefill || null);
+    setIsPurchaseOrderModalOpen(true);
+  }, []);
+
+  const handleOpenEditPo = useCallback((po: PurchaseOrderRecord) => {
+    setEditingPurchaseOrder(po);
+    setPurchaseOrderPrefill(null);
+    setIsPurchaseOrderModalOpen(true);
+  }, []);
+
+  const handleSavePurchaseOrder = useCallback(
+    async (po: PurchaseOrderRecord): Promise<void> => {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const saved = await upsertCompanyPurchaseOrder(po, {
+        isDemoMode,
+        companyId: effectiveOrgId,
+      });
+      setPurchaseOrders((prev) => [saved, ...prev.filter((item) => item.id !== saved.id)]);
+      const logged = recordSessionChange(
+        purchaseOrders.some((p) => p.id === saved.id) ? 'update' : 'create',
+        `Purchase Order ${saved.poNumber}: ${saved.title}`.slice(0, 290),
+        `Supplier: ${saved.contractorName} · Gross £${saved.grossAmount.toFixed(2)} · Status: ${saved.status}${saved.externalPoReference ? ` · Ext PO: ${saved.externalPoReference}` : ''}`,
+        { assetCode: saved.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [activeCompanyId, currentIdentity, isDemoMode, purchaseOrders]
+  );
+
+  const handleDeletePurchaseOrder = useCallback(
+    async (po: PurchaseOrderRecord): Promise<void> => {
+      if (!isDemoMode && !canManageJobs && !isAdmin) return;
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      await removeCompanyPurchaseOrder(po.id, {
+        isDemoMode,
+        companyId: effectiveOrgId,
+      });
+      setPurchaseOrders((prev) => prev.filter((item) => item.id !== po.id));
+      const logged = recordSessionChange(
+        'delete',
+        `Purchase Order Deleted: ${po.poNumber}`.slice(0, 290),
+        `Removed ${po.poNumber} (${po.title}) for ${po.contractorName}.`,
+        { assetCode: po.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [activeCompanyId, canManageJobs, currentIdentity, isAdmin, isDemoMode]
+  );
+
+  const handleApprovePurchaseOrder = useCallback(
+    async (po: PurchaseOrderRecord): Promise<void> => {
+      const nowIso = new Date().toISOString();
+      const updated: PurchaseOrderRecord = {
+        ...po,
+        status: 'approved',
+        approvedBy: currentIdentity || currentUserDisplayName || 'Estates Manager',
+        approvedAt: nowIso,
+        rejectedReason: undefined,
+        updatedAt: nowIso,
+      };
+      await handleSavePurchaseOrder(updated);
+    },
+    [currentIdentity, currentUserDisplayName, handleSavePurchaseOrder]
+  );
+
+  const handleRejectPurchaseOrder = useCallback(
+    async (po: PurchaseOrderRecord, reason: string): Promise<void> => {
+      const nowIso = new Date().toISOString();
+      const updated: PurchaseOrderRecord = {
+        ...po,
+        status: 'rejected',
+        rejectedReason: reason,
+        updatedAt: nowIso,
+      };
+      await handleSavePurchaseOrder(updated);
+    },
+    [handleSavePurchaseOrder]
+  );
+
+  const handleDownloadPurchaseOrderPdf = useCallback(
+    (po: PurchaseOrderRecord) => {
+      const matchedContractor =
+        contractors.find((c) => c.id === po.contractorId) ||
+        contractors.find(
+          (c) => c.companyName.trim().toLowerCase() === (po.contractorName || '').trim().toLowerCase()
+        ) ||
+        null;
+      generatePurchaseOrderPdf(po, {
+        companyName: activeCompanyDisplayName,
+        contractor: matchedContractor,
+      });
+    },
+    [activeCompanyDisplayName, contractors]
+  );
+
+  const handleChangePoApprovalThreshold = useCallback(
+    (amount: number) => {
+      setPoApprovalThresholdGbp(amount);
+      if (!isDemoMode) {
+        saveApprovalThresholdGbp(amount, activeCompanyId);
+      }
+    },
+    [activeCompanyId, isDemoMode]
+  );
+
+  const handleSaveCostCode = useCallback(
+    async (cc: CostCodeBudget) => {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const saved = await upsertCompanyCostCode(cc, {
+        isDemoMode,
+        companyId: effectiveOrgId,
+      });
+      setCostCodes((prev) =>
+        [...prev.filter((item) => item.id !== saved.id), saved].sort((a, b) =>
+          a.code.localeCompare(b.code)
+        )
+      );
+    },
+    [activeCompanyId, isDemoMode]
+  );
+
+  const handleDeleteCostCode = useCallback(
+    async (costCodeId: string) => {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      await removeCompanyCostCode(costCodeId, {
+        isDemoMode,
+        companyId: effectiveOrgId,
+      });
+      setCostCodes((prev) => prev.filter((item) => item.id !== costCodeId));
+    },
+    [activeCompanyId, isDemoMode]
   );
 
   // Multi-Frequency PPM Regime CRUD handlers
@@ -6992,6 +7189,7 @@ export default function App() {
         currentMonthPpmCount={currentMonthPpmCount}
         contractorsCount={contractors.length}
         documentVaultCount={complianceDocuments.length}
+        purchaseOrdersCount={purchaseOrders.length}
         calloutsCount={linkedCallouts.length}
         statutoryAssetsCount={summaryStats.statutoryAssets}
         overdueAndSoonCount={summaryStats.overduePPMs + summaryStats.dueSoonPPMs}
@@ -7324,6 +7522,11 @@ export default function App() {
               documents={complianceDocuments}
               onUploadDocument={handleUploadComplianceDocument}
               onDeleteDocument={handleDeleteComplianceDocument}
+              purchaseOrders={purchaseOrders}
+              onCreatePurchaseOrder={handleOpenCreatePo}
+              onEditPurchaseOrder={handleOpenEditPo}
+              onDownloadPurchaseOrderPdf={handleDownloadPurchaseOrderPdf}
+              onApprovePurchaseOrder={handleApprovePurchaseOrder}
             />
           ) : activeView === 'document-vault' ? (
             <DocumentVaultView
@@ -7338,6 +7541,35 @@ export default function App() {
               onDeleteDocument={handleDeleteComplianceDocument}
               onOpenAssetPassport={handleOpenAssetPassport}
               onOpenContractorPassport={handleOpenContractorPassport}
+            />
+          ) : activeView === 'job-costing' ? (
+            <JobCostingView
+              key={`job-costing-${activeCompanyId}`}
+              purchaseOrders={purchaseOrders}
+              costCodes={costCodes}
+              documents={complianceDocuments}
+              contractors={contractors}
+              buildings={buildings}
+              companyName={activeCompanyDisplayName}
+              orgId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
+              approvalThresholdGbp={poApprovalThresholdGbp}
+              canEdit={isDemoMode || Boolean(user)}
+              canApprove={isDemoMode || canManageJobs || isAdmin}
+              onChangeApprovalThreshold={handleChangePoApprovalThreshold}
+              onCreatePo={handleOpenCreatePo}
+              onEditPo={handleOpenEditPo}
+              onDeletePo={handleDeletePurchaseOrder}
+              onApprovePo={handleApprovePurchaseOrder}
+              onRejectPo={handleRejectPurchaseOrder}
+              onDownloadPoPdf={handleDownloadPurchaseOrderPdf}
+              onSaveCostCode={handleSaveCostCode}
+              onDeleteCostCode={handleDeleteCostCode}
+              onInspectAssetByCode={(code) => {
+                const found = assets.find(
+                  (a) => a.assetCode.trim().toLowerCase() === code.trim().toLowerCase()
+                );
+                if (found) handleOpenAssetPassport(found, 'costing');
+              }}
             />
           ) : activeView === 'audit-trail' ? (
             <MaintenanceAuditTrailView
@@ -7819,9 +8051,15 @@ export default function App() {
             callouts={linkedCallouts}
             reactiveJobs={effectiveReactiveJobs}
             documents={complianceDocuments}
+            purchaseOrders={purchaseOrders}
             canDeleteDocuments={isDemoMode || canManageJobs || isAdmin}
+            canApprovePurchaseOrders={isDemoMode || canManageJobs || isAdmin}
             onUploadDocument={handleUploadComplianceDocument}
             onDeleteDocument={handleDeleteComplianceDocument}
+            onCreatePurchaseOrder={handleOpenCreatePo}
+            onEditPurchaseOrder={handleOpenEditPo}
+            onDownloadPurchaseOrderPdf={handleDownloadPurchaseOrderPdf}
+            onApprovePurchaseOrder={handleApprovePurchaseOrder}
             ppmRegimes={ppmRegimes}
             customChecklistTemplates={customChecklistTemplates}
             orgId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
@@ -7989,9 +8227,15 @@ export default function App() {
             contractor={viewingContractorPassport}
             assets={assets}
             documents={complianceDocuments}
+            purchaseOrders={purchaseOrders}
             canDeleteDocuments={isDemoMode || canManageJobs || isAdmin}
+            canApprovePurchaseOrders={isDemoMode || canManageJobs || isAdmin}
             onUploadDocument={handleUploadComplianceDocument}
             onDeleteDocument={handleDeleteComplianceDocument}
+            onCreatePurchaseOrder={handleOpenCreatePo}
+            onEditPurchaseOrder={handleOpenEditPo}
+            onDownloadPurchaseOrderPdf={handleDownloadPurchaseOrderPdf}
+            onApprovePurchaseOrder={handleApprovePurchaseOrder}
             onClose={() => setViewingContractorPassport(null)}
             onEdit={(contractor) => {
               setViewingContractorPassport(null);
@@ -8036,6 +8280,7 @@ export default function App() {
           contractors={contractors}
           callouts={linkedCallouts}
           reactiveJobs={effectiveReactiveJobs}
+          purchaseOrders={purchaseOrders}
           isDarkTheme={isDark}
           onToggleTheme={() => setTheme(isDark ? 'light' : 'dark')}
           onNavigateView={(view) => handleHeaderSetActiveView(view)}
@@ -8058,6 +8303,8 @@ export default function App() {
             setNewJobInitialContext(null);
             setIsNewCalloutOpen(true);
           }}
+          onOpenNewPo={() => handleOpenCreatePo()}
+          onEditPo={handleOpenEditPo}
           onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
         />
 
@@ -8187,6 +8434,41 @@ export default function App() {
               setViewingCalloutDetail(null);
               setCalloutToUpdate(c);
             }}
+            purchaseOrders={purchaseOrders}
+            documents={complianceDocuments}
+            canEditPurchaseOrders={isDemoMode || Boolean(user)}
+            canApprovePurchaseOrders={isDemoMode || canManageJobs || isAdmin}
+            onCreatePurchaseOrder={handleOpenCreatePo}
+            onEditPurchaseOrder={handleOpenEditPo}
+            onDownloadPurchaseOrderPdf={handleDownloadPurchaseOrderPdf}
+            onApprovePurchaseOrder={handleApprovePurchaseOrder}
+          />
+        )}
+
+        {/* Phase 3: Purchase Order & Job Costing Slide-Over Modal (stacked above Passports & Job Details) */}
+        {isPurchaseOrderModalOpen && (
+          <PurchaseOrderModal
+            isOpen={isPurchaseOrderModalOpen}
+            onClose={() => {
+              setIsPurchaseOrderModalOpen(false);
+              setEditingPurchaseOrder(null);
+              setPurchaseOrderPrefill(null);
+            }}
+            existingPo={editingPurchaseOrder}
+            prefill={purchaseOrderPrefill}
+            existingPurchaseOrders={purchaseOrders}
+            costCodes={costCodes}
+            assets={assets.filter((a) => !a.isVirtualParent)}
+            contractors={contractors}
+            buildings={buildings}
+            documents={complianceDocuments}
+            approvalThresholdGbp={poApprovalThresholdGbp}
+            currentUserName={currentIdentity || currentUserDisplayName || 'Estates Team'}
+            isAdminOrManager={isDemoMode || canManageJobs || isAdmin}
+            orgId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
+            onSave={handleSavePurchaseOrder}
+            onUploadDocument={handleUploadComplianceDocument}
+            onDownloadPoPdf={handleDownloadPurchaseOrderPdf}
           />
         )}
 

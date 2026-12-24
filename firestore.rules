@@ -444,11 +444,12 @@ service cloud.firestore {
         ])
         && isValidId(data.id)
         && isValidCompanyId(data.orgId)
-        && data.entityType in ['asset', 'ppm_log', 'contractor', 'callout', 'reactive_job']
+        && data.entityType in ['asset', 'ppm_log', 'contractor', 'callout', 'reactive_job', 'purchase_order']
         && data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128
         && data.category in [
           'statutory_certificate', 'service_sheet', 'rams', 'insurance',
-          'accreditation', 'om_manual', 'fault_photo', 'quote_or_invoice'
+          'accreditation', 'om_manual', 'fault_photo', 'quote_or_invoice',
+          'purchase_order', 'contractor_quote', 'invoice'
         ]
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
         && data.storagePath is string && data.storagePath.size() >= 1 && data.storagePath.size() <= 512
@@ -519,6 +520,38 @@ service cloud.firestore {
         && data.frequency in ['Daily', 'Weekly', 'Monthly', 'Bi-Monthly', 'Quarterly', 'Semi-Annual', 'Annual', '2-Year', '3-Year', '5-Year', 'None']
         && data.steps is list && data.steps.size() <= 50
         && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidPurchaseOrder(data) {
+      return data.keys().hasAll([
+          'id', 'orgId', 'poNumber', 'title', 'status', 'sourceType',
+          'contractorName', 'lineItems', 'netAmount', 'vatAmount', 'grossAmount',
+          'requestedBy', 'requestedAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidCompanyId(data.orgId)
+        && data.poNumber is string && data.poNumber.size() >= 1 && data.poNumber.size() <= 64
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.status in ['draft', 'pending_approval', 'approved', 'issued', 'invoiced', 'paid', 'rejected', 'cancelled']
+        && data.sourceType in ['callout', 'reactive', 'ppm', 'asset', 'general']
+        && data.contractorName is string && data.contractorName.size() >= 1 && data.contractorName.size() <= 200
+        && data.lineItems is list && data.lineItems.size() <= 100
+        && data.netAmount is number && data.netAmount >= 0
+        && data.vatAmount is number && data.vatAmount >= 0
+        && data.grossAmount is number && data.grossAmount >= 0
+        && data.requestedBy is string && data.requestedBy.size() >= 1 && data.requestedBy.size() <= 128
+        && data.requestedAt is string && data.requestedAt.size() >= 1 && data.requestedAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidCostCode(data) {
+      return data.keys().hasAll(['id', 'orgId', 'code', 'name', 'annualBudget', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidCompanyId(data.orgId)
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 32
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.annualBudget is number && data.annualBudget >= 0
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
     }
 
     function isValidPersonalJob(data) {
@@ -932,6 +965,36 @@ service cloud.firestore {
         allow delete: if canManageCompanyJobs(companyId) && isValidId(templateId);
       }
 
+      match /purchase_orders/{poId} {
+        allow get, list: if canAccessCompany(companyId);
+        allow create: if canAccessCompany(companyId)
+          && isValidId(poId)
+          && isValidPurchaseOrder(incoming())
+          && incoming().id == poId
+          && incoming().orgId == companyId;
+        allow update: if canAccessCompany(companyId)
+          && isValidId(poId)
+          && isValidPurchaseOrder(incoming())
+          && incoming().id == existing().id
+          && incoming().orgId == existing().orgId;
+        allow delete: if canManageCompanyJobs(companyId) && isValidId(poId);
+      }
+
+      match /cost_codes/{costCodeId} {
+        allow get, list: if canAccessCompany(companyId);
+        allow create: if canManageCompanyJobs(companyId)
+          && isValidId(costCodeId)
+          && isValidCostCode(incoming())
+          && incoming().id == costCodeId
+          && incoming().orgId == companyId;
+        allow update: if canManageCompanyJobs(companyId)
+          && isValidId(costCodeId)
+          && isValidCostCode(incoming())
+          && incoming().id == existing().id
+          && incoming().orgId == existing().orgId;
+        allow delete: if canManageCompanyJobs(companyId) && isValidId(costCodeId);
+      }
+
       match /changelog/{changeId} {
         allow get, list: if canAccessCompany(companyId);
         allow create: if canAccessCompany(companyId)
@@ -1234,6 +1297,36 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().orgId == existing().orgId;
       allow delete: if canManageCompanyJobs('goodenough') && isValidId(templateId);
+    }
+
+    match /purchase_orders/{poId} {
+      allow get, list: if canAccessCompany('goodenough');
+      allow create: if canAccessCompany('goodenough')
+        && isValidId(poId)
+        && isValidPurchaseOrder(incoming())
+        && incoming().id == poId
+        && incoming().orgId == 'goodenough';
+      allow update: if canAccessCompany('goodenough')
+        && isValidId(poId)
+        && isValidPurchaseOrder(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId;
+      allow delete: if canManageCompanyJobs('goodenough') && isValidId(poId);
+    }
+
+    match /cost_codes/{costCodeId} {
+      allow get, list: if canAccessCompany('goodenough');
+      allow create: if canManageCompanyJobs('goodenough')
+        && isValidId(costCodeId)
+        && isValidCostCode(incoming())
+        && incoming().id == costCodeId
+        && incoming().orgId == 'goodenough';
+      allow update: if canManageCompanyJobs('goodenough')
+        && isValidId(costCodeId)
+        && isValidCostCode(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId;
+      allow delete: if canManageCompanyJobs('goodenough') && isValidId(costCodeId);
     }
 
     match /changelog/{changeId} {
