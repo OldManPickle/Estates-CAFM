@@ -615,6 +615,7 @@ export const RlsIsolationAuditPanel: React.FC<RlsIsolationAuditPanelProps> = ({
                         <th className="py-2 px-2.5 text-right">PPMs</th>
                         <th className="py-2 px-2.5 text-right">Contractors</th>
                         <th className="py-2 px-2.5 text-right">Callouts</th>
+                        <th className="py-2 px-2.5 text-right">Docs</th>
                         <th className="py-2 px-2.5 text-right">Logs</th>
                         <th className="py-2 px-2.5 text-right">Snapshots</th>
                         <th className="py-2 px-2.5 text-right">Users</th>
@@ -662,6 +663,9 @@ export const RlsIsolationAuditPanel: React.FC<RlsIsolationAuditPanelProps> = ({
                           </td>
                           <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
                             {row.counts.callouts}
+                          </td>
+                          <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                            {row.counts.documents}
                           </td>
                           <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
                             {row.counts.changelog}

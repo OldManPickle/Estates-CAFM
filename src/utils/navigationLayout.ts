@@ -4,6 +4,7 @@ export type NavSectionId =
   | 'ppm-schedule'
   | 'reactive'
   | 'audit-trail'
+  | 'document-vault'
   | 'my-jobs'
   | 'risk-intelligence'
   | 'contractors'
@@ -78,6 +79,14 @@ export const NAV_SECTIONS: NavSectionDefinition[] = [
     category: 'Compliance & Suppliers',
     buttonId: 'view-audit-trail-btn',
     accentTone: 'rose',
+  },
+  {
+    id: 'document-vault',
+    defaultLabel: 'Certificate Vault',
+    description: 'Statutory certificates, service sheets, RAMS, insurance & expiry tracking',
+    category: 'Compliance & Suppliers',
+    buttonId: 'view-document-vault-btn',
+    accentTone: 'teal',
   },
   {
     id: 'my-jobs',
@@ -166,6 +175,7 @@ export const DEFAULT_MAIN_BAR_IDS: NavSectionId[] = [
 ];
 
 export const DEFAULT_DROPDOWN_IDS: NavSectionId[] = [
+  'document-vault',
   'audit-trail',
   'my-jobs',
   'risk-intelligence',
@@ -196,6 +206,7 @@ export function createCompactNavigationLayout(): NavigationLayoutConfig {
   return {
     main: ['home', 'table', 'ppm-schedule', 'reactive'],
     dropdown: [
+      'document-vault',
       'audit-trail',
       'my-jobs',
       'risk-intelligence',

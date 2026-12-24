@@ -26,7 +26,14 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
-import { CalloutRecord, CompanyRecord, ManagedTeamMember } from '../../types';
+import { CalloutRecord, CompanyRecord, ComplianceDocument, ManagedTeamMember } from '../../types';
+import {
+  getDocumentsForReactiveJob,
+  loadLocalComplianceDocuments,
+  uploadComplianceDocument,
+} from '../../services/documentVaultService';
+import { EntityDocumentsPanel } from '../documents/EntityDocumentsPanel';
+import type { DocumentUploadPayload } from '../documents/DocumentUploadModal';
 import {
   EngineerActor,
   PAUSE_REASON_PRESETS,
@@ -98,7 +105,9 @@ interface EmbeddedEngineerContext {
   activeCompany: CompanyRecord;
   currentActor: EngineerActor;
   jobs: ReactiveBreakdownJob[];
+  documents?: ComplianceDocument[];
   isDemoMode: boolean;
+  onUploadDocument?: (payload: DocumentUploadPayload) => Promise<ComplianceDocument>;
   onClaimAndStart: (job: ReactiveBreakdownJob) => Promise<void>;
   onStartJob: (job: ReactiveBreakdownJob) => Promise<void>;
   onPauseJob: (job: ReactiveBreakdownJob, reason: string, detail: string) => Promise<void>;
@@ -148,6 +157,9 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
   const [standaloneJobs, setStandaloneJobs] = useState<ReactiveBreakdownJob[]>([]);
   const [standaloneCallouts, setStandaloneCallouts] = useState<CalloutRecord[]>([]);
   const [standaloneTeamMembers, setStandaloneTeamMembers] = useState<ManagedTeamMember[]>([]);
+  const [standaloneDocuments, setStandaloneDocuments] = useState<ComplianceDocument[]>(() =>
+    loadLocalComplianceDocuments()
+  );
 
   // Standalone Sign-In Form State
   const [companyCodeInput, setCompanyCodeInput] = useState<string>(
@@ -1320,6 +1332,37 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
                 className="max-h-52 rounded-xl border border-slate-200 dark:border-slate-700 object-cover"
               />
             )}
+
+            {/* Mobile Before/After Photos & Job Attachments */}
+            <div className="pt-1">
+              <EntityDocumentsPanel
+                documents={getDocumentsForReactiveJob(
+                  embeddedContext?.documents || standaloneDocuments,
+                  job.id
+                )}
+                entityType="reactive_job"
+                entityId={job.id}
+                defaultCategory="fault_photo"
+                heading="Before / After Photos & Attachments"
+                emptyLabel="Tap Add Photo / File to attach before/after plant room photos."
+                canUpload={true}
+                canDelete={false}
+                compact
+                onUploadDocument={async (payload) => {
+                  if (embeddedContext?.onUploadDocument) {
+                    return embeddedContext.onUploadDocument(payload);
+                  }
+                  const uploaded = await uploadComplianceDocument({
+                    ...payload,
+                    companyId: standaloneCompany?.id || DEFAULT_COMPANY_ID,
+                    uploadedBy: standaloneActor?.name || 'Field Engineer',
+                    isDemoMode: false,
+                  });
+                  setStandaloneDocuments((prev) => [uploaded, ...prev]);
+                  return uploaded;
+                }}
+              />
+            </div>
 
             {job.status === 'completed' && job.completionSummary && (
               <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/30 p-3.5 text-sm text-slate-900 dark:text-slate-100">

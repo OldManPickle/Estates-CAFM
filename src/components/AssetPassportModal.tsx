@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { AssetItem, SFG20Tier, BSRIARisk, ContractorSupplier, CalloutRecord, MaintenanceLogEntry } from '../types';
+import { AssetItem, SFG20Tier, BSRIARisk, ContractorSupplier, CalloutRecord, MaintenanceLogEntry, ComplianceDocument } from '../types';
 import type { ReactiveBreakdownJob } from '../types/reactiveJob';
 import { toNaturalLanguageSystem } from '../utils/assetSystems';
 import {
@@ -17,6 +17,12 @@ import {
   formatWorkDuration,
   getReactiveJobsForAsset,
 } from '../utils/maintenanceAuditTrail';
+import {
+  getDocumentExpiryStatus,
+  getDocumentsForAsset,
+} from '../services/documentVaultService';
+import { EntityDocumentsPanel } from './documents/EntityDocumentsPanel';
+import type { DocumentUploadPayload } from './documents/DocumentUploadModal';
 import { AssetBreakdownAuditCard } from './shared/AssetBreakdownAuditCard';
 import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import {
@@ -51,7 +57,7 @@ import {
   Package,
 } from 'lucide-react';
 
-export type PassportTab = 'overview' | 'ppm' | 'compliance' | 'ownership' | 'logs';
+export type PassportTab = 'overview' | 'ppm' | 'compliance' | 'documents' | 'ownership' | 'logs';
 type HistoryFilter = 'all' | 'callouts' | 'reactives' | 'ppm';
 
 type UnifiedAuditEntry =
@@ -71,6 +77,10 @@ interface AssetPassportModalProps {
   onOpenContractorPassport?: (contractor: ContractorSupplier) => void;
   callouts?: CalloutRecord[];
   reactiveJobs?: ReactiveBreakdownJob[];
+  documents?: ComplianceDocument[];
+  canDeleteDocuments?: boolean;
+  onUploadDocument?: (payload: DocumentUploadPayload) => Promise<ComplianceDocument>;
+  onDeleteDocument?: (doc: ComplianceDocument) => Promise<void> | void;
   initialTab?: PassportTab;
   highlightedCalloutId?: string | null;
   highlightedReactiveJobId?: string | null;
@@ -132,6 +142,10 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
   onOpenContractorPassport,
   callouts = [],
   reactiveJobs = [],
+  documents = [],
+  canDeleteDocuments = false,
+  onUploadDocument,
+  onDeleteDocument,
   initialTab = 'overview',
   highlightedCalloutId = null,
   highlightedReactiveJobId = null,
@@ -146,6 +160,20 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
   const [activeTab, setActiveTab] = useState<PassportTab>(initialTab);
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>('all');
   const highlightedEntryRef = useRef<HTMLDivElement | null>(null);
+
+  const assetDocuments = useMemo(
+    () => (asset ? getDocumentsForAsset(documents, asset.id, asset.assetCode) : []),
+    [asset, documents]
+  );
+
+  const hasExpiringAssetDoc = useMemo(
+    () =>
+      assetDocuments.some((d) => {
+        const st = getDocumentExpiryStatus(d.expiryDate);
+        return st === 'expired' || st === 'expiring_30d';
+      }),
+    [assetDocuments]
+  );
 
   useEffect(() => {
     if (asset) {
@@ -311,6 +339,13 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
     { id: 'overview', label: 'Details & QR', icon: <Tag className="w-3.5 h-3.5 shrink-0" /> },
     { id: 'ppm', label: 'PPM Schedule', icon: <Clock className="w-3.5 h-3.5 shrink-0" /> },
     { id: 'compliance', label: 'Compliance', icon: <ShieldAlert className="w-3.5 h-3.5 shrink-0" /> },
+    {
+      id: 'documents',
+      label: 'Certificates & Docs',
+      icon: <FileCheck2 className="w-3.5 h-3.5 shrink-0" />,
+      badge: assetDocuments.length > 0 ? assetDocuments.length : undefined,
+      alertDot: hasExpiringAssetDoc,
+    },
     {
       id: 'ownership',
       label: 'Ownership & Permits',
@@ -1725,6 +1760,24 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
 
         <div className={activeTab === 'compliance' ? 'block' : 'hidden print:block'}>
           {renderComplianceSection()}
+        </div>
+
+        <div className={activeTab === 'documents' ? 'block' : 'hidden print:block'}>
+          <EntityDocumentsPanel
+            documents={assetDocuments}
+            entityType="asset"
+            entityId={asset.id}
+            asset={asset}
+            defaultCategory={
+              asset.sfg20Tier === 'Statutory' ? 'statutory_certificate' : 'service_sheet'
+            }
+            heading="Statutory Certificates, Service Sheets & O&M Manuals"
+            emptyLabel="No statutory certificates, PPM service sheets, or O&M manuals uploaded for this asset yet."
+            canUpload={Boolean(onUploadDocument)}
+            canDelete={canDeleteDocuments}
+            onUploadDocument={onUploadDocument}
+            onDeleteDocument={onDeleteDocument}
+          />
         </div>
 
         <div className={activeTab === 'ownership' ? 'block' : 'hidden print:block'}>

@@ -434,6 +434,7 @@ export interface GoodenoughDemoBundle {
   reactiveJobs: ReactiveBreakdownJob[];
   personalJobs: PersonalJob[];
   changeLogs: SessionChangeLogEntry[];
+  documents: import('../types').ComplianceDocument[];
 }
 
 function formatOffsetDate(daysOffset: number): string {
@@ -899,6 +900,197 @@ export function buildGoodenoughDemoBundle(
     };
   });
 
+  const pickAsset = (keywords: string[], fallbackIndex: number) =>
+    enrichedAssets.find((a) => {
+      if (a.isVirtualParent) return false;
+      const hay = `${a.assetCode} ${a.assetDescription} ${a.assetSystem}`.toLowerCase();
+      return keywords.some((kw) => hay.includes(kw));
+    }) || enrichedAssets.filter((a) => !a.isVirtualParent)[fallbackIndex];
+
+  const demoBoiler = pickAsset(['boiler', 'heat', 'gas'], 0);
+  const demoLift = pickAsset(['lift', 'loler', 'elevator'], 1);
+  const demoWater = pickAsset(['water', 'calorifier', 'legionella', 'cwst'], 2);
+  const demoElec = pickAsset(['switchgear', 'eicr', 'electrical', 'distribution'], 3);
+  const demoFire = pickAsset(['fire', 'alarm', 'emergency'], 4);
+  const demoContractor1 = contractors[0];
+  const demoContractor2 = contractors[1] || contractors[0];
+
+  const demoDocuments: import('../types').ComplianceDocument[] = [
+    {
+      id: 'DEMO-DOC-CP15-01',
+      orgId: DEMO_COMPANY_RECORD.id,
+      entityType: 'asset',
+      entityId: demoBoiler?.id || 'demo-boiler',
+      assetId: demoBoiler?.id,
+      assetCode: demoBoiler?.assetCode || 'BLR-01',
+      building: demoBoiler?.building || 'London House',
+      category: 'statutory_certificate',
+      title: 'Commercial Gas Safety Certificate (CP15) — Main Plant Room',
+      certificateType: 'Commercial Gas Safety Certificate (CP15 / CP17)',
+      certificateNumber: 'CP15-2026-88412',
+      issuedDate: formatOffsetDate(-120),
+      expiryDate: formatOffsetDate(245),
+      outcome: 'Pass',
+      storagePath: `tenants/${DEMO_COMPANY_RECORD.id}/asset/${demoBoiler?.id || 'demo-boiler'}/cp15_2026.pdf`,
+      downloadUrl: '',
+      fileName: 'JAM_College_CP15_Commercial_Gas_2026.pdf',
+      contentType: 'application/pdf',
+      fileSizeBytes: 428400,
+      notes: 'Combustion analysis and gas tightness test passed across duty & standby boilers.',
+      uploadedBy: 'Hannah Clarke (Compliance Lead)',
+      uploadedAt: formatDemoTimestamp(36).isoTimestamp,
+      isLocalFallback: true,
+    },
+    {
+      id: 'DEMO-DOC-LOLER-02',
+      orgId: DEMO_COMPANY_RECORD.id,
+      entityType: 'asset',
+      entityId: demoLift?.id || 'demo-lift',
+      assetId: demoLift?.id,
+      assetCode: demoLift?.assetCode || 'LFT-01',
+      building: demoLift?.building || 'London House',
+      category: 'statutory_certificate',
+      title: 'LOLER 6-Month Thorough Examination Report',
+      certificateType: 'LOLER Thorough Examination (6-Month / 12-Month)',
+      certificateNumber: 'SAFED-2026-1904',
+      issuedDate: formatOffsetDate(-165),
+      expiryDate: formatOffsetDate(18),
+      outcome: 'Advisory',
+      storagePath: `tenants/${DEMO_COMPANY_RECORD.id}/asset/${demoLift?.id || 'demo-lift'}/loler_6m.pdf`,
+      downloadUrl: '',
+      fileName: 'Passenger_Lift_LOLER_Thorough_Exam.pdf',
+      contentType: 'application/pdf',
+      fileSizeBytes: 612900,
+      notes: 'Category B minor advisory: door guide shoe wear noted for next routine visit.',
+      uploadedBy: 'Devon Patel (Lead Engineer)',
+      uploadedAt: formatDemoTimestamp(72).isoTimestamp,
+      isLocalFallback: true,
+    },
+    {
+      id: 'DEMO-DOC-L8-03',
+      orgId: DEMO_COMPANY_RECORD.id,
+      entityType: 'asset',
+      entityId: demoWater?.id || 'demo-water',
+      assetId: demoWater?.id,
+      assetCode: demoWater?.assetCode || 'WTR-01',
+      building: demoWater?.building || 'William Goodenough House',
+      category: 'statutory_certificate',
+      title: 'L8 Legionella Water Sample & Calorifier Hygiene Certificate',
+      certificateType: 'L8 Legionella Water Hygiene / Sample Report',
+      certificateNumber: 'LCA-L8-2026-552',
+      issuedDate: formatOffsetDate(-45),
+      expiryDate: formatOffsetDate(135),
+      outcome: 'Pass',
+      storagePath: `tenants/${DEMO_COMPANY_RECORD.id}/asset/${demoWater?.id || 'demo-water'}/l8_water_report.pdf`,
+      downloadUrl: '',
+      fileName: 'L8_Legionella_Water_Sample_Cert.pdf',
+      contentType: 'application/pdf',
+      fileSizeBytes: 389100,
+      notes: 'All sentinel hot outlets ≥55°C and cold outlets ≤18°C. Nil Legionella detected.',
+      uploadedBy: 'Hannah Clarke (Compliance Lead)',
+      uploadedAt: formatDemoTimestamp(120).isoTimestamp,
+      isLocalFallback: true,
+    },
+    {
+      id: 'DEMO-DOC-FIRE-04',
+      orgId: DEMO_COMPANY_RECORD.id,
+      entityType: 'asset',
+      entityId: demoFire?.id || 'demo-fire',
+      assetId: demoFire?.id,
+      assetCode: demoFire?.assetCode || 'FIR-01',
+      building: demoFire?.building || 'London House',
+      category: 'statutory_certificate',
+      title: 'BS 5839-1 Fire Detection & Alarm Servicing Certificate',
+      certificateType: 'Fire Alarm Inspection & Servicing (BS 5839)',
+      certificateNumber: 'BAFE-5839-2025-912',
+      issuedDate: formatOffsetDate(-195),
+      expiryDate: formatOffsetDate(-12),
+      outcome: 'Pass',
+      storagePath: `tenants/${DEMO_COMPANY_RECORD.id}/asset/${demoFire?.id || 'demo-fire'}/bs5839_cert.pdf`,
+      downloadUrl: '',
+      fileName: 'Fire_Alarm_BS5839_Service_Certificate.pdf',
+      contentType: 'application/pdf',
+      fileSizeBytes: 514200,
+      notes: 'Renewal inspection overdue — chase BAFE contractor for updated 6-monthly certificate.',
+      uploadedBy: 'Estates Compliance Team',
+      uploadedAt: formatDemoTimestamp(240).isoTimestamp,
+      isLocalFallback: true,
+    },
+    {
+      id: 'DEMO-DOC-EICR-05',
+      orgId: DEMO_COMPANY_RECORD.id,
+      entityType: 'asset',
+      entityId: demoElec?.id || 'demo-elec',
+      assetId: demoElec?.id,
+      assetCode: demoElec?.assetCode || 'ELC-01',
+      building: demoElec?.building || 'Mecklenburgh Square',
+      category: 'statutory_certificate',
+      title: '5-Year Fixed Wire Electrical Installation Condition Report (EICR)',
+      certificateType: 'Fixed Wire Electrical Inspection (EICR)',
+      certificateNumber: 'NICEIC-EICR-40219',
+      issuedDate: formatOffsetDate(-420),
+      expiryDate: formatOffsetDate(1405),
+      outcome: 'Pass',
+      storagePath: `tenants/${DEMO_COMPANY_RECORD.id}/asset/${demoElec?.id || 'demo-elec'}/eicr_5yr.pdf`,
+      downloadUrl: '',
+      fileName: 'Main_Switchgear_EICR_Satisfactory.pdf',
+      contentType: 'application/pdf',
+      fileSizeBytes: 1842000,
+      notes: 'Overall assessment Satisfactory. All C2 remedials rectified and signed off.',
+      uploadedBy: 'Hannah Clarke (Compliance Lead)',
+      uploadedAt: formatDemoTimestamp(310).isoTimestamp,
+      isLocalFallback: true,
+    },
+    {
+      id: 'DEMO-DOC-INS-06',
+      orgId: DEMO_COMPANY_RECORD.id,
+      entityType: 'contractor',
+      entityId: demoContractor1?.id || 'con-1',
+      contractorId: demoContractor1?.id,
+      contractorName: demoContractor1?.companyName || 'Approved HVAC Specialist',
+      category: 'insurance',
+      title: 'Public & Employers Liability Insurance (£10M Cover)',
+      certificateType: 'Public & Employers Liability Insurance',
+      certificateNumber: 'PL-UK-992841',
+      issuedDate: formatOffsetDate(-340),
+      expiryDate: formatOffsetDate(24),
+      outcome: 'Pass',
+      storagePath: `tenants/${DEMO_COMPANY_RECORD.id}/contractor/${demoContractor1?.id || 'con-1'}/insurance_2026.pdf`,
+      downloadUrl: '',
+      fileName: 'Public_Employers_Liability_10M.pdf',
+      contentType: 'application/pdf',
+      fileSizeBytes: 245000,
+      notes: 'Renewal due within 30 days — request updated policy schedule before next site attendance.',
+      uploadedBy: 'Estates Admin',
+      uploadedAt: formatDemoTimestamp(180).isoTimestamp,
+      isLocalFallback: true,
+    },
+    {
+      id: 'DEMO-DOC-RAMS-07',
+      orgId: DEMO_COMPANY_RECORD.id,
+      entityType: 'contractor',
+      entityId: demoContractor2?.id || 'con-2',
+      contractorId: demoContractor2?.id,
+      contractorName: demoContractor2?.companyName || 'Specialist Servicing Partner',
+      category: 'rams',
+      title: 'Annual Site RAMS & SafeContractor Accreditation Pack',
+      certificateType: 'RAMS (Risk Assessment & Method Statement)',
+      certificateNumber: 'RAMS-2026-EST-09',
+      issuedDate: formatOffsetDate(-60),
+      expiryDate: formatOffsetDate(305),
+      outcome: 'Pass',
+      storagePath: `tenants/${DEMO_COMPANY_RECORD.id}/contractor/${demoContractor2?.id || 'con-2'}/rams_2026.pdf`,
+      downloadUrl: '',
+      fileName: 'Site_RAMS_and_SafeContractor_2026.pdf',
+      contentType: 'application/pdf',
+      fileSizeBytes: 918500,
+      notes: 'Approved for plant room maintenance, LOTO isolation, and roof access works.',
+      uploadedBy: 'Hannah Clarke (Compliance Lead)',
+      uploadedAt: formatDemoTimestamp(96).isoTimestamp,
+      isLocalFallback: true,
+    },
+  ];
+
   return {
     assets: enrichedAssets,
     contractors,
@@ -906,6 +1098,7 @@ export function buildGoodenoughDemoBundle(
     reactiveJobs: normalizedReactiveJobs,
     personalJobs,
     changeLogs,
+    documents: demoDocuments,
   };
 }
 

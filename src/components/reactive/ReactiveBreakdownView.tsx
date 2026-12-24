@@ -167,6 +167,10 @@ interface ReactiveBreakdownViewProps {
   pulseFilter?: 'unassigned_urgent' | 'sla_breach' | null;
   /** Incremented externally to open the Log New Job drawer */
   openNewModalTrigger?: number;
+  /** Document Vault integration for before/after photos & reports */
+  documents?: import('../../types').ComplianceDocument[];
+  onUploadDocument?: (payload: import('../documents/DocumentUploadModal').DocumentUploadPayload) => Promise<import('../../types').ComplianceDocument>;
+  onDeleteDocument?: (doc: import('../../types').ComplianceDocument) => Promise<void> | void;
 }
 
 const MONTH_NAMES = [
@@ -198,6 +202,9 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   isAdmin,
   canManageJobs,
   isDemoMode,
+  documents = [],
+  onUploadDocument,
+  onDeleteDocument,
   onOpenNewJob,
   onOpenCalloutDetail,
   onOpenUpdateCallout,
@@ -2071,6 +2078,9 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
         onClose={() => setSelectedJobId(null)}
         teamMembers={teamMembers}
         assets={assets}
+        documents={documents}
+        onUploadDocument={onUploadDocument}
+        onDeleteDocument={onDeleteDocument}
         currentActor={currentActor}
         isAdmin={isAdmin}
         canManageJobs={canManageJobs}

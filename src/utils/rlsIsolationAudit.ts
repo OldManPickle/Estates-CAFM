@@ -62,6 +62,7 @@ export interface TenantCollectionInventoryRow {
     ppm_schedules: number;
     contractors: number;
     callouts: number;
+    documents: number;
     changelog: number;
     snapshots: number;
     team_members: number;
@@ -108,6 +109,7 @@ const TENANT_OPERATIONAL_COLLECTIONS = [
   'ppm_schedules',
   'contractors',
   'callouts',
+  'documents',
   'changelog',
   'snapshots',
 ] as const;
@@ -956,6 +958,7 @@ export async function runMultiTenantRlsAudit(
         ppmCount,
         contractorsCount,
         calloutsCount,
+        documentsCount,
         changelogCount,
         snapshotsCount,
         membersCount,
@@ -964,14 +967,15 @@ export async function runMultiTenantRlsAudit(
         countCollection('ppm_schedules'),
         countCollection('contractors'),
         countCollection('callouts'),
+        countCollection('documents'),
         countCollection('changelog'),
         countCollection('snapshots'),
         countCollection('team_members'),
       ]);
 
-      // 3. Sample up to 10 docs in assets, contractors, callouts to verify zero foreign orgId contamination
+      // 3. Sample up to 10 docs in assets, contractors, callouts, documents to verify zero foreign orgId contamination
       let orgIdMismatchCount = 0;
-      for (const sampleCol of ['assets', 'contractors', 'callouts']) {
+      for (const sampleCol of ['assets', 'contractors', 'callouts', 'documents']) {
         try {
           const sampleSnap = await getDocs(
             query(getCollectionRef(primaryDb, sampleCol, company.id), limit(10))
@@ -999,6 +1003,7 @@ export async function runMultiTenantRlsAudit(
           ppm_schedules: ppmCount,
           contractors: contractorsCount,
           callouts: calloutsCount,
+          documents: documentsCount,
           changelog: changelogCount,
           snapshots: snapshotsCount,
           team_members: membersCount,

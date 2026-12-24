@@ -428,6 +428,51 @@ service cloud.firestore {
         && (!('orgId' in data) || (data.orgId is string && data.orgId.size() <= 64));
     }
 
+    function isValidComplianceDocument(data) {
+      return data.keys().hasAll([
+          'id', 'orgId', 'entityType', 'entityId', 'category', 'title',
+          'storagePath', 'downloadUrl', 'fileName', 'contentType',
+          'fileSizeBytes', 'uploadedBy', 'uploadedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'entityType', 'entityId', 'assetId', 'assetCode',
+          'building', 'contractorId', 'contractorName', 'category', 'title',
+          'certificateType', 'certificateNumber', 'issuedDate', 'expiryDate',
+          'outcome', 'storagePath', 'downloadUrl', 'fileName', 'contentType',
+          'fileSizeBytes', 'notes', 'uploadedBy', 'uploadedAt', 'updatedAt',
+          'isLocalFallback'
+        ])
+        && isValidId(data.id)
+        && isValidCompanyId(data.orgId)
+        && data.entityType in ['asset', 'ppm_log', 'contractor', 'callout', 'reactive_job']
+        && data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128
+        && data.category in [
+          'statutory_certificate', 'service_sheet', 'rams', 'insurance',
+          'accreditation', 'om_manual', 'fault_photo', 'quote_or_invoice'
+        ]
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.storagePath is string && data.storagePath.size() >= 1 && data.storagePath.size() <= 512
+        && data.downloadUrl is string && data.downloadUrl.size() <= 2048
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
+        && data.contentType in ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+        && data.fileSizeBytes is number && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 15728640
+        && data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 128
+        && data.uploadedAt is string && data.uploadedAt.size() >= 1 && data.uploadedAt.size() <= 64
+        && (!('assetId' in data) || (data.assetId is string && data.assetId.size() <= 128))
+        && (!('assetCode' in data) || (data.assetCode is string && data.assetCode.size() <= 64))
+        && (!('building' in data) || (data.building is string && data.building.size() <= 128))
+        && (!('contractorId' in data) || (data.contractorId is string && data.contractorId.size() <= 128))
+        && (!('contractorName' in data) || (data.contractorName is string && data.contractorName.size() <= 256))
+        && (!('certificateType' in data) || (data.certificateType is string && data.certificateType.size() <= 128))
+        && (!('certificateNumber' in data) || (data.certificateNumber is string && data.certificateNumber.size() <= 64))
+        && (!('issuedDate' in data) || (data.issuedDate is string && data.issuedDate.size() <= 32))
+        && (!('expiryDate' in data) || (data.expiryDate is string && data.expiryDate.size() <= 32))
+        && (!('outcome' in data) || data.outcome in ['Pass', 'Advisory', 'Fail', 'N/A'])
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
+        && (!('isLocalFallback' in data) || data.isLocalFallback is bool);
+    }
+
     function isValidPersonalJob(data) {
       return data.keys().hasAll([
           'id', 'ownerUid', 'ownerName', 'title', 'stage', 'priority', 'createdAt', 'updatedAt'
@@ -794,6 +839,21 @@ service cloud.firestore {
         allow delete: if canAccessCompany(companyId) && isValidId(calloutId);
       }
 
+      match /documents/{documentId} {
+        allow get, list: if canAccessCompany(companyId);
+        allow create: if canAccessCompany(companyId)
+          && isValidId(documentId)
+          && isValidComplianceDocument(incoming())
+          && incoming().id == documentId
+          && incoming().orgId == companyId;
+        allow update: if canManageCompanyJobs(companyId)
+          && isValidId(documentId)
+          && isValidComplianceDocument(incoming())
+          && incoming().id == existing().id
+          && incoming().orgId == existing().orgId;
+        allow delete: if canManageCompanyJobs(companyId) && isValidId(documentId);
+      }
+
       match /changelog/{changeId} {
         allow get, list: if canAccessCompany(companyId);
         allow create: if canAccessCompany(companyId)
@@ -1051,6 +1111,21 @@ service cloud.firestore {
         && isValidCallout(incoming())
         && incoming().id == existing().id;
       allow delete: if canAccessCompany('goodenough') && isValidId(calloutId);
+    }
+
+    match /documents/{documentId} {
+      allow get, list: if canAccessCompany('goodenough');
+      allow create: if canAccessCompany('goodenough')
+        && isValidId(documentId)
+        && isValidComplianceDocument(incoming())
+        && incoming().id == documentId
+        && incoming().orgId == 'goodenough';
+      allow update: if canManageCompanyJobs('goodenough')
+        && isValidId(documentId)
+        && isValidComplianceDocument(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId;
+      allow delete: if canManageCompanyJobs('goodenough') && isValidId(documentId);
     }
 
     match /changelog/{changeId} {

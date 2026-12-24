@@ -14,6 +14,7 @@ import {
   Database,
   Edit3,
   EyeOff,
+  FileCheck2,
   GripVertical,
   History,
   LayoutDashboard,
@@ -102,6 +103,8 @@ export function renderNavSectionIcon(id: NavSectionId, className = 'w-3.5 h-3.5 
       return <Wrench className={className} />;
     case 'audit-trail':
       return <ClipboardCheck className={className} />;
+    case 'document-vault':
+      return <FileCheck2 className={className} />;
     case 'my-jobs':
       return <ClipboardList className={className} />;
     case 'risk-intelligence':
@@ -124,6 +127,7 @@ export function renderNavSectionIcon(id: NavSectionId, className = 'w-3.5 h-3.5 
 function getIconTintClass(id: NavSectionId): string {
   switch (id) {
     case 'reactive':
+    case 'document-vault':
       return 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400';
     case 'audit-trail':
       return 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400';
