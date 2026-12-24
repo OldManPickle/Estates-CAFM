@@ -1558,6 +1558,48 @@
         "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["id", "orgId", "sfg20ScheduleCode", "name", "assetSystem", "frequency", "steps"]
+    },
+    "PurchaseOrder": {
+      "title": "PurchaseOrder",
+      "description": "In-app or externally uploaded Purchase Order & Job Costing record with 3-way match (Quote -> PO -> Invoice) and linked Vault documents",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 64 },
+        "poNumber": { "type": "string", "maxLength": 64 },
+        "isExternalPo": { "type": "boolean" },
+        "externalPoReference": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "maxLength": 32 },
+        "sourceType": { "type": "string", "maxLength": 32 },
+        "contractorName": { "type": "string", "maxLength": 200 },
+        "netAmount": { "type": "number" },
+        "vatAmount": { "type": "number" },
+        "grossAmount": { "type": "number" },
+        "quotedAmount": { "type": "number" },
+        "invoicedGrossAmount": { "type": "number" },
+        "poDocumentId": { "type": "string", "maxLength": 128 },
+        "quoteDocumentId": { "type": "string", "maxLength": 128 },
+        "invoiceDocumentId": { "type": "string", "maxLength": 128 },
+        "requestedBy": { "type": "string", "maxLength": 128 },
+        "requestedAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "orgId", "poNumber", "title", "status", "sourceType", "contractorName", "lineItems", "netAmount", "vatAmount", "grossAmount", "requestedBy", "requestedAt", "updatedAt"]
+    },
+    "CostCodeBudget": {
+      "title": "CostCodeBudget",
+      "description": "Estates nominal cost code with annual budget allocation for Committed vs Actual spend tracking",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 64 },
+        "code": { "type": "string", "maxLength": 32 },
+        "name": { "type": "string", "maxLength": 160 },
+        "annualBudget": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "orgId", "code", "name", "annualBudget", "updatedAt"]
     }
   },
   "firestore": {
@@ -1588,6 +1630,22 @@
     "/companies/{companyId}/checklist_templates/{templateId}": {
       "schema": "ChecklistTemplate",
       "description": "Company-isolated custom SFG20 checklist templates"
+    },
+    "/purchase_orders/{poId}": {
+      "schema": "PurchaseOrder",
+      "description": "Primary tenant Purchase Orders, contractor quotes, and job costings"
+    },
+    "/companies/{companyId}/purchase_orders/{poId}": {
+      "schema": "PurchaseOrder",
+      "description": "Company-isolated Purchase Orders, contractor quotes, and job costings"
+    },
+    "/cost_codes/{costCodeId}": {
+      "schema": "CostCodeBudget",
+      "description": "Primary tenant nominal cost codes and annual maintenance budgets"
+    },
+    "/companies/{companyId}/cost_codes/{costCodeId}": {
+      "schema": "CostCodeBudget",
+      "description": "Company-isolated nominal cost codes and annual maintenance budgets"
     },
     "/contractors/{contractorId}": {
       "schema": "Contractor",

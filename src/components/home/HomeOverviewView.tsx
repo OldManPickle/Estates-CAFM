@@ -16,6 +16,7 @@ import {
   ListChecks,
   PhoneCall,
   Plus,
+  Receipt,
   Search,
   ShieldAlert,
   Target,
@@ -68,6 +69,7 @@ export type WorkspaceViewId =
   | 'callouts'
   | 'audit-trail'
   | 'document-vault'
+  | 'job-costing'
   | 'my-jobs'
   | 'changelog'
   | 'users'
@@ -723,6 +725,17 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
             >
               <FileCheck2 className="w-3.5 h-3.5 text-teal-400" />
               <span>Certificate Vault</span>
+            </button>
+
+            <button
+              id="home-job-costing-btn"
+              type="button"
+              onClick={() => onNavigateView('job-costing')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white bg-transparent hover:bg-slate-800/80 border border-slate-700/80 transition-colors cursor-pointer whitespace-nowrap"
+              title="Open Job Costing, Purchase Orders & Budgets"
+            >
+              <Receipt className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Job Costing & POs</span>
             </button>
 
             <button

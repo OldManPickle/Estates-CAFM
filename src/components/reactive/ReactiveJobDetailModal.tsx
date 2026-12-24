@@ -18,7 +18,7 @@ import {
   FileText,
   ExternalLink,
 } from 'lucide-react';
-import { AssetItem, CompanyMemberRole, ComplianceDocument, ManagedTeamMember } from '../../types';
+import { AssetItem, CompanyMemberRole, ComplianceDocument, ManagedTeamMember, PurchaseOrderRecord } from '../../types';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import {
   EngineerActor,
@@ -28,6 +28,8 @@ import {
 import { getDocumentsForReactiveJob } from '../../services/documentVaultService';
 import { EntityDocumentsPanel } from '../documents/EntityDocumentsPanel';
 import type { DocumentUploadPayload } from '../documents/DocumentUploadModal';
+import { EntityCostingPanel } from '../finance/EntityCostingPanel';
+import type { PurchaseOrderPrefillContext } from '../finance/PurchaseOrderModal';
 import {
   computeElapsedWorkSeconds,
   doesJobBelongToEngineer,
@@ -50,8 +52,13 @@ interface ReactiveJobDetailModalProps {
   teamMembers: ManagedTeamMember[];
   assets: AssetItem[];
   documents?: ComplianceDocument[];
+  purchaseOrders?: PurchaseOrderRecord[];
   onUploadDocument?: (payload: DocumentUploadPayload) => Promise<ComplianceDocument>;
   onDeleteDocument?: (doc: ComplianceDocument) => Promise<void> | void;
+  onCreatePurchaseOrder?: (prefill: PurchaseOrderPrefillContext) => void;
+  onEditPurchaseOrder?: (po: PurchaseOrderRecord) => void;
+  onDownloadPurchaseOrderPdf?: (po: PurchaseOrderRecord) => void;
+  onApprovePurchaseOrder?: (po: PurchaseOrderRecord) => void;
   currentActor: EngineerActor;
   isAdmin: boolean;
   canManageJobs: boolean;
@@ -91,8 +98,13 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
   teamMembers,
   assets,
   documents = [],
+  purchaseOrders = [],
   onUploadDocument,
   onDeleteDocument,
+  onCreatePurchaseOrder,
+  onEditPurchaseOrder,
+  onDownloadPurchaseOrderPdf,
+  onApprovePurchaseOrder,
   currentActor,
   isAdmin,
   canManageJobs,
@@ -633,6 +645,34 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
                   compact
                   onUploadDocument={onUploadDocument}
                   onDeleteDocument={onDeleteDocument}
+                />
+              </div>
+            )}
+
+            {/* Job Costing & Purchase Orders */}
+            {(onCreatePurchaseOrder || purchaseOrders.some((po) => po.reactiveJobId === job.id)) && (
+              <div className="pt-2">
+                <EntityCostingPanel
+                  title="Job Costing & Purchase Orders"
+                  subtitle="Log contractor quotes, parts POs, or final invoices for this breakdown"
+                  purchaseOrders={purchaseOrders}
+                  documents={documents}
+                  reactiveJobId={job.id}
+                  prefill={{
+                    sourceType: 'reactive',
+                    title: `${job.reference}: ${job.title}`,
+                    assetId: job.assetId || undefined,
+                    assetCode: job.assetCode || undefined,
+                    building: job.site || undefined,
+                    reactiveJobId: job.id,
+                    reactiveJobRef: job.reference,
+                  }}
+                  canEdit={(canManageJobs || isAdmin) && Boolean(onCreatePurchaseOrder)}
+                  canApprove={canManageJobs || isAdmin}
+                  onCreatePo={(pf) => onCreatePurchaseOrder?.(pf)}
+                  onEditPo={(po) => onEditPurchaseOrder?.(po)}
+                  onDownloadPoPdf={onDownloadPurchaseOrderPdf}
+                  onApprovePo={onApprovePurchaseOrder}
                 />
               </div>
             )}

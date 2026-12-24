@@ -43,6 +43,7 @@ export type LandingDemoTargetView =
   | 'callouts'
   | 'audit-trail'
   | 'document-vault'
+  | 'job-costing'
   | 'my-jobs'
   | 'data-hub'
   | 'customize-nav'
@@ -69,6 +70,14 @@ const HERO_PREVIEW_TABS = [
     route: { kind: 'module-detail', slug: 'home-overview' } as MarketingRoute,
   },
   {
+    id: 'job-costing',
+    label: 'Job Costing & POs',
+    src: '/screenshots/job-costing-pos.png',
+    url: 'estatescafm.com/app/job-costing',
+    caption: 'Auto-numbered & uploaded Finance POs, 3-way match, UK VAT budgets & Asset TCO',
+    route: { kind: 'module-detail', slug: 'job-costing' } as MarketingRoute,
+  },
+  {
     id: 'ppm',
     label: 'SFG20 Checklists',
     src: '/screenshots/ppm-checklist-modal.png',
@@ -89,7 +98,7 @@ const HERO_PREVIEW_TABS = [
     label: '⌘K Quick Jump',
     src: '/screenshots/command-palette.png',
     url: 'estatescafm.com/app — ⌘K',
-    caption: 'Jump to any asset, regime, cert, or contractor in milliseconds',
+    caption: 'Jump to any asset, regime, cert, PO, or contractor in milliseconds',
     route: { kind: 'live-speed' } as MarketingRoute,
   },
 ] as const;
@@ -275,7 +284,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                       onClick={() => navigateToRoute({ kind: 'modules-hub' })}
                       className="inline-flex items-center gap-1 text-xs font-semibold text-[#EA580C] dark:text-orange-400 hover:underline cursor-pointer"
                     >
-                      <span>View All 8 Modules</span>
+                      <span>View All 9 Modules</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -402,7 +411,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                 onClick={() => navigateToRoute({ kind: 'modules-hub' })}
                 className="py-2 text-left hover:text-slate-950 dark:hover:text-white cursor-pointer"
               >
-                All 8 Modules (Hub)
+                All 9 Modules (Hub)
               </button>
               <div className="pl-3 border-l-2 border-slate-200 dark:border-slate-800 space-y-1 my-1">
                 {MARKETING_MODULE_PAGES.map((mod) => (
@@ -499,7 +508,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                     </h1>
 
                     <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                      Run overlapping multi-frequency SFG20 PPM regimes, centralise statutory certificates in your Document Vault, dispatch reactive breakdowns via QR &amp; mobile PWA, and inspect every asset in instant slide-over sidebars.
+                      Run overlapping multi-frequency SFG20 PPM regimes, centralise statutory certificates in your Document Vault, control spend with Purchase Orders, UK VAT budgets &amp; Asset TCO, and dispatch reactive breakdowns via QR &amp; mobile PWA.
                     </p>
 
                     <div className="flex flex-wrap items-center gap-3.5 pt-1">
@@ -675,7 +684,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
               onLaunchDemoAtView={(view) => handleLaunchTour(view)}
             />
 
-            {/* 3. COMPLETE PLATFORM — Visual 8-Module Directory Linking to Dedicated Screenshot Pages */}
+            {/* 3. COMPLETE PLATFORM — Visual 9-Module Directory Linking to Dedicated Screenshot Pages */}
             <section
               id="modules"
               className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950"
@@ -685,7 +694,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   <div className="max-w-3xl space-y-3">
                     <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
                       <Sparkles className="w-4 h-4" />
-                      <span>Complete Platform · 8 Dedicated Module Guides</span>
+                      <span>Complete Platform · 9 Dedicated Module Guides</span>
                     </p>
                     <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
                       Everything your estates team runs daily—each with full screenshots.
@@ -705,7 +714,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                   {MARKETING_MODULE_PAGES.map((mod) => {
                     const thumb = mod.screenshots[0];
                     return (
@@ -1053,7 +1062,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                     onClick={() => navigateToRoute({ kind: 'modules-hub' })}
                     className="hover:text-slate-950 dark:hover:text-white cursor-pointer"
                   >
-                    All 8 Modules Hub
+                    All 9 Modules Hub
                   </button>
                 </li>
                 <li>
@@ -1082,7 +1091,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                 Popular Module Guides
               </div>
               <ul className="space-y-1.5 text-slate-500 dark:text-slate-400">
-                {MARKETING_MODULE_PAGES.slice(0, 4).map((m) => (
+                {[...MARKETING_MODULE_PAGES.slice(0, 4), MARKETING_MODULE_PAGES[MARKETING_MODULE_PAGES.length - 1]].map((m) => (
                   <li key={m.slug}>
                     <button
                       type="button"

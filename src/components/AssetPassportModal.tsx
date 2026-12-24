@@ -9,6 +9,7 @@ import {
   CalloutRecord,
   MaintenanceLogEntry,
   ComplianceDocument,
+  PurchaseOrderRecord,
 } from '../types';
 import type { ReactiveBreakdownJob } from '../types/reactiveJob';
 import { toNaturalLanguageSystem } from '../utils/assetSystems';
@@ -33,6 +34,8 @@ import {
 } from '../services/documentVaultService';
 import { EntityDocumentsPanel } from './documents/EntityDocumentsPanel';
 import type { DocumentUploadPayload } from './documents/DocumentUploadModal';
+import { EntityCostingPanel } from './finance/EntityCostingPanel';
+import type { PurchaseOrderPrefillContext } from './finance/PurchaseOrderModal';
 import { AssetRegimesPanel } from './ppm/AssetRegimesPanel';
 import { AssetBreakdownAuditCard } from './shared/AssetBreakdownAuditCard';
 import { SlideOverDrawer } from './shared/SlideOverDrawer';
@@ -67,9 +70,10 @@ import {
   ClipboardList,
   ClipboardCheck,
   Package,
+  Receipt,
 } from 'lucide-react';
 
-export type PassportTab = 'overview' | 'ppm' | 'compliance' | 'documents' | 'ownership' | 'logs';
+export type PassportTab = 'overview' | 'ppm' | 'compliance' | 'documents' | 'costing' | 'ownership' | 'logs';
 type HistoryFilter = 'all' | 'callouts' | 'reactives' | 'ppm';
 
 type UnifiedAuditEntry =
@@ -90,9 +94,15 @@ interface AssetPassportModalProps {
   callouts?: CalloutRecord[];
   reactiveJobs?: ReactiveBreakdownJob[];
   documents?: ComplianceDocument[];
+  purchaseOrders?: PurchaseOrderRecord[];
   canDeleteDocuments?: boolean;
+  canApprovePurchaseOrders?: boolean;
   onUploadDocument?: (payload: DocumentUploadPayload) => Promise<ComplianceDocument>;
   onDeleteDocument?: (doc: ComplianceDocument) => Promise<void> | void;
+  onCreatePurchaseOrder?: (prefill: PurchaseOrderPrefillContext) => void;
+  onEditPurchaseOrder?: (po: PurchaseOrderRecord) => void;
+  onDownloadPurchaseOrderPdf?: (po: PurchaseOrderRecord) => void;
+  onApprovePurchaseOrder?: (po: PurchaseOrderRecord) => void;
   ppmRegimes?: AssetPpmRegime[];
   customChecklistTemplates?: ChecklistTemplate[];
   orgId?: string;
@@ -162,9 +172,15 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
   callouts = [],
   reactiveJobs = [],
   documents = [],
+  purchaseOrders = [],
   canDeleteDocuments = false,
+  canApprovePurchaseOrders = false,
   onUploadDocument,
   onDeleteDocument,
+  onCreatePurchaseOrder,
+  onEditPurchaseOrder,
+  onDownloadPurchaseOrderPdf,
+  onApprovePurchaseOrder,
   ppmRegimes = [],
   customChecklistTemplates = [],
   orgId = 'goodenough',
@@ -191,6 +207,17 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
     () => (asset ? getDocumentsForAsset(documents, asset.id, asset.assetCode) : []),
     [asset, documents]
   );
+
+  const assetPoCount = useMemo(() => {
+    if (!asset) return 0;
+    const normCode = (asset.assetCode || '').trim().toLowerCase();
+    return purchaseOrders.filter(
+      (po) =>
+        po.status !== 'cancelled' &&
+        (po.assetId === asset.id ||
+          (normCode && (po.assetCode || '').trim().toLowerCase() === normCode))
+    ).length;
+  }, [asset, purchaseOrders]);
 
   const hasExpiringAssetDoc = useMemo(
     () =>
@@ -371,6 +398,12 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
       icon: <FileCheck2 className="w-3.5 h-3.5 shrink-0" />,
       badge: assetDocuments.length > 0 ? assetDocuments.length : undefined,
       alertDot: hasExpiringAssetDoc,
+    },
+    {
+      id: 'costing',
+      label: 'Costing & POs',
+      icon: <Receipt className="w-3.5 h-3.5 shrink-0" />,
+      badge: assetPoCount > 0 ? assetPoCount : undefined,
     },
     {
       id: 'ownership',
@@ -1878,6 +1911,31 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
             canDelete={canDeleteDocuments}
             onUploadDocument={onUploadDocument}
             onDeleteDocument={onDeleteDocument}
+          />
+        </div>
+
+        <div className={activeTab === 'costing' ? 'block' : 'hidden print:block'}>
+          <EntityCostingPanel
+            title="Asset Total Cost of Ownership (TCO) & Purchase Orders"
+            subtitle="12-month & lifetime spend, linked POs, contractor quotes & invoices"
+            purchaseOrders={purchaseOrders}
+            documents={documents}
+            assetId={asset.id}
+            assetCode={asset.assetCode}
+            prefill={{
+              sourceType: 'asset',
+              title: `${asset.assetCode}: ${asset.assetDescription || 'Maintenance Works'}`,
+              assetId: asset.id,
+              assetCode: asset.assetCode,
+              building: asset.building || undefined,
+              contractorName: asset.assignedTo || undefined,
+            }}
+            canEdit={Boolean(onCreatePurchaseOrder)}
+            canApprove={canApprovePurchaseOrders}
+            onCreatePo={(pf) => onCreatePurchaseOrder?.(pf)}
+            onEditPo={(po) => onEditPurchaseOrder?.(po)}
+            onDownloadPoPdf={onDownloadPurchaseOrderPdf}
+            onApprovePo={onApprovePurchaseOrder}
           />
         </div>
 

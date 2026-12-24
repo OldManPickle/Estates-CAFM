@@ -18,9 +18,11 @@ import {
   Maximize2,
   Minimize2,
 } from 'lucide-react';
-import { AssetItem, CalloutRecord } from '../../types';
+import { AssetItem, CalloutRecord, ComplianceDocument, PurchaseOrderRecord } from '../../types';
 import { isInHouseCallout } from '../../utils/calloutStorage';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
+import { EntityCostingPanel } from '../finance/EntityCostingPanel';
+import type { PurchaseOrderPrefillContext } from '../finance/PurchaseOrderModal';
 import {
   JobStatusStepper,
   getCalloutStepperStatus,
@@ -35,6 +37,14 @@ interface CalloutDetailModalProps {
   linkedAsset?: AssetItem | null;
   onOpenAssetCard?: (asset: AssetItem) => void;
   onOpenAssetMaintenanceLog?: (asset: AssetItem, callout: CalloutRecord) => void;
+  purchaseOrders?: PurchaseOrderRecord[];
+  documents?: ComplianceDocument[];
+  canEditPurchaseOrders?: boolean;
+  canApprovePurchaseOrders?: boolean;
+  onCreatePurchaseOrder?: (prefill: PurchaseOrderPrefillContext) => void;
+  onEditPurchaseOrder?: (po: PurchaseOrderRecord) => void;
+  onDownloadPurchaseOrderPdf?: (po: PurchaseOrderRecord) => void;
+  onApprovePurchaseOrder?: (po: PurchaseOrderRecord) => void;
 }
 
 export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
@@ -45,6 +55,14 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
   linkedAsset,
   onOpenAssetCard,
   onOpenAssetMaintenanceLog,
+  purchaseOrders = [],
+  documents = [],
+  canEditPurchaseOrders = true,
+  canApprovePurchaseOrders = false,
+  onCreatePurchaseOrder,
+  onEditPurchaseOrder,
+  onDownloadPurchaseOrderPdf,
+  onApprovePurchaseOrder,
 }) => {
   const [isMaximized, setIsMaximized] = useState(false);
 
@@ -526,6 +544,36 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
                 </p>
               </div>
             )}
+          </div>
+        )}
+
+        {/* Linked Purchase Orders & Uploaded Contractor Costings */}
+        {(onCreatePurchaseOrder || purchaseOrders.some((po) => po.calloutId === callout.id)) && (
+          <div className="print:hidden">
+            <EntityCostingPanel
+              title="Callout Purchase Orders & Costings"
+              subtitle="Raise a PO or upload contractor quotes & final invoices for this callout"
+              purchaseOrders={purchaseOrders}
+              documents={documents}
+              calloutId={callout.id}
+              prefill={{
+                sourceType: 'callout',
+                title: `${callout.referenceNumber}: ${callout.defectDescription.slice(0, 72)}`,
+                assetId: linkedAsset?.id || callout.assetId || undefined,
+                assetCode: linkedAsset?.assetCode || callout.assetCode || undefined,
+                building: callout.building || linkedAsset?.building || undefined,
+                contractorId: callout.contractorId || undefined,
+                contractorName: callout.contractorName || undefined,
+                calloutId: callout.id,
+                calloutRef: callout.referenceNumber,
+              }}
+              canEdit={canEditPurchaseOrders && Boolean(onCreatePurchaseOrder)}
+              canApprove={canApprovePurchaseOrders}
+              onCreatePo={(pf) => onCreatePurchaseOrder?.(pf)}
+              onEditPo={(po) => onEditPurchaseOrder?.(po)}
+              onDownloadPoPdf={onDownloadPurchaseOrderPdf}
+              onApprovePo={onApprovePurchaseOrder}
+            />
           </div>
         )}
       </div>

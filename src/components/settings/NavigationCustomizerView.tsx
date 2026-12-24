@@ -22,6 +22,7 @@ import {
   Lock,
   Menu,
   PhoneCall,
+  Receipt,
   SlidersHorizontal,
   Smartphone,
   TableProperties,
@@ -105,6 +106,8 @@ export function renderNavSectionIcon(id: NavSectionId, className = 'w-3.5 h-3.5 
       return <ClipboardCheck className={className} />;
     case 'document-vault':
       return <FileCheck2 className={className} />;
+    case 'job-costing':
+      return <Receipt className={className} />;
     case 'my-jobs':
       return <ClipboardList className={className} />;
     case 'risk-intelligence':
@@ -129,6 +132,8 @@ function getIconTintClass(id: NavSectionId): string {
     case 'reactive':
     case 'document-vault':
       return 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400';
+    case 'job-costing':
+      return 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400';
     case 'audit-trail':
       return 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400';
     case 'risk-intelligence':

@@ -5,6 +5,7 @@ export type NavSectionId =
   | 'reactive'
   | 'audit-trail'
   | 'document-vault'
+  | 'job-costing'
   | 'my-jobs'
   | 'risk-intelligence'
   | 'contractors'
@@ -87,6 +88,14 @@ export const NAV_SECTIONS: NavSectionDefinition[] = [
     category: 'Compliance & Suppliers',
     buttonId: 'view-document-vault-btn',
     accentTone: 'teal',
+  },
+  {
+    id: 'job-costing',
+    defaultLabel: 'Job Costing & POs',
+    description: 'Purchase orders, contractor quotes, final invoices, budgets & Asset TCO',
+    category: 'Compliance & Suppliers',
+    buttonId: 'view-job-costing-btn',
+    accentTone: 'emerald',
   },
   {
     id: 'my-jobs',
@@ -176,6 +185,7 @@ export const DEFAULT_MAIN_BAR_IDS: NavSectionId[] = [
 
 export const DEFAULT_DROPDOWN_IDS: NavSectionId[] = [
   'document-vault',
+  'job-costing',
   'audit-trail',
   'my-jobs',
   'risk-intelligence',
@@ -207,6 +217,7 @@ export function createCompactNavigationLayout(): NavigationLayoutConfig {
     main: ['home', 'table', 'ppm-schedule', 'reactive'],
     dropdown: [
       'document-vault',
+      'job-costing',
       'audit-trail',
       'my-jobs',
       'risk-intelligence',

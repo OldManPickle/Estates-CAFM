@@ -171,6 +171,12 @@ interface ReactiveBreakdownViewProps {
   documents?: import('../../types').ComplianceDocument[];
   onUploadDocument?: (payload: import('../documents/DocumentUploadModal').DocumentUploadPayload) => Promise<import('../../types').ComplianceDocument>;
   onDeleteDocument?: (doc: import('../../types').ComplianceDocument) => Promise<void> | void;
+  /** Phase 3 Job Costing & PO integration */
+  purchaseOrders?: import('../../types').PurchaseOrderRecord[];
+  onCreatePurchaseOrder?: (prefill: import('../finance/PurchaseOrderModal').PurchaseOrderPrefillContext) => void;
+  onEditPurchaseOrder?: (po: import('../../types').PurchaseOrderRecord) => void;
+  onDownloadPurchaseOrderPdf?: (po: import('../../types').PurchaseOrderRecord) => void;
+  onApprovePurchaseOrder?: (po: import('../../types').PurchaseOrderRecord) => void;
 }
 
 const MONTH_NAMES = [
@@ -205,6 +211,11 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   documents = [],
   onUploadDocument,
   onDeleteDocument,
+  purchaseOrders = [],
+  onCreatePurchaseOrder,
+  onEditPurchaseOrder,
+  onDownloadPurchaseOrderPdf,
+  onApprovePurchaseOrder,
   onOpenNewJob,
   onOpenCalloutDetail,
   onOpenUpdateCallout,
@@ -2079,8 +2090,13 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
         teamMembers={teamMembers}
         assets={assets}
         documents={documents}
+        purchaseOrders={purchaseOrders}
         onUploadDocument={onUploadDocument}
         onDeleteDocument={onDeleteDocument}
+        onCreatePurchaseOrder={onCreatePurchaseOrder}
+        onEditPurchaseOrder={onEditPurchaseOrder}
+        onDownloadPurchaseOrderPdf={onDownloadPurchaseOrderPdf}
+        onApprovePurchaseOrder={onApprovePurchaseOrder}
         currentActor={currentActor}
         isAdmin={isAdmin}
         canManageJobs={canManageJobs}

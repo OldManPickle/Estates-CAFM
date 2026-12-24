@@ -24,6 +24,10 @@ test('parseMarketingRoute parses hash routes, legacy anchors, and clean pathname
     kind: 'module-detail',
     slug: 'certificate-vault',
   });
+  assert.deepEqual(parseMarketingRoute('#/modules/job-costing', '/'), {
+    kind: 'module-detail',
+    slug: 'job-costing',
+  });
   assert.deepEqual(parseMarketingRoute('#/field-proof', '/'), { kind: 'field-proof' });
   assert.deepEqual(parseMarketingRoute('#/compliance', '/'), { kind: 'compliance' });
   // Unknown module slug falls back safely to the Modules Hub
@@ -40,13 +44,18 @@ test('routeToHash and getActiveTopSection round-trip cleanly across all routes',
     routeToHash({ kind: 'module-detail', slug: 'certificate-vault' }),
     '#/modules/certificate-vault'
   );
+  assert.equal(
+    routeToHash({ kind: 'module-detail', slug: 'job-costing' }),
+    '#/modules/job-costing'
+  );
   assert.equal(getActiveTopSection({ kind: 'module-detail', slug: 'ppm-schedule' }), 'modules');
+  assert.equal(getActiveTopSection({ kind: 'module-detail', slug: 'job-costing' }), 'modules');
   assert.equal(getActiveTopSection({ kind: 'compliance' }), 'compliance');
   assert.equal(getActiveTopSection({ kind: 'field-proof' }), 'field-proof');
 });
 
-test('all 8 dedicated module pages have valid metadata and real screenshot files in public/screenshots/', () => {
-  assert.equal(MARKETING_MODULE_PAGES.length, 8);
+test('all 9 dedicated module pages have valid metadata and real screenshot files in public/screenshots/', () => {
+  assert.equal(MARKETING_MODULE_PAGES.length, 9);
   const slugs = new Set<string>();
   const publicDir = path.resolve(process.cwd(), 'public');
 
@@ -66,4 +75,8 @@ test('all 8 dedicated module pages have valid metadata and real screenshot files
       assert.ok(stat.size > 10_000, `Screenshot file looks too small/empty: ${fullPath}`);
     }
   }
+
+  const jobCostingMod = getMarketingModuleBySlug('job-costing');
+  assert.ok(jobCostingMod);
+  assert.equal(jobCostingMod.screenshots.length, 4);
 });

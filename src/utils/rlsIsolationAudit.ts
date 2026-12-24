@@ -109,6 +109,8 @@ const TENANT_OPERATIONAL_COLLECTIONS = [
   'ppm_schedules',
   'ppm_regimes',
   'checklist_templates',
+  'purchase_orders',
+  'cost_codes',
   'contractors',
   'callouts',
   'documents',

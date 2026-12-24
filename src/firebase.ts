@@ -36,8 +36,10 @@ import {
   ComplianceDocument,
   ComplianceRiskSnapshotItem,
   ContractorSupplier,
+  CostCodeBudget,
   DatabaseSnapshot,
   PpmScheduleItem,
+  PurchaseOrderRecord,
   CalloutRecord,
   SessionChangeLogEntry,
   PersonalJob,
@@ -2915,6 +2917,156 @@ export async function saveChecklistTemplateToCloud(
     );
   }
 }
+
+// ============================================================================
+// Phase 3: Job Costing, Purchase Orders & Cost Code Budgets
+// ============================================================================
+export const PURCHASE_ORDERS_PATH = 'purchase_orders';
+export const COST_CODES_PATH = 'cost_codes';
+
+export async function fetchPurchaseOrdersFromCloud(
+  companyId?: string
+): Promise<PurchaseOrderRecord[]> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const snapshot = await getDocs(
+      query(companyCollectionRef(PURCHASE_ORDERS_PATH, cid), limit(1000))
+    );
+    const items: PurchaseOrderRecord[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as PurchaseOrderRecord;
+      if (data && data.id && data.poNumber && data.title) {
+        items.push({
+          ...data,
+          orgId: data.orgId || cid,
+          lineItems: Array.isArray(data.lineItems) ? data.lineItems : [],
+        });
+      }
+    });
+    return items.sort((a, b) => (b.requestedAt || '').localeCompare(a.requestedAt || ''));
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.LIST,
+      companyPathLabel(PURCHASE_ORDERS_PATH, cid)
+    );
+  }
+}
+
+export async function savePurchaseOrderToCloud(
+  po: PurchaseOrderRecord,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId || po.orgId);
+  const safeId = sanitizeDocId(po.id);
+  const payload: PurchaseOrderRecord = {
+    ...po,
+    id: safeId,
+    orgId: cid,
+    updatedAt: new Date().toISOString(),
+  };
+  try {
+    await setDoc(
+      companyDocRef(PURCHASE_ORDERS_PATH, safeId, cid),
+      cleanForFirestore(payload)
+    );
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `${companyPathLabel(PURCHASE_ORDERS_PATH, cid)}/${safeId}`
+    );
+  }
+}
+
+export async function deletePurchaseOrderFromCloud(
+  poId: string,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
+  const safeId = sanitizeDocId(poId);
+  try {
+    await deleteDoc(companyDocRef(PURCHASE_ORDERS_PATH, safeId, cid));
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `${companyPathLabel(PURCHASE_ORDERS_PATH, cid)}/${safeId}`
+    );
+  }
+}
+
+export async function fetchCostCodesFromCloud(
+  companyId?: string
+): Promise<CostCodeBudget[]> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const snapshot = await getDocs(
+      query(companyCollectionRef(COST_CODES_PATH, cid), limit(200))
+    );
+    const items: CostCodeBudget[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as CostCodeBudget;
+      if (data && data.id && data.code && data.name) {
+        items.push({
+          ...data,
+          orgId: data.orgId || cid,
+        });
+      }
+    });
+    return items.sort((a, b) => a.code.localeCompare(b.code));
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.LIST,
+      companyPathLabel(COST_CODES_PATH, cid)
+    );
+  }
+}
+
+export async function saveCostCodeToCloud(
+  costCode: CostCodeBudget,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId || costCode.orgId);
+  const safeId = sanitizeDocId(costCode.id);
+  const payload: CostCodeBudget = {
+    ...costCode,
+    id: safeId,
+    orgId: cid,
+    updatedAt: new Date().toISOString(),
+  };
+  try {
+    await setDoc(
+      companyDocRef(COST_CODES_PATH, safeId, cid),
+      cleanForFirestore(payload)
+    );
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `${companyPathLabel(COST_CODES_PATH, cid)}/${safeId}`
+    );
+  }
+}
+
+export async function deleteCostCodeFromCloud(
+  costCodeId: string,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
+  const safeId = sanitizeDocId(costCodeId);
+  try {
+    await deleteDoc(companyDocRef(COST_CODES_PATH, safeId, cid));
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `${companyPathLabel(COST_CODES_PATH, cid)}/${safeId}`
+    );
+  }
+}
+
 
 
 

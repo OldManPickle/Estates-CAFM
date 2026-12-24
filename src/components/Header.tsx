@@ -43,6 +43,7 @@ import {
   SlidersHorizontal,
   ArrowLeftRight,
   Eye,
+  Receipt,
   X,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
@@ -93,14 +94,15 @@ interface HeaderProps {
   onCloneSelected?: () => void;
   onCompleteSelectedPpms?: () => void;
   selectedCount: number;
-  activeView: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav';
-  setActiveView: (view: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav') => void;
+  activeView: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav';
+  setActiveView: (view: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav') => void;
   navigationLayout?: NavigationLayoutConfig;
   lastSaved?: Date;
   saveStatus?: 'saved' | 'saving';
   currentMonthPpmCount?: number;
   contractorsCount?: number;
   documentVaultCount?: number;
+  purchaseOrdersCount?: number;
   calloutsCount?: number;
   statutoryAssetsCount?: number;
   overdueAndSoonCount?: number;
@@ -133,7 +135,7 @@ interface HeaderProps {
   onRetryCloudSync?: () => void;
   isDemoMode?: boolean;
   onExitDemo?: () => void;
-  highlightedTourView?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'my-jobs' | 'data-hub' | 'customize-nav' | 'changelog' | null;
+  highlightedTourView?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'data-hub' | 'customize-nav' | 'changelog' | null;
   onOpenOccupantPortal?: (mode?: 'report' | 'track') => void;
   onOpenEngineerMobile?: () => void;
   onOpenNewCallout?: () => void;
@@ -175,6 +177,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   currentMonthPpmCount = 0,
   contractorsCount = 0,
   documentVaultCount = 0,
+  purchaseOrdersCount = 0,
   calloutsCount = 0,
   statutoryAssetsCount = 0,
   overdueAndSoonCount = 0,
@@ -314,6 +317,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         return openReactiveCount;
       case 'document-vault':
         return documentVaultCount;
+      case 'job-costing':
+        return purchaseOrdersCount;
       case 'my-jobs':
         return personalJobsOpenCount;
       case 'contractors':
@@ -366,6 +371,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         return <ClipboardCheck className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-rose-400'}`} />;
       case 'document-vault':
         return <FileCheck2 className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-teal-400'}`} />;
+      case 'job-costing':
+        return <Receipt className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-emerald-400'}`} />;
       case 'my-jobs':
         return <ClipboardList className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : activeOrange}`} />;
       case 'risk-intelligence':
@@ -390,6 +397,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
       case 'reactive':
       case 'document-vault':
         return 'bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-400';
+      case 'job-costing':
+        return 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400';
       case 'audit-trail':
         return 'bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400';
       case 'risk-intelligence':

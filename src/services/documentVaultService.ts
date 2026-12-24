@@ -45,6 +45,9 @@ export const DOCUMENT_CATEGORY_LABELS: Record<DocumentCategory, string> = {
   om_manual: 'O&M Manual / Schematic',
   fault_photo: 'Fault / Job Photo',
   quote_or_invoice: 'Quote / Invoice',
+  purchase_order: 'Purchase Order (PO)',
+  contractor_quote: 'Contractor Quote / Estimate',
+  invoice: 'Contractor Invoice / Job Costing',
 };
 
 export const DOCUMENT_CATEGORY_OPTIONS: {
@@ -53,13 +56,16 @@ export const DOCUMENT_CATEGORY_OPTIONS: {
   shortLabel: string;
 }[] = [
   { value: 'statutory_certificate', label: 'Statutory Certificate', shortLabel: 'Statutory Cert' },
+  { value: 'purchase_order', label: 'Purchase Order (PO)', shortLabel: 'Purchase Order' },
+  { value: 'contractor_quote', label: 'Contractor Quote / Estimate', shortLabel: 'Quote' },
+  { value: 'invoice', label: 'Contractor Invoice / Job Costing', shortLabel: 'Invoice' },
   { value: 'service_sheet', label: 'Service Sheet / Job Report', shortLabel: 'Service Sheet' },
   { value: 'rams', label: 'RAMS (Risk Assessment & Method Statement)', shortLabel: 'RAMS' },
   { value: 'insurance', label: 'Public / Employers Liability Insurance', shortLabel: 'Insurance' },
   { value: 'accreditation', label: 'Contractor Accreditation (SafeContractor / CHAS / NICEIC)', shortLabel: 'Accreditation' },
   { value: 'om_manual', label: 'O&M Manual / Technical Schematic', shortLabel: 'O&M Manual' },
   { value: 'fault_photo', label: 'Fault / Before & After Photo', shortLabel: 'Job Photo' },
-  { value: 'quote_or_invoice', label: 'Quote / Invoice', shortLabel: 'Quote / Invoice' },
+  { value: 'quote_or_invoice', label: 'Quote / Invoice (Legacy)', shortLabel: 'Quote / Invoice' },
 ];
 
 export const UK_CERTIFICATE_TYPES: string[] = [
@@ -78,6 +84,9 @@ export const UK_CERTIFICATE_TYPES: string[] = [
   'Public & Employers Liability Insurance',
   'SafeContractor / CHAS / BAFE / NICEIC Accreditation',
   'RAMS (Risk Assessment & Method Statement)',
+  'Purchase Order (External / Finance PO)',
+  'Contractor Quote / Remedial Estimate',
+  'Contractor Invoice / Job Costing',
   'PPM Service Sheet / Engineer Job Report',
   'O&M Manual / As-Built Drawing',
   'Before / After Fault Photo',
