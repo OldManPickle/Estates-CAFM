@@ -1,14 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Building2,
   CheckCircle2,
   ChevronDown,
   Compass,
+  GraduationCap,
+  HeartHandshake,
+  Hotel,
+  Landmark,
   Lock,
   Menu,
   Moon,
   Play,
   QrCode,
+  School,
   ShieldCheck,
   Sparkles,
   Sun,
@@ -500,7 +506,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   {/* Left Proposition Column */}
                   <div className="lg:col-span-5 flex flex-col justify-center space-y-5">
                     <p className="text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
-                      UK Estates CAFM · SFG20 &amp; BSRIA Aligned · Built for Speed
+                      Built for UK Estates (5–50 Buildings) · SFG20 &amp; BSRIA Aligned · Built for Speed
                     </p>
 
                     <h1 className="text-[clamp(2.1rem,3.6vw,3.35rem)] font-bold tracking-tight leading-[1.08] text-slate-950 dark:text-white [text-wrap:balance]">
@@ -931,7 +937,139 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
               </div>
             </section>
 
-            {/* 5. TRUST & ONBOARDING CLARITY BAND */}
+            {/* 5. WHO IT'S BUILT FOR — Target UK Estate Sectors (5–50 Buildings) */}
+            <section
+              id="who-its-for"
+              className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40"
+            >
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+                <div className="max-w-3xl space-y-3">
+                  <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
+                    <Building2 className="w-4 h-4" />
+                    <span>Who Estates CAFM Is Built For · 5–50 Building UK Portfolios</span>
+                  </p>
+                  <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
+                    Fast, UK-statutory-ready operational control—without paying £20k+/yr or enduring legacy enterprise UI.
+                  </h2>
+                  <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Purpose-built for hands-on UK estates teams managing 5 to 50 buildings who have outgrown spreadsheets and shared drives, but don&apos;t want six-month implementation consultants or bloated enterprise IWMS software.
+                  </p>
+                </div>
+
+                {/* 6 Core Target UK Sectors */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {[
+                    {
+                      icon: GraduationCap,
+                      tone: 'text-[#EA580C] bg-orange-50 dark:bg-orange-950/50 border-orange-200/70 dark:border-orange-900/60',
+                      title: 'Independent Colleges & Universities',
+                      detail:
+                        'Multi-building campuses, student accommodation, plant rooms, overlapping SFG20 regimes, and board-ready statutory packs.',
+                    },
+                    {
+                      icon: School,
+                      tone: 'text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/50 border-teal-200/70 dark:border-teal-900/60',
+                      title: 'Schools & Multi-Academy Trusts (MATs)',
+                      detail:
+                        'Per-site building health rings, automated CP15, LOLER, L8 & BS 5839 expiry tracking, and zero-login QR fault reporting for staff.',
+                    },
+                    {
+                      icon: Landmark,
+                      tone: 'text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 border-amber-200/70 dark:border-amber-900/60',
+                      title: 'Heritage & Residential Estates',
+                      detail:
+                        'Sensitive historic plant registers, specialist contractor SLAs, repeat-fault radar, and Asset TCO for repair-vs-replace decisions.',
+                    },
+                    {
+                      icon: HeartHandshake,
+                      tone: 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200/70 dark:border-emerald-900/60',
+                      title: 'Charities & Non-Profits',
+                      detail:
+                        'Commercial-grade compliance, delegated PO approval limits, and nominal budget control—without draining charitable funds on £20k+/yr licences.',
+                    },
+                    {
+                      icon: Hotel,
+                      tone: 'text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 border-blue-200/70 dark:border-blue-900/60',
+                      title: 'Hotels & Hospitality Groups',
+                      detail:
+                        'Fast QR breakdown dispatch from housekeeping and front desk, 24/7 emergency contractor escalations, and kitchen/HVAC PPM compliance.',
+                    },
+                    {
+                      icon: Building2,
+                      tone: 'text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50 border-indigo-200/70 dark:border-indigo-900/60',
+                      title: 'Mid-Size UK Commercial Portfolios',
+                      detail:
+                        '5–50 building portfolios needing unified multi-site oversight, uploaded Finance POs, 3-way invoice match, and Sage/Xero CSV exports.',
+                    },
+                  ].map((sector) => {
+                    const Icon = sector.icon;
+                    return (
+                      <div
+                        key={sector.title}
+                        className="cafm-surface-card rounded-2xl p-6 space-y-3 flex flex-col justify-between"
+                      >
+                        <div className="space-y-3">
+                          <div
+                            className={`w-10 h-10 rounded-xl border flex items-center justify-center ${sector.tone}`}
+                          >
+                            <Icon className="w-5 h-5" />
+                          </div>
+                          <h3 className="text-base font-bold text-slate-950 dark:text-white tracking-tight">
+                            {sector.title}
+                          </h3>
+                          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {sector.detail}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Why Estates Teams Switch — Clear 3-Way Positioning Strip */}
+                <div className="rounded-2xl bg-slate-900 text-white p-6 sm:p-8 border border-slate-800">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 divide-y md:divide-y-0 md:divide-x divide-slate-800">
+                    <div className="space-y-1.5 md:pr-6">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-orange-400">
+                        Outgrown Spreadsheets?
+                      </p>
+                      <h3 className="text-sm font-bold text-white">
+                        One source of truth with live expiry &amp; SLA alerts
+                      </h3>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        Replace scattered folders and static Excel trackers with linked SFG20 checklists, a searchable Certificate Vault, and instant audit packs.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5 pt-5 md:pt-0 md:px-6">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-teal-400">
+                        Tired of Legacy £20k+/yr CAFM?
+                      </p>
+                      <h3 className="text-sm font-bold text-white">
+                        Sub-second speed &amp; go-live in days
+                      </h3>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        Skip slow page reloads, rigid forms, and 6-month consultancy rollouts. Import your register, print QR stickers, and launch across every building this week.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5 pt-5 md:pt-0 md:pl-6">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                        Need Native UK Compliance?
+                      </p>
+                      <h3 className="text-sm font-bold text-white">
+                        Built for UK estates—not US factories
+                      </h3>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        Pre-configured with SFG20 tiers, BSRIA risk scoring, HSE L8 Legionella, CP15, LOLER, BS 5839, UK VAT rates, and nominal cost codes out of the box.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* 6. TRUST & ONBOARDING CLARITY BAND */}
             <section className="py-14 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
                 <div className="cafm-surface-card rounded-xl p-5 space-y-1.5">
@@ -976,7 +1114,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
               </div>
             </section>
 
-            {/* 6. CONVERSION — Direct Live Demo & Workspace Onboarding Band */}
+            {/* 7. CONVERSION — Direct Live Demo & Workspace Onboarding Band */}
             <section className="py-20 sm:py-24 bg-[#0F172A] text-white">
               <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
                 <p className="text-xs sm:text-sm font-semibold tracking-wide text-orange-400">
@@ -986,7 +1124,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   Walk through the live JAM College estate right now.
                 </h2>
                 <p className="text-base text-slate-300 max-w-2xl mx-auto leading-relaxed">
-                  Test every module—from Building Health Cards and Multi-Frequency SFG20 Checklists to the Certificate Vault, Reactive Dispatch, and Maintenance Audit Trail—before onboarding your own sites.
+                  Test every module—from Building Health Cards, Multi-Frequency SFG20 Checklists, and the Certificate Vault to Job Costing &amp; POs, Reactive Dispatch, and the Maintenance Audit Trail—before onboarding your own sites.
                 </p>
 
                 <div className="flex flex-wrap items-center justify-center gap-4 pt-3">
