@@ -23,7 +23,10 @@ import {
   X,
 } from 'lucide-react';
 import { BRAND_ICON_SRC, BRAND_NAME } from '../../utils/branding';
-import { getStripePaymentLinkBaseUrl } from '../../utils/stripePaymentLinks';
+import {
+  DEFAULT_STRIPE_PRICE_LABEL,
+  getStripePaymentLinkBaseUrl,
+} from '../../utils/stripePaymentLinks';
 import {
   buildGoodenoughDemoBundle,
   computeDemoPreviewCounts,
@@ -563,7 +566,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                         className="inline-flex items-center gap-1 font-semibold text-blue-700 dark:text-blue-400 hover:underline"
                       >
                         <CreditCard className="w-3.5 h-3.5 shrink-0" />
-                        <span>Subscribe Online</span>
+                        <span>Subscribe Online ({DEFAULT_STRIPE_PRICE_LABEL})</span>
                       </a>
                       <span aria-hidden="true">·</span>
                       <button
@@ -1234,7 +1237,17 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   Test every module—from Building Health Cards, Multi-Frequency SFG20 Checklists, and the Certificate Vault to Job Costing &amp; POs, Reactive Dispatch, and the Maintenance Audit Trail—before onboarding your own sites.
                 </p>
 
-                <div className="flex flex-wrap items-center justify-center gap-4 pt-3">
+                <div className="inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2 rounded-full bg-slate-800/80 border border-slate-700 text-xs sm:text-sm text-slate-200">
+                  <span className="font-bold text-white font-mono tabular-nums">
+                    {DEFAULT_STRIPE_PRICE_LABEL}
+                  </span>
+                  <span className="text-slate-500" aria-hidden="true">·</span>
+                  <span className="text-slate-300">
+                    All 10 CAFM modules included · Adjust seats anytime via Stripe
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
                   <button
                     id="landing-cta-launch-tour-btn"
                     type="button"

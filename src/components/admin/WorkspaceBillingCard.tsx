@@ -10,8 +10,10 @@ import {
 } from 'lucide-react';
 import { CompanyRecord } from '../../types';
 import {
+  DEFAULT_STRIPE_PRICE_LABEL,
   buildStripeCustomerPortalUrl,
   buildStripePaymentLinkUrl,
+  formatEstimatedMonthlyTotalGbp,
   sanitizeStripeClientReferenceId,
 } from '../../utils/stripePaymentLinks';
 
@@ -53,6 +55,7 @@ export const WorkspaceBillingCard: React.FC<WorkspaceBillingCardProps> = ({
   );
 
   const recommendedSeats = Math.max(1, activeSeatCount);
+  const estimatedMonthlyTotal = formatEstimatedMonthlyTotalGbp(recommendedSeats);
 
   const handleCopyLink = async () => {
     try {
@@ -78,6 +81,9 @@ export const WorkspaceBillingCard: React.FC<WorkspaceBillingCardProps> = ({
             <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
               Billing &amp; Seat Subscription
             </h3>
+            <span className="inline-flex items-center text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-200 border border-blue-200/80 dark:border-blue-800/80 font-mono tabular-nums">
+              {DEFAULT_STRIPE_PRICE_LABEL}
+            </span>
             <span
               className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
                 workspaceStatus === 'active'
@@ -94,7 +100,7 @@ export const WorkspaceBillingCard: React.FC<WorkspaceBillingCardProps> = ({
             </span>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Manage per-seat subscription billing for <strong className="text-slate-700 dark:text-slate-200">{companyName}</strong> via Stripe Hosted Checkout.
+            Manage per-seat subscription billing for <strong className="text-slate-700 dark:text-slate-200">{companyName}</strong> at <strong className="text-slate-700 dark:text-slate-200">{DEFAULT_STRIPE_PRICE_LABEL}</strong> via Stripe Hosted Checkout.
           </p>
         </div>
 
@@ -157,12 +163,17 @@ export const WorkspaceBillingCard: React.FC<WorkspaceBillingCardProps> = ({
             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Current Active Team Seats
             </div>
-            <div className="text-sm font-bold text-slate-900 dark:text-white font-mono tabular-nums mt-0.5">
-              {activeSeatCount} {activeSeatCount === 1 ? 'active user' : 'active users'}
+            <div className="flex flex-wrap items-baseline gap-2 mt-0.5">
+              <span className="text-sm font-bold text-slate-900 dark:text-white font-mono tabular-nums">
+                {activeSeatCount} {activeSeatCount === 1 ? 'active user' : 'active users'}
+              </span>
+              <span className="text-xs font-semibold text-blue-700 dark:text-blue-300 font-mono tabular-nums">
+                ({estimatedMonthlyTotal} / month for {recommendedSeats} {recommendedSeats === 1 ? 'seat' : 'seats'})
+              </span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
               Select at least <strong className="text-slate-700 dark:text-slate-200">{recommendedSeats}</strong>{' '}
-              {recommendedSeats === 1 ? 'seat' : 'seats'} on Stripe Checkout to cover your current roster.
+              {recommendedSeats === 1 ? 'seat' : 'seats'} on Stripe Checkout ({DEFAULT_STRIPE_PRICE_LABEL}).
             </p>
           </div>
         </div>

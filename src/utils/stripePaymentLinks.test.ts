@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_STRIPE_CUSTOMER_PORTAL_URL,
   DEFAULT_STRIPE_PAYMENT_LINK_URL,
+  DEFAULT_STRIPE_PRICE_LABEL,
+  DEFAULT_STRIPE_PRICE_PER_SEAT_GBP,
   buildStripeCustomerPortalUrl,
   buildStripePaymentLinkUrl,
+  formatEstimatedMonthlyTotalGbp,
   getStripeCustomerPortalUrl,
   getStripePaymentLinkBaseUrl,
   isPrefillableCustomerEmail,
@@ -91,4 +94,13 @@ test('buildStripeCustomerPortalUrl appends prefilled_email for real emails and s
 
   const shadowUrl = buildStripeCustomerPortalUrl({ email: 'admin@ppm-tracker.local' });
   assert.equal(shadowUrl, DEFAULT_STRIPE_CUSTOMER_PORTAL_URL);
+});
+
+test('formatEstimatedMonthlyTotalGbp computes GBP totals cleanly using £166 / per user / per month', () => {
+  assert.equal(DEFAULT_STRIPE_PRICE_PER_SEAT_GBP, 166);
+  assert.equal(DEFAULT_STRIPE_PRICE_LABEL, '£166 / per user / per month');
+  assert.equal(formatEstimatedMonthlyTotalGbp(0), '£166');
+  assert.equal(formatEstimatedMonthlyTotalGbp(1), '£166');
+  assert.equal(formatEstimatedMonthlyTotalGbp(5), '£830');
+  assert.equal(formatEstimatedMonthlyTotalGbp(10), '£1,660');
 });

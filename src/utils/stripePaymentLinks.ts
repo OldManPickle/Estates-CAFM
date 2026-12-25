@@ -15,6 +15,21 @@ export const DEFAULT_STRIPE_PAYMENT_LINK_URL =
 export const DEFAULT_STRIPE_CUSTOMER_PORTAL_URL =
   'https://billing.stripe.com/p/login/7sY00la3GgZo2Dd6Soasg00';
 
+export const DEFAULT_STRIPE_PRICE_PER_SEAT_GBP = 166;
+export const DEFAULT_STRIPE_PRICE_LABEL = '£166 / per user / per month';
+
+/**
+ * Formats the estimated monthly subscription total in GBP for a given seat count.
+ */
+export function formatEstimatedMonthlyTotalGbp(
+  seatCount: number,
+  pricePerSeatGbp = DEFAULT_STRIPE_PRICE_PER_SEAT_GBP
+): string {
+  const safeSeats = Math.max(1, Math.floor(Number.isFinite(seatCount) ? seatCount : 1));
+  const total = safeSeats * pricePerSeatGbp;
+  return `£${total.toLocaleString('en-GB')}`;
+}
+
 const INTERNAL_PIN_EMAIL_DOMAIN = '@ppm-tracker.local';
 
 function readEnvVar(key: string): string | undefined {
