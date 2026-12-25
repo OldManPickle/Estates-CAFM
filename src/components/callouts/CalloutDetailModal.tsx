@@ -15,6 +15,7 @@ import {
   Edit3,
   ExternalLink,
   History,
+  Link2,
   Maximize2,
   Minimize2,
 } from 'lucide-react';
@@ -45,6 +46,7 @@ interface CalloutDetailModalProps {
   onEditPurchaseOrder?: (po: PurchaseOrderRecord) => void;
   onDownloadPurchaseOrderPdf?: (po: PurchaseOrderRecord) => void;
   onApprovePurchaseOrder?: (po: PurchaseOrderRecord) => void;
+  onShareContractorLink?: (callout: CalloutRecord) => void;
 }
 
 export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
@@ -63,6 +65,7 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
   onEditPurchaseOrder,
   onDownloadPurchaseOrderPdf,
   onApprovePurchaseOrder,
+  onShareContractorLink,
 }) => {
   const [isMaximized, setIsMaximized] = useState(false);
 
@@ -590,6 +593,17 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
               <Printer className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
               <span>Print Slip</span>
             </button>
+            {onShareContractorLink && !inHouse && (
+              <button
+                type="button"
+                onClick={() => onShareContractorLink(callout)}
+                className="px-2.5 py-1.5 text-xs font-bold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 hover:bg-teal-100 dark:hover:bg-teal-900/60 border border-teal-200 dark:border-teal-800 rounded-lg transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                title="Generate a zero-login magic link for this contractor to confirm ETA and upload certs or invoices"
+              >
+                <Link2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                <span>Contractor Magic Link</span>
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-2 ml-auto">
