@@ -581,18 +581,47 @@ export async function ensureDefaultCompanyBootstrapped(createdBy: string): Promi
   return defaultRecord;
 }
 
+function normalizeFirestoreTimestampToIso(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value === 'string') return value;
+  if (typeof value === 'object' && value !== null) {
+    const maybeTs = value as { toDate?: () => Date; seconds?: number; _seconds?: number };
+    if (typeof maybeTs.toDate === 'function') {
+      const d = maybeTs.toDate();
+      return Number.isNaN(d.getTime()) ? null : d.toISOString();
+    }
+    const secs = typeof maybeTs.seconds === 'number' ? maybeTs.seconds : maybeTs._seconds;
+    if (typeof secs === 'number' && Number.isFinite(secs)) {
+      return new Date(secs * 1000).toISOString();
+    }
+  }
+  return null;
+}
+
+function normalizeCompanyRecord(data: Record<string, unknown>, fallbackId: string): CompanyRecord {
+  const raw = data as unknown as CompanyRecord;
+  return {
+    ...raw,
+    id: raw.id || fallbackId,
+    name: normalizeLegacyCompanyName(raw.name, raw.id || fallbackId),
+    notes: raw.notes ? normalizeLegacyBrandText(raw.notes) : raw.notes,
+    industry: raw.industry ? normalizeLegacyBrandText(raw.industry) : raw.industry,
+    stripeCustomerId: raw.stripeCustomerId ?? null,
+    stripeSubscriptionId: raw.stripeSubscriptionId ?? null,
+    subscriptionStatus: raw.subscriptionStatus || 'none',
+    seatCount: typeof raw.seatCount === 'number' && Number.isFinite(raw.seatCount) ? raw.seatCount : 0,
+    currentPeriodEnd: normalizeFirestoreTimestampToIso(data.currentPeriodEnd) ?? null,
+    cancelAtPeriodEnd: Boolean(raw.cancelAtPeriodEnd),
+  };
+}
+
 export async function fetchCompanyById(companyId: string): Promise<CompanyRecord | null> {
   const cid = resolveCompanyId(companyId);
   try {
     const snap = await getDoc(doc(db, COMPANIES_PATH, cid));
     if (snap.exists()) {
-      const data = snap.data() as CompanyRecord;
-      return {
-        ...data,
-        name: normalizeLegacyCompanyName(data.name, data.id || cid),
-        notes: data.notes ? normalizeLegacyBrandText(data.notes) : data.notes,
-        industry: data.industry ? normalizeLegacyBrandText(data.industry) : data.industry,
-      };
+      return normalizeCompanyRecord(snap.data() as Record<string, unknown>, cid);
     }
     return null;
   } catch (err) {
@@ -603,6 +632,33 @@ export async function fetchCompanyById(companyId: string): Promise<CompanyRecord
     }
   }
   return null;
+}
+
+export function subscribeToCompanyById(
+  companyId: string,
+  onData: (company: CompanyRecord | null) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const cid = resolveCompanyId(companyId);
+  return onSnapshot(
+    doc(db, COMPANIES_PATH, cid),
+    (snap) => {
+      if (snap.exists()) {
+        onData(normalizeCompanyRecord(snap.data() as Record<string, unknown>, cid));
+      } else {
+        onData(null);
+      }
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, `${COMPANIES_PATH}/${cid}`);
+      } catch (handled) {
+        if (onError) {
+          onError(handled instanceof Error ? handled : new Error(String(handled)));
+        }
+      }
+    }
+  );
 }
 
 function sortCompaniesList(items: CompanyRecord[]): CompanyRecord[] {
@@ -737,14 +793,9 @@ export async function fetchCompaniesOnce(): Promise<CompanyRecord[]> {
     const snapshot = await getDocs(query(collection(db, COMPANIES_PATH), limit(100)));
     const items: CompanyRecord[] = [];
     snapshot.forEach((docSnap) => {
-      const data = docSnap.data() as CompanyRecord;
+      const data = docSnap.data() as Record<string, unknown>;
       if (data && data.id && data.name) {
-        items.push({
-          ...data,
-          name: normalizeLegacyCompanyName(data.name, data.id),
-          notes: data.notes ? normalizeLegacyBrandText(data.notes) : data.notes,
-          industry: data.industry ? normalizeLegacyBrandText(data.industry) : data.industry,
-        });
+        items.push(normalizeCompanyRecord(data, docSnap.id));
       }
     });
     return sortCompaniesList(items);
@@ -763,14 +814,9 @@ export function subscribeToCompanies(
     (snapshot) => {
       const items: CompanyRecord[] = [];
       snapshot.forEach((docSnap) => {
-        const data = docSnap.data() as CompanyRecord;
+        const data = docSnap.data() as Record<string, unknown>;
         if (data && data.id && data.name) {
-          items.push({
-            ...data,
-            name: normalizeLegacyCompanyName(data.name, data.id),
-            notes: data.notes ? normalizeLegacyBrandText(data.notes) : data.notes,
-            industry: data.industry ? normalizeLegacyBrandText(data.industry) : data.industry,
-          });
+          items.push(normalizeCompanyRecord(data, docSnap.id));
         }
       });
       onData(sortCompaniesList(items));
@@ -871,18 +917,38 @@ export async function updateCompanyInCloud(
   }
 
   const nowIso = new Date().toISOString();
+  const nextIndustry =
+    updates.industry !== undefined ? updates.industry.trim().slice(0, 128) || undefined : existing.industry;
+  const nextNotes =
+    updates.notes !== undefined ? updates.notes.trim().slice(0, 500) || undefined : existing.notes;
+
   const updated: CompanyRecord = {
     ...existing,
     name: nextName,
     code: nextCode,
     status: nextStatus,
-    industry: updates.industry !== undefined ? updates.industry.trim().slice(0, 128) || undefined : existing.industry,
-    notes: updates.notes !== undefined ? updates.notes.trim().slice(0, 500) || undefined : existing.notes,
+    industry: nextIndustry,
+    notes: nextNotes,
     updatedAt: nowIso,
   };
 
+  // Strictly omit server-managed Stripe billing fields so Firestore rules enforce server-only billing writes
+  const profilePatch: Record<string, unknown> = {
+    id: existing.id,
+    name: nextName,
+    code: nextCode,
+    status: nextStatus,
+    industry: nextIndustry !== undefined ? nextIndustry : deleteField(),
+    notes: nextNotes !== undefined ? nextNotes : deleteField(),
+    createdAt: existing.createdAt,
+    updatedAt: nowIso,
+  };
+  if (existing.createdBy !== undefined) {
+    profilePatch.createdBy = existing.createdBy;
+  }
+
   const batch = writeBatch(db);
-  batch.set(doc(db, COMPANIES_PATH, existing.id), cleanForFirestore(updated));
+  batch.set(doc(db, COMPANIES_PATH, existing.id), profilePatch, { merge: true });
   if (prevCode && prevCode !== nextCode) {
     batch.delete(doc(db, COMPANY_CODES_PATH, prevCode));
   }

@@ -32,6 +32,8 @@ import {
 } from '../../utils/userAuth';
 import { DEFAULT_COMPANY_ID } from '../../utils/companyContext';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { BillingSubscriptionCard } from './BillingSubscriptionCard';
+import { countActiveTeamSeats, evaluateSeatAllocation } from '../../services/billingService';
 
 export interface AddTeamMemberInput {
   name: string;
@@ -45,11 +47,13 @@ interface UserManagementViewProps {
   currentUser: User | null;
   isAdmin: boolean;
   isSuperAdmin?: boolean;
+  isDemoMode?: boolean;
   canImpersonateUsers?: boolean;
   impersonatedMemberId?: string | null;
   onImpersonateUser?: (member: ManagedTeamMember) => void;
   onExitImpersonation?: () => void;
   activeCompany?: CompanyRecord | null;
+  onRefreshCompany?: () => void;
   teamMembers: ManagedTeamMember[];
   onAddUser: (
     input: AddTeamMemberInput
@@ -75,11 +79,13 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
   currentUser,
   isAdmin,
   isSuperAdmin = false,
+  isDemoMode = false,
   canImpersonateUsers = false,
   impersonatedMemberId = null,
   onImpersonateUser,
   onExitImpersonation,
   activeCompany,
+  onRefreshCompany,
   teamMembers,
   onAddUser,
   onRemoveUser,
@@ -90,6 +96,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | CompanyMemberRole>('all');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [highlightBillingUpgrade, setHighlightBillingUpgrade] = useState(false);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
@@ -98,6 +105,18 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
   const [copiedCode, setCopiedCode] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(
     null
+  );
+
+  const activeSeatsCount = useMemo(() => countActiveTeamSeats(teamMembers), [teamMembers]);
+  const seatAllocation = useMemo(
+    () =>
+      evaluateSeatAllocation({
+        company: activeCompany,
+        activeSeats: activeSeatsCount,
+        isSuperAdmin,
+        isDemoMode,
+      }),
+    [activeCompany, activeSeatsCount, isSuperAdmin, isDemoMode]
   );
 
   // Add User Modal Form State
@@ -175,7 +194,27 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
     setIsSubmitting(false);
   };
 
+  const promptSeatUpgrade = () => {
+    setHighlightBillingUpgrade(true);
+    setFeedback({
+      type: 'error',
+      message:
+        seatAllocation.gateReason ||
+        'Seat limit reached. Increase your billed seats in Billing & Subscription before adding another user.',
+    });
+    if (typeof document !== 'undefined') {
+      document
+        .getElementById('billing-subscription-card')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    window.setTimeout(() => setHighlightBillingUpgrade(false), 4500);
+  };
+
   const handleOpenAddModal = () => {
+    if (!seatAllocation.canAddUser) {
+      promptSeatUpgrade();
+      return;
+    }
     resetAddForm();
     setIsAddModalOpen(true);
   };
@@ -189,6 +228,14 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
   const handleSubmitAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+
+    if (!seatAllocation.canAddUser) {
+      setFormError(
+        seatAllocation.gateReason ||
+          'Seat limit reached. Increase your billed seats before adding another user.'
+      );
+      return;
+    }
 
     const trimmedName = fullName.trim();
     const cleanedUsername = username.trim().toLowerCase();
@@ -355,6 +402,17 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
 
   return (
     <section id="admin-user-management-view" className="space-y-4">
+      {/* Billing & Per-Seat Subscription Management (server-authoritative via Stripe) */}
+      <BillingSubscriptionCard
+        currentUser={currentUser}
+        company={activeCompany}
+        activeSeats={activeSeatsCount}
+        isSuperAdmin={isSuperAdmin}
+        isDemoMode={isDemoMode}
+        highlightedForUpgrade={highlightBillingUpgrade}
+        onSubscriptionUpdated={onRefreshCompany}
+      />
+
       {/* Header & Toolbar Surface */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
@@ -368,7 +426,8 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                 <span>{isSuperAdmin ? 'Super Admin' : 'Company Admin'}</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono tabular-nums">
-                  {teamMembers.length} active {teamMembers.length === 1 ? 'user' : 'users'}
+                  {activeSeatsCount} active {activeSeatsCount === 1 ? 'seat' : 'seats'}
+                  {seatAllocation.billedSeats > 0 ? ` / ${seatAllocation.billedSeats} billed` : ''}
                 </span>
               </span>
             </div>
@@ -393,10 +452,22 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
               id="admin-add-user-btn"
               type="button"
               onClick={handleOpenAddModal}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition shadow-2xs cursor-pointer whitespace-nowrap shrink-0"
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition shadow-2xs cursor-pointer whitespace-nowrap shrink-0 ${
+                seatAllocation.canAddUser
+                  ? 'text-white bg-blue-700 hover:bg-blue-800'
+                  : 'text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 dark:text-amber-100 dark:bg-amber-950/60 dark:border-amber-700'
+              }`}
             >
-              <UserPlus className="w-4 h-4" />
-              <span>Add User to Company</span>
+              {seatAllocation.canAddUser ? (
+                <UserPlus className="w-4 h-4" />
+              ) : (
+                <Lock className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {seatAllocation.canAddUser
+                  ? 'Add User to Company'
+                  : 'Seat Limit Reached — Upgrade Seats'}
+              </span>
             </button>
           </div>
         </div>

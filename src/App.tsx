@@ -239,6 +239,7 @@ import {
   ensureDefaultCompanyBootstrapped,
   migrateLegacyCompanyNamesInCloud,
   fetchCompanyById,
+  subscribeToCompanyById,
   fetchCompaniesOnce,
   subscribeToCompanies,
   createCompanyInCloud,
@@ -1654,14 +1655,15 @@ export default function App() {
     };
   }, [user?.uid, isRealSuperAdmin, activeCompanyId, hydrateCompanyLocalState, cloudSyncStatus === 'quota_exceeded']);
 
-  // Fetch active company metadata for non-Super-Admin users (and verify company is not suspended)
+  // Live subscription to active company metadata & server-written Stripe billing status
   useEffect(() => {
     if (!user || isRealSuperAdmin || !activeCompanyId || cloudSyncStatus === 'quota_exceeded') return;
-    let cancelled = false;
+    let isUnsubscribed = false;
 
-    fetchCompanyById(activeCompanyId)
-      .then((record) => {
-        if (cancelled) return;
+    const unsubCompany = subscribeToCompanyById(
+      activeCompanyId,
+      (record) => {
+        if (isUnsubscribed) return;
         if (record) {
           setActiveCompanyRecord(record);
           if (record.status === 'suspended') {
@@ -1679,15 +1681,27 @@ export default function App() {
               });
           }
         }
-      })
-      .catch((err) => {
-        console.warn('Could not load company metadata:', err);
-      });
+      },
+      (err) => {
+        if (isUnsubscribed) return;
+        console.warn('Could not subscribe to active company metadata:', err);
+      }
+    );
 
     return () => {
-      cancelled = true;
+      isUnsubscribed = true;
+      unsubCompany();
     };
   }, [user?.uid, isRealSuperAdmin, activeCompanyId, cloudSyncStatus === 'quota_exceeded']);
+
+  // Automatically navigate to Users & Billing view when returning from Stripe Checkout / Billing Portal
+  useEffect(() => {
+    if (!user || isDemoMode || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('billing')) {
+      setActiveView('users');
+    }
+  }, [user?.uid, isDemoMode]);
 
   // On-demand Team Members roster subscription (latched per company session to avoid tab-switch re-reads)
   const shouldSyncTeamMembers = Boolean(
@@ -8201,11 +8215,26 @@ export default function App() {
               currentUser={user}
               isAdmin={isAdmin || isDemoMode}
               isSuperAdmin={Boolean(!isDemoMode && user && isSuperAdmin)}
+              isDemoMode={isDemoMode}
               canImpersonateUsers={isRealSuperAdmin}
               impersonatedMemberId={activeImpersonatedMember?.id ?? null}
               onImpersonateUser={isRealSuperAdmin ? handleStartImpersonation : undefined}
               onExitImpersonation={isRealSuperAdmin ? handleExitImpersonation : undefined}
               activeCompany={activeCompany}
+              onRefreshCompany={() => {
+                if (isDemoMode || !activeCompanyId || cloudSyncStatus === 'quota_exceeded') return;
+                fetchCompanyById(activeCompanyId)
+                  .then((fresh) => {
+                    if (!fresh) return;
+                    setActiveCompanyRecord(fresh);
+                    setCompanies((prev) =>
+                      prev.some((c) => c.id === fresh.id)
+                        ? prev.map((c) => (c.id === fresh.id ? fresh : c))
+                        : prev
+                    );
+                  })
+                  .catch(() => {});
+              }}
               teamMembers={teamMembers}
               onAddUser={handleAddTeamMember}
               onRemoveUser={handleRemoveTeamMember}

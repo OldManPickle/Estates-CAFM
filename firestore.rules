@@ -155,11 +155,35 @@ service cloud.firestore {
     // =========================================================================
     // Schema Validators
     // =========================================================================
+    function hasAnyBillingField(data) {
+      return data.keys().hasAny([
+        'stripeCustomerId',
+        'stripeSubscriptionId',
+        'subscriptionStatus',
+        'seatCount',
+        'currentPeriodEnd',
+        'cancelAtPeriodEnd'
+      ]);
+    }
+
+    function billingFieldsUnchanged() {
+      return !incoming().diff(existing()).affectedKeys().hasAny([
+        'stripeCustomerId',
+        'stripeSubscriptionId',
+        'subscriptionStatus',
+        'seatCount',
+        'currentPeriodEnd',
+        'cancelAtPeriodEnd'
+      ]);
+    }
+
     function isValidCompany(data) {
       return data.keys().hasAll(['id', 'name', 'code', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'id', 'name', 'code', 'status', 'industry', 'notes',
-          'createdAt', 'createdBy', 'updatedAt'
+          'createdAt', 'createdBy', 'updatedAt',
+          'stripeCustomerId', 'stripeSubscriptionId', 'subscriptionStatus',
+          'seatCount', 'currentPeriodEnd', 'cancelAtPeriodEnd'
         ])
         && isValidCompanyId(data.id)
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 128
@@ -169,7 +193,13 @@ service cloud.firestore {
         && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
         && (!('industry' in data) || (data.industry is string && data.industry.size() <= 128))
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
-        && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128));
+        && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128))
+        && (!('stripeCustomerId' in data) || data.stripeCustomerId == null || (data.stripeCustomerId is string && data.stripeCustomerId.size() <= 128))
+        && (!('stripeSubscriptionId' in data) || data.stripeSubscriptionId == null || (data.stripeSubscriptionId is string && data.stripeSubscriptionId.size() <= 128))
+        && (!('subscriptionStatus' in data) || data.subscriptionStatus in ['active', 'trialing', 'past_due', 'canceled', 'unpaid', 'incomplete', 'none'])
+        && (!('seatCount' in data) || (data.seatCount is number && data.seatCount >= 0 && data.seatCount <= 10000))
+        && (!('currentPeriodEnd' in data) || data.currentPeriodEnd == null || data.currentPeriodEnd is timestamp || data.currentPeriodEnd is string)
+        && (!('cancelAtPeriodEnd' in data) || data.cancelAtPeriodEnd is bool);
     }
 
     function isValidCompanyCodeDoc(data) {
@@ -896,10 +926,12 @@ service cloud.firestore {
       allow create: if isSuperAdmin()
         && isValidCompanyId(companyId)
         && isValidCompany(incoming())
+        && !hasAnyBillingField(incoming())
         && incoming().id == companyId;
       allow update: if isSuperAdmin()
         && isValidCompanyId(companyId)
         && isValidCompany(incoming())
+        && billingFieldsUnchanged()
         && incoming().id == existing().id
         && incoming().createdAt == existing().createdAt;
       allow delete: if isSuperAdmin()

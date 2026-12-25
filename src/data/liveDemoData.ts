@@ -50,6 +50,12 @@ export const DEMO_COMPANY_RECORD: CompanyRecord = {
   createdAt: '2025-01-01T09:00:00.000Z',
   updatedAt: '2026-01-15T09:00:00.000Z',
   createdBy: 'Estates CAFM Live Showcase',
+  stripeCustomerId: 'cus_demo_jam_college',
+  stripeSubscriptionId: 'sub_demo_jam_college',
+  subscriptionStatus: 'active',
+  seatCount: 8,
+  currentPeriodEnd: '2027-01-25T00:00:00.000Z',
+  cancelAtPeriodEnd: false,
 };
 
 export type DemoTourTargetView =
