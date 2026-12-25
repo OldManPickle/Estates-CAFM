@@ -19,6 +19,7 @@ import {
   Lock,
   RefreshCw,
   Layers,
+  CreditCard,
 } from 'lucide-react';
 import { CompanyRecord, CompanyStatus } from '../../types';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
@@ -37,6 +38,7 @@ import { formatTeamUsernameFromName } from '../../utils/userAuth';
 import { BRAND_ICON_SRC, BRAND_NAME } from '../../utils/branding';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { RlsIsolationAuditPanel } from './RlsIsolationAuditPanel';
+import { buildStripePaymentLinkUrl } from '../../utils/stripePaymentLinks';
 
 export interface CreateCompanyInput {
   name: string;
@@ -106,6 +108,7 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
+  const [copiedBillingCompanyId, setCopiedBillingCompanyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [isSeedingDemo, setIsSeedingDemo] = useState(false);
   const [isProvisioningPins, setIsProvisioningPins] = useState(false);
@@ -179,6 +182,27 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
       setTimeout(() => setCopiedCodeId((prev) => (prev === company.id ? null : prev)), 2000);
     } catch {
       setFeedback({ type: 'error', message: `Copy failed — Company Code is ${company.code}` });
+    }
+  };
+
+  const handleCopyBillingLink = async (company: CompanyRecord) => {
+    const link = buildStripePaymentLinkUrl({
+      companyId: company.id,
+      companyCode: company.code,
+    });
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopiedBillingCompanyId(company.id);
+      setFeedback({
+        type: 'success',
+        message: `Copied Stripe Payment Link for "${company.name}" (tagged with reference ${company.id}__${company.code}).`,
+      });
+      setTimeout(
+        () => setCopiedBillingCompanyId((prev) => (prev === company.id ? null : prev)),
+        2500
+      );
+    } catch {
+      setFeedback({ type: 'error', message: `Copy failed — Stripe Payment Link: ${link}` });
     }
   };
 
@@ -903,6 +927,19 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
                             >
                               <span>{isCurrent ? 'Open Asset Register' : 'Open Workspace'}</span>
                               <ArrowUpRight className="w-3.5 h-3.5" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleCopyBillingLink(company)}
+                              className="p-1.5 text-slate-500 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition cursor-pointer"
+                              title={`Copy Stripe Payment Link for ${company.name}`}
+                            >
+                              {copiedBillingCompanyId === company.id ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              ) : (
+                                <CreditCard className="w-3.5 h-3.5" />
+                              )}
                             </button>
 
                             <button
