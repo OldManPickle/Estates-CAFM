@@ -5,6 +5,8 @@ import {
   CheckCircle2,
   ChevronDown,
   Compass,
+  CreditCard,
+  ExternalLink,
   GraduationCap,
   HeartHandshake,
   Hotel,
@@ -21,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { BRAND_ICON_SRC, BRAND_NAME } from '../../utils/branding';
+import { getStripePaymentLinkBaseUrl } from '../../utils/stripePaymentLinks';
 import {
   buildGoodenoughDemoBundle,
   computeDemoPreviewCounts,
@@ -551,6 +554,17 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                       <span>Zero-login interactive sandbox</span>
                       <span aria-hidden="true">·</span>
                       <span>6-digit PIN mobile access</span>
+                      <span aria-hidden="true">·</span>
+                      <a
+                        id="landing-hero-subscribe-link"
+                        href={getStripePaymentLinkBaseUrl()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-blue-700 dark:text-blue-400 hover:underline"
+                      >
+                        <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                        <span>Subscribe Online</span>
+                      </a>
                       <span aria-hidden="true">·</span>
                       <button
                         type="button"
@@ -1239,6 +1253,18 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                     <span>Request Company Workspace</span>
                     <ArrowRight className="w-4 h-4 shrink-0" />
                   </button>
+
+                  <a
+                    id="landing-cta-subscribe-btn"
+                    href={getStripePaymentLinkBaseUrl()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-white bg-blue-700 hover:bg-blue-600 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <CreditCard className="w-4 h-4 shrink-0" />
+                    <span>Subscribe Online</span>
+                    <ExternalLink className="w-3.5 h-3.5 opacity-80 shrink-0" />
+                  </a>
 
                   <button
                     type="button"

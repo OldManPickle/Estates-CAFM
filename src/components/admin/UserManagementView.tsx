@@ -32,6 +32,7 @@ import {
 } from '../../utils/userAuth';
 import { DEFAULT_COMPANY_ID } from '../../utils/companyContext';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { WorkspaceBillingCard } from './WorkspaceBillingCard';
 
 export interface AddTeamMemberInput {
   name: string;
@@ -481,6 +482,13 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Billing & Seat Subscription Card (Stripe Payment Link) */}
+      <WorkspaceBillingCard
+        activeCompany={activeCompany}
+        activeSeatCount={teamMembers.length}
+        adminEmail={currentUser?.email}
+      />
 
       {/* Action Feedback Banner */}
       {feedback && (
