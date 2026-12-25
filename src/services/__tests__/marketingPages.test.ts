@@ -28,6 +28,10 @@ test('parseMarketingRoute parses hash routes, legacy anchors, and clean pathname
     kind: 'module-detail',
     slug: 'job-costing',
   });
+  assert.deepEqual(parseMarketingRoute('#/modules/contractor-portal', '/'), {
+    kind: 'module-detail',
+    slug: 'contractor-portal',
+  });
   assert.deepEqual(parseMarketingRoute('#/field-proof', '/'), { kind: 'field-proof' });
   assert.deepEqual(parseMarketingRoute('#/compliance', '/'), { kind: 'compliance' });
   // Unknown module slug falls back safely to the Modules Hub
@@ -48,14 +52,22 @@ test('routeToHash and getActiveTopSection round-trip cleanly across all routes',
     routeToHash({ kind: 'module-detail', slug: 'job-costing' }),
     '#/modules/job-costing'
   );
+  assert.equal(
+    routeToHash({ kind: 'module-detail', slug: 'contractor-portal' }),
+    '#/modules/contractor-portal'
+  );
   assert.equal(getActiveTopSection({ kind: 'module-detail', slug: 'ppm-schedule' }), 'modules');
   assert.equal(getActiveTopSection({ kind: 'module-detail', slug: 'job-costing' }), 'modules');
+  assert.equal(
+    getActiveTopSection({ kind: 'module-detail', slug: 'contractor-portal' }),
+    'modules'
+  );
   assert.equal(getActiveTopSection({ kind: 'compliance' }), 'compliance');
   assert.equal(getActiveTopSection({ kind: 'field-proof' }), 'field-proof');
 });
 
-test('all 9 dedicated module pages have valid metadata and real screenshot files in public/screenshots/', () => {
-  assert.equal(MARKETING_MODULE_PAGES.length, 9);
+test('all 10 dedicated module pages have valid metadata and real screenshot files in public/screenshots/', () => {
+  assert.equal(MARKETING_MODULE_PAGES.length, 10);
   const slugs = new Set<string>();
   const publicDir = path.resolve(process.cwd(), 'public');
 
@@ -79,4 +91,8 @@ test('all 9 dedicated module pages have valid metadata and real screenshot files
   const jobCostingMod = getMarketingModuleBySlug('job-costing');
   assert.ok(jobCostingMod);
   assert.equal(jobCostingMod.screenshots.length, 4);
+
+  const contractorPortalMod = getMarketingModuleBySlug('contractor-portal');
+  assert.ok(contractorPortalMod);
+  assert.equal(contractorPortalMod.screenshots.length, 4);
 });
