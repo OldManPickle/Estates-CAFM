@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue, Suspense, useCallback } from 'react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
-import { AssetAuditReviewStatus, AssetItem, AssetPpmRegime, BackupSectionKey, CalloutAssignmentType, CalloutPriority, ChecklistTemplate, CompanyMemberRole, CompanyRecord, ComplianceDocument, CostCodeBudget, FilterState, PPMFrequency, PurchaseOrderRecord, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
+import { AssetAuditReviewStatus, AssetItem, AssetPpmRegime, BackupSectionKey, CalloutAssignmentType, CalloutPriority, ChecklistTemplate, CompanyMemberRole, CompanyRecord, ComplianceDocument, ContractorMagicLink, ContractorPortalSubmission, CostCodeBudget, FilterState, PPMFrequency, PurchaseOrderRecord, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
 import {
   deleteComplianceDocument,
   fetchAllCompanyDocuments,
   loadLocalComplianceDocuments,
+  saveLocalComplianceDocuments,
   uploadComplianceDocument,
 } from './services/documentVaultService';
+import { saveComplianceDocumentToCloud } from './firebase';
 import {
   fetchAllCompanyChecklistTemplates,
   fetchAllCompanyPpmRegimes,
@@ -28,9 +30,20 @@ import {
   upsertCompanyCostCode,
   upsertCompanyPurchaseOrder,
 } from './services/jobCostingService';
+import {
+  buildComplianceDocumentFromSubmission,
+  fetchAllCompanyContractorLinksAndSubmissions,
+  loadLocalContractorLinks,
+  loadLocalContractorSubmissions,
+  registerPublicContractorLinksInLocalCache,
+  registerPublicSubmissionsInLocalCache,
+  saveCompanyContractorSubmissionReview,
+  upsertCompanyContractorLink,
+} from './services/contractorPortalService';
 import { generatePurchaseOrderPdf } from './utils/purchaseOrderPdf';
 import type { DocumentUploadPayload } from './components/documents/DocumentUploadModal';
 import type { PurchaseOrderPrefillContext } from './components/finance/PurchaseOrderModal';
+import type { ShareContractorLinkTarget } from './components/contractor-portal/ShareContractorLinkModal';
 import { 
   loadStoredAssets, 
   saveAssetsToStorage, 
@@ -313,6 +326,9 @@ const MaintenanceAuditTrailView = lazyWithRetry(() => import('./components/audit
 const DocumentVaultView = lazyWithRetry(() => import('./components/documents/DocumentVaultView').then((m) => ({ default: m.DocumentVaultView })));
 const JobCostingView = lazyWithRetry(() => import('./components/finance/JobCostingView').then((m) => ({ default: m.JobCostingView })));
 const PurchaseOrderModal = lazyWithRetry(() => import('./components/finance/PurchaseOrderModal').then((m) => ({ default: m.PurchaseOrderModal })));
+const ShareContractorLinkModal = lazyWithRetry(() => import('./components/contractor-portal/ShareContractorLinkModal').then((m) => ({ default: m.ShareContractorLinkModal })));
+const ContractorReviewQueueModal = lazyWithRetry(() => import('./components/contractor-portal/ContractorReviewQueueModal').then((m) => ({ default: m.ContractorReviewQueueModal })));
+const ContractorMagicLinkPage = lazyWithRetry(() => import('./components/contractor-portal/ContractorMagicLinkPage').then((m) => ({ default: m.ContractorMagicLinkPage })));
 const PersonalJobTrackerView = lazyWithRetry(() => import('./components/personal-jobs/PersonalJobTrackerView').then((m) => ({ default: m.PersonalJobTrackerView })));
 const ChangeLogView = lazyWithRetry(() => import('./components/changelog/ChangeLogView').then((m) => ({ default: m.ChangeLogView })));
 const DataHubView = lazyWithRetry(() => import('./components/DataHubView').then((m) => ({ default: m.DataHubView })));
@@ -467,6 +483,15 @@ export default function App() {
   const [isPurchaseOrderModalOpen, setIsPurchaseOrderModalOpen] = useState<boolean>(false);
   const [editingPurchaseOrder, setEditingPurchaseOrder] = useState<PurchaseOrderRecord | null>(null);
   const [purchaseOrderPrefill, setPurchaseOrderPrefill] = useState<PurchaseOrderPrefillContext | null>(null);
+  const [contractorLinks, setContractorLinks] = useState<ContractorMagicLink[]>(() =>
+    loadLocalContractorLinks(activeCompanyId)
+  );
+  const [contractorSubmissions, setContractorSubmissions] = useState<ContractorPortalSubmission[]>(() =>
+    loadLocalContractorSubmissions(activeCompanyId)
+  );
+  const [shareContractorTarget, setShareContractorTarget] = useState<ShareContractorLinkTarget | null>(null);
+  const [isContractorReviewQueueOpen, setIsContractorReviewQueueOpen] = useState<boolean>(false);
+  const [previewContractorLink, setPreviewContractorLink] = useState<ContractorMagicLink | null>(null);
   const [dataHubInitialTab, setDataHubInitialTab] = useState<DataHubTab>('exports');
   const [teamMembers, setTeamMembers] = useState<ManagedTeamMember[]>(() => loadStoredTeamMembers(activeCompanyId));
   const [hasLoadedTeamMembersFromCloud, setHasLoadedTeamMembersFromCloud] = useState<boolean>(false);
@@ -707,6 +732,9 @@ export default function App() {
       isSignInPromptOpen ||
       isPersonalJobModalOpen ||
       isEngineerMobileOpen ||
+      Boolean(shareContractorTarget) ||
+      isContractorReviewQueueOpen ||
+      Boolean(previewContractorLink) ||
       Boolean(demoReadOnlyAction) ||
       isRequestAccessOpen
     )
@@ -968,6 +996,10 @@ export default function App() {
     setPpmRegimes(bundle.ppmRegimes);
     setPurchaseOrders(bundle.purchaseOrders);
     setCostCodes(bundle.costCodes);
+    setContractorLinks(bundle.contractorLinks);
+    setContractorSubmissions(bundle.contractorSubmissions);
+    registerPublicContractorLinksInLocalCache(bundle.contractorLinks);
+    registerPublicSubmissionsInLocalCache(bundle.contractorSubmissions);
   }, [isDemoMode, jamDemoShowcase]);
 
   // Load tenant Compliance Documents from Firestore (falling back to scoped localStorage cache)
@@ -1035,6 +1067,28 @@ export default function App() {
       })
       .catch((err) => {
         console.warn('Could not fetch purchase orders / cost codes:', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCompanyId, isDemoMode, isCompanyScopeReady, user?.uid, cloudSyncStatus === 'quota_exceeded']);
+
+  // Load tenant Magic-Link Contractor Portal links & submissions from Firestore
+  useEffect(() => {
+    if (isDemoMode) return;
+    setContractorLinks(loadLocalContractorLinks(activeCompanyId));
+    setContractorSubmissions(loadLocalContractorSubmissions(activeCompanyId));
+    if (!user || !isCompanyScopeReady || cloudSyncStatus === 'quota_exceeded') return;
+    let cancelled = false;
+    fetchAllCompanyContractorLinksAndSubmissions(activeCompanyId)
+      .then(({ links, submissions }) => {
+        if (!cancelled) {
+          setContractorLinks(links);
+          setContractorSubmissions(submissions);
+        }
+      })
+      .catch((err) => {
+        console.warn('Could not fetch contractor magic links / submissions:', err);
       });
     return () => {
       cancelled = true;
@@ -6416,6 +6470,13 @@ export default function App() {
       setPpmRegimes(bundle.ppmRegimes);
       setPurchaseOrders(bundle.purchaseOrders);
       setCostCodes(bundle.costCodes);
+      setContractorLinks(bundle.contractorLinks);
+      setContractorSubmissions(bundle.contractorSubmissions);
+      registerPublicContractorLinksInLocalCache(bundle.contractorLinks);
+      registerPublicSubmissionsInLocalCache(bundle.contractorSubmissions);
+      setShareContractorTarget(null);
+      setIsContractorReviewQueueOpen(false);
+      setPreviewContractorLink(null);
       setSelectedIds([]);
       setFilters(INITIAL_FILTERS);
       setActiveView(targetView);
@@ -6453,6 +6514,13 @@ export default function App() {
     setPpmRegimes(bundle.ppmRegimes);
     setPurchaseOrders(bundle.purchaseOrders);
     setCostCodes(bundle.costCodes);
+    setContractorLinks(bundle.contractorLinks);
+    setContractorSubmissions(bundle.contractorSubmissions);
+    registerPublicContractorLinksInLocalCache(bundle.contractorLinks);
+    registerPublicSubmissionsInLocalCache(bundle.contractorSubmissions);
+    setShareContractorTarget(null);
+    setIsContractorReviewQueueOpen(false);
+    setPreviewContractorLink(null);
     setSelectedIds([]);
     setFilters(INITIAL_FILTERS);
     setPpmCompletionNotice({
@@ -6637,6 +6705,294 @@ export default function App() {
       setCostCodes((prev) => prev.filter((item) => item.id !== costCodeId));
     },
     [activeCompanyId, isDemoMode]
+  );
+
+  // Phase 4: Magic-Link Contractor Portal handlers
+  const pendingContractorSubmissionsCount = useMemo(
+    () => contractorSubmissions.filter((s) => s.reviewStatus === 'pending_review').length,
+    [contractorSubmissions]
+  );
+
+  const handleOpenShareLinkForPo = useCallback(
+    (po: PurchaseOrderRecord) => {
+      const matchedContractor =
+        contractors.find((c) => c.id === po.contractorId) ||
+        contractors.find(
+          (c) => c.companyName.trim().toLowerCase() === (po.contractorName || '').trim().toLowerCase()
+        ) ||
+        null;
+      const matchedAsset =
+        (po.assetId ? assets.find((a) => a.id === po.assetId) : undefined) ||
+        (po.assetCode ? assets.find((a) => a.assetCode === po.assetCode) : undefined) ||
+        null;
+      setShareContractorTarget({
+        scopeType: 'purchase_order',
+        title: `${po.poNumber} · ${po.title}`,
+        contractorId: po.contractorId || matchedContractor?.id,
+        contractorName: po.contractorName,
+        contractorEmail: matchedContractor?.email,
+        purchaseOrderId: po.id,
+        poNumber: po.poNumber,
+        poGrossAmount: po.grossAmount,
+        calloutId: po.calloutId,
+        assetId: po.assetId,
+        assetCode: po.assetCode,
+        assetDescription: matchedAsset?.assetDescription,
+        building: po.building,
+        defaultInstructions:
+          po.description ||
+          `Please confirm attendance ETA, upload your completion certificate / service sheet, and submit your final VAT invoice referencing ${po.poNumber}.`,
+      });
+    },
+    [assets, contractors]
+  );
+
+  const handleOpenShareLinkForCallout = useCallback(
+    (callout: CalloutRecord) => {
+      const matchedContractor =
+        contractors.find((c) => c.id === callout.contractorId) ||
+        contractors.find(
+          (c) =>
+            c.companyName.trim().toLowerCase() === (callout.contractorName || '').trim().toLowerCase()
+        ) ||
+        null;
+      setShareContractorTarget({
+        scopeType: 'callout',
+        title: `${callout.referenceNumber} · ${callout.defectDescription.slice(0, 72)}`,
+        contractorId: callout.contractorId || matchedContractor?.id,
+        contractorName: callout.contractorName,
+        contractorEmail: matchedContractor?.email,
+        calloutId: callout.id,
+        calloutRef: callout.referenceNumber,
+        assetId: callout.assetId,
+        assetCode: callout.assetCode,
+        assetDescription: callout.assetDescription,
+        building: callout.building,
+        location: callout.location,
+        defaultInstructions: `Reactive callout ${callout.referenceNumber} (${callout.priority}): ${callout.defectDescription}. Please confirm attending engineer ETA and upload your remedial quote or service sheet.`,
+      });
+    },
+    [contractors]
+  );
+
+  const handleOpenShareComplianceLink = useCallback((contractor: ContractorSupplier) => {
+    setShareContractorTarget({
+      scopeType: 'compliance_renewal',
+      title: `Annual Compliance Renewal · ${contractor.companyName}`,
+      contractorId: contractor.id,
+      contractorName: contractor.companyName,
+      contractorEmail: contractor.email,
+      defaultInstructions: `Please upload your renewed Public & Employers Liability Insurance, current RAMS pack, and trade accreditation certificates (SafeContractor / CHAS / BAFE / Gas Safe / NICEIC) for ${contractor.companyName}.`,
+    });
+  }, []);
+
+  const handleCreateContractorLink = useCallback(
+    async (link: ContractorMagicLink): Promise<ContractorMagicLink> => {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const saved = await upsertCompanyContractorLink(link, {
+        isDemoMode,
+        companyId: effectiveOrgId,
+      });
+      setContractorLinks((prev) => [saved, ...prev.filter((item) => item.token !== saved.token)]);
+      const logged = recordSessionChange(
+        'create',
+        `Contractor Magic Link Issued: ${saved.contractorName}`.slice(0, 290),
+        `Scoped to ${saved.title} · Expires ${saved.expiresAt.slice(0, 10)} · Allowed: ${saved.allowedSubmissions.join(', ')}.`,
+        { assetCode: saved.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+      return saved;
+    },
+    [activeCompanyId, currentIdentity, isDemoMode]
+  );
+
+  const handleRevokeContractorLink = useCallback(
+    async (link: ContractorMagicLink): Promise<void> => {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const nowIso = new Date().toISOString();
+      const revoked: ContractorMagicLink = {
+        ...link,
+        status: 'revoked',
+        revokedAt: nowIso,
+        revokedBy: currentIdentity || currentUserDisplayName || 'Estates Team',
+        updatedAt: nowIso,
+      };
+      const saved = await upsertCompanyContractorLink(revoked, {
+        isDemoMode,
+        companyId: effectiveOrgId,
+      });
+      setContractorLinks((prev) => prev.map((item) => (item.token === saved.token ? saved : item)));
+      const logged = recordSessionChange(
+        'update',
+        `Contractor Magic Link Revoked: ${saved.contractorName}`.slice(0, 290),
+        `Revoked portal access for ${saved.title} (token ${saved.token.slice(0, 10)}…).`,
+        { assetCode: saved.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [activeCompanyId, currentIdentity, currentUserDisplayName, isDemoMode]
+  );
+
+  const handleAcceptContractorSubmission = useCallback(
+    async (submission: ContractorPortalSubmission): Promise<void> => {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const reviewerName = currentIdentity || currentUserDisplayName || 'Estates Manager';
+      const nowIso = new Date().toISOString();
+
+      // 1. Automatically file any attached PDF/image into the Document Vault
+      const filedDoc = buildComplianceDocumentFromSubmission(submission, reviewerName);
+      if (filedDoc) {
+        const normalizedDoc: ComplianceDocument = { ...filedDoc, orgId: effectiveOrgId };
+        setComplianceDocuments((prev) => {
+          const next = [normalizedDoc, ...prev.filter((d) => d.id !== normalizedDoc.id)];
+          if (!isDemoMode) {
+            saveLocalComplianceDocuments(next, effectiveOrgId);
+          }
+          return next;
+        });
+        if (!isDemoMode && user && cloudSyncStatus !== 'quota_exceeded') {
+          saveComplianceDocumentToCloud(normalizedDoc, effectiveOrgId).catch((err) => {
+            console.warn('Could not sync filed contractor document to cloud:', err);
+          });
+        }
+      }
+
+      // 2. Reconcile linked Purchase Order figures & attachment links
+      if (submission.purchaseOrderId) {
+        const matchedPo = purchaseOrders.find((p) => p.id === submission.purchaseOrderId);
+        if (matchedPo) {
+          let updatedPo: PurchaseOrderRecord | null = null;
+          if (submission.submissionType === 'quote') {
+            updatedPo = {
+              ...matchedPo,
+              quotedAmount:
+                typeof submission.quotedGrossAmount === 'number'
+                  ? submission.quotedGrossAmount
+                  : matchedPo.quotedAmount,
+              quoteDocumentId: filedDoc?.id || matchedPo.quoteDocumentId,
+              updatedAt: nowIso,
+            };
+          } else if (submission.submissionType === 'invoice') {
+            updatedPo = {
+              ...matchedPo,
+              invoiceNumber: submission.invoiceNumber || matchedPo.invoiceNumber,
+              invoiceDate: submission.invoiceDate || matchedPo.invoiceDate,
+              invoicedGrossAmount:
+                typeof submission.invoicedGrossAmount === 'number'
+                  ? submission.invoicedGrossAmount
+                  : matchedPo.invoicedGrossAmount,
+              invoiceDocumentId: filedDoc?.id || matchedPo.invoiceDocumentId,
+              status: matchedPo.status === 'paid' ? 'paid' : 'invoiced',
+              updatedAt: nowIso,
+            };
+          }
+          if (updatedPo) {
+            await handleSavePurchaseOrder(updatedPo);
+          }
+        }
+      }
+
+      // 3. Reconcile linked Callout attendance/ETA status
+      if (submission.calloutId && submission.submissionType === 'attendance_eta') {
+        const matchedCallout = callouts.find((c) => c.id === submission.calloutId);
+        if (matchedCallout) {
+          const attendedNow =
+            submission.attendanceStatus === 'attended' || submission.attendanceStatus === 'completed';
+          const portalNote = `[Contractor Portal · ${nowIso.slice(0, 10)}] ${submission.submittedByName}: ${
+            submission.attendanceStatus ? `Status: ${submission.attendanceStatus.replace(/_/g, ' ')}` : 'ETA update'
+          }${submission.scheduledEta ? ` · ETA: ${submission.scheduledEta}` : ''}${
+            submission.notes ? ` · ${submission.notes}` : ''
+          }`;
+          const updatedCallout: CalloutRecord = {
+            ...matchedCallout,
+            attendingEngineerName:
+              submission.engineerName || submission.submittedByName || matchedCallout.attendingEngineerName,
+            nextScheduledVisit: submission.scheduledEta || matchedCallout.nextScheduledVisit,
+            contractorAttended: matchedCallout.contractorAttended || attendedNow,
+            attendedDateTime:
+              attendedNow && !matchedCallout.attendedDateTime ? nowIso : matchedCallout.attendedDateTime,
+            engineerNotes: matchedCallout.engineerNotes
+              ? `${matchedCallout.engineerNotes}\n${portalNote}`
+              : portalNote,
+            updatedAt: nowIso,
+            updatedBy: reviewerName,
+          };
+          handleSaveCallout(updatedCallout);
+        }
+      }
+
+      // 4. Mark submission accepted and persist review state
+      const accepted: ContractorPortalSubmission = {
+        ...submission,
+        reviewStatus: 'accepted',
+        reviewedBy: reviewerName,
+        reviewedAt: nowIso,
+        reviewNotes: undefined,
+        filedDocumentId: filedDoc?.id,
+        updatedAt: nowIso,
+      };
+      const savedSub = await saveCompanyContractorSubmissionReview(accepted, {
+        isDemoMode,
+        companyId: effectiveOrgId,
+      });
+      setContractorSubmissions((prev) =>
+        prev.map((item) => (item.id === savedSub.id ? savedSub : item))
+      );
+
+      const logged = recordSessionChange(
+        'update',
+        `Contractor Submission Accepted: ${submission.contractorName}`.slice(0, 290),
+        `Accepted ${submission.submissionType} from ${submission.submittedByName}${
+          submission.poNumber ? ` for ${submission.poNumber}` : ''
+        }${filedDoc ? ` · Auto-filed ${filedDoc.fileName} to Document Vault` : ''}.`,
+        { assetCode: submission.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [
+      activeCompanyId,
+      callouts,
+      cloudSyncStatus,
+      currentIdentity,
+      currentUserDisplayName,
+      handleSaveCallout,
+      handleSavePurchaseOrder,
+      isDemoMode,
+      purchaseOrders,
+      user,
+    ]
+  );
+
+  const handleRejectContractorSubmission = useCallback(
+    async (submission: ContractorPortalSubmission, reason: string): Promise<void> => {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const reviewerName = currentIdentity || currentUserDisplayName || 'Estates Manager';
+      const nowIso = new Date().toISOString();
+      const rejected: ContractorPortalSubmission = {
+        ...submission,
+        reviewStatus: 'rejected',
+        reviewedBy: reviewerName,
+        reviewedAt: nowIso,
+        reviewNotes: reason.trim() || 'Revision requested by Estates team.',
+        updatedAt: nowIso,
+      };
+      const savedSub = await saveCompanyContractorSubmissionReview(rejected, {
+        isDemoMode,
+        companyId: effectiveOrgId,
+      });
+      setContractorSubmissions((prev) =>
+        prev.map((item) => (item.id === savedSub.id ? savedSub : item))
+      );
+
+      const logged = recordSessionChange(
+        'update',
+        `Contractor Revision Requested: ${submission.contractorName}`.slice(0, 290),
+        `Returned ${submission.submissionType} from ${submission.submittedByName}: ${rejected.reviewNotes}`,
+        { assetCode: submission.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [activeCompanyId, currentIdentity, currentUserDisplayName, isDemoMode]
   );
 
   // Multi-Frequency PPM Regime CRUD handlers
@@ -7688,6 +8044,9 @@ export default function App() {
               onDownloadPoPdf={handleDownloadPurchaseOrderPdf}
               onSaveCostCode={handleSaveCostCode}
               onDeleteCostCode={handleDeleteCostCode}
+              pendingContractorSubmissionsCount={pendingContractorSubmissionsCount}
+              onOpenContractorInbox={() => setIsContractorReviewQueueOpen(true)}
+              onShareContractorLinkForPo={handleOpenShareLinkForPo}
               onInspectAssetByCode={(code) => {
                 const found = assets.find(
                   (a) => a.assetCode.trim().toLowerCase() === code.trim().toLowerCase()
@@ -8371,6 +8730,7 @@ export default function App() {
               handleOpenSinglePpmComplete(asset, contractorName)
             }
             onCompleteContractorPpms={handleCompleteContractorPpms}
+            onShareComplianceLink={handleOpenShareComplianceLink}
           />
         )}
 
@@ -8566,6 +8926,7 @@ export default function App() {
             onEditPurchaseOrder={handleOpenEditPo}
             onDownloadPurchaseOrderPdf={handleDownloadPurchaseOrderPdf}
             onApprovePurchaseOrder={handleApprovePurchaseOrder}
+            onShareContractorLink={handleOpenShareLinkForCallout}
           />
         )}
 
@@ -8594,6 +8955,61 @@ export default function App() {
             onUploadDocument={handleUploadComplianceDocument}
             onDownloadPoPdf={handleDownloadPurchaseOrderPdf}
           />
+        )}
+
+        {/* Phase 4: Magic-Link Contractor Portal — Issue / Manage Link Modal */}
+        {shareContractorTarget && (
+          <ShareContractorLinkModal
+            isOpen={Boolean(shareContractorTarget)}
+            onClose={() => setShareContractorTarget(null)}
+            target={shareContractorTarget}
+            existingLinks={contractorLinks}
+            companyName={activeCompanyDisplayName}
+            orgId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
+            currentUserName={currentIdentity || currentUserDisplayName || 'Estates Team'}
+            onCreateLink={handleCreateContractorLink}
+            onRevokeLink={handleRevokeContractorLink}
+            onPreviewPortal={(link) => {
+              setShareContractorTarget(null);
+              setPreviewContractorLink(link);
+            }}
+          />
+        )}
+
+        {/* Phase 4: Magic-Link Contractor Portal — Estates Review Queue & Active Links Manager */}
+        {isContractorReviewQueueOpen && (
+          <ContractorReviewQueueModal
+            isOpen={isContractorReviewQueueOpen}
+            onClose={() => setIsContractorReviewQueueOpen(false)}
+            links={contractorLinks}
+            submissions={contractorSubmissions}
+            purchaseOrders={purchaseOrders}
+            canReview={isDemoMode || canManageJobs || isAdmin}
+            onAcceptSubmission={handleAcceptContractorSubmission}
+            onRejectSubmission={handleRejectContractorSubmission}
+            onRevokeLink={handleRevokeContractorLink}
+            onPreviewPortal={(link) => {
+              setIsContractorReviewQueueOpen(false);
+              setPreviewContractorLink(link);
+            }}
+          />
+        )}
+
+        {/* Phase 4: In-App Live Preview of the Isolated Public Contractor Portal */}
+        {previewContractorLink && (
+          <div className="fixed inset-0 z-[80] overflow-y-auto bg-slate-50">
+            <ContractorMagicLinkPage
+              token={previewContractorLink.token}
+              previewLink={previewContractorLink}
+              previewSubmissions={contractorSubmissions.filter(
+                (s) => s.token === previewContractorLink.token
+              )}
+              onPreviewSubmitted={(sub) => {
+                setContractorSubmissions((prev) => [sub, ...prev.filter((item) => item.id !== sub.id)]);
+              }}
+              onExitPreview={() => setPreviewContractorLink(null)}
+            />
+          </div>
         )}
 
         {/* Private Per-User Personal Job Modal */}

@@ -3,6 +3,8 @@ import {
   AssetPpmRegime,
   CalloutRecord,
   CompanyRecord,
+  ContractorMagicLink,
+  ContractorPortalSubmission,
   ContractorSupplier,
   CostCodeBudget,
   PersonalJob,
@@ -443,6 +445,8 @@ export interface GoodenoughDemoBundle {
   ppmRegimes: AssetPpmRegime[];
   purchaseOrders: PurchaseOrderRecord[];
   costCodes: CostCodeBudget[];
+  contractorLinks: ContractorMagicLink[];
+  contractorSubmissions: ContractorPortalSubmission[];
 }
 
 function formatOffsetDate(daysOffset: number): string {
@@ -1421,6 +1425,118 @@ export function buildGoodenoughDemoBundle(
     },
   ];
 
+  // Seed Phase 4: Active Magic-Link Contractor Portal Tokens & Pending Estates Review Submissions
+  const demoContractorLinks: ContractorMagicLink[] = [
+    {
+      token: 'c_demoFirePo2026jamCollege01',
+      orgId: DEMO_COMPANY_RECORD.id,
+      companyName: DEMO_COMPANY_RECORD.name,
+      scopeType: 'purchase_order',
+      status: 'active',
+      expiresAt: new Date(Date.now() + 18 * 24 * 60 * 60 * 1000).toISOString(),
+      contractorId: demoContractor2?.id,
+      contractorName: demoContractor2?.companyName || 'BAFE Fire & Security Ltd',
+      contractorEmail: demoContractor2?.email || 'service@bafefire.co.uk',
+      purchaseOrderId: 'DEMO-PO-0004',
+      poNumber: 'PO-2026-0004',
+      poGrossAmount: 576,
+      assetId: demoFire?.id,
+      assetCode: demoFire?.assetCode || 'FIR-01',
+      assetDescription: demoFire?.assetDescription || 'Main Addressable Fire Alarm Panel',
+      building: demoFire?.building || 'London House',
+      location: demoFire?.location || 'Ground Floor Reception',
+      title: 'BS 5839-1 6-Monthly Fire Alarm Servicing & Standby Battery Swap',
+      instructions:
+        'Sign in at Reception for plant room keys. Upload your signed BS 5839-1 certificate and final VAT invoice here once commissioning tests complete.',
+      allowedSubmissions: ['attendance_eta', 'quote', 'certificate', 'invoice'],
+      createdBy: 'Marcus Reid (Estates Manager)',
+      createdAt: formatDemoTimestamp(135).isoTimestamp,
+      updatedAt: formatDemoTimestamp(135).isoTimestamp,
+    },
+    {
+      token: 'c_demoInsRenew2026jamCol02',
+      orgId: DEMO_COMPANY_RECORD.id,
+      companyName: DEMO_COMPANY_RECORD.name,
+      scopeType: 'compliance_renewal',
+      status: 'active',
+      expiresAt: new Date(Date.now() + 28 * 24 * 60 * 60 * 1000).toISOString(),
+      contractorId: demoContractor1?.id,
+      contractorName: demoContractor1?.companyName || 'Approved HVAC Specialist',
+      contractorEmail: demoContractor1?.email || 'compliance@hvacpartner.co.uk',
+      title: 'Annual Public Liability Insurance (£10M), SafeContractor & RAMS Renewal',
+      instructions:
+        'Your current £10M Public & Employers Liability policy expires in 24 days. Please upload your renewed policy schedule and updated RAMS.',
+      allowedSubmissions: ['certificate'],
+      createdBy: 'Hannah Clarke (Compliance Lead)',
+      createdAt: formatDemoTimestamp(48).isoTimestamp,
+      updatedAt: formatDemoTimestamp(48).isoTimestamp,
+    },
+  ];
+
+  const demoContractorSubmissions: ContractorPortalSubmission[] = [
+    {
+      id: 'DEMO-CSUB-FIRE-CERT-01',
+      token: 'c_demoFirePo2026jamCollege01',
+      orgId: DEMO_COMPANY_RECORD.id,
+      scopeType: 'purchase_order',
+      submissionType: 'certificate',
+      contractorId: demoContractor2?.id,
+      contractorName: demoContractor2?.companyName || 'BAFE Fire & Security Ltd',
+      submittedByName: 'Callum Brooks (Lead Fire Technician)',
+      submittedByEmail: demoContractor2?.email || 'service@bafefire.co.uk',
+      submittedAt: formatDemoTimestamp(6).isoTimestamp,
+      purchaseOrderId: 'DEMO-PO-0004',
+      poNumber: 'PO-2026-0004',
+      assetId: demoFire?.id,
+      assetCode: demoFire?.assetCode || 'FIR-01',
+      building: demoFire?.building || 'London House',
+      documentCategory: 'statutory_certificate',
+      certificateType: 'Fire Alarm Inspection & Servicing (BS 5839)',
+      certificateNumber: 'BAFE-5839-2026-4418',
+      issuedDate: formatOffsetDate(0),
+      expiryDate: formatOffsetDate(182),
+      outcome: 'Pass',
+      fileName: 'BS5839_1_6Monthly_Fire_Service_Cert_2026.pdf',
+      contentType: 'application/pdf',
+      fileSizeBytes: 492300,
+      storagePath: `contractor_portal/${DEMO_COMPANY_RECORD.id}/c_demoFirePo2026jamCollege01/BS5839_2026.pdf`,
+      downloadUrl: '',
+      isLocalFallback: true,
+      notes: 'All 68 devices tested satisfactory. 2x 12V 17Ah backup batteries replaced and load-tested.',
+      reviewStatus: 'pending_review',
+      updatedAt: formatDemoTimestamp(6).isoTimestamp,
+    },
+    {
+      id: 'DEMO-CSUB-FIRE-INV-02',
+      token: 'c_demoFirePo2026jamCollege01',
+      orgId: DEMO_COMPANY_RECORD.id,
+      scopeType: 'purchase_order',
+      submissionType: 'invoice',
+      contractorId: demoContractor2?.id,
+      contractorName: demoContractor2?.companyName || 'BAFE Fire & Security Ltd',
+      submittedByName: 'Claire Evans (Accounts Receivable)',
+      submittedByEmail: 'accounts@bafefire.co.uk',
+      submittedAt: formatDemoTimestamp(4).isoTimestamp,
+      purchaseOrderId: 'DEMO-PO-0004',
+      poNumber: 'PO-2026-0004',
+      assetId: demoFire?.id,
+      assetCode: demoFire?.assetCode || 'FIR-01',
+      building: demoFire?.building || 'London House',
+      invoicedGrossAmount: 576,
+      invoiceNumber: 'INV-BAFE-7741',
+      invoiceDate: formatOffsetDate(0),
+      fileName: 'Invoice_INV-BAFE-7741_PO-2026-0004.pdf',
+      contentType: 'application/pdf',
+      fileSizeBytes: 174800,
+      storagePath: `contractor_portal/${DEMO_COMPANY_RECORD.id}/c_demoFirePo2026jamCollege01/INV-BAFE-7741.pdf`,
+      downloadUrl: '',
+      isLocalFallback: true,
+      notes: 'Exact match to PO-2026-0004 (£480.00 net + £96.00 VAT = £576.00 gross). 30-day terms.',
+      reviewStatus: 'pending_review',
+      updatedAt: formatDemoTimestamp(4).isoTimestamp,
+    },
+  ];
+
   return {
     assets: enrichedAssets,
     contractors,
@@ -1432,6 +1548,8 @@ export function buildGoodenoughDemoBundle(
     ppmRegimes: demoPpmRegimes,
     purchaseOrders: demoPurchaseOrders,
     costCodes: demoCostCodes,
+    contractorLinks: demoContractorLinks,
+    contractorSubmissions: demoContractorSubmissions,
   };
 }
 

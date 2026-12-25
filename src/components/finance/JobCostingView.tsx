@@ -8,6 +8,8 @@ import {
   FileSpreadsheet,
   FileText,
   Filter,
+  Inbox,
+  Link2,
   Pencil,
   Plus,
   PoundSterling,
@@ -58,6 +60,9 @@ interface JobCostingViewProps {
   onSaveCostCode: (costCode: CostCodeBudget) => void;
   onDeleteCostCode: (costCodeId: string) => void;
   onInspectAssetByCode?: (assetCode: string) => void;
+  pendingContractorSubmissionsCount?: number;
+  onOpenContractorInbox?: () => void;
+  onShareContractorLinkForPo?: (po: PurchaseOrderRecord) => void;
 }
 
 const STATUS_BADGE_STYLES: Record<string, string> = {
@@ -103,6 +108,9 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
   onSaveCostCode,
   onDeleteCostCode,
   onInspectAssetByCode,
+  pendingContractorSubmissionsCount = 0,
+  onOpenContractorInbox,
+  onShareContractorLinkForPo,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -276,6 +284,22 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
                   Upload External PO
                 </button>
               </>
+            )}
+            {onOpenContractorInbox && (
+              <button
+                type="button"
+                onClick={onOpenContractorInbox}
+                className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-sm transition-colors cursor-pointer"
+                title="Review contractor quotes, statutory certificates, ETAs, and invoices submitted via Magic Links"
+              >
+                <Inbox className="w-4 h-4 text-teal-300" />
+                <span>Contractor Inbox</span>
+                {pendingContractorSubmissionsCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[11px] font-extrabold leading-none">
+                    {pendingContractorSubmissionsCount}
+                  </span>
+                )}
+              </button>
             )}
             <button
               type="button"
@@ -915,6 +939,18 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
                               Reject
                             </button>
                           </>
+                        )}
+
+                        {onShareContractorLinkForPo && (
+                          <button
+                            type="button"
+                            onClick={() => onShareContractorLinkForPo(po)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-bold transition-colors cursor-pointer"
+                            title="Generate or preview a zero-login Magic Link for this supplier to upload quotes, certificates, or invoices"
+                          >
+                            <Link2 className="w-3.5 h-3.5 text-teal-600" />
+                            Contractor Link
+                          </button>
                         )}
 
                         <button

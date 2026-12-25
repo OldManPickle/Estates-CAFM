@@ -111,6 +111,8 @@ const TENANT_OPERATIONAL_COLLECTIONS = [
   'checklist_templates',
   'purchase_orders',
   'cost_codes',
+  'contractor_links',
+  'contractor_submissions',
   'contractors',
   'callouts',
   'documents',

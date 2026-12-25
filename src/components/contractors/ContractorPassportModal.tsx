@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   Edit3,
   Layers,
+  Link2,
   ExternalLink,
   Maximize2,
   Minimize2,
@@ -42,6 +43,7 @@ interface ContractorPassportModalProps {
   onEditPurchaseOrder?: (po: PurchaseOrderRecord) => void;
   onDownloadPurchaseOrderPdf?: (po: PurchaseOrderRecord) => void;
   onApprovePurchaseOrder?: (po: PurchaseOrderRecord) => void;
+  onShareComplianceLink?: (contractor: ContractorSupplier) => void;
   onClose: () => void;
   onEdit?: (contractor: ContractorSupplier) => void;
   onViewContractorAssets?: (companyName: string) => void;
@@ -67,6 +69,7 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
   onEditPurchaseOrder,
   onDownloadPurchaseOrderPdf,
   onApprovePurchaseOrder,
+  onShareComplianceLink,
   onClose,
   onEdit,
   onViewContractorAssets,
@@ -609,6 +612,17 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
           </div>
 
           <div className="flex items-center gap-2 ml-auto">
+            {onShareComplianceLink && (
+              <button
+                type="button"
+                onClick={() => onShareComplianceLink(contractor)}
+                className="px-3 py-2 text-xs font-bold text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 hover:bg-teal-100 dark:hover:bg-teal-900/60 border border-teal-200 dark:border-teal-800 rounded-lg transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                title="Send zero-login magic link so contractor can upload renewed Insurance, RAMS, or SafeContractor PDFs"
+              >
+                <Link2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                <span>Send Compliance Link</span>
+              </button>
+            )}
             <button
               id="close-passport-footer-btn"
               type="button"

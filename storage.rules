@@ -49,5 +49,22 @@ service firebase.storage {
         && isValidEntityType(entityType)
         && isValidEntityId(entityId);
     }
+
+    // Quarantined Magic-Link Contractor Portal uploads:
+    // /contractor_portal/{companyId}/{token}/{fileName}
+    // Contractors with an unguessable magic token can upload bounded PDFs (<=15 MB) or images (<=5 MB)
+    // without touching tenant Document Vault paths until Estates staff review & accept.
+    match /contractor_portal/{companyId}/{token}/{fileName} {
+      allow read: if isValidCompanyId(companyId)
+        && token.matches('^c_[a-zA-Z0-9]{16,48}$');
+
+      allow create: if isValidCompanyId(companyId)
+        && token.matches('^c_[a-zA-Z0-9]{16,48}$')
+        && isAllowedDocumentContent();
+
+      allow update, delete: if isSignedIn()
+        && isValidCompanyId(companyId)
+        && token.matches('^c_[a-zA-Z0-9]{16,48}$');
+    }
   }
 }

@@ -5,6 +5,10 @@ import { lazyWithRetry } from './utils/lazyWithRetry';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { parsePortalRouteFromLocation } from './services/tenantPortalService.ts';
 import {
+  parseContractorPortalRouteFromLocation,
+  type ContractorPortalRouteParams,
+} from './services/contractorPortalService.ts';
+import {
   EngineerRouteParams,
   getEngineerLaunchPreference,
   isRunningAsStandalonePwa,
@@ -34,6 +38,11 @@ const BrandedPublicPortalPage = lazyWithRetry(() =>
     default: m.BrandedPublicPortalPage,
   }))
 );
+const ContractorMagicLinkPage = lazyWithRetry(() =>
+  import('./components/contractor-portal/ContractorMagicLinkPage.tsx').then((m) => ({
+    default: m.ContractorMagicLinkPage,
+  }))
+);
 const EngineerMobilePage = lazyWithRetry(() =>
   import('./components/reactive/EngineerMobilePage.tsx').then((m) => ({
     default: m.EngineerMobilePage,
@@ -50,13 +59,21 @@ const RootLoadingFallback: React.FC = () => (
 );
 
 const RootRouter: React.FC = () => {
+  const [contractorRoute, setContractorRoute] = useState<ContractorPortalRouteParams | null>(() =>
+    parseContractorPortalRouteFromLocation()
+  );
   const [portalRoute, setPortalRoute] = useState<PortalRouteParams | null>(() =>
     parsePortalRouteFromLocation()
   );
   const [engineerRoute, setEngineerRoute] = useState<EngineerRouteParams | null>(() => {
     const parsed = parseEngineerRouteFromLocation();
     if (parsed) return parsed;
-    if (!parsePortalRouteFromLocation() && isRunningAsStandalonePwa() && getEngineerLaunchPreference()) {
+    if (
+      !parsePortalRouteFromLocation() &&
+      !parseContractorPortalRouteFromLocation() &&
+      isRunningAsStandalonePwa() &&
+      getEngineerLaunchPreference()
+    ) {
       return { enabled: true };
     }
     return null;
@@ -64,12 +81,23 @@ const RootRouter: React.FC = () => {
 
   useEffect(() => {
     const syncRoute = () => {
+      setContractorRoute(parseContractorPortalRouteFromLocation());
       setPortalRoute(parsePortalRouteFromLocation());
       setEngineerRoute(parseEngineerRouteFromLocation());
     };
     window.addEventListener('popstate', syncRoute);
     return () => window.removeEventListener('popstate', syncRoute);
   }, []);
+
+  // Completely isolated zero-login Magic-Link Contractor Portal:
+  // scoped strictly to a single PO, Callout, or Compliance Renewal request.
+  if (contractorRoute) {
+    return (
+      <Suspense fallback={<RootLoadingFallback />}>
+        <ContractorMagicLinkPage token={contractorRoute.token} />
+      </Suspense>
+    );
+  }
 
   // Completely isolated white-labeled public reporting shell:
   // hides the internal CAFM top navigation bar, engineer login, and all other tenants.

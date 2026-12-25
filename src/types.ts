@@ -665,3 +665,106 @@ export interface CostCodeBudget {
   updatedAt: string;
 }
 
+// Phase 4: Magic-Link Contractor Portal (Zero-Login External Uploads & Review Queue)
+export type ContractorLinkScopeType =
+  | 'purchase_order'
+  | 'callout'
+  | 'compliance_renewal';
+
+export type ContractorLinkStatus = 'active' | 'revoked';
+
+export type ContractorSubmissionType =
+  | 'attendance_eta'
+  | 'quote'
+  | 'certificate'
+  | 'invoice';
+
+export type ContractorSubmissionReviewStatus =
+  | 'pending_review'
+  | 'accepted'
+  | 'rejected';
+
+export interface ContractorMagicLink {
+  token: string; // Unguessable token e.g. c_9f3a... (24+ chars)
+  orgId: string;
+  companyName: string;
+  scopeType: ContractorLinkScopeType;
+  status: ContractorLinkStatus;
+  expiresAt: string; // ISO 8601 timestamp
+  contractorId?: string;
+  contractorName: string;
+  contractorEmail?: string;
+  // Target entity references (scoped strictly to ONE PO, Callout, or Contractor renewal)
+  purchaseOrderId?: string;
+  poNumber?: string;
+  poGrossAmount?: number;
+  calloutId?: string;
+  calloutRef?: string;
+  assetId?: string;
+  assetCode?: string;
+  assetDescription?: string;
+  building?: string;
+  location?: string;
+  title: string;
+  instructions?: string;
+  allowedSubmissions: ContractorSubmissionType[];
+  createdBy: string;
+  createdAt: string; // ISO 8601 timestamp
+  revokedAt?: string;
+  revokedBy?: string;
+  updatedAt: string;
+}
+
+export interface ContractorPortalSubmission {
+  id: string;
+  token: string;
+  orgId: string;
+  scopeType: ContractorLinkScopeType;
+  submissionType: ContractorSubmissionType;
+  contractorId?: string;
+  contractorName: string;
+  submittedByName: string;
+  submittedByEmail?: string;
+  submittedAt: string; // ISO 8601 timestamp
+  // Target links copied from magic link for clean reconciliation
+  purchaseOrderId?: string;
+  poNumber?: string;
+  calloutId?: string;
+  calloutRef?: string;
+  assetId?: string;
+  assetCode?: string;
+  building?: string;
+  // Attendance / ETA payload
+  attendanceStatus?: 'accepted' | 'scheduled' | 'attended' | 'completed';
+  scheduledEta?: string; // YYYY-MM-DD or YYYY-MM-DDTHH:mm
+  engineerName?: string;
+  // Financial payload (Quote or Final Invoice)
+  quotedGrossAmount?: number;
+  invoicedGrossAmount?: number;
+  invoiceNumber?: string;
+  invoiceDate?: string; // YYYY-MM-DD
+  // Certificate / RAMS / Insurance payload
+  documentCategory?: DocumentCategory;
+  certificateType?: string;
+  certificateNumber?: string;
+  issuedDate?: string; // YYYY-MM-DD
+  expiryDate?: string; // YYYY-MM-DD
+  outcome?: DocumentOutcome;
+  // Attached file metadata (stored under /contractor_portal/{orgId}/{token}/...)
+  fileName?: string;
+  contentType?: string;
+  fileSizeBytes?: number;
+  storagePath?: string;
+  downloadUrl?: string;
+  isLocalFallback?: boolean;
+  notes?: string;
+  // Estates Review Queue state (staff-only write)
+  reviewStatus: ContractorSubmissionReviewStatus;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  reviewNotes?: string;
+  filedDocumentId?: string; // Linked ComplianceDocument ID once accepted into Vault
+  updatedAt: string;
+}
+
+

@@ -35,6 +35,8 @@ import {
   ChecklistTemplate,
   ComplianceDocument,
   ComplianceRiskSnapshotItem,
+  ContractorMagicLink,
+  ContractorPortalSubmission,
   ContractorSupplier,
   CostCodeBudget,
   DatabaseSnapshot,
@@ -3091,6 +3093,221 @@ export async function deleteCostCodeFromCloud(
     );
   }
 }
+
+// ============================================================================
+// Phase 4: Magic-Link Contractor Portal (Zero-Login External Uploads)
+// ============================================================================
+export const CONTRACTOR_LINKS_PATH = 'contractor_links';
+export const CONTRACTOR_SUBMISSIONS_PATH = 'contractor_submissions';
+export const PUBLIC_CONTRACTOR_MAGIC_LINKS_PATH = 'contractor_magic_links';
+
+export async function fetchContractorLinksFromCloud(
+  companyId?: string
+): Promise<ContractorMagicLink[]> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const snapshot = await getDocs(
+      query(companyCollectionRef(CONTRACTOR_LINKS_PATH, cid), limit(500))
+    );
+    const items: ContractorMagicLink[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as ContractorMagicLink;
+      if (data && data.token && data.title) {
+        items.push({ ...data, orgId: data.orgId || cid });
+      }
+    });
+    return items.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.LIST,
+      companyPathLabel(CONTRACTOR_LINKS_PATH, cid)
+    );
+  }
+}
+
+export async function saveContractorLinkToCloud(
+  link: ContractorMagicLink,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId || link.orgId);
+  const payload: ContractorMagicLink = {
+    ...link,
+    orgId: cid,
+    updatedAt: new Date().toISOString(),
+  };
+  const cleaned = cleanForFirestore(payload);
+  try {
+    // Write both the tenant staff index and the exact-match public lookup doc
+    await Promise.all([
+      setDoc(companyDocRef(CONTRACTOR_LINKS_PATH, link.token, cid), cleaned),
+      setDoc(doc(db, PUBLIC_CONTRACTOR_MAGIC_LINKS_PATH, link.token), cleaned),
+    ]);
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `${companyPathLabel(CONTRACTOR_LINKS_PATH, cid)}/${link.token}`
+    );
+  }
+}
+
+export async function deleteContractorLinkFromCloud(
+  token: string,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    await Promise.all([
+      deleteDoc(companyDocRef(CONTRACTOR_LINKS_PATH, token, cid)),
+      deleteDoc(doc(db, PUBLIC_CONTRACTOR_MAGIC_LINKS_PATH, token)),
+    ]);
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `${companyPathLabel(CONTRACTOR_LINKS_PATH, cid)}/${token}`
+    );
+  }
+}
+
+/**
+ * Public exact-match token fetch for zero-login contractors (never lists other links).
+ */
+export async function fetchPublicContractorMagicLink(
+  token: string
+): Promise<ContractorMagicLink | null> {
+  if (!/^c_[a-zA-Z0-9]{16,48}$/.test(token)) return null;
+  try {
+    const snap = await getDoc(doc(db, PUBLIC_CONTRACTOR_MAGIC_LINKS_PATH, token));
+    if (!snap.exists()) return null;
+    return snap.data() as ContractorMagicLink;
+  } catch (error) {
+    console.warn('Public contractor magic link fetch warning:', error);
+    return null;
+  }
+}
+
+/**
+ * Fetches submissions scoped strictly to a single magic link token.
+ */
+export async function fetchPublicContractorSubmissionsForToken(
+  token: string
+): Promise<ContractorPortalSubmission[]> {
+  if (!/^c_[a-zA-Z0-9]{16,48}$/.test(token)) return [];
+  try {
+    const snapshot = await getDocs(
+      query(
+        collection(db, PUBLIC_CONTRACTOR_MAGIC_LINKS_PATH, token, 'submissions'),
+        limit(100)
+      )
+    );
+    const items: ContractorPortalSubmission[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as ContractorPortalSubmission;
+      if (data && data.id && data.token === token) {
+        items.push(data);
+      }
+    });
+    return items.sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || ''));
+  } catch (error) {
+    console.warn('Public contractor submissions fetch warning:', error);
+    return [];
+  }
+}
+
+/**
+ * Public zero-login contractor submission write (strictly pending_review under the active token).
+ */
+export async function createPublicContractorSubmission(
+  submission: ContractorPortalSubmission
+): Promise<void> {
+  const safeId = sanitizeDocId(submission.id);
+  const payload: ContractorPortalSubmission = {
+    ...submission,
+    id: safeId,
+    reviewStatus: 'pending_review',
+    updatedAt: new Date().toISOString(),
+  };
+  await setDoc(
+    doc(db, PUBLIC_CONTRACTOR_MAGIC_LINKS_PATH, submission.token, 'submissions', safeId),
+    cleanForFirestore(payload)
+  );
+}
+
+/**
+ * Estates staff fetch: aggregates tenant submissions and merges any newly arrived token submissions.
+ */
+export async function fetchContractorSubmissionsFromCloud(
+  links: ContractorMagicLink[],
+  companyId?: string
+): Promise<ContractorPortalSubmission[]> {
+  const cid = resolveCompanyId(companyId);
+  const byId = new Map<string, ContractorPortalSubmission>();
+  try {
+    const tenantSnap = await getDocs(
+      query(companyCollectionRef(CONTRACTOR_SUBMISSIONS_PATH, cid), limit(500))
+    );
+    tenantSnap.forEach((docSnap) => {
+      const data = docSnap.data() as ContractorPortalSubmission;
+      if (data && data.id) byId.set(data.id, { ...data, orgId: data.orgId || cid });
+    });
+
+    // Also pull latest submissions from up to 40 active/recent tokens so contractor uploads surface immediately
+    const recentTokens = links.slice(0, 40).map((l) => l.token);
+    const tokenResults = await Promise.all(
+      recentTokens.map((t) => fetchPublicContractorSubmissionsForToken(t))
+    );
+    for (const list of tokenResults) {
+      for (const sub of list) {
+        const existing = byId.get(sub.id);
+        if (!existing || (sub.updatedAt || '') > (existing.updatedAt || '')) {
+          byId.set(sub.id, sub);
+        }
+      }
+    }
+    return Array.from(byId.values()).sort((a, b) =>
+      (b.submittedAt || '').localeCompare(a.submittedAt || '')
+    );
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.LIST,
+      companyPathLabel(CONTRACTOR_SUBMISSIONS_PATH, cid)
+    );
+  }
+}
+
+export async function saveContractorSubmissionReviewToCloud(
+  submission: ContractorPortalSubmission,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId || submission.orgId);
+  const safeId = sanitizeDocId(submission.id);
+  const payload: ContractorPortalSubmission = {
+    ...submission,
+    id: safeId,
+    orgId: cid,
+    updatedAt: new Date().toISOString(),
+  };
+  const cleaned = cleanForFirestore(payload);
+  try {
+    await Promise.all([
+      setDoc(companyDocRef(CONTRACTOR_SUBMISSIONS_PATH, safeId, cid), cleaned),
+      setDoc(
+        doc(db, PUBLIC_CONTRACTOR_MAGIC_LINKS_PATH, submission.token, 'submissions', safeId),
+        cleaned
+      ),
+    ]);
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `${companyPathLabel(CONTRACTOR_SUBMISSIONS_PATH, cid)}/${safeId}`
+    );
+  }
+}
+
 
 
 

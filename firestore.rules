@@ -554,6 +554,46 @@ service cloud.firestore {
         && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
     }
 
+    function isValidContractorToken(token) {
+      return token is string && token.matches('^c_[a-zA-Z0-9]{16,48}$');
+    }
+
+    function isValidContractorMagicLink(data) {
+      return data.keys().hasAll([
+          'token', 'orgId', 'companyName', 'scopeType', 'status', 'expiresAt',
+          'contractorName', 'title', 'allowedSubmissions', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidContractorToken(data.token)
+        && isValidCompanyId(data.orgId)
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 160
+        && data.scopeType in ['purchase_order', 'callout', 'compliance_renewal']
+        && data.status in ['active', 'revoked']
+        && data.expiresAt is string && data.expiresAt.size() >= 10 && data.expiresAt.size() <= 64
+        && data.contractorName is string && data.contractorName.size() >= 1 && data.contractorName.size() <= 200
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.allowedSubmissions is list && data.allowedSubmissions.size() >= 1 && data.allowedSubmissions.size() <= 4
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidContractorSubmission(data) {
+      return data.keys().hasAll([
+          'id', 'token', 'orgId', 'scopeType', 'submissionType', 'contractorName',
+          'submittedByName', 'submittedAt', 'reviewStatus', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidContractorToken(data.token)
+        && isValidCompanyId(data.orgId)
+        && data.scopeType in ['purchase_order', 'callout', 'compliance_renewal']
+        && data.submissionType in ['attendance_eta', 'quote', 'certificate', 'invoice']
+        && data.contractorName is string && data.contractorName.size() >= 1 && data.contractorName.size() <= 200
+        && data.submittedByName is string && data.submittedByName.size() >= 1 && data.submittedByName.size() <= 128
+        && data.submittedAt is string && data.submittedAt.size() >= 10 && data.submittedAt.size() <= 64
+        && data.reviewStatus in ['pending_review', 'accepted', 'rejected']
+        && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64;
+    }
+
     function isValidPersonalJob(data) {
       return data.keys().hasAll([
           'id', 'ownerUid', 'ownerName', 'title', 'stage', 'priority', 'createdAt', 'updatedAt'
@@ -995,6 +1035,36 @@ service cloud.firestore {
         allow delete: if canManageCompanyJobs(companyId) && isValidId(costCodeId);
       }
 
+      match /contractor_links/{token} {
+        allow get, list: if canAccessCompany(companyId);
+        allow create: if canAccessCompany(companyId)
+          && isValidContractorToken(token)
+          && isValidContractorMagicLink(incoming())
+          && incoming().token == token
+          && incoming().orgId == companyId;
+        allow update: if canAccessCompany(companyId)
+          && isValidContractorToken(token)
+          && isValidContractorMagicLink(incoming())
+          && incoming().token == existing().token
+          && incoming().orgId == existing().orgId;
+        allow delete: if canManageCompanyJobs(companyId) && isValidContractorToken(token);
+      }
+
+      match /contractor_submissions/{submissionId} {
+        allow get, list: if canAccessCompany(companyId);
+        allow create: if canAccessCompany(companyId)
+          && isValidId(submissionId)
+          && isValidContractorSubmission(incoming())
+          && incoming().id == submissionId
+          && incoming().orgId == companyId;
+        allow update: if canAccessCompany(companyId)
+          && isValidId(submissionId)
+          && isValidContractorSubmission(incoming())
+          && incoming().id == existing().id
+          && incoming().orgId == existing().orgId;
+        allow delete: if canManageCompanyJobs(companyId) && isValidId(submissionId);
+      }
+
       match /changelog/{changeId} {
         allow get, list: if canAccessCompany(companyId);
         allow create: if canAccessCompany(companyId)
@@ -1327,6 +1397,80 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().orgId == existing().orgId;
       allow delete: if canManageCompanyJobs('goodenough') && isValidId(costCodeId);
+    }
+
+    match /contractor_links/{token} {
+      allow get, list: if canAccessCompany('goodenough');
+      allow create: if canAccessCompany('goodenough')
+        && isValidContractorToken(token)
+        && isValidContractorMagicLink(incoming())
+        && incoming().token == token
+        && incoming().orgId == 'goodenough';
+      allow update: if canAccessCompany('goodenough')
+        && isValidContractorToken(token)
+        && isValidContractorMagicLink(incoming())
+        && incoming().token == existing().token
+        && incoming().orgId == existing().orgId;
+      allow delete: if canManageCompanyJobs('goodenough') && isValidContractorToken(token);
+    }
+
+    match /contractor_submissions/{submissionId} {
+      allow get, list: if canAccessCompany('goodenough');
+      allow create: if canAccessCompany('goodenough')
+        && isValidId(submissionId)
+        && isValidContractorSubmission(incoming())
+        && incoming().id == submissionId
+        && incoming().orgId == 'goodenough';
+      allow update: if canAccessCompany('goodenough')
+        && isValidId(submissionId)
+        && isValidContractorSubmission(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId;
+      allow delete: if canManageCompanyJobs('goodenough') && isValidId(submissionId);
+    }
+
+    // Public exact-match Magic-Link Contractor Portal lookup (list permanently denied to prevent enumeration)
+    match /contractor_magic_links/{token} {
+      allow get: if isValidContractorToken(token);
+      allow list: if false;
+      allow create: if isValidContractorToken(token)
+        && isValidContractorMagicLink(incoming())
+        && incoming().token == token
+        && canAccessCompany(incoming().orgId);
+      allow update: if isValidContractorToken(token)
+        && isValidContractorMagicLink(incoming())
+        && incoming().token == existing().token
+        && incoming().orgId == existing().orgId
+        && canAccessCompany(existing().orgId);
+      allow delete: if isValidContractorToken(token)
+        && resource != null
+        && canManageCompanyJobs(existing().orgId);
+
+      // Token-scoped contractor submissions (contractors can create pending_review & read their own token receipts;
+      // only authenticated Estates staff of that company can accept/reject/delete)
+      match /submissions/{submissionId} {
+        allow get, list: if isValidContractorToken(token)
+          && exists(/databases/$(database)/documents/contractor_magic_links/$(token));
+        allow create: if isValidContractorToken(token)
+          && isValidId(submissionId)
+          && isValidContractorSubmission(incoming())
+          && incoming().id == submissionId
+          && incoming().token == token
+          && incoming().reviewStatus == 'pending_review'
+          && exists(/databases/$(database)/documents/contractor_magic_links/$(token))
+          && get(/databases/$(database)/documents/contractor_magic_links/$(token)).data.status == 'active'
+          && incoming().orgId == get(/databases/$(database)/documents/contractor_magic_links/$(token)).data.orgId;
+        allow update: if isValidContractorToken(token)
+          && isValidId(submissionId)
+          && isValidContractorSubmission(incoming())
+          && incoming().id == existing().id
+          && incoming().token == existing().token
+          && incoming().orgId == existing().orgId
+          && canAccessCompany(existing().orgId);
+        allow delete: if isValidContractorToken(token)
+          && isValidId(submissionId)
+          && canManageCompanyJobs(existing().orgId);
+      }
     }
 
     match /changelog/{changeId} {
