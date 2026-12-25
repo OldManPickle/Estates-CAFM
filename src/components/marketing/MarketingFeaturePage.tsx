@@ -263,7 +263,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
                   onClick={() => onNavigateRoute({ kind: 'modules-hub' })}
                   className="inline-flex items-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 >
-                  <span>Explore All 9 Modules</span>
+                  <span>Explore All 10 Modules</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -323,7 +323,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
             <div className="max-w-3xl space-y-4">
               <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
                 <Sparkles className="w-4 h-4" />
-                <span>Complete UK Estates Platform · 9 Integrated Modules</span>
+                <span>Complete UK Estates Platform · 10 Integrated Modules</span>
               </p>
               <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-slate-950 dark:text-white leading-[1.08] [text-wrap:balance]">
                 Every estates workflow—one unified system with real product walkthroughs.
@@ -340,19 +340,28 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7">
               {MARKETING_MODULE_PAGES.map((mod) => {
                 const leadShot = mod.screenshots[0];
+                const isFeaturedWide = mod.slug === 'contractor-portal';
                 return (
                   <article
                     key={mod.slug}
-                    className="cafm-card-lift rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900 overflow-hidden flex flex-col justify-between"
+                    className={`cafm-card-lift rounded-2xl border overflow-hidden flex flex-col justify-between ${
+                      isFeaturedWide
+                        ? 'md:col-span-2 lg:col-span-3 border-teal-200 dark:border-teal-800/80 bg-white dark:bg-slate-900'
+                        : 'border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900'
+                    }`}
                   >
-                    <div>
+                    <div className={isFeaturedWide ? 'grid grid-cols-1 lg:grid-cols-12 flex-1' : ''}>
                       <a
                         href={routeToHash({ kind: 'module-detail', slug: mod.slug })}
                         onClick={(e) => {
                           e.preventDefault();
                           onNavigateRoute({ kind: 'module-detail', slug: mod.slug });
                         }}
-                        className="block relative aspect-[16/10] bg-slate-100 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 overflow-hidden group"
+                        className={`block relative aspect-[16/10] bg-slate-100 dark:bg-slate-950 overflow-hidden group ${
+                          isFeaturedWide
+                            ? 'lg:col-span-6 lg:aspect-auto border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800'
+                            : 'border-b border-slate-200 dark:border-slate-800'
+                        }`}
                       >
                         <img
                           src={leadShot.src}
@@ -365,14 +374,18 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
                             {mod.number}
                           </span>
                           {mod.badge && (
-                            <span className="px-2 py-0.5 rounded-md bg-[#EA580C] text-white text-[10px] font-bold uppercase tracking-wide">
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-white text-[10px] font-bold uppercase tracking-wide ${
+                                isFeaturedWide ? 'bg-teal-600' : 'bg-[#EA580C]'
+                              }`}
+                            >
                               {mod.badge}
                             </span>
                           )}
                         </div>
                       </a>
 
-                      <div className="p-6 space-y-3">
+                      <div className={`p-6 space-y-3 ${isFeaturedWide ? 'lg:col-span-6 sm:p-8 flex flex-col justify-center' : ''}`}>
                         <div className="flex flex-wrap items-center gap-1.5">
                           {mod.audiences.map((aud) => (
                             <span
@@ -418,8 +431,8 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
         </section>
 
         {renderPageCtaBanner(
-          'See all 9 modules working together in the live JAM College estate.',
-          'Switch seamlessly between Building Health Cards, Asset Register, Multi-Frequency PPMs, Certificate Vault, Job Costing & POs, and Mobile Dispatch.',
+          'See all 10 modules working together in the live JAM College estate.',
+          'Switch seamlessly between Building Health Cards, Asset Register, Multi-Frequency PPMs, Certificate Vault, Job Costing & POs, Zero-Login Contractor Portal, and Mobile Dispatch.',
           'home',
           'Launch Live JAM College Tour'
         )}

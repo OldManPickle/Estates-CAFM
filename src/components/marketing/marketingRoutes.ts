@@ -11,6 +11,7 @@ export type MarketingModuleSlug =
   | 'ppm-schedule'
   | 'certificate-vault'
   | 'job-costing'
+  | 'contractor-portal'
   | 'reactive-qr'
   | 'contractors-callouts'
   | 'audit-trail'
@@ -914,6 +915,123 @@ export const MARKETING_MODULE_PAGES: MarketingModulePageData[] = [
     ],
     complianceNote:
       'Built for UK estates commercial governance: supports standard 20%, reduced 5%, and 0% UK VAT rates, delegated approval audit trails, nominal cost code budgeting, and Sage / Xero / QuickBooks CSV reconciliation.',
+  },
+  {
+    slug: 'contractor-portal',
+    number: '10',
+    shortLabel: 'Contractor Portal',
+    navDescription: 'Zero-login magic links for contractor ETAs, quotes, certs & 3-way match invoices',
+    badge: 'Phase 4',
+    demoView: 'job-costing',
+    eyebrow: 'Module 10 · Zero-Login Magic-Link Contractor Portal',
+    headline: 'Let contractors upload ETAs, certificates, quotes & invoices—without creating a single login.',
+    subheadline:
+      'Issue a time-limited, revocable magic link scoped strictly to one Purchase Order, Callout, or Compliance Renewal. Contractors submit directly from their phone or office browser into your Estates Review Queue, where 1-click Accept & File updates your Document Vault, PO ledger, and Audit Trail automatically.',
+    audiences: ['Estates Managers', 'Facilities Coordinators', 'External UK Contractors'],
+    screenshots: [
+      {
+        src: '/screenshots/contractor-portal-public.png',
+        alt: 'Isolated zero-login Contractor Magic-Link Portal showing PO-2026-0004, £576.00 approved PO value, site instructions, and Attendance, Quote, Certificate & Invoice upload tabs',
+        caption: 'Isolated zero-login Contractor Portal scoped strictly to one PO — zero CAFM navigation, zero password friction.',
+        urlLabel: 'estatescafm.com/?contractor=c_demoFirePo2026...',
+        device: 'desktop',
+        highlights: [
+          'Zero account setup or password resets — contractors click the link and submit in under 60 seconds',
+          'Strictly isolated to a single PO, Callout, or Compliance Renewal with zero visibility into other jobs or buildings',
+          'Clear site access instructions, linked plant asset tag, approved PO value, and live link expiry badge',
+        ],
+      },
+      {
+        src: '/screenshots/contractor-review-queue.png',
+        alt: 'Estates Contractor Portal Inbox & Review Queue drawer showing pending BS 5839-1 fire certificate and exact-match £576.00 final invoice with 1-click Accept & File and Request Revision buttons',
+        caption: 'Estates Review Queue holds every contractor upload in Pending Review until 1-click Accept & File or Request Revision.',
+        urlLabel: 'estatescafm.com/app/job-costing — Contractor Inbox',
+        device: 'desktop',
+        highlights: [
+          'Nothing silently overwrites your POs, Callouts, or Certificate Vault — staff stay in complete control',
+          '1-click Accept & File auto-files PDFs into Document Vault, updates PO invoice/quote figures, and logs an Audit Trail entry',
+          '1-click Request Revision sends clear feedback directly back to the contractor’s magic-link page',
+        ],
+      },
+      {
+        src: '/screenshots/contractor-share-link-modal.png',
+        alt: 'Share Contractor Magic Link slide-over drawer displaying generated https://estatescafm.com/?contractor= link, Copy URL, Open Email Draft, Preview Contractor Portal, expiry selector, and Revoke control',
+        caption: 'Issue, preview, email, or revoke scoped magic links from any Purchase Order, Callout, or Contractor Passport.',
+        urlLabel: 'estatescafm.com/app/job-costing — Issue Magic Link',
+        device: 'desktop',
+        highlights: [
+          'Configure link expiry (7 / 14 / 30 / 60 days) and choose exactly which upload actions the contractor can use',
+          'One-click Copy URL, pre-filled mailto: email draft with PO value & site notes, and live In-App Portal Preview',
+          'Instant 1-click Revoke immediately invalidates the token if a supplier changes or work completes early',
+        ],
+      },
+      {
+        src: '/screenshots/contractor-portal-invoice.png',
+        alt: 'Contractor Magic-Link Portal Final Invoice tab showing live +£72.00 (+12.5%) 3-way match warning against approved £576.00 PO gross and variation notes before submission',
+        caption: 'Live 3-way match warning alerts contractors before submitting an invoice above the approved PO gross.',
+        urlLabel: 'estatescafm.com/?contractor=... — Final Invoice',
+        device: 'desktop',
+        highlights: [
+          'Catches invoice overruns at the point of upload — prompting contractors to explain agreed variations upfront',
+          'Direct PDF & photo uploads quarantined in Firebase Storage (/contractor_portal/{orgId}/{token}/...) up to 15 MB',
+          'Eliminates inbox chasing for BS 5839, CP15, LOLER, L8 certificates, RAMS packs, and VAT invoices',
+        ],
+      },
+    ],
+    features: [
+      {
+        title: 'Zero-Login, Single-Scope Magic Links',
+        description:
+          'Generate unguessable, time-limited links scoped to one Purchase Order, Reactive Callout, or Annual Compliance Renewal—no contractor user seats or password resets.',
+      },
+      {
+        title: 'Four Configurable Contractor Upload Flows',
+        description:
+          'Toggle Attendance & ETA updates, Contractor Quotes / Job Costings, Statutory Certificates / RAMS / Insurance, and Final Invoices per link.',
+      },
+      {
+        title: 'Estates Review Queue & 1-Click Accept & File',
+        description:
+          'Every upload arrives safely in Pending Review. Approving automatically files the PDF into Document Vault, links it to the PO/Asset/Contractor, and reconciles figures.',
+      },
+      {
+        title: 'Live 3-Way Match Variance Prompting',
+        description:
+          'When a contractor enters an invoice gross exceeding the approved PO value, the portal flags the exact £ and % variance immediately and requests variation notes.',
+      },
+      {
+        title: 'Annual Insurance, RAMS & Accreditation Renewal Links',
+        description:
+          'Send a compliance-only magic link directly from any Contractor Passport so suppliers self-upload renewed Public Liability, SafeContractor, CHAS, or Gas Safe PDFs.',
+      },
+      {
+        title: 'Quarantined Storage & Instant Revocation',
+        description:
+          'Hardened Firestore & Storage rules prevent link enumeration (list disabled), enforce strict MIME/size limits, isolate tenant data, and allow instant 1-click token revocation.',
+      },
+    ],
+    workflow: [
+      {
+        step: '01',
+        title: 'Issue a Scoped Magic Link in One Click',
+        detail:
+          'Click Contractor Link on any Purchase Order, Callout, or Contractor Passport—pick an expiry window, copy the link, or launch the pre-filled email draft.',
+      },
+      {
+        step: '02',
+        title: 'Contractor Uploads Direct from Phone or Office',
+        detail:
+          'With zero login required, the engineer or accounts team confirms arrival ETA and uploads signed certificates, RAMS, quotes, or final VAT invoices.',
+      },
+      {
+        step: '03',
+        title: 'Review Queue: Accept & Auto-File to Vault',
+        detail:
+          'Inspect incoming submissions in Contractor Inbox, verify 3-way match, and click Accept & File to update the PO, Certificate Vault, and Audit Trail in one step.',
+      },
+    ],
+    complianceNote:
+      'Engineered with strict multi-tenant isolation: public magic links allow exact-token lookup only (directory listing blocked at Firestore rule level), uploads are quarantined per token, and staff sign-off is required before filing into statutory compliance records.',
   },
 ];
 

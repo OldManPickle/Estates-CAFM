@@ -76,6 +76,14 @@ const HERO_PREVIEW_TABS = [
     route: { kind: 'module-detail', slug: 'home-overview' } as MarketingRoute,
   },
   {
+    id: 'contractor-portal',
+    label: 'Contractor Portal',
+    src: '/screenshots/contractor-portal-public.png',
+    url: 'estatescafm.com/?contractor=c_demoFirePo2026...',
+    caption: 'Zero-login magic links for contractor ETAs, certificates, quotes & 3-way match invoices',
+    route: { kind: 'module-detail', slug: 'contractor-portal' } as MarketingRoute,
+  },
+  {
     id: 'job-costing',
     label: 'Job Costing & POs',
     src: '/screenshots/job-costing-pos.png',
@@ -290,7 +298,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                       onClick={() => navigateToRoute({ kind: 'modules-hub' })}
                       className="inline-flex items-center gap-1 text-xs font-semibold text-[#EA580C] dark:text-orange-400 hover:underline cursor-pointer"
                     >
-                      <span>View All 9 Modules</span>
+                      <span>View All 10 Modules</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -417,7 +425,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                 onClick={() => navigateToRoute({ kind: 'modules-hub' })}
                 className="py-2 text-left hover:text-slate-950 dark:hover:text-white cursor-pointer"
               >
-                All 9 Modules (Hub)
+                All 10 Modules (Hub)
               </button>
               <div className="pl-3 border-l-2 border-slate-200 dark:border-slate-800 space-y-1 my-1">
                 {MARKETING_MODULE_PAGES.map((mod) => (
@@ -690,7 +698,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
               onLaunchDemoAtView={(view) => handleLaunchTour(view)}
             />
 
-            {/* 3. COMPLETE PLATFORM — Visual 9-Module Directory Linking to Dedicated Screenshot Pages */}
+            {/* 3. COMPLETE PLATFORM — Visual 10-Module Directory Linking to Dedicated Screenshot Pages */}
             <section
               id="modules"
               className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950"
@@ -700,7 +708,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   <div className="max-w-3xl space-y-3">
                     <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
                       <Sparkles className="w-4 h-4" />
-                      <span>Complete Platform · 9 Dedicated Module Guides</span>
+                      <span>Complete Platform · 10 Dedicated Module Guides</span>
                     </p>
                     <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
                       Everything your estates team runs daily—each with full screenshots.
@@ -723,6 +731,91 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                   {MARKETING_MODULE_PAGES.map((mod) => {
                     const thumb = mod.screenshots[0];
+                    if (mod.slug === 'contractor-portal') {
+                      return (
+                        <article
+                          key={mod.slug}
+                          className="sm:col-span-2 lg:col-span-3 cafm-card-lift rounded-2xl border border-teal-200 dark:border-teal-800/80 bg-white dark:bg-slate-900 overflow-hidden shadow-xs"
+                        >
+                          <div className="grid grid-cols-1 lg:grid-cols-12">
+                            <a
+                              href={routeToHash({ kind: 'module-detail', slug: mod.slug })}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                navigateToRoute({ kind: 'module-detail', slug: mod.slug });
+                              }}
+                              className="lg:col-span-6 relative aspect-[16/10] lg:aspect-auto bg-slate-100 dark:bg-slate-950 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 overflow-hidden group"
+                            >
+                              <img
+                                src={thumb.src}
+                                alt={thumb.alt}
+                                loading="lazy"
+                                className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
+                              />
+                              <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                                <span className="px-2 py-0.5 rounded bg-slate-900/90 text-white text-[10px] font-mono font-bold">
+                                  {mod.number}
+                                </span>
+                                <span className="px-2 py-0.5 rounded bg-teal-600 text-white text-[10px] font-bold uppercase tracking-wide">
+                                  New · {mod.badge}
+                                </span>
+                              </div>
+                            </a>
+
+                            <div className="lg:col-span-6 p-6 sm:p-8 flex flex-col justify-between gap-5">
+                              <div className="space-y-3">
+                                <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+                                  {mod.eyebrow}
+                                </p>
+                                <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-950 dark:text-white leading-snug">
+                                  {mod.headline}
+                                </h3>
+                                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                                  {mod.subheadline}
+                                </p>
+                                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs text-slate-700 dark:text-slate-300">
+                                  <li className="flex items-start gap-2">
+                                    <CheckCircle2 className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
+                                    <span>Zero contractor accounts or password resets</span>
+                                  </li>
+                                  <li className="flex items-start gap-2">
+                                    <CheckCircle2 className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
+                                    <span>1-click Accept &amp; File into Document Vault</span>
+                                  </li>
+                                  <li className="flex items-start gap-2">
+                                    <CheckCircle2 className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
+                                    <span>Live 3-way match warning on overrun invoices</span>
+                                  </li>
+                                  <li className="flex items-start gap-2">
+                                    <CheckCircle2 className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
+                                    <span>Revocable, time-limited links with quarantined uploads</span>
+                                  </li>
+                                </ul>
+                              </div>
+
+                              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-3">
+                                <button
+                                  type="button"
+                                  onClick={() => navigateToRoute({ kind: 'module-detail', slug: mod.slug })}
+                                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-white bg-slate-900 dark:bg-teal-600 hover:bg-slate-800 dark:hover:bg-teal-500 transition-colors cursor-pointer"
+                                >
+                                  <span>Explore Contractor Portal &amp; 4 Screenshots</span>
+                                  <ArrowRight className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleLaunchTour(mod.demoView)}
+                                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                                >
+                                  <span>Try Contractor Inbox Live</span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    }
+
                     return (
                       <article
                         key={mod.slug}
@@ -1200,7 +1293,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                     onClick={() => navigateToRoute({ kind: 'modules-hub' })}
                     className="hover:text-slate-950 dark:hover:text-white cursor-pointer"
                   >
-                    All 9 Modules Hub
+                    All 10 Modules Hub
                   </button>
                 </li>
                 <li>
@@ -1229,7 +1322,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                 Popular Module Guides
               </div>
               <ul className="space-y-1.5 text-slate-500 dark:text-slate-400">
-                {[...MARKETING_MODULE_PAGES.slice(0, 4), MARKETING_MODULE_PAGES[MARKETING_MODULE_PAGES.length - 1]].map((m) => (
+                {[...MARKETING_MODULE_PAGES.slice(0, 3), ...MARKETING_MODULE_PAGES.slice(-2)].map((m) => (
                   <li key={m.slug}>
                     <button
                       type="button"
