@@ -10,8 +10,8 @@ import {
 } from 'lucide-react';
 import { CompanyRecord } from '../../types';
 import {
+  buildStripeCustomerPortalUrl,
   buildStripePaymentLinkUrl,
-  getStripeCustomerPortalUrl,
   sanitizeStripeClientReferenceId,
 } from '../../utils/stripePaymentLinks';
 
@@ -43,7 +43,10 @@ export const WorkspaceBillingCard: React.FC<WorkspaceBillingCardProps> = ({
     [companyId, companyCode, adminEmail]
   );
 
-  const portalUrl = useMemo(() => getStripeCustomerPortalUrl(), []);
+  const portalUrl = useMemo(
+    () => buildStripeCustomerPortalUrl({ email: adminEmail }),
+    [adminEmail]
+  );
   const stripeReferenceId = useMemo(
     () => sanitizeStripeClientReferenceId(companyId, companyCode),
     [companyId, companyCode]

@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_STRIPE_CUSTOMER_PORTAL_URL,
   DEFAULT_STRIPE_PAYMENT_LINK_URL,
+  buildStripeCustomerPortalUrl,
   buildStripePaymentLinkUrl,
   getStripeCustomerPortalUrl,
   getStripePaymentLinkBaseUrl,
@@ -69,8 +71,8 @@ test('buildStripePaymentLinkUrl omits internal PIN shadow email while retaining 
   assert.equal(parsed.searchParams.get('prefilled_email'), null);
 });
 
-test('getStripeCustomerPortalUrl validates HTTPS Stripe billing URLs', () => {
-  assert.equal(getStripeCustomerPortalUrl(), null);
+test('getStripeCustomerPortalUrl returns default live portal URL and validates overrides', () => {
+  assert.equal(getStripeCustomerPortalUrl(), DEFAULT_STRIPE_CUSTOMER_PORTAL_URL);
   assert.equal(getStripeCustomerPortalUrl('https://example.com/portal'), null);
   assert.equal(
     getStripeCustomerPortalUrl('https://billing.stripe.com/p/login/test_123'),
@@ -78,4 +80,15 @@ test('getStripeCustomerPortalUrl validates HTTPS Stripe billing URLs', () => {
   );
   assert.equal(isValidStripeHostedUrl('https://billing.stripe.com/p/login/abc'), true);
   assert.equal(isValidStripeHostedUrl('javascript:alert(1)'), false);
+});
+
+test('buildStripeCustomerPortalUrl appends prefilled_email for real emails and skips PIN shadow emails', () => {
+  const realUrl = buildStripeCustomerPortalUrl({ email: 'finance@college.ac.uk' });
+  assert.ok(realUrl);
+  const parsedReal = new URL(realUrl);
+  assert.equal(parsedReal.origin + parsedReal.pathname, DEFAULT_STRIPE_CUSTOMER_PORTAL_URL);
+  assert.equal(parsedReal.searchParams.get('prefilled_email'), 'finance@college.ac.uk');
+
+  const shadowUrl = buildStripeCustomerPortalUrl({ email: 'admin@ppm-tracker.local' });
+  assert.equal(shadowUrl, DEFAULT_STRIPE_CUSTOMER_PORTAL_URL);
 });

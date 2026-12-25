@@ -12,7 +12,8 @@
 export const DEFAULT_STRIPE_PAYMENT_LINK_URL =
   'https://buy.stripe.com/7sY00la3GgZo2Dd6Soasg00';
 
-export const DEFAULT_STRIPE_CUSTOMER_PORTAL_URL = '';
+export const DEFAULT_STRIPE_CUSTOMER_PORTAL_URL =
+  'https://billing.stripe.com/p/login/7sY00la3GgZo2Dd6Soasg00';
 
 const INTERNAL_PIN_EMAIL_DOMAIN = '@ppm-tracker.local';
 
@@ -122,5 +123,23 @@ export function buildStripePaymentLinkUrl(options: BuildStripePaymentLinkOptions
     url.searchParams.set('prefilled_email', options.email!.trim());
   }
 
+  return url.toString();
+}
+
+/**
+ * Builds the Stripe Customer Portal login URL with optional `prefilled_email`
+ * (skipping internal `@ppm-tracker.local` PIN shadow accounts).
+ */
+export function buildStripeCustomerPortalUrl(options?: {
+  email?: string | null;
+  baseUrl?: string;
+}): string | null {
+  const base = getStripeCustomerPortalUrl(options?.baseUrl);
+  if (!base) return null;
+
+  const url = new URL(base);
+  if (isPrefillableCustomerEmail(options?.email)) {
+    url.searchParams.set('prefilled_email', options!.email!.trim());
+  }
   return url.toString();
 }
