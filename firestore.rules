@@ -115,43 +115,6 @@ service cloud.firestore {
         && (('assignedByName' in prev) ? ('assignedByName' in next && next.assignedByName == prev.assignedByName) : !('assignedByName' in next));
     }
 
-    function expectedPinEmail(username, cid) {
-      return cid == 'goodenough'
-        ? (username + '@ppm-tracker.local')
-        : (username + '--' + cid + '@ppm-tracker.local');
-    }
-
-    function matchesCompanyRosterForSelfEnroll(data) {
-      return data.companyId == 'goodenough'
-        ? (
-            (exists(/databases/$(database)/documents/team_members/$(data.memberId))
-              && get(/databases/$(database)/documents/team_members/$(data.memberId)).data.username == data.username
-              && get(/databases/$(database)/documents/team_members/$(data.memberId)).data.role == data.role
-              && (!('status' in get(/databases/$(database)/documents/team_members/$(data.memberId)).data)
-                  || get(/databases/$(database)/documents/team_members/$(data.memberId)).data.status == 'active'))
-            || (!exists(/databases/$(database)/documents/team_members/$(data.memberId))
-              && data.role == 'standard'
-              && data.username in ['chris.vasta', 'margarita.miller', 'sarfraz.arfan'])
-          )
-        : (
-            exists(/databases/$(database)/documents/companies/$(data.companyId)/team_members/$(data.memberId))
-            && get(/databases/$(database)/documents/companies/$(data.companyId)/team_members/$(data.memberId)).data.username == data.username
-            && get(/databases/$(database)/documents/companies/$(data.companyId)/team_members/$(data.memberId)).data.role == data.role
-            && (!('status' in get(/databases/$(database)/documents/companies/$(data.companyId)/team_members/$(data.memberId)).data)
-                || get(/databases/$(database)/documents/companies/$(data.companyId)/team_members/$(data.memberId)).data.status == 'active')
-          );
-    }
-
-    function canSelfCreateMembership(uid, data) {
-      return isSignedIn()
-        && request.auth.uid == uid
-        && data.uid == uid
-        && data.status == 'active'
-        && isActiveCompany(data.companyId)
-        && request.auth.token.email == expectedPinEmail(data.username, data.companyId)
-        && matchesCompanyRosterForSelfEnroll(data);
-    }
-
     // =========================================================================
     // Schema Validators
     // =========================================================================
@@ -205,7 +168,21 @@ service cloud.firestore {
     }
 
     function isValidAsset(data) {
-      return data.id is string && data.id.size() <= 128
+      return data.keys().hasAll([
+          'id', 'assetCode', 'assetDescription', 'building', 'assetSystem', 'assetStatus'
+        ])
+        && data.keys().hasOnly([
+          'id', 'assetCode', 'assetDescription', 'building', 'assetSystem', 'assetStatus',
+          'location', 'assetGroup', 'isVirtualParent', 'assetQuantity',
+          'sfg20Tier', 'sfg20Code', 'bsriaRisk', 'bsriaScore', 'ppmFrequency',
+          'lastCompletedDate', 'nextDueDate', 'assignedTo', 'assignedContractor',
+          'nextServiceDate', 'permitRequired', 'estimatedHours', 'maintenanceNotes',
+          'clocOwner', 'maintenanceLogs', 'auditReviewStatus', 'auditReviewNote',
+          'auditReviewedAt', 'auditReviewedBy', 'manufacturer', 'modelNumber',
+          'serialNumber', 'installDate', 'warrantyExpiry', 'expectedLifeYears',
+          'replacementCost', 'updatedAt', 'updatedBy', 'orgId'
+        ])
+        && data.id is string && data.id.size() <= 128
         && data.assetCode is string && data.assetCode.size() <= 64
         && data.assetDescription is string && data.assetDescription.size() <= 500
         && data.building is string && data.building.size() <= 128
@@ -222,23 +199,39 @@ service cloud.firestore {
         && (!('ppmFrequency' in data) || data.ppmFrequency in ['Daily', 'Weekly', 'Monthly', 'Bi-Monthly', 'Quarterly', 'Semi-Annual', 'Annual', '2-Year', '3-Year', '5-Year', 'None'])
         && (!('lastCompletedDate' in data) || (data.lastCompletedDate is string && data.lastCompletedDate.size() <= 32))
         && (!('nextDueDate' in data) || (data.nextDueDate is string && data.nextDueDate.size() <= 32))
+        && (!('nextServiceDate' in data) || (data.nextServiceDate is string && data.nextServiceDate.size() <= 32))
         && (!('assignedTo' in data) || (data.assignedTo is string && data.assignedTo.size() <= 128))
+        && (!('assignedContractor' in data) || (data.assignedContractor is string && data.assignedContractor.size() <= 128))
         && (!('permitRequired' in data) || (data.permitRequired is string && data.permitRequired.size() <= 128))
         && (!('estimatedHours' in data) || data.estimatedHours is number)
         && (!('maintenanceNotes' in data) || (data.maintenanceNotes is string && data.maintenanceNotes.size() <= 2000))
         && (!('clocOwner' in data) || (data.clocOwner is string && data.clocOwner.size() <= 128))
-        && (!('maintenanceLogs' in data) || data.maintenanceLogs is list)
+        && (!('maintenanceLogs' in data) || (data.maintenanceLogs is list && data.maintenanceLogs.size() <= 500))
         && (!('auditReviewStatus' in data) || data.auditReviewStatus in ['none', 'watchlist', 'under_review', 'replace_planned', 'resolved'])
         && (!('auditReviewNote' in data) || (data.auditReviewNote is string && data.auditReviewNote.size() <= 1000))
         && (!('auditReviewedAt' in data) || (data.auditReviewedAt is string && data.auditReviewedAt.size() <= 64))
         && (!('auditReviewedBy' in data) || (data.auditReviewedBy is string && data.auditReviewedBy.size() <= 128))
+        && (!('manufacturer' in data) || (data.manufacturer is string && data.manufacturer.size() <= 128))
+        && (!('modelNumber' in data) || (data.modelNumber is string && data.modelNumber.size() <= 128))
+        && (!('serialNumber' in data) || (data.serialNumber is string && data.serialNumber.size() <= 128))
+        && (!('installDate' in data) || (data.installDate is string && data.installDate.size() <= 32))
+        && (!('warrantyExpiry' in data) || (data.warrantyExpiry is string && data.warrantyExpiry.size() <= 32))
+        && (!('expectedLifeYears' in data) || data.expectedLifeYears is number)
+        && (!('replacementCost' in data) || data.replacementCost is number)
         && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
         && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
         && (!('orgId' in data) || (data.orgId is string && data.orgId.size() <= 64));
     }
 
     function isValidContractor(data) {
-      return data.id is string && data.id.size() <= 128
+      return data.keys().hasAll(['id', 'companyName', 'tradeCategory', 'accountNumber', 'status'])
+        && data.keys().hasOnly([
+          'id', 'companyName', 'tradeCategory', 'accountNumber', 'status',
+          'primaryContactName', 'email', 'officePhone', 'emergencyPhone',
+          'address', 'notes', 'slaLevel', 'insuranceExpiry', 'contractRenewalDate',
+          'createdAt', 'updatedAt', 'updatedBy', 'orgId'
+        ])
+        && data.id is string && data.id.size() <= 128
         && data.companyName is string && data.companyName.size() <= 256
         && data.tradeCategory is string && data.tradeCategory.size() <= 128
         && data.accountNumber is string && data.accountNumber.size() <= 64
@@ -254,6 +247,7 @@ service cloud.firestore {
         && (!('contractRenewalDate' in data) || (data.contractRenewalDate is string && data.contractRenewalDate.size() <= 32))
         && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
         && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
         && (!('orgId' in data) || (data.orgId is string && data.orgId.size() <= 64));
     }
 
@@ -290,14 +284,14 @@ service cloud.firestore {
         && (!('triggeredBy' in data) || (data.triggeredBy is string && data.triggeredBy.size() <= 128))
         && (!('autoTriggered' in data) || data.autoTriggered is bool)
         && (!('orgId' in data) || (data.orgId is string && data.orgId.size() <= 64))
-        && (!('stats' in data) || data.stats is map)
-        && (!('metadata' in data) || data.metadata is map)
-        && (!('assets' in data) || data.assets is list)
-        && (!('contractors' in data) || data.contractors is list)
-        && (!('ppmScheduleItems' in data) || data.ppmScheduleItems is list)
-        && (!('complianceRiskItems' in data) || data.complianceRiskItems is list)
-        && (!('callouts' in data) || data.callouts is list)
-        && (!('changeLogEntries' in data) || data.changeLogEntries is list);
+        && (!('stats' in data) || (data.stats is map && data.stats.size() <= 50))
+        && (!('metadata' in data) || (data.metadata is map && data.metadata.size() <= 50))
+        && (!('assets' in data) || (data.assets is list && data.assets.size() <= 2000))
+        && (!('contractors' in data) || (data.contractors is list && data.contractors.size() <= 1000))
+        && (!('ppmScheduleItems' in data) || (data.ppmScheduleItems is list && data.ppmScheduleItems.size() <= 2000))
+        && (!('complianceRiskItems' in data) || (data.complianceRiskItems is list && data.complianceRiskItems.size() <= 2000))
+        && (!('callouts' in data) || (data.callouts is list && data.callouts.size() <= 2000))
+        && (!('changeLogEntries' in data) || (data.changeLogEntries is list && data.changeLogEntries.size() <= 2000));
     }
 
     function isValidPersonalJobSnapshot(data) {
@@ -328,7 +322,7 @@ service cloud.firestore {
         && (!('triggeredBy' in data) || (data.triggeredBy is string && data.triggeredBy.size() <= 128))
         && (!('autoTriggered' in data) || data.autoTriggered is bool)
         && (!('includedSections' in data) || (data.includedSections is list && data.includedSections.size() <= 12))
-        && (!('metadata' in data) || data.metadata is map);
+        && (!('metadata' in data) || (data.metadata is map && data.metadata.size() <= 50));
     }
 
     function isValidAdminUsersSnapshot(data) {
@@ -357,15 +351,22 @@ service cloud.firestore {
         && (!('triggeredBy' in data) || (data.triggeredBy is string && data.triggeredBy.size() <= 128))
         && (!('autoTriggered' in data) || data.autoTriggered is bool)
         && (!('includedSections' in data) || (data.includedSections is list && data.includedSections.size() <= 12))
-        && (!('metadata' in data) || data.metadata is map);
+        && (!('metadata' in data) || (data.metadata is map && data.metadata.size() <= 50));
     }
 
     function isValidPpmScheduleItem(data) {
-      return data.id is string && data.id.size() <= 128
+      return data.keys().hasAll(['id', 'assetId', 'assetCode'])
+        && data.keys().hasOnly([
+          'id', 'assetId', 'assetCode', 'assetDescription', 'building', 'location', 'assetSystem',
+          'ppmFrequency', 'nextDueDate', 'lastCompletedDate', 'assignedTo', 'estimatedHours',
+          'sfg20Code', 'sfg20Tier', 'maintenanceNotes', 'updatedAt', 'updatedBy', 'orgId'
+        ])
+        && data.id is string && data.id.size() <= 128
         && data.assetId is string && data.assetId.size() <= 128
         && data.assetCode is string && data.assetCode.size() <= 64
         && (!('assetDescription' in data) || (data.assetDescription is string && data.assetDescription.size() <= 500))
         && (!('building' in data) || (data.building is string && data.building.size() <= 128))
+        && (!('location' in data) || (data.location is string && data.location.size() <= 256))
         && (!('assetSystem' in data) || (data.assetSystem is string && data.assetSystem.size() <= 128))
         && (!('ppmFrequency' in data) || (data.ppmFrequency is string && data.ppmFrequency.size() <= 32))
         && (!('nextDueDate' in data) || (data.nextDueDate is string && data.nextDueDate.size() <= 32))
@@ -381,7 +382,20 @@ service cloud.firestore {
     }
 
     function isValidCallout(data) {
-      return data.id is string && data.id.size() <= 128
+      return data.keys().hasAll([
+          'id', 'referenceNumber', 'calloutDateTime', 'contractorId', 'contractorName',
+          'assetId', 'assetCode', 'defectDescription', 'priority', 'status'
+        ])
+        && data.keys().hasOnly([
+          'id', 'referenceNumber', 'calloutDateTime', 'assignmentType', 'contractorId',
+          'contractorName', 'contractorPhone', 'assignedEngineerId', 'assignedEngineerName',
+          'tradeCategory', 'assetId', 'assetCode', 'assetDescription', 'building', 'location',
+          'assetSystem', 'defectDescription', 'priority', 'contractorAttended', 'attendedDateTime',
+          'attendingEngineerName', 'engineerNotes', 'isResolved', 'status', 'unresolvedReason',
+          'partsRequired', 'temporaryMitigations', 'nextScheduledVisit', 'resolvedDateTime',
+          'resolutionNotes', 'signedOffBy', 'loggedBy', 'updatedAt', 'updatedBy', 'orgId'
+        ])
+        && data.id is string && data.id.size() <= 128
         && data.referenceNumber is string && data.referenceNumber.size() <= 64
         && data.calloutDateTime is string && data.calloutDateTime.size() <= 64
         && data.contractorId is string && data.contractorId.size() <= 128
@@ -391,6 +405,9 @@ service cloud.firestore {
         && data.defectDescription is string && data.defectDescription.size() <= 3000
         && data.priority in ['Emergency', 'Urgent', 'Routine']
         && data.status in ['active', 'ongoing', 'closed']
+        && (!('assignmentType' in data) || data.assignmentType in ['contractor', 'in_house'])
+        && (!('assignedEngineerId' in data) || (data.assignedEngineerId is string && data.assignedEngineerId.size() <= 128))
+        && (!('assignedEngineerName' in data) || (data.assignedEngineerName is string && data.assignedEngineerName.size() <= 128))
         && (!('contractorPhone' in data) || (data.contractorPhone is string && data.contractorPhone.size() <= 64))
         && (!('tradeCategory' in data) || (data.tradeCategory is string && data.tradeCategory.size() <= 128))
         && (!('assetDescription' in data) || (data.assetDescription is string && data.assetDescription.size() <= 500))
@@ -416,7 +433,12 @@ service cloud.firestore {
     }
 
     function isValidChangeLogEntry(data) {
-      return data.id is string && data.id.size() <= 128
+      return data.keys().hasAll(['id', 'timestamp', 'action', 'title', 'details'])
+        && data.keys().hasOnly([
+          'id', 'timestamp', 'isoTimestamp', 'action', 'title', 'details',
+          'userName', 'assetCode', 'count', 'orgId'
+        ])
+        && data.id is string && data.id.size() <= 128
         && data.timestamp is string && data.timestamp.size() <= 64
         && data.action in ['create', 'clone', 'update', 'delete', 'batch_edit', 'sfg20_assign', 'reset', 'export']
         && data.title is string && data.title.size() <= 300
@@ -528,6 +550,16 @@ service cloud.firestore {
           'contractorName', 'lineItems', 'netAmount', 'vatAmount', 'grossAmount',
           'requestedBy', 'requestedAt', 'updatedAt'
         ])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'poNumber', 'externalPoReference', 'title', 'description',
+          'status', 'sourceType', 'assetId', 'assetCode', 'building',
+          'calloutId', 'reactiveJobId', 'ppmRegimeId', 'contractorId', 'contractorName',
+          'costCodeId', 'costCodeLabel', 'lineItems', 'netAmount', 'vatAmount', 'grossAmount',
+          'quotedAmount', 'invoicedGrossAmount', 'invoiceNumber', 'invoiceDate', 'paidDate',
+          'poDocumentId', 'quoteDocumentId', 'invoiceDocumentId',
+          'requestedBy', 'requestedAt', 'approvedBy', 'approvedAt', 'rejectedReason',
+          'notes', 'updatedAt'
+        ])
         && isValidId(data.id)
         && isValidCompanyId(data.orgId)
         && data.poNumber is string && data.poNumber.size() >= 1 && data.poNumber.size() <= 64
@@ -541,17 +573,44 @@ service cloud.firestore {
         && data.grossAmount is number && data.grossAmount >= 0
         && data.requestedBy is string && data.requestedBy.size() >= 1 && data.requestedBy.size() <= 128
         && data.requestedAt is string && data.requestedAt.size() >= 1 && data.requestedAt.size() <= 64
-        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+        && (!('externalPoReference' in data) || (data.externalPoReference is string && data.externalPoReference.size() <= 128))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 3000))
+        && (!('assetId' in data) || (data.assetId is string && data.assetId.size() <= 128))
+        && (!('assetCode' in data) || (data.assetCode is string && data.assetCode.size() <= 64))
+        && (!('building' in data) || (data.building is string && data.building.size() <= 128))
+        && (!('calloutId' in data) || (data.calloutId is string && data.calloutId.size() <= 128))
+        && (!('reactiveJobId' in data) || (data.reactiveJobId is string && data.reactiveJobId.size() <= 128))
+        && (!('ppmRegimeId' in data) || (data.ppmRegimeId is string && data.ppmRegimeId.size() <= 128))
+        && (!('contractorId' in data) || (data.contractorId is string && data.contractorId.size() <= 128))
+        && (!('costCodeId' in data) || (data.costCodeId is string && data.costCodeId.size() <= 128))
+        && (!('costCodeLabel' in data) || (data.costCodeLabel is string && data.costCodeLabel.size() <= 160))
+        && (!('quotedAmount' in data) || (data.quotedAmount is number && data.quotedAmount >= 0))
+        && (!('invoicedGrossAmount' in data) || (data.invoicedGrossAmount is number && data.invoicedGrossAmount >= 0))
+        && (!('invoiceNumber' in data) || (data.invoiceNumber is string && data.invoiceNumber.size() <= 128))
+        && (!('invoiceDate' in data) || (data.invoiceDate is string && data.invoiceDate.size() <= 32))
+        && (!('paidDate' in data) || (data.paidDate is string && data.paidDate.size() <= 32))
+        && (!('poDocumentId' in data) || (data.poDocumentId is string && data.poDocumentId.size() <= 128))
+        && (!('quoteDocumentId' in data) || (data.quoteDocumentId is string && data.quoteDocumentId.size() <= 128))
+        && (!('invoiceDocumentId' in data) || (data.invoiceDocumentId is string && data.invoiceDocumentId.size() <= 128))
+        && (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy.size() <= 128))
+        && (!('approvedAt' in data) || (data.approvedAt is string && data.approvedAt.size() <= 64))
+        && (!('rejectedReason' in data) || (data.rejectedReason is string && data.rejectedReason.size() <= 1000))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 3000));
     }
 
     function isValidCostCode(data) {
       return data.keys().hasAll(['id', 'orgId', 'code', 'name', 'annualBudget', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'code', 'name', 'category', 'annualBudget', 'fiscalYear', 'notes', 'updatedAt'])
         && isValidId(data.id)
         && isValidCompanyId(data.orgId)
         && data.code is string && data.code.size() >= 1 && data.code.size() <= 32
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
         && data.annualBudget is number && data.annualBudget >= 0
-        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+        && (!('category' in data) || (data.category is string && data.category.size() <= 128))
+        && (!('fiscalYear' in data) || (data.fiscalYear is string && data.fiscalYear.size() <= 32))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000));
     }
 
     function isValidContractorToken(token) {
@@ -562,6 +621,14 @@ service cloud.firestore {
       return data.keys().hasAll([
           'token', 'orgId', 'companyName', 'scopeType', 'status', 'expiresAt',
           'contractorName', 'title', 'allowedSubmissions', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'token', 'orgId', 'companyName', 'scopeType', 'status', 'expiresAt',
+          'contractorId', 'contractorName', 'contractorEmail',
+          'purchaseOrderId', 'poNumber', 'poGrossAmount',
+          'calloutId', 'calloutRef', 'assetId', 'assetCode', 'assetDescription',
+          'building', 'location', 'title', 'instructions', 'allowedSubmissions',
+          'createdBy', 'createdAt', 'revokedAt', 'revokedBy', 'updatedAt'
         ])
         && isValidContractorToken(data.token)
         && isValidCompanyId(data.orgId)
@@ -574,13 +641,38 @@ service cloud.firestore {
         && data.allowedSubmissions is list && data.allowedSubmissions.size() >= 1 && data.allowedSubmissions.size() <= 4
         && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
         && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 64
-        && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64;
+        && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64
+        && (!('contractorId' in data) || (data.contractorId is string && data.contractorId.size() <= 128))
+        && (!('contractorEmail' in data) || (data.contractorEmail is string && data.contractorEmail.size() <= 200))
+        && (!('purchaseOrderId' in data) || (data.purchaseOrderId is string && data.purchaseOrderId.size() <= 128))
+        && (!('poNumber' in data) || (data.poNumber is string && data.poNumber.size() <= 64))
+        && (!('poGrossAmount' in data) || (data.poGrossAmount is number && data.poGrossAmount >= 0))
+        && (!('calloutId' in data) || (data.calloutId is string && data.calloutId.size() <= 128))
+        && (!('calloutRef' in data) || (data.calloutRef is string && data.calloutRef.size() <= 64))
+        && (!('assetId' in data) || (data.assetId is string && data.assetId.size() <= 128))
+        && (!('assetCode' in data) || (data.assetCode is string && data.assetCode.size() <= 64))
+        && (!('assetDescription' in data) || (data.assetDescription is string && data.assetDescription.size() <= 500))
+        && (!('building' in data) || (data.building is string && data.building.size() <= 128))
+        && (!('location' in data) || (data.location is string && data.location.size() <= 256))
+        && (!('instructions' in data) || (data.instructions is string && data.instructions.size() <= 2000))
+        && (!('revokedAt' in data) || (data.revokedAt is string && data.revokedAt.size() <= 64))
+        && (!('revokedBy' in data) || (data.revokedBy is string && data.revokedBy.size() <= 128));
     }
 
     function isValidContractorSubmission(data) {
       return data.keys().hasAll([
           'id', 'token', 'orgId', 'scopeType', 'submissionType', 'contractorName',
           'submittedByName', 'submittedAt', 'reviewStatus', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'token', 'orgId', 'scopeType', 'submissionType',
+          'contractorId', 'contractorName', 'submittedByName', 'submittedByEmail', 'submittedAt',
+          'purchaseOrderId', 'poNumber', 'calloutId', 'calloutRef', 'assetId', 'assetCode', 'building',
+          'attendanceStatus', 'scheduledEta', 'engineerName',
+          'quotedGrossAmount', 'invoicedGrossAmount', 'invoiceNumber', 'invoiceDate',
+          'documentCategory', 'certificateType', 'certificateNumber', 'issuedDate', 'expiryDate', 'outcome',
+          'fileName', 'contentType', 'fileSizeBytes', 'storagePath', 'downloadUrl', 'isLocalFallback',
+          'notes', 'reviewStatus', 'reviewedBy', 'reviewedAt', 'reviewNotes', 'filedDocumentId', 'updatedAt'
         ])
         && isValidId(data.id)
         && isValidContractorToken(data.token)
@@ -591,7 +683,43 @@ service cloud.firestore {
         && data.submittedByName is string && data.submittedByName.size() >= 1 && data.submittedByName.size() <= 128
         && data.submittedAt is string && data.submittedAt.size() >= 10 && data.submittedAt.size() <= 64
         && data.reviewStatus in ['pending_review', 'accepted', 'rejected']
-        && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64;
+        && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 64
+        && (!('contractorId' in data) || (data.contractorId is string && data.contractorId.size() <= 128))
+        && (!('submittedByEmail' in data) || (data.submittedByEmail is string && data.submittedByEmail.size() <= 200))
+        && (!('purchaseOrderId' in data) || (data.purchaseOrderId is string && data.purchaseOrderId.size() <= 128))
+        && (!('poNumber' in data) || (data.poNumber is string && data.poNumber.size() <= 64))
+        && (!('calloutId' in data) || (data.calloutId is string && data.calloutId.size() <= 128))
+        && (!('calloutRef' in data) || (data.calloutRef is string && data.calloutRef.size() <= 64))
+        && (!('assetId' in data) || (data.assetId is string && data.assetId.size() <= 128))
+        && (!('assetCode' in data) || (data.assetCode is string && data.assetCode.size() <= 64))
+        && (!('building' in data) || (data.building is string && data.building.size() <= 128))
+        && (!('attendanceStatus' in data) || data.attendanceStatus in ['accepted', 'scheduled', 'attended', 'completed'])
+        && (!('scheduledEta' in data) || (data.scheduledEta is string && data.scheduledEta.size() <= 64))
+        && (!('engineerName' in data) || (data.engineerName is string && data.engineerName.size() <= 128))
+        && (!('quotedGrossAmount' in data) || (data.quotedGrossAmount is number && data.quotedGrossAmount >= 0))
+        && (!('invoicedGrossAmount' in data) || (data.invoicedGrossAmount is number && data.invoicedGrossAmount >= 0))
+        && (!('invoiceNumber' in data) || (data.invoiceNumber is string && data.invoiceNumber.size() <= 128))
+        && (!('invoiceDate' in data) || (data.invoiceDate is string && data.invoiceDate.size() <= 32))
+        && (!('documentCategory' in data) || data.documentCategory in [
+            'statutory_certificate', 'service_sheet', 'rams', 'insurance', 'accreditation',
+            'om_manual', 'fault_photo', 'quote_or_invoice', 'purchase_order', 'contractor_quote', 'invoice'
+          ])
+        && (!('certificateType' in data) || (data.certificateType is string && data.certificateType.size() <= 160))
+        && (!('certificateNumber' in data) || (data.certificateNumber is string && data.certificateNumber.size() <= 128))
+        && (!('issuedDate' in data) || (data.issuedDate is string && data.issuedDate.size() <= 32))
+        && (!('expiryDate' in data) || (data.expiryDate is string && data.expiryDate.size() <= 32))
+        && (!('outcome' in data) || data.outcome in ['Pass', 'Fail', 'Advisory', 'Remedial Required', 'N/A'])
+        && (!('fileName' in data) || (data.fileName is string && data.fileName.size() <= 255))
+        && (!('contentType' in data) || (data.contentType is string && data.contentType.size() <= 128))
+        && (!('fileSizeBytes' in data) || (data.fileSizeBytes is number && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 16777216))
+        && (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() <= 512))
+        && (!('downloadUrl' in data) || (data.downloadUrl is string && data.downloadUrl.size() <= 2048))
+        && (!('isLocalFallback' in data) || data.isLocalFallback is bool)
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 3000))
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128))
+        && (!('reviewedAt' in data) || (data.reviewedAt is string && data.reviewedAt.size() <= 64))
+        && (!('reviewNotes' in data) || (data.reviewNotes is string && data.reviewNotes.size() <= 1500))
+        && (!('filedDocumentId' in data) || (data.filedDocumentId is string && data.filedDocumentId.size() <= 128));
     }
 
     function isValidPersonalJob(data) {
@@ -943,8 +1071,9 @@ service cloud.firestore {
         allow update: if canAccessCompany(companyId)
           && isValidId(contractorId)
           && isValidContractor(incoming())
-          && incoming().id == existing().id;
-        allow delete: if canAccessCompany(companyId) && isValidId(contractorId);
+          && incoming().id == existing().id
+          && (!('createdAt' in existing()) || incoming().get('createdAt', '') == existing().createdAt);
+        allow delete: if canManageCompanyJobs(companyId) && isValidId(contractorId);
       }
 
       match /callouts/{calloutId} {
@@ -971,7 +1100,9 @@ service cloud.firestore {
           && isValidId(documentId)
           && isValidComplianceDocument(incoming())
           && incoming().id == existing().id
-          && incoming().orgId == existing().orgId;
+          && incoming().orgId == existing().orgId
+          && incoming().uploadedBy == existing().uploadedBy
+          && incoming().uploadedAt == existing().uploadedAt;
         allow delete: if canManageCompanyJobs(companyId) && isValidId(documentId);
       }
 
@@ -1011,12 +1142,23 @@ service cloud.firestore {
           && isValidId(poId)
           && isValidPurchaseOrder(incoming())
           && incoming().id == poId
-          && incoming().orgId == companyId;
+          && incoming().orgId == companyId
+          && (canManageCompanyJobs(companyId)
+            || (incoming().status in ['draft', 'pending_approval']
+              && !('approvedBy' in incoming())
+              && !('approvedAt' in incoming())));
         allow update: if canAccessCompany(companyId)
           && isValidId(poId)
           && isValidPurchaseOrder(incoming())
           && incoming().id == existing().id
-          && incoming().orgId == existing().orgId;
+          && incoming().orgId == existing().orgId
+          && incoming().requestedBy == existing().requestedBy
+          && incoming().requestedAt == existing().requestedAt
+          && (canManageCompanyJobs(companyId)
+            || (existing().status in ['draft', 'pending_approval', 'rejected']
+              && incoming().status in ['draft', 'pending_approval', 'cancelled']
+              && !('approvedBy' in incoming())
+              && !('approvedAt' in incoming())));
         allow delete: if canManageCompanyJobs(companyId) && isValidId(poId);
       }
 
@@ -1046,22 +1188,27 @@ service cloud.firestore {
           && isValidContractorToken(token)
           && isValidContractorMagicLink(incoming())
           && incoming().token == existing().token
-          && incoming().orgId == existing().orgId;
+          && incoming().orgId == existing().orgId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt;
         allow delete: if canManageCompanyJobs(companyId) && isValidContractorToken(token);
       }
 
       match /contractor_submissions/{submissionId} {
         allow get, list: if canAccessCompany(companyId);
-        allow create: if canAccessCompany(companyId)
+        allow create: if canManageCompanyJobs(companyId)
           && isValidId(submissionId)
           && isValidContractorSubmission(incoming())
           && incoming().id == submissionId
           && incoming().orgId == companyId;
-        allow update: if canAccessCompany(companyId)
+        allow update: if canManageCompanyJobs(companyId)
           && isValidId(submissionId)
           && isValidContractorSubmission(incoming())
           && incoming().id == existing().id
-          && incoming().orgId == existing().orgId;
+          && incoming().orgId == existing().orgId
+          && incoming().submittedByName == existing().submittedByName
+          && incoming().submittedAt == existing().submittedAt
+          && incoming().submissionType == existing().submissionType;
         allow delete: if canManageCompanyJobs(companyId) && isValidId(submissionId);
       }
 
@@ -1071,11 +1218,12 @@ service cloud.firestore {
           && isValidId(changeId)
           && isValidChangeLogEntry(incoming())
           && incoming().id == changeId;
-        allow update: if canAccessCompany(companyId)
+        allow update: if canAdminCompany(companyId)
           && isValidId(changeId)
           && isValidChangeLogEntry(incoming())
-          && incoming().id == existing().id;
-        allow delete: if canAccessCompany(companyId) && isValidId(changeId);
+          && incoming().id == existing().id
+          && incoming().timestamp == existing().timestamp;
+        allow delete: if canAdminCompany(companyId) && isValidId(changeId);
       }
 
       match /snapshots/{snapshotId} {
@@ -1090,7 +1238,7 @@ service cloud.firestore {
           && isValidSnapshot(incoming())
           && incoming().id == existing().id
           && incoming().createdAt == existing().createdAt;
-        allow delete: if canAccessCompany(companyId) && isValidId(snapshotId);
+        allow delete: if canAdminCompany(companyId) && isValidId(snapshotId);
       }
 
       match /personal_job_snapshots/{snapshotId} {
@@ -1141,9 +1289,9 @@ service cloud.firestore {
             || (hasMembershipDoc()
               && myMembership().status == 'active'
               && myMembership().companyId == companyId
-              && existing().ownerMemberId == myMembership().memberId)
+              && existing().get('ownerMemberId', '') == myMembership().memberId)
             || (canManageCompanyJobs(companyId)
-              && existing().assignedByUid == request.auth.uid));
+              && existing().get('assignedByUid', '') == request.auth.uid));
         allow create: if canAccessCompany(companyId)
           && isValidId(jobId)
           && isValidPersonalJob(incoming())
@@ -1176,10 +1324,10 @@ service cloud.firestore {
             || isPersonalJobAssignerInCompany(existing(), companyId));
       }
 
-      // Company-scoped team roster (readable once Company Code resolves companyId; admin-only mutations)
+      // Company-scoped team roster (strictly authenticated company members only; admin-only mutations)
       match /team_members/{memberId} {
-        allow get: if isValidId(memberId) && (isActiveCompany(companyId) || isSuperAdmin());
-        allow list: if isActiveCompany(companyId) || isSuperAdmin();
+        allow get: if isValidId(memberId) && canAccessCompany(companyId);
+        allow list: if canAccessCompany(companyId);
         allow create: if canAdminCompany(companyId)
           && isValidId(memberId)
           && isValidTeamMember(incoming())
@@ -1194,7 +1342,7 @@ service cloud.firestore {
       }
     }
 
-    // Authoritative User-to-Company Membership & Role Bindings
+    // Authoritative User-to-Company Membership & Role Bindings (strictly Admin-provisioned)
     match /user_memberships/{uid} {
       allow get: if isSignedIn()
         && (request.auth.uid == uid
@@ -1203,9 +1351,7 @@ service cloud.firestore {
       allow list: if isSuperAdmin();
       allow create: if isValidUserMembership(incoming())
         && incoming().uid == uid
-        && (isSuperAdmin()
-            || isCompanyAdminOf(incoming().companyId)
-            || canSelfCreateMembership(uid, incoming()));
+        && (isSuperAdmin() || isCompanyAdminOf(incoming().companyId));
       allow update: if isValidUserMembership(incoming())
         && incoming().uid == existing().uid
         && incoming().companyId == existing().companyId
@@ -1254,8 +1400,9 @@ service cloud.firestore {
       allow update: if canAccessCompany('goodenough')
         && isValidId(contractorId)
         && isValidContractor(incoming())
-        && incoming().id == existing().id;
-      allow delete: if canAccessCompany('goodenough') && isValidId(contractorId);
+        && incoming().id == existing().id
+        && (!('createdAt' in existing()) || incoming().get('createdAt', '') == existing().createdAt);
+      allow delete: if canManageCompanyJobs('goodenough') && isValidId(contractorId);
     }
 
     match /snapshots/{snapshotId} {
@@ -1270,7 +1417,7 @@ service cloud.firestore {
         && isValidSnapshot(incoming())
         && incoming().id == existing().id
         && incoming().createdAt == existing().createdAt;
-      allow delete: if canAccessCompany('goodenough') && isValidId(snapshotId);
+      allow delete: if canAdminCompany('goodenough') && isValidId(snapshotId);
     }
 
     match /personal_job_snapshots/{snapshotId} {
@@ -1335,7 +1482,9 @@ service cloud.firestore {
         && isValidId(documentId)
         && isValidComplianceDocument(incoming())
         && incoming().id == existing().id
-        && incoming().orgId == existing().orgId;
+        && incoming().orgId == existing().orgId
+        && incoming().uploadedBy == existing().uploadedBy
+        && incoming().uploadedAt == existing().uploadedAt;
       allow delete: if canManageCompanyJobs('goodenough') && isValidId(documentId);
     }
 
@@ -1375,12 +1524,23 @@ service cloud.firestore {
         && isValidId(poId)
         && isValidPurchaseOrder(incoming())
         && incoming().id == poId
-        && incoming().orgId == 'goodenough';
+        && incoming().orgId == 'goodenough'
+        && (canManageCompanyJobs('goodenough')
+          || (incoming().status in ['draft', 'pending_approval']
+            && !('approvedBy' in incoming())
+            && !('approvedAt' in incoming())));
       allow update: if canAccessCompany('goodenough')
         && isValidId(poId)
         && isValidPurchaseOrder(incoming())
         && incoming().id == existing().id
-        && incoming().orgId == existing().orgId;
+        && incoming().orgId == existing().orgId
+        && incoming().requestedBy == existing().requestedBy
+        && incoming().requestedAt == existing().requestedAt
+        && (canManageCompanyJobs('goodenough')
+          || (existing().status in ['draft', 'pending_approval', 'rejected']
+            && incoming().status in ['draft', 'pending_approval', 'cancelled']
+            && !('approvedBy' in incoming())
+            && !('approvedAt' in incoming())));
       allow delete: if canManageCompanyJobs('goodenough') && isValidId(poId);
     }
 
@@ -1410,28 +1570,36 @@ service cloud.firestore {
         && isValidContractorToken(token)
         && isValidContractorMagicLink(incoming())
         && incoming().token == existing().token
-        && incoming().orgId == existing().orgId;
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt;
       allow delete: if canManageCompanyJobs('goodenough') && isValidContractorToken(token);
     }
 
     match /contractor_submissions/{submissionId} {
       allow get, list: if canAccessCompany('goodenough');
-      allow create: if canAccessCompany('goodenough')
+      allow create: if canManageCompanyJobs('goodenough')
         && isValidId(submissionId)
         && isValidContractorSubmission(incoming())
         && incoming().id == submissionId
         && incoming().orgId == 'goodenough';
-      allow update: if canAccessCompany('goodenough')
+      allow update: if canManageCompanyJobs('goodenough')
         && isValidId(submissionId)
         && isValidContractorSubmission(incoming())
         && incoming().id == existing().id
-        && incoming().orgId == existing().orgId;
+        && incoming().orgId == existing().orgId
+        && incoming().submittedByName == existing().submittedByName
+        && incoming().submittedAt == existing().submittedAt
+        && incoming().submissionType == existing().submissionType;
       allow delete: if canManageCompanyJobs('goodenough') && isValidId(submissionId);
     }
 
-    // Public exact-match Magic-Link Contractor Portal lookup (list permanently denied to prevent enumeration)
+    // Public exact-match Magic-Link Contractor Portal lookup (list permanently denied; revoked links blocked for public)
     match /contractor_magic_links/{token} {
-      allow get: if isValidContractorToken(token);
+      allow get: if isValidContractorToken(token)
+        && (resource == null
+          || existing().status == 'active'
+          || canAccessCompany(existing().orgId));
       allow list: if false;
       allow create: if isValidContractorToken(token)
         && isValidContractorMagicLink(incoming())
@@ -1441,22 +1609,29 @@ service cloud.firestore {
         && isValidContractorMagicLink(incoming())
         && incoming().token == existing().token
         && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
         && canAccessCompany(existing().orgId);
       allow delete: if isValidContractorToken(token)
         && resource != null
         && canManageCompanyJobs(existing().orgId);
 
-      // Token-scoped contractor submissions (contractors can create pending_review & read their own token receipts;
-      // only authenticated Estates staff of that company can accept/reject/delete)
+      // Token-scoped contractor submissions (active link required for public access; staff-only review/update/delete)
       match /submissions/{submissionId} {
         allow get, list: if isValidContractorToken(token)
-          && exists(/databases/$(database)/documents/contractor_magic_links/$(token));
+          && exists(/databases/$(database)/documents/contractor_magic_links/$(token))
+          && (get(/databases/$(database)/documents/contractor_magic_links/$(token)).data.status == 'active'
+            || canAccessCompany(get(/databases/$(database)/documents/contractor_magic_links/$(token)).data.orgId));
         allow create: if isValidContractorToken(token)
           && isValidId(submissionId)
           && isValidContractorSubmission(incoming())
           && incoming().id == submissionId
           && incoming().token == token
           && incoming().reviewStatus == 'pending_review'
+          && !('reviewedBy' in incoming())
+          && !('reviewedAt' in incoming())
+          && !('reviewNotes' in incoming())
+          && !('filedDocumentId' in incoming())
           && exists(/databases/$(database)/documents/contractor_magic_links/$(token))
           && get(/databases/$(database)/documents/contractor_magic_links/$(token)).data.status == 'active'
           && incoming().orgId == get(/databases/$(database)/documents/contractor_magic_links/$(token)).data.orgId;
@@ -1466,7 +1641,10 @@ service cloud.firestore {
           && incoming().id == existing().id
           && incoming().token == existing().token
           && incoming().orgId == existing().orgId
-          && canAccessCompany(existing().orgId);
+          && incoming().submittedByName == existing().submittedByName
+          && incoming().submittedAt == existing().submittedAt
+          && incoming().submissionType == existing().submissionType
+          && canManageCompanyJobs(existing().orgId);
         allow delete: if isValidContractorToken(token)
           && isValidId(submissionId)
           && canManageCompanyJobs(existing().orgId);
@@ -1479,11 +1657,12 @@ service cloud.firestore {
         && isValidId(changeId)
         && isValidChangeLogEntry(incoming())
         && incoming().id == changeId;
-      allow update: if canAccessCompany('goodenough')
+      allow update: if canAdminCompany('goodenough')
         && isValidId(changeId)
         && isValidChangeLogEntry(incoming())
-        && incoming().id == existing().id;
-      allow delete: if canAccessCompany('goodenough') && isValidId(changeId);
+        && incoming().id == existing().id
+        && incoming().timestamp == existing().timestamp;
+      allow delete: if canAdminCompany('goodenough') && isValidId(changeId);
     }
 
     match /personal_jobs/{jobId} {
@@ -1496,9 +1675,9 @@ service cloud.firestore {
           || (hasMembershipDoc()
             && myMembership().status == 'active'
             && myMembership().companyId == 'goodenough'
-            && existing().ownerMemberId == myMembership().memberId)
+            && existing().get('ownerMemberId', '') == myMembership().memberId)
           || (canManageCompanyJobs('goodenough')
-            && existing().assignedByUid == request.auth.uid));
+            && existing().get('assignedByUid', '') == request.auth.uid));
       allow create: if canAccessCompany('goodenough')
         && isValidId(jobId)
         && isValidPersonalJob(incoming())
@@ -1532,8 +1711,8 @@ service cloud.firestore {
     }
 
     match /team_members/{memberId} {
-      allow get: if isValidId(memberId) && (isActiveCompany('goodenough') || isSuperAdmin());
-      allow list: if isActiveCompany('goodenough') || isSuperAdmin();
+      allow get: if isValidId(memberId) && canAccessCompany('goodenough');
+      allow list: if canAccessCompany('goodenough');
       allow create: if canAdminCompany('goodenough')
         && isValidId(memberId)
         && isValidTeamMember(incoming())
@@ -1557,7 +1736,8 @@ service cloud.firestore {
       allow create: if isValidId(workOrderId)
         && isValidWorkOrder(incoming())
         && incoming().id == workOrderId
-        && incoming().status == 'triage';
+        && incoming().status == 'triage'
+        && (!('companyId' in incoming()) || incoming().companyId == 'goodenough');
       allow update: if canAccessCompany('goodenough')
         && isValidId(workOrderId)
         && isValidWorkOrder(incoming())
@@ -1651,7 +1831,7 @@ service cloud.firestore {
           && canAccessCompany(tenantId);
       }
 
-      // Zero-PII active reactive ticket indicator per assetId for duplicate notice (exact get only)
+      // Zero-PII active reactive ticket indicator per assetId for duplicate notice (exact get only; staff-managed writes)
       match /public_asset_alerts/{assetId} {
         allow get: if isValidCompanyId(tenantId)
           && isValidId(assetId)
@@ -1659,20 +1839,17 @@ service cloud.firestore {
         allow list: if false;
         allow create: if isValidCompanyId(tenantId)
           && isValidId(assetId)
-          && isActiveCompany(tenantId)
+          && canAccessCompany(tenantId)
           && isValidPublicAssetAlert(incoming())
           && incoming().tenantId == tenantId
           && incoming().assetId == assetId;
         allow update: if isValidCompanyId(tenantId)
           && isValidId(assetId)
+          && canAccessCompany(tenantId)
           && isValidPublicAssetAlert(incoming())
           && incoming().tenantId == existing().tenantId
           && incoming().assetId == existing().assetId
-          && (canAccessCompany(tenantId)
-              || (isActiveCompany(tenantId)
-                  && incoming().diff(existing()).affectedKeys().hasOnly([
-                    'referenceNumber', 'status', 'category', 'summary', 'updatedAt'
-                  ])));
+          && incoming().createdAt == existing().createdAt;
         allow delete: if isValidCompanyId(tenantId)
           && isValidId(assetId)
           && canAccessCompany(tenantId);
@@ -1724,9 +1901,20 @@ service cloud.firestore {
               && incoming().status == 'reported'
               && incoming().isPaused == false
               && incoming().accumulatedWorkSeconds == 0
+              && incoming().notes.size() == 0
               && !('assignedEngineerName' in incoming())
               && !('assignedEngineerUsername' in incoming())
               && !('assignedEngineerId' in incoming())
+              && !('assignedBy' in incoming())
+              && !('assignedAt' in incoming())
+              && !('pauseReason' in incoming())
+              && !('activeTimerStartedAt' in incoming())
+              && !('pausedAt' in incoming())
+              && !('startedAt' in incoming())
+              && !('completedAt' in incoming())
+              && !('completionSummary' in incoming())
+              && !('escalatedCalloutId' in incoming())
+              && !('updatedBy' in incoming())
             )
           );
         allow update: if isValidCompanyId(tenantId)
@@ -1735,7 +1923,7 @@ service cloud.firestore {
           && isValidReactiveJob(incoming())
           && incoming().id == existing().id
           && incoming().tenantId == existing().tenantId
-          && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+          && incoming().createdAt == existing().createdAt
           && (existing().status != 'completed' || canManageCompanyJobs(tenantId));
         allow delete: if isValidCompanyId(tenantId)
           && isValidId(jobId)
@@ -1867,8 +2055,42 @@ service cloud.firestore {
         && (!('relatedArticleIds' in data) || (data.relatedArticleIds is list && data.relatedArticleIds.size() <= 4 && (data.relatedArticleIds.size() == 0 || (data.relatedArticleIds[0] is string && data.relatedArticleIds[0].size() <= 64))));
     }
 
+    function isValidActiveSession(data) {
+      return data.keys().hasAll(['sessionId', 'ownerUid', 'deviceLabel', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['sessionId', 'ownerUid', 'deviceLabel', 'createdAt', 'updatedAt'])
+        && data.sessionId is string && data.sessionId.size() >= 12 && data.sessionId.size() <= 128
+        && data.sessionId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 128
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
     match /users/{userId} {
       allow read, write: if false;
+
+      // Single-Session ("One Device at a Time") active session slot
+      match /active_session/{slotId} {
+        allow get: if isSignedIn()
+          && request.auth.uid == userId
+          && slotId == 'current';
+        allow list: if false;
+        allow create: if isSignedIn()
+          && request.auth.uid == userId
+          && slotId == 'current'
+          && isValidActiveSession(incoming())
+          && incoming().ownerUid == request.auth.uid;
+        allow update: if isSignedIn()
+          && request.auth.uid == userId
+          && slotId == 'current'
+          && isValidActiveSession(incoming())
+          && existing().ownerUid == request.auth.uid
+          && incoming().ownerUid == request.auth.uid;
+        allow delete: if isSignedIn()
+          && request.auth.uid == userId
+          && slotId == 'current'
+          && existing().ownerUid == request.auth.uid;
+      }
 
       match /helpdesk_sessions/{sessionId} {
         allow get: if isSignedIn()
@@ -1938,7 +2160,7 @@ service cloud.firestore {
             && incoming().id == existing().id
             && incoming().sessionId == existing().sessionId
             && incoming().createdAt == existing().createdAt
-            && existing().confirmationState == 'pending'
+            && existing().get('confirmationState', '') == 'pending'
             && incoming().diff(existing()).affectedKeys().hasOnly(['confirmationState'])
             && exists(/databases/$(database)/documents/users/$(userId)/helpdesk_sessions/$(sessionId))
             && get(/databases/$(database)/documents/users/$(userId)/helpdesk_sessions/$(sessionId)).data.ownerUid == userId;
@@ -1951,10 +2173,11 @@ service cloud.firestore {
       }
     }
 
-    // Connectivity test endpoint
+    // Connectivity test endpoint (read-only exact check; list and all writes denied)
     match /test/{testId} {
-      allow read: if true;
-      allow write: if isSignedIn() && isValidId(testId);
+      allow get: if testId == 'connection';
+      allow list, write: if false;
     }
   }
 }
+

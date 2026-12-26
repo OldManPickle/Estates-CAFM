@@ -68,6 +68,15 @@ import {
   sanitizeCompanyId,
   scopedStorageKey,
 } from './utils/companyContext';
+import {
+  ACTIVE_SESSION_DOC_ID,
+  ActiveUserSessionRecord,
+  clearStoredSessionId,
+  detectDeviceLabel,
+  generateSessionId,
+  getStoredSessionId,
+  setStoredSessionId,
+} from './utils/singleSession';
 
 // Initialize Firebase App
 const app = initializeApp(firebaseConfig);
@@ -270,10 +279,142 @@ export async function probeFirestoreReadQuota(
   }
 }
 
+// ============================================================================
+// Single-Session ("One Device at a Time") Enforcement Helpers
+// ============================================================================
+const inFlightSessionClaims = new Map<string, Promise<string>>();
+
+function getActiveUserSessionDocRef(uid: string) {
+  return doc(db, 'users', uid, 'active_session', ACTIVE_SESSION_DOC_ID);
+}
+
+export function hasPendingSessionClaim(uid: string): boolean {
+  return inFlightSessionClaims.has(uid);
+}
+
+export async function waitForPendingSessionClaim(uid: string): Promise<void> {
+  const pending = inFlightSessionClaims.get(uid);
+  if (pending) {
+    try {
+      await pending;
+    } catch {
+      // Non-fatal; caller proceeds cleanly
+    }
+  }
+}
+
+/**
+ * Claims the single active session slot for `uid` in Firestore (`users/{uid}/active_session/current`)
+ * and persists the matching sessionId to `localStorage` so other tabs on the same browser stay valid
+ * while any older device immediately detects displacement and signs out.
+ */
+export async function claimActiveUserSession(
+  uid: string,
+  explicitSessionId?: string
+): Promise<string> {
+  const sessionId = explicitSessionId || generateSessionId();
+  setStoredSessionId(uid, sessionId);
+
+  const nowIso = new Date().toISOString();
+  const payload: ActiveUserSessionRecord = {
+    sessionId,
+    ownerUid: uid,
+    deviceLabel: detectDeviceLabel(),
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  const claimPromise = (async () => {
+    if (isQuotaCooldownActive()) {
+      return sessionId;
+    }
+    try {
+      await setDoc(getActiveUserSessionDocRef(uid), payload);
+    } catch (error) {
+      if (isFirestoreQuotaError(error)) {
+        markQuotaExceededNow();
+      } else {
+        console.warn('Could not write active session claim:', error);
+      }
+    }
+    return sessionId;
+  })();
+
+  inFlightSessionClaims.set(uid, claimPromise);
+  try {
+    return await claimPromise;
+  } finally {
+    if (inFlightSessionClaims.get(uid) === claimPromise) {
+      inFlightSessionClaims.delete(uid);
+    }
+  }
+}
+
+/**
+ * Releases this device's active session slot on voluntary sign-out.
+ * Verifies the remote session still belongs to this browser before deleting so a
+ * displaced device never deletes the newly signed-in device's session.
+ */
+export async function releaseActiveUserSession(uid: string): Promise<void> {
+  const localSessionId = getStoredSessionId(uid);
+  clearStoredSessionId(uid);
+  if (!uid || !localSessionId || isQuotaCooldownActive()) return;
+
+  try {
+    const ref = getActiveUserSessionDocRef(uid);
+    const snap = await getDoc(ref);
+    if (snap.exists() && snap.data()?.sessionId === localSessionId) {
+      await deleteDoc(ref);
+    }
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      markQuotaExceededNow();
+    }
+    // Non-fatal: sign-out must always succeed even offline
+  }
+}
+
+export interface ActiveSessionSnapshotUpdate {
+  session: ActiveUserSessionRecord | null;
+  fromCache: boolean;
+  hasPendingWrites: boolean;
+}
+
+/**
+ * Subscribes in real time to `users/{uid}/active_session/current` so older devices
+ * detect a newer sign-in within 1–2 seconds.
+ */
+export function subscribeToActiveUserSession(
+  uid: string,
+  onUpdate: (update: ActiveSessionSnapshotUpdate) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  return onSnapshot(
+    getActiveUserSessionDocRef(uid),
+    (snapshot) => {
+      const data = snapshot.exists()
+        ? (snapshot.data() as ActiveUserSessionRecord)
+        : null;
+      onUpdate({
+        session: data,
+        fromCache: snapshot.metadata.fromCache,
+        hasPendingWrites: snapshot.metadata.hasPendingWrites,
+      });
+    },
+    (error) => {
+      if (isFirestoreQuotaError(error)) {
+        markQuotaExceededNow();
+      }
+      if (onError) onError(error);
+    }
+  );
+}
+
 // Auth helpers
 export async function loginWithGoogle(): Promise<User> {
   try {
     const result = await signInWithPopup(auth, googleProvider);
+    await claimActiveUserSession(result.user.uid);
     return result.user;
   } catch (error) {
     console.error('Failed to sign in with Google:', error);
@@ -320,6 +461,7 @@ export async function createAccountWithPin(
   const syntheticEmail = buildPinSyntheticEmail(selectedUser, companyId);
   try {
     const result = await createUserWithEmailAndPassword(auth, syntheticEmail, pin);
+    await claimActiveUserSession(result.user.uid);
     return result.user;
   } catch (error: unknown) {
     if (!isExpectedPinAuthError(error)) {
@@ -340,6 +482,7 @@ export async function loginWithPin(
   const syntheticEmail = buildPinSyntheticEmail(selectedUser, companyId);
   try {
     const result = await signInWithEmailAndPassword(auth, syntheticEmail, pin);
+    await claimActiveUserSession(result.user.uid);
     return result.user;
   } catch (error: unknown) {
     if (!isExpectedPinAuthError(error)) {
@@ -349,8 +492,16 @@ export async function loginWithPin(
   }
 }
 
-export async function logoutUser(): Promise<void> {
+export async function logoutUser(options?: { skipCloudRelease?: boolean }): Promise<void> {
   try {
+    const currentUid = auth.currentUser?.uid;
+    if (currentUid) {
+      if (options?.skipCloudRelease) {
+        clearStoredSessionId(currentUid);
+      } else {
+        await releaseActiveUserSession(currentUid);
+      }
+    }
     await signOut(auth);
   } catch (error) {
     console.error('Failed to sign out:', error);
