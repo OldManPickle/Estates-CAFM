@@ -236,6 +236,10 @@ import {
   loginWithPin,
   createAccountWithPin,
   logoutUser,
+  claimActiveUserSession,
+  hasPendingSessionClaim,
+  subscribeToActiveUserSession,
+  waitForPendingSessionClaim,
   ensureDefaultCompanyBootstrapped,
   migrateLegacyCompanyNamesInCloud,
   fetchCompanyById,
@@ -305,6 +309,11 @@ import {
   probeFirestoreReadQuota,
   withTimeout,
 } from './firebase';
+import {
+  buildSessionDisplacedMessage,
+  evaluateSessionSnapshot,
+  getStoredSessionId,
+} from './utils/singleSession';
 
 // Lazy-loaded secondary views and modals with automatic retry & stale-chunk recovery
 const FilterToolbar = lazyWithRetry(() => import('./components/FilterToolbar').then((m) => ({ default: m.FilterToolbar })));
@@ -1597,6 +1606,79 @@ export default function App() {
       unsubCompanies();
     };
   }, [shouldSyncCompaniesLive]);
+
+  // Single-Session ("One Device at a Time") real-time enforcement across all signed-in accounts
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!uid || isDemoMode || cloudSyncStatus === 'quota_exceeded') return;
+
+    let cancelled = false;
+    let isDisplacing = false;
+    let unsubscribe: (() => void) | null = null;
+
+    const startSessionGuard = async () => {
+      // Wait for any login-time session claim to complete so we never race our own write
+      await waitForPendingSessionClaim(uid);
+      if (cancelled) return;
+
+      // Legacy already-signed-in browsers upgrading to this feature claim a session ID once
+      if (!getStoredSessionId(uid)) {
+        await claimActiveUserSession(uid);
+        if (cancelled) return;
+      }
+
+      unsubscribe = subscribeToActiveUserSession(
+        uid,
+        (update) => {
+          if (cancelled || isDisplacing || hasPendingSessionClaim(uid)) return;
+          const localSessionId = getStoredSessionId(uid);
+          const decision = evaluateSessionSnapshot({
+            localSessionId,
+            remoteSession: update.session,
+            fromCache: update.fromCache,
+            hasPendingWrites: update.hasPendingWrites,
+          });
+
+          if (decision.action === 'claim') {
+            claimActiveUserSession(uid, localSessionId || undefined).catch(() => {});
+            return;
+          }
+
+          if (decision.action === 'displaced') {
+            isDisplacing = true;
+            const notice = buildSessionDisplacedMessage(
+              decision.displacedByDevice,
+              decision.displacedAt
+            );
+            logoutUser({ skipCloudRelease: true })
+              .catch(() => {})
+              .finally(() => {
+                setImpersonatedMember(null);
+                setUser(null);
+                setUserMembership(null);
+                setPersonalJobs([]);
+                setActiveView('table');
+                setPreAuthView('login');
+                setCloudSyncStatus('disconnected');
+                setAccessRevokedMessage(notice);
+              });
+          }
+        },
+        (err) => {
+          if (!cancelled) {
+            console.warn('Firestore active_session subscription error:', err);
+          }
+        }
+      );
+    };
+
+    startSessionGuard();
+
+    return () => {
+      cancelled = true;
+      if (unsubscribe) unsubscribe();
+    };
+  }, [user?.uid, isDemoMode, cloudSyncStatus === 'quota_exceeded']);
 
   // Non-Super-Admin users: subscribe to /user_memberships/{uid} & lock strictly to their assigned company
   useEffect(() => {
