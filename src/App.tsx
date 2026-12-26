@@ -243,6 +243,7 @@ import {
   ensureDefaultCompanyBootstrapped,
   migrateLegacyCompanyNamesInCloud,
   fetchCompanyById,
+  subscribeToCompanyById,
   fetchCompaniesOnce,
   subscribeToCompanies,
   createCompanyInCloud,
@@ -314,6 +315,13 @@ import {
   evaluateSessionSnapshot,
   getStoredSessionId,
 } from './utils/singleSession';
+import {
+  isCompanySubscriptionActive,
+  isCompanySubscriptionBlockedForNewSeats,
+  parseBillingReturnFromSearch,
+  syncCompanySeatsWithStripe,
+} from './services/stripeBillingService';
+import { formatEstimatedMonthlyTotalGbp } from './utils/stripePaymentLinks';
 
 // Lazy-loaded secondary views and modals with automatic retry & stale-chunk recovery
 const FilterToolbar = lazyWithRetry(() => import('./components/FilterToolbar').then((m) => ({ default: m.FilterToolbar })));
@@ -1736,40 +1744,60 @@ export default function App() {
     };
   }, [user?.uid, isRealSuperAdmin, activeCompanyId, hydrateCompanyLocalState, cloudSyncStatus === 'quota_exceeded']);
 
-  // Fetch active company metadata for non-Super-Admin users (and verify company is not suspended)
+  // Subscribe in real time to active company metadata & live Stripe subscription status
   useEffect(() => {
-    if (!user || isRealSuperAdmin || !activeCompanyId || cloudSyncStatus === 'quota_exceeded') return;
-    let cancelled = false;
+    if (!user || isDemoMode || !activeCompanyId || cloudSyncStatus === 'quota_exceeded') return;
+    let isUnsubscribed = false;
 
-    fetchCompanyById(activeCompanyId)
-      .then((record) => {
-        if (cancelled) return;
-        if (record) {
-          setActiveCompanyRecord(record);
-          if (record.status === 'suspended') {
-            logoutUser()
-              .catch(() => {})
-              .finally(() => {
-                setUser(null);
-                setUserMembership(null);
-                setPersonalJobs([]);
-                setActiveView('table');
-                setCloudSyncStatus('disconnected');
-                setAccessRevokedMessage(
-                  `The "${record.name}" workspace is currently suspended. Please contact your platform administrator.`
-                );
-              });
-          }
+    const unsubCompany = subscribeToCompanyById(
+      activeCompanyId,
+      (record) => {
+        if (isUnsubscribed || !record) return;
+        setActiveCompanyRecord(record);
+        if (isRealSuperAdmin) {
+          setCompanies((prev) =>
+            prev.some((c) => c.id === record.id)
+              ? prev.map((c) => (c.id === record.id ? record : c))
+              : prev
+          );
+        } else if (record.status === 'suspended') {
+          logoutUser()
+            .catch(() => {})
+            .finally(() => {
+              setUser(null);
+              setUserMembership(null);
+              setPersonalJobs([]);
+              setActiveView('table');
+              setCloudSyncStatus('disconnected');
+              setAccessRevokedMessage(
+                `The "${record.name}" workspace is currently suspended. Please contact your platform administrator.`
+              );
+            });
         }
-      })
-      .catch((err) => {
-        console.warn('Could not load company metadata:', err);
-      });
+      },
+      (err) => {
+        if (!isUnsubscribed) {
+          console.warn('Could not subscribe to active company metadata:', err);
+        }
+      }
+    );
 
     return () => {
-      cancelled = true;
+      isUnsubscribed = true;
+      unsubCompany();
     };
-  }, [user?.uid, isRealSuperAdmin, activeCompanyId, cloudSyncStatus === 'quota_exceeded']);
+  }, [user?.uid, isDemoMode, isRealSuperAdmin, activeCompanyId, cloudSyncStatus === 'quota_exceeded']);
+
+  // Automatically navigate back to Users & Billing when returning from Stripe Checkout or Billing Portal
+  useEffect(() => {
+    if (!user || isDemoMode || !isAdmin || typeof window === 'undefined') return;
+    const ret = parseBillingReturnFromSearch(window.location.search);
+    if (!ret) return;
+    if (ret.companyId && isRealSuperAdmin && ret.companyId !== activeCompanyId) {
+      hydrateCompanyLocalState(ret.companyId, user.uid);
+    }
+    setActiveView('users');
+  }, [user?.uid, isDemoMode, isAdmin, isRealSuperAdmin, activeCompanyId, hydrateCompanyLocalState]);
 
   // On-demand Team Members roster subscription (latched per company session to avoid tab-switch re-reads)
   const shouldSyncTeamMembers = Boolean(
@@ -2673,16 +2701,27 @@ export default function App() {
   // Admin User Management CRUD handlers (Super Admin or Company Admin within activeCompanyId)
   const handleAddTeamMember = async (
     input: AddTeamMemberInput
-  ): Promise<{ pinStatus: 'created' | 'already_exists' | 'self_setup' }> => {
+  ): Promise<{ pinStatus: 'created' | 'already_exists' | 'self_setup'; billingNotice?: string }> => {
     if (!user || !isAdmin) {
       throw new Error('Only a Company Administrator or Super Admin can add users.');
+    }
+    if (!isDemoMode && isCompanySubscriptionBlockedForNewSeats(activeCompany)) {
+      throw new Error(
+        'Adding new users is paused while your Stripe subscription is past due or canceled. Please update your payment method in Manage Billing or click Resubscribe first.'
+      );
     }
 
     const cleanName = input.name.trim();
     const cleanHandle = input.username.trim().toLowerCase();
     const cleanJobTitle = input.jobTitle?.trim() || undefined;
     const assignedRole: CompanyMemberRole =
-      input.role === 'company_admin' ? 'company_admin' : 'standard';
+      input.role === 'company_admin'
+        ? 'company_admin'
+        : input.role === 'manager'
+          ? 'manager'
+          : input.role === 'engineer'
+            ? 'engineer'
+            : 'standard';
     const nowIso = new Date().toISOString();
 
     if (cleanName.length < 2 || cleanName.length > 128) {
@@ -2755,6 +2794,20 @@ export default function App() {
     });
     setHasLoadedTeamMembersFromCloud(true);
 
+    let billingNotice: string | undefined;
+    if (!isDemoMode && isCompanySubscriptionActive(activeCompany)) {
+      try {
+        const syncRes = await syncCompanySeatsWithStripe(activeCompanyId);
+        if (syncRes.synced) {
+          billingNotice = `Stripe subscription updated automatically from ${syncRes.previousSeats ?? syncRes.seatCount - 1} to ${syncRes.seatCount} ${syncRes.seatCount === 1 ? 'seat' : 'seats'} (${formatEstimatedMonthlyTotalGbp(syncRes.seatCount)} / month, pro-rated).`;
+        }
+      } catch (err) {
+        console.warn('Auto Stripe seat sync after user add failed:', err);
+        billingNotice =
+          'Note: Could not auto-sync Stripe seat quantity immediately — click "Sync Seats Now" on the Billing card to retry.';
+      }
+    }
+
     const roleSummary = assignedRole === 'company_admin' ? 'Company Admin' : 'Standard User';
     const pinSummary =
       pinStatus === 'created'
@@ -2766,12 +2819,12 @@ export default function App() {
     const logged = recordSessionChange(
       'create',
       `User Added: ${cleanName}`,
-      `Added ${roleSummary} "${cleanName}" (@${cleanHandle}${cleanJobTitle ? ` · ${cleanJobTitle}` : ''}). ${pinSummary}`,
+      `Added ${roleSummary} "${cleanName}" (@${cleanHandle}${cleanJobTitle ? ` · ${cleanJobTitle}` : ''}). ${pinSummary}${billingNotice ? ` ${billingNotice}` : ''}`,
       { userName: currentIdentity }
     );
     setSessionChanges((prev) => [logged, ...prev]);
 
-    return { pinStatus };
+    return { pinStatus, billingNotice };
   };
 
   const handleUpdateTeamMemberRole = async (
@@ -2825,7 +2878,9 @@ export default function App() {
     setSessionChanges((prev) => [logged, ...prev]);
   };
 
-  const handleRemoveTeamMember = async (member: ManagedTeamMember): Promise<void> => {
+  const handleRemoveTeamMember = async (
+    member: ManagedTeamMember
+  ): Promise<{ billingNotice?: string }> => {
     if (!user || !isAdmin) {
       throw new Error('Only a Company Administrator or Super Admin can remove users.');
     }
@@ -2845,13 +2900,28 @@ export default function App() {
     saveTeamMembersToStorage(remaining, activeCompanyId);
     setHasLoadedTeamMembersFromCloud(true);
 
+    let billingNotice: string | undefined;
+    if (!isDemoMode && isCompanySubscriptionActive(activeCompany)) {
+      try {
+        const syncRes = await syncCompanySeatsWithStripe(activeCompanyId);
+        if (syncRes.synced) {
+          billingNotice = `Stripe subscription reduced automatically from ${syncRes.previousSeats ?? syncRes.seatCount + 1} to ${syncRes.seatCount} ${syncRes.seatCount === 1 ? 'seat' : 'seats'} (${formatEstimatedMonthlyTotalGbp(syncRes.seatCount)} / month, pro-rated credit applied).`;
+        }
+      } catch (err) {
+        console.warn('Auto Stripe seat sync after user remove failed:', err);
+        billingNotice =
+          'Note: Could not auto-sync Stripe seat quantity immediately — click "Sync Seats Now" on the Billing card to retry.';
+      }
+    }
+
     const logged = recordSessionChange(
       'delete',
       `User Removed: ${member.name}`,
-      `Removed "${member.name}" (@${member.username}) from this company workspace and revoked access.`,
+      `Removed "${member.name}" (@${member.username}) from this company workspace and revoked access.${billingNotice ? ` ${billingNotice}` : ''}`,
       { userName: currentIdentity }
     );
     setSessionChanges((prev) => [logged, ...prev]);
+    return { billingNotice };
   };
 
   const handleRestoreDefaultTeamMembers = async (): Promise<void> => {
@@ -8283,6 +8353,7 @@ export default function App() {
               currentUser={user}
               isAdmin={isAdmin || isDemoMode}
               isSuperAdmin={Boolean(!isDemoMode && user && isSuperAdmin)}
+              isDemoMode={isDemoMode}
               canImpersonateUsers={isRealSuperAdmin}
               impersonatedMemberId={activeImpersonatedMember?.id ?? null}
               onImpersonateUser={isRealSuperAdmin ? handleStartImpersonation : undefined}

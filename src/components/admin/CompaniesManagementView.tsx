@@ -38,7 +38,11 @@ import { formatTeamUsernameFromName } from '../../utils/userAuth';
 import { BRAND_ICON_SRC, BRAND_NAME } from '../../utils/branding';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { RlsIsolationAuditPanel } from './RlsIsolationAuditPanel';
-import { buildStripePaymentLinkUrl } from '../../utils/stripePaymentLinks';
+import {
+  buildStripePaymentLinkUrl,
+  formatEstimatedMonthlyTotalGbp,
+} from '../../utils/stripePaymentLinks';
+import { getSubscriptionStatusMeta } from '../../utils/stripeBillingHelpers';
 
 export interface CreateCompanyInput {
   name: string;
@@ -873,17 +877,33 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
                       </td>
 
                       <td className="py-3 px-4 text-xs">
-                        {company.status === 'active' ? (
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                            Active
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-amber-700 dark:text-amber-400">
-                            <span className="w-2 h-2 rounded-full bg-amber-500" />
-                            Suspended
-                          </span>
-                        )}
+                        <div className="space-y-1">
+                          {company.status === 'active' ? (
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
+                              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                              Active
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-amber-700 dark:text-amber-400">
+                              <span className="w-2 h-2 rounded-full bg-amber-500" />
+                              Suspended
+                            </span>
+                          )}
+                          {(() => {
+                            const meta = getSubscriptionStatusMeta(company.subscriptionStatus);
+                            const seats = company.seatCount ?? 0;
+                            const isSubActive =
+                              company.subscriptionStatus === 'active' ||
+                              company.subscriptionStatus === 'trialing';
+                            return (
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                                {isSubActive
+                                  ? `Stripe: ${seats} ${seats === 1 ? 'seat' : 'seats'} (${formatEstimatedMonthlyTotalGbp(seats)}/mo)`
+                                  : `Stripe: ${meta.label}`}
+                              </div>
+                            );
+                          })()}
+                        </div>
                       </td>
 
                       <td className="py-3 px-4 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">

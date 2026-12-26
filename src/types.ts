@@ -409,6 +409,15 @@ export type CompanyMemberRole = 'standard' | 'company_admin' | 'manager' | 'engi
 
 export type PortalAccessRole = 'super_admin' | 'company_admin' | 'manager' | 'engineer' | 'standard' | 'guest';
 
+export type CompanySubscriptionStatus =
+  | 'active'
+  | 'trialing'
+  | 'past_due'
+  | 'canceled'
+  | 'unpaid'
+  | 'incomplete'
+  | 'none';
+
 export interface CompanyRecord {
   id: string; // 'goodenough' for primary default company, or 'co-<slug>-<rand>'
   name: string;
@@ -419,6 +428,14 @@ export interface CompanyRecord {
   createdAt: string;
   createdBy?: string;
   updatedAt: string;
+  // Server-managed Stripe per-seat subscription fields (read-only on client)
+  stripeCustomerId?: string | null;
+  stripeSubscriptionId?: string | null;
+  subscriptionStatus?: CompanySubscriptionStatus;
+  seatCount?: number;
+  currentPeriodEnd?: string | null;
+  cancelAtPeriodEnd?: boolean;
+  billingUpdatedAt?: string;
 }
 
 export interface CompanyCodeLookup {

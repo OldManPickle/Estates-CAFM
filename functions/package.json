@@ -1,0 +1,24 @@
+{
+  "name": "estates-cafm-stripe-functions",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Server-side Stripe per-seat subscription billing & auto-proration Cloud Functions v2 for Estates CAFM",
+  "main": "lib/index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "build": "tsc",
+    "gcp-build": "tsc",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@google-cloud/functions-framework": "^3.4.5",
+    "firebase-admin": "^13.2.0",
+    "stripe": "^17.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  }
+}

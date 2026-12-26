@@ -732,18 +732,36 @@ export async function ensureDefaultCompanyBootstrapped(createdBy: string): Promi
   return defaultRecord;
 }
 
+function normalizeCompanyBillingFields(data: CompanyRecord, cid: string): CompanyRecord {
+  const rawPeriodEnd = data.currentPeriodEnd as unknown;
+  let normalizedPeriodEnd: string | null | undefined = data.currentPeriodEnd;
+  if (
+    rawPeriodEnd &&
+    typeof rawPeriodEnd === 'object' &&
+    'toDate' in rawPeriodEnd &&
+    typeof (rawPeriodEnd as { toDate?: unknown }).toDate === 'function'
+  ) {
+    try {
+      normalizedPeriodEnd = (rawPeriodEnd as { toDate: () => Date }).toDate().toISOString();
+    } catch {
+      normalizedPeriodEnd = null;
+    }
+  }
+  return {
+    ...data,
+    name: normalizeLegacyCompanyName(data.name, data.id || cid),
+    notes: data.notes ? normalizeLegacyBrandText(data.notes) : data.notes,
+    industry: data.industry ? normalizeLegacyBrandText(data.industry) : data.industry,
+    currentPeriodEnd: normalizedPeriodEnd,
+  };
+}
+
 export async function fetchCompanyById(companyId: string): Promise<CompanyRecord | null> {
   const cid = resolveCompanyId(companyId);
   try {
     const snap = await getDoc(doc(db, COMPANIES_PATH, cid));
     if (snap.exists()) {
-      const data = snap.data() as CompanyRecord;
-      return {
-        ...data,
-        name: normalizeLegacyCompanyName(data.name, data.id || cid),
-        notes: data.notes ? normalizeLegacyBrandText(data.notes) : data.notes,
-        industry: data.industry ? normalizeLegacyBrandText(data.industry) : data.industry,
-      };
+      return normalizeCompanyBillingFields(snap.data() as CompanyRecord, cid);
     }
     return null;
   } catch (err) {
@@ -754,6 +772,30 @@ export async function fetchCompanyById(companyId: string): Promise<CompanyRecord
     }
   }
   return null;
+}
+
+export function subscribeToCompanyById(
+  companyId: string,
+  onData: (company: CompanyRecord | null) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const cid = resolveCompanyId(companyId);
+  return onSnapshot(
+    doc(db, COMPANIES_PATH, cid),
+    (snap) => {
+      if (snap.exists()) {
+        onData(normalizeCompanyBillingFields(snap.data() as CompanyRecord, cid));
+      } else {
+        onData(null);
+      }
+    },
+    (error) => {
+      if (isFirestoreQuotaError(error)) {
+        markQuotaExceededNow();
+      }
+      if (onError) onError(error);
+    }
+  );
 }
 
 function sortCompaniesList(items: CompanyRecord[]): CompanyRecord[] {
