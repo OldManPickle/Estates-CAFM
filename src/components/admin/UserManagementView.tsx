@@ -18,6 +18,7 @@ import {
   User as UserIcon,
   Users,
   Eye,
+  CreditCard,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { CompanyMemberRole, CompanyRecord, ManagedTeamMember } from '../../types';
@@ -31,6 +32,12 @@ import {
   normalizeCompanyMemberRole,
 } from '../../utils/userAuth';
 import { DEFAULT_COMPANY_ID } from '../../utils/companyContext';
+import { DEFAULT_STRIPE_PRICE_LABEL } from '../../utils/stripePaymentLinks';
+import {
+  formatSeatChangePreview,
+  isCompanySubscriptionActive,
+  isCompanySubscriptionBlockedForNewSeats,
+} from '../../services/stripeBillingService';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { WorkspaceBillingCard } from './WorkspaceBillingCard';
 
@@ -46,6 +53,7 @@ interface UserManagementViewProps {
   currentUser: User | null;
   isAdmin: boolean;
   isSuperAdmin?: boolean;
+  isDemoMode?: boolean;
   canImpersonateUsers?: boolean;
   impersonatedMemberId?: string | null;
   onImpersonateUser?: (member: ManagedTeamMember) => void;
@@ -54,8 +62,8 @@ interface UserManagementViewProps {
   teamMembers: ManagedTeamMember[];
   onAddUser: (
     input: AddTeamMemberInput
-  ) => Promise<{ pinStatus: 'created' | 'already_exists' | 'self_setup' }>;
-  onRemoveUser: (member: ManagedTeamMember) => Promise<void>;
+  ) => Promise<{ pinStatus: 'created' | 'already_exists' | 'self_setup'; billingNotice?: string }>;
+  onRemoveUser: (member: ManagedTeamMember) => Promise<{ billingNotice?: string } | void>;
   onUpdateUserRole?: (member: ManagedTeamMember, role: CompanyMemberRole) => Promise<void>;
   onRestoreDefaults?: () => Promise<void>;
   onSeedSampleEngineers?: () => Promise<{ addedEngineers: number; addedJobs: number }>;
@@ -76,6 +84,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
   currentUser,
   isAdmin,
   isSuperAdmin = false,
+  isDemoMode = false,
   canImpersonateUsers = false,
   impersonatedMemberId = null,
   onImpersonateUser,
@@ -88,6 +97,17 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
   onRestoreDefaults,
   onSeedSampleEngineers,
 }) => {
+  const isBillingActive = isCompanySubscriptionActive(activeCompany);
+  const isBillingBlocked = isCompanySubscriptionBlockedForNewSeats(activeCompany);
+  const activeUsersCount = useMemo(
+    () => teamMembers.filter((m) => m.status !== 'suspended').length,
+    [teamMembers]
+  );
+  const addSeatPreview = useMemo(
+    () => formatSeatChangePreview(activeUsersCount, 1),
+    [activeUsersCount]
+  );
+
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | CompanyMemberRole>('all');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -237,12 +257,13 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
 
       const roleLabel = formatCompanyMemberRoleLabel(role);
       const roleText = ` as ${roleLabel === 'Admin' || roleLabel === 'Engineer' ? 'an' : 'a'} ${roleLabel}`;
-      const detailMsg =
+      const baseMsg =
         result.pinStatus === 'created'
           ? `${trimmedName} was added to ${companyDisplayName}${roleText} and their 6-digit PIN is active immediately.`
           : result.pinStatus === 'already_exists'
           ? `${trimmedName} was added to ${companyDisplayName}${roleText} (existing PIN credentials retained).`
           : `${trimmedName} was added to ${companyDisplayName}${roleText} and can create their 6-digit PIN on first sign-in.`;
+      const detailMsg = result.billingNotice ? `${baseMsg} ${result.billingNotice}` : baseMsg;
 
       setFeedback({ type: 'success', message: detailMsg });
       setIsAddModalOpen(false);
@@ -300,11 +321,14 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
     setRemovingId(member.id);
     setFeedback(null);
     try {
-      await onRemoveUser(member);
+      const result = await onRemoveUser(member);
       setConfirmRemoveId(null);
+      const baseMsg = `${member.name} has been removed from ${companyDisplayName} and their access has been revoked.`;
+      const detailMsg =
+        result && result.billingNotice ? `${baseMsg} ${result.billingNotice}` : baseMsg;
       setFeedback({
         type: 'success',
-        message: `${member.name} has been removed from ${companyDisplayName} and their access has been revoked.`,
+        message: detailMsg,
       });
     } catch (err: unknown) {
       const msg =
@@ -393,8 +417,14 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
             <button
               id="admin-add-user-btn"
               type="button"
+              disabled={isBillingBlocked}
               onClick={handleOpenAddModal}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition shadow-2xs cursor-pointer whitespace-nowrap shrink-0"
+              title={
+                isBillingBlocked
+                  ? 'Resolve your subscription payment or resubscribe below before adding more users.'
+                  : undefined
+              }
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition shadow-2xs cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <UserPlus className="w-4 h-4" />
               <span>Add User to Company</span>
@@ -483,11 +513,12 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
         </div>
       </div>
 
-      {/* Billing & Seat Subscription Card (Stripe Payment Link) */}
+      {/* Billing & Seat Subscription Card (Automatic Per-User Stripe Billing) */}
       <WorkspaceBillingCard
         activeCompany={activeCompany}
-        activeSeatCount={teamMembers.length}
+        activeSeatCount={activeUsersCount}
         adminEmail={currentUser?.email}
+        isDemoMode={isDemoMode}
       />
 
       {/* Action Feedback Banner */}
@@ -1051,6 +1082,56 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                       className="w-full px-3 py-1.5 text-xs font-mono tracking-widest bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-white placeholder:tracking-normal placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
                     />
                   </div>
+                </div>
+              </div>
+
+              {/* Automatic Per-User Billing Preview */}
+              <div
+                className={`p-3 rounded-lg border text-xs flex items-start gap-2.5 ${
+                  isBillingActive
+                    ? 'bg-blue-50/80 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-950 dark:text-blue-200'
+                    : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                <CreditCard
+                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                    isBillingActive
+                      ? 'text-blue-700 dark:text-blue-400'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                />
+                <div className="space-y-0.5 leading-relaxed">
+                  {isBillingActive ? (
+                    <>
+                      <div className="font-semibold">
+                        Automatic Stripe Seat Update ({addSeatPreview.currentBillableSeats} &rarr;{' '}
+                        {addSeatPreview.nextBillableSeats}{' '}
+                        {addSeatPreview.nextBillableSeats === 1 ? 'seat' : 'seats'} ·{' '}
+                        <span className="font-mono tabular-nums">
+                          {addSeatPreview.nextMonthlyTotal}/mo
+                        </span>
+                        )
+                      </div>
+                      <p className="text-[11px] opacity-90">
+                        Adding this user automatically updates your active Stripe subscription at{' '}
+                        <strong>{DEFAULT_STRIPE_PRICE_LABEL}</strong>, pro-rated on your next invoice.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="font-semibold">
+                        Estimated Subscription Total:{' '}
+                        <span className="font-mono tabular-nums">
+                          {addSeatPreview.nextMonthlyTotal}/mo
+                        </span>{' '}
+                        ({addSeatPreview.nextBillableSeats}{' '}
+                        {addSeatPreview.nextBillableSeats === 1 ? 'user' : 'users'})
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Build your full initial team first ({DEFAULT_STRIPE_PRICE_LABEL}) — no card is charged until you click <strong>Start Subscription</strong>.
+                      </p>
+                    </>
+                  )}
                 </div>
               </div>
 
