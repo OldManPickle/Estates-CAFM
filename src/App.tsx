@@ -129,7 +129,11 @@ import {
   QrCode,
   CloudDownload,
   Eye,
-  ArrowLeftRight
+  ArrowLeftRight,
+  Building2,
+  ShieldCheck,
+  LogOut,
+  History
 } from 'lucide-react';
 import { Header } from './components/Header';
 import { FooterClock } from './components/FooterClock';
@@ -1234,17 +1238,43 @@ export default function App() {
     setCloudUsersCount(0);
   }, []);
 
+  const hasAutoLandedSuperAdminRef = useRef<string | null>(null);
+
   const handleSwitchCompany = useCallback(
-    (nextCompanyId: string, navigateToRegister = true) => {
+    (nextCompanyId: string, navigateToWorkspace = true) => {
       if (!isRealSuperAdmin) return;
       setImpersonatedMember(null);
       hydrateCompanyLocalState(nextCompanyId, user?.uid);
-      if (navigateToRegister) {
-        setActiveView('table');
+      if (navigateToWorkspace) {
+        setActiveView('home');
       }
     },
     [isRealSuperAdmin, hydrateCompanyLocalState, user?.uid]
   );
+
+  const handleExitCompanyToSuperAdminDashboard = useCallback(() => {
+    if (!isRealSuperAdmin) return;
+    setImpersonatedMember(null);
+    setActiveView('companies');
+  }, [isRealSuperAdmin]);
+
+  // Automatically land signed-in Platform Super Admin on their Platform Control Dashboard
+  useEffect(() => {
+    if (!user || isDemoMode) {
+      hasAutoLandedSuperAdminRef.current = null;
+      return;
+    }
+    if (!isRealSuperAdmin) return;
+    if (hasAutoLandedSuperAdminRef.current === user.uid) return;
+    hasAutoLandedSuperAdminRef.current = user.uid;
+
+    const search = typeof window !== 'undefined' ? window.location.search : '';
+    const hasBillingReturn = /(?:^\?|&)billing=/.test(search);
+    if (!hasBillingReturn) {
+      setImpersonatedMember(null);
+      setActiveView('companies');
+    }
+  }, [user, isDemoMode, isRealSuperAdmin]);
 
   // Test connection on boot
   useEffect(() => {
@@ -7277,7 +7307,7 @@ export default function App() {
     setIsUserGuideOpen(false);
     setSelectedIds([]);
     setFilters(INITIAL_FILTERS);
-    setActiveView('home');
+    setActiveView(isRealSuperAdmin && !activeImpersonatedMember ? 'companies' : 'home');
 
     setAssets(loadStoredAssets(activeCompanyId));
     setContractors(loadStoredContractors(activeCompanyId));
@@ -7294,7 +7324,7 @@ export default function App() {
       user && canManageJobs ? loadAssignedPersonalJobsByManager(user.uid, activeCompanyId) : []
     );
     setSessionChanges(loadSessionChanges(activeCompanyId));
-  }, [activeCompanyId, user, activePersonalJobsMemberId, canManageJobs]);
+  }, [activeCompanyId, user, activePersonalJobsMemberId, canManageJobs, isRealSuperAdmin, activeImpersonatedMember]);
 
   // Guided Tour step selection & interactive showcase shortcuts
   const handleSelectDemoTourStep = useCallback((nextIndex: number) => {
@@ -7465,8 +7495,8 @@ export default function App() {
   );
 
   const headerCompanies = useMemo(
-    () => (!isDemoMode && user && isSuperAdmin ? companies : EMPTY_COMPANIES),
-    [isDemoMode, user, isSuperAdmin, companies]
+    () => (!isDemoMode && user && isRealSuperAdmin ? companies : EMPTY_COMPANIES),
+    [isDemoMode, user, isRealSuperAdmin, companies]
   );
 
   const highlightedTourView = useMemo(
@@ -7547,7 +7577,10 @@ export default function App() {
     (rawNextView: typeof activeView) => {
       const nextView: typeof activeView = rawNextView === 'callouts' ? 'reactive' : rawNextView;
       if (isDemoMode && (nextView === 'companies' || nextView === 'users')) return;
-      if (nextView === 'companies' && (!user || !isSuperAdmin)) return;
+      if (nextView === 'companies') {
+        if (!user || !isRealSuperAdmin) return;
+        setImpersonatedMember(null);
+      }
       if (nextView === 'users' && (!user || !isAdmin)) return;
       if (nextView !== 'customize-nav') {
         lastWorkspaceViewRef.current = nextView;
@@ -7560,7 +7593,7 @@ export default function App() {
         }
       }
     },
-    [isDemoMode, isDemoTourOpen, user, isSuperAdmin, isAdmin]
+    [isDemoMode, isDemoTourOpen, user, isRealSuperAdmin, isAdmin]
   );
 
   // Per-User Navigation Bar Customization State (persisted locally per user/demo scope)
@@ -7591,10 +7624,10 @@ export default function App() {
 
   const handleHeaderSwitchCompany = useMemo(
     () =>
-      !isDemoMode && user && isSuperAdmin
+      !isDemoMode && user && isRealSuperAdmin
         ? (companyId: string) => handleSwitchCompany(companyId, true)
         : undefined,
-    [isDemoMode, user, isSuperAdmin, handleSwitchCompany]
+    [isDemoMode, user, isRealSuperAdmin, handleSwitchCompany]
   );
 
   // Super Admin "Switch User" Testing Mode Handlers (in-memory only, strictly gated to real Super Admin)
@@ -7922,6 +7955,9 @@ export default function App() {
         activeCompany={activeCompany}
         companies={headerCompanies}
         onSwitchCompany={handleHeaderSwitchCompany}
+        onReturnToSuperAdminDashboard={
+          isRealSuperAdmin && !isDemoMode ? handleExitCompanyToSuperAdminDashboard : undefined
+        }
         user={isDemoMode ? null : user}
         cloudSyncStatus={cloudSyncStatus}
         onOpenCloudSync={handleOpenCloudSyncModal}
@@ -7946,6 +7982,77 @@ export default function App() {
         onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
       />
+
+      {/* Persistent Super Admin Company Workspace Bar (Exit Company -> Super Admin Dashboard) */}
+      {isRealSuperAdmin && !isDemoMode && activeView !== 'companies' && (
+        <div
+          id="superadmin-company-workspace-banner"
+          role="status"
+          aria-live="polite"
+          className="bg-indigo-950 text-white border-b border-indigo-800/80"
+        >
+          <div className="max-w-[1920px] mx-auto px-3 sm:px-5 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="p-1.5 rounded-lg bg-indigo-600 text-white shrink-0">
+                <ShieldCheck className="w-3.5 h-3.5" />
+              </div>
+              <div className="min-w-0 text-xs leading-snug flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold text-indigo-200">Viewing Company Workspace:</span>
+                <span className="font-bold text-white inline-flex items-center gap-1">
+                  <Building2 className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
+                  <span>{activeCompany?.name || activeCompanyDisplayName}</span>
+                </span>
+                {activeCompany?.code && (
+                  <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-900/90 text-indigo-200 border border-indigo-700/80">
+                    {activeCompany.code}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
+              {companies.length > 1 && (
+                <label className="inline-flex items-center gap-1.5 text-xs">
+                  <span className="sr-only">Switch company workspace</span>
+                  <select
+                    id="superadmin-banner-company-select"
+                    value={activeCompanyId}
+                    onChange={(e) => handleSwitchCompany(e.target.value, true)}
+                    className="h-7 px-2 text-xs font-semibold bg-indigo-900/90 text-white border border-indigo-700 rounded-md focus:outline-none focus:border-indigo-400 cursor-pointer max-w-[200px]"
+                  >
+                    {companies.map((c) => (
+                      <option key={c.id} value={c.id} className="bg-slate-900 text-white">
+                        {c.name} ({c.code})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              {activeView !== 'changelog' && (
+                <button
+                  type="button"
+                  onClick={() => setActiveView('changelog')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-indigo-100 bg-indigo-900/90 hover:bg-indigo-800 border border-indigo-700 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <History className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Change Log</span>
+                </button>
+              )}
+
+              <button
+                id="exit-company-to-superadmin-btn"
+                type="button"
+                onClick={handleExitCompanyToSuperAdminDashboard}
+                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold text-indigo-950 bg-white hover:bg-indigo-50 rounded-md transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Exit Company → Super Admin Dashboard</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Persistent Super Admin User-Testing Banner */}
       {isRealSuperAdmin && activeImpersonatedMember && (
@@ -8459,6 +8566,7 @@ export default function App() {
               companies={companies}
               activeCompanyId={activeCompanyId}
               onSwitchCompany={(companyId) => handleSwitchCompany(companyId, true)}
+              onOpenChangeLog={() => setActiveView('changelog')}
               onCreateCompany={handleCreateCompany}
               onUpdateCompany={handleUpdateCompany}
               onDeleteCompany={handleDeleteCompany}

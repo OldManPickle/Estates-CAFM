@@ -28,6 +28,7 @@ import {
   UserCheck,
   FileText,
   Wrench,
+  History,
 } from 'lucide-react';
 import { CompanyRecord, CompanyStatus } from '../../types';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
@@ -86,6 +87,7 @@ interface CompaniesManagementViewProps {
   companies: CompanyRecord[];
   activeCompanyId: string;
   onSwitchCompany: (companyId: string) => void;
+  onOpenChangeLog?: () => void;
   onCreateCompany: (input: CreateCompanyInput) => Promise<CompanyRecord>;
   onUpdateCompany: (company: CompanyRecord, updates: UpdateCompanyInput) => Promise<void>;
   onDeleteCompany: (company: CompanyRecord) => Promise<void>;
@@ -117,6 +119,7 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
   companies,
   activeCompanyId,
   onSwitchCompany,
+  onOpenChangeLog,
   onCreateCompany,
   onUpdateCompany,
   onDeleteCompany,
@@ -665,6 +668,19 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0 self-start lg:self-auto">
+            {onOpenChangeLog && (
+              <button
+                id="super-admin-open-changelog-btn"
+                type="button"
+                onClick={onOpenChangeLog}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg transition cursor-pointer whitespace-nowrap"
+                title="Inspect any company's Change Log or the combined All-Companies audit feed"
+              >
+                <History className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                <span>Multi-Company Change Log</span>
+              </button>
+            )}
+
             <button
               id="super-admin-refresh-snapshot-btn"
               type="button"
@@ -1180,7 +1196,7 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
                                   )}
                                   {isCurrent && (
                                     <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                                      Viewing Now
+                                      Last Opened
                                     </span>
                                   )}
                                 </div>
@@ -1334,14 +1350,10 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
                                 <button
                                   type="button"
                                   onClick={() => onSwitchCompany(company.id)}
-                                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer ${
-                                    isCurrent
-                                      ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300'
-                                      : 'bg-blue-700 hover:bg-blue-800 text-white'
-                                  }`}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer bg-blue-700 hover:bg-blue-800 text-white"
                                   title={`Open ${company.name} workspace`}
                                 >
-                                  <span>{isCurrent ? 'Open Asset Register' : 'Open Workspace'}</span>
+                                  <span>Open Workspace</span>
                                   <ArrowUpRight className="w-3.5 h-3.5" />
                                 </button>
 

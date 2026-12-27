@@ -158,8 +158,8 @@ export const NAV_SECTIONS: NavSectionDefinition[] = [
   },
   {
     id: 'companies',
-    defaultLabel: 'Companies',
-    description: 'Multi-company workspaces & access codes',
+    defaultLabel: 'Super Admin',
+    description: 'Platform control, MRR, PIN resets & companies',
     category: 'Governance & Admin',
     buttonId: 'view-superadmin-companies-btn',
     accentTone: 'indigo',
