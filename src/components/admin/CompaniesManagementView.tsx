@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Building2,
   Plus,
@@ -20,6 +20,14 @@ import {
   RefreshCw,
   Layers,
   CreditCard,
+  Users,
+  PoundSterling,
+  AlertTriangle,
+  Smartphone,
+  Loader2,
+  UserCheck,
+  FileText,
+  Wrench,
 } from 'lucide-react';
 import { CompanyRecord, CompanyStatus } from '../../types';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
@@ -38,11 +46,19 @@ import { formatTeamUsernameFromName } from '../../utils/userAuth';
 import { BRAND_ICON_SRC, BRAND_NAME } from '../../utils/branding';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { RlsIsolationAuditPanel } from './RlsIsolationAuditPanel';
+import { SuperAdminUsersPanel } from './SuperAdminUsersPanel';
+import { SuperAdminPendingLeadsPanel } from './SuperAdminPendingLeadsPanel';
 import {
   buildStripePaymentLinkUrl,
   formatEstimatedMonthlyTotalGbp,
 } from '../../utils/stripePaymentLinks';
 import { getSubscriptionStatusMeta } from '../../utils/stripeBillingHelpers';
+import { syncCompanySeatsWithStripe } from '../../services/stripeBillingService';
+import { fetchSuperAdminPlatformSnapshot } from '../../services/superAdminService';
+import {
+  computePlatformKpis,
+  type PlatformSnapshotResponse,
+} from '../../utils/superAdminHelpers';
 
 export interface CreateCompanyInput {
   name: string;
@@ -110,6 +126,14 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
   onSyncAllCompaniesStatus,
   provisionedPinUsers = [],
 }) => {
+  const [activeTab, setActiveTab] = useState<'companies' | 'users' | 'leads' | 'security'>(
+    'companies'
+  );
+  const [snapshot, setSnapshot] = useState<PlatformSnapshotResponse | null>(null);
+  const [isLoadingSnapshot, setIsLoadingSnapshot] = useState(false);
+  const [snapshotError, setSnapshotError] = useState<string | null>(null);
+  const [syncingSeatsCompanyId, setSyncingSeatsCompanyId] = useState<string | null>(null);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
   const [copiedBillingCompanyId, setCopiedBillingCompanyId] = useState<string | null>(null);
@@ -152,6 +176,65 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
 
   useBodyScrollLock(isCreateOpen || Boolean(editingCompany));
 
+  const loadPlatformSnapshot = useCallback(async () => {
+    if (!isSuperAdmin) return;
+    setIsLoadingSnapshot(true);
+    setSnapshotError(null);
+    try {
+      const data = await fetchSuperAdminPlatformSnapshot();
+      setSnapshot(data);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Unable to load live platform telemetry right now.';
+      setSnapshotError(msg);
+    } finally {
+      setIsLoadingSnapshot(false);
+    }
+  }, [isSuperAdmin]);
+
+  useEffect(() => {
+    if (isSuperAdmin) {
+      void loadPlatformSnapshot();
+    }
+  }, [isSuperAdmin, loadPlatformSnapshot]);
+
+  const handleSyncCompanySeats = async (company: CompanyRecord) => {
+    setSyncingSeatsCompanyId(company.id);
+    setFeedback(null);
+    try {
+      const res = await syncCompanySeatsWithStripe(company.id);
+      if (res.reason === 'updated') {
+        setFeedback({
+          type: 'success',
+          message: `Synced Stripe seats for "${company.name}" to ${res.seatCount} active ${
+            res.seatCount === 1 ? 'seat' : 'seats'
+          } (${formatEstimatedMonthlyTotalGbp(res.seatCount)}/mo).`,
+        });
+      } else if (res.reason === 'already_in_sync') {
+        setFeedback({
+          type: 'success',
+          message: `"${company.name}" is already in sync with Stripe (${res.seatCount} ${
+            res.seatCount === 1 ? 'seat' : 'seats'
+          }).`,
+        });
+      } else {
+        setFeedback({
+          type: 'error',
+          message: `"${company.name}" does not have an active Stripe subscription to sync yet.`,
+        });
+      }
+      await loadPlatformSnapshot();
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to sync Stripe seats right now.';
+      setFeedback({ type: 'error', message: msg });
+    } finally {
+      setSyncingSeatsCompanyId(null);
+    }
+  };
+
   useEffect(() => {
     if (!hasEditedCode && companyName.trim()) {
       setCompanyCode(generateCompanyCodeFromName(companyName));
@@ -177,6 +260,11 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
   const activeCount = useMemo(
     () => companies.filter((c) => c.status === 'active').length,
     [companies]
+  );
+
+  const kpis = useMemo(
+    () => computePlatformKpis(companies, snapshot),
+    [companies, snapshot]
   );
 
   const handleCopyCode = async (company: CompanyRecord) => {
@@ -559,24 +647,36 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
                 <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
-                  Companies &amp; Tenant Isolation
+                  Super Admin Platform Control
                 </h2>
                 <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span>Super Admin Only</span>
                   <span aria-hidden="true">·</span>
                   <span className="font-mono tabular-nums">
-                    {activeCount} active / {companies.length} total
+                    {activeCount} active / {companies.length} companies
                   </span>
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Each company has its own isolated assets, compliance records, contractors, callouts, change log, users, and backups. Staff sign in using their private Company Code followed by their User profile.
+                Monitor live MRR, seat billing, company adoption, and self-serve leads — or reset any user&apos;s 6-digit PIN and force sign-out active devices across all workspaces.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0 self-start lg:self-auto">
+            <button
+              id="super-admin-refresh-snapshot-btn"
+              type="button"
+              disabled={isLoadingSnapshot}
+              onClick={() => void loadPlatformSnapshot()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg transition cursor-pointer whitespace-nowrap disabled:opacity-60"
+              title="Refresh live users, active sessions, adoption counts, and self-serve sign-ups"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingSnapshot ? 'animate-spin' : ''}`} />
+              <span>{isLoadingSnapshot ? 'Refreshing...' : 'Refresh Platform Data'}</span>
+            </button>
+
             {onSyncAllCompaniesStatus && (
               <button
                 id="super-admin-sync-all-companies-status-btn"
@@ -588,7 +688,7 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
               >
                 <CheckCircle2 className={`w-3.5 h-3.5 ${isSyncingAllStatus ? 'animate-spin' : ''}`} />
                 <span>
-                  {isSyncingAllStatus ? 'Syncing All Companies...' : 'Sync PPMs & History (All Companies)'}
+                  {isSyncingAllStatus ? 'Syncing All Companies...' : 'Sync PPMs & History'}
                 </span>
               </button>
             )}
@@ -662,32 +762,230 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
           </div>
         </div>
 
-        {/* Search Toolbar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search companies by name, code, or sector..."
-              className="w-full pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-blue-600 transition"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+        {/* Live Platform KPI Strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+          {/* Card 1: MRR & Paying Companies */}
+          <div className="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                Platform MRR
+              </span>
+              <PoundSterling className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="text-2xl font-black font-mono tabular-nums text-emerald-950 dark:text-emerald-100">
+                £{kpis.totalMrrGbp.toLocaleString('en-GB')}
+              </span>
+              <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">/mo</span>
+            </div>
+            <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-emerald-800/80 dark:text-emerald-300/80">
+              <span className="font-mono tabular-nums">
+                {kpis.totalBilledSeats} billed {kpis.totalBilledSeats === 1 ? 'seat' : 'seats'} ·{' '}
+                {kpis.payingCompanies} paying
+              </span>
+              {kpis.pastDueCompanies > 0 && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-bold text-[10px]">
+                  <AlertTriangle className="w-3 h-3" />
+                  {kpis.pastDueCompanies} past due
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Card 2: Active Users & Seat Sync */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('companies')}
+            className="text-left p-3.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60 hover:border-blue-400 dark:hover:border-blue-700 transition cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300">
+                Active Users &amp; Seats
+              </span>
+              <Users className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="text-2xl font-black font-mono tabular-nums text-blue-950 dark:text-blue-100">
+                {snapshot ? kpis.totalActiveUsers : isLoadingSnapshot ? '…' : '—'}
+              </span>
+              <span className="text-xs font-medium text-blue-700 dark:text-blue-400">
+                across {kpis.activeCompanies} active {kpis.activeCompanies === 1 ? 'company' : 'companies'}
+              </span>
+            </div>
+            <div className="mt-1.5 text-[11px]">
+              {kpis.mismatchedSeatCompanyIds.length > 0 ? (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-semibold">
+                  <AlertTriangle className="w-3 h-3" />
+                  {kpis.mismatchedSeatCompanyIds.length}{' '}
+                  {kpis.mismatchedSeatCompanyIds.length === 1 ? 'company needs' : 'companies need'}{' '}
+                  Stripe seat sync
+                </span>
+              ) : (
+                <span className="text-blue-800/80 dark:text-blue-300/80">
+                  {snapshot ? 'All billed Stripe seats in sync' : 'Checking Stripe seat counts…'}
+                </span>
+              )}
+            </div>
+          </button>
+
+          {/* Card 3: Live Active Sessions */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('users')}
+            className="text-left p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 hover:border-blue-400 dark:hover:border-blue-700 transition cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                Active Devices &amp; PINs
+              </span>
+              <Smartphone className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="text-2xl font-black font-mono tabular-nums text-slate-900 dark:text-white">
+                {snapshot ? kpis.activeDevicesCount : isLoadingSnapshot ? '…' : '—'}
+              </span>
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                live single-session {kpis.activeDevicesCount === 1 ? 'device' : 'devices'}
+              </span>
+            </div>
+            <div className="mt-1.5 text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+              Reset user PINs or force sign-out →
+            </div>
+          </button>
+
+          {/* Card 4: Self-Serve Pipeline */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('leads')}
+            className={`text-left p-3.5 rounded-xl border transition cursor-pointer ${
+              kpis.pendingLeadsCount > 0
+                ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 hover:border-amber-400'
+                : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700/80 hover:border-blue-400 dark:hover:border-blue-700'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className={`text-[11px] font-bold uppercase tracking-wider ${
+                  kpis.pendingLeadsCount > 0
+                    ? 'text-amber-800 dark:text-amber-300'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
               >
-                <X className="w-3.5 h-3.5" />
+                Pending Sign-Ups
+              </span>
+              <UserCheck
+                className={`w-4 h-4 shrink-0 ${
+                  kpis.pendingLeadsCount > 0
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              />
+            </div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="text-2xl font-black font-mono tabular-nums text-slate-900 dark:text-white">
+                {snapshot ? kpis.pendingLeadsCount : isLoadingSnapshot ? '…' : '—'}
+              </span>
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                awaiting payment
+              </span>
+            </div>
+            <div className="mt-1.5 text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-300">
+              Pipeline: £{kpis.pendingPipelineMrrGbp.toLocaleString('en-GB')}/mo
+            </div>
+          </button>
+        </div>
+
+        {/* Tab Bar */}
+        <div
+          role="tablist"
+          aria-label="Super Admin Platform Control Tabs"
+          className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-slate-100 dark:border-slate-800"
+        >
+          {(
+            [
+              {
+                id: 'companies',
+                label: 'Companies & Adoption',
+                icon: Building2,
+                count: companies.length,
+                highlight: kpis.mismatchedSeatCompanyIds.length > 0,
+              },
+              {
+                id: 'users',
+                label: 'All Users & PIN Reset',
+                icon: KeyRound,
+                count: snapshot ? snapshot.users.length : undefined,
+                highlight: false,
+              },
+              {
+                id: 'leads',
+                label: 'Pending Sign-Ups',
+                icon: UserCheck,
+                count: snapshot ? kpis.pendingLeadsCount : undefined,
+                highlight: kpis.pendingLeadsCount > 0,
+              },
+              {
+                id: 'security',
+                label: 'Security & RLS Audit',
+                icon: ShieldCheck,
+                count: undefined,
+                highlight: false,
+              },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const isSelected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                id={`super-admin-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => setActiveTab(tab.id)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition cursor-pointer ${
+                  isSelected
+                    ? 'bg-slate-900 dark:bg-blue-700 text-white border-slate-900 dark:border-blue-600 shadow-2xs'
+                    : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{tab.label}</span>
+                {typeof tab.count === 'number' && (
+                  <span
+                    className={`ml-0.5 px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-full tabular-nums ${
+                      tab.highlight && !isSelected
+                        ? 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
+                        : isSelected
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
               </button>
-            )}
-          </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400">
-            Data isolation is enforced server-side in Firestore Security Rules.
-          </div>
+            );
+          })}
         </div>
       </div>
+
+      {/* Snapshot Error Notice */}
+      {snapshotError && (
+        <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 text-xs font-medium">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span>Live telemetry warning: {snapshotError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadPlatformSnapshot()}
+            className="px-2.5 py-1 rounded-md bg-amber-100 dark:bg-amber-900/60 hover:bg-amber-200 dark:hover:bg-amber-900 font-semibold cursor-pointer shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Feedback Banner */}
       {feedback && (
@@ -716,312 +1014,434 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
         </div>
       )}
 
-      {/* Ready-to-Use Company PIN Users Summary (Super Admin Only) */}
-      {provisionedPinUsers.length > 0 && (
-        <div className="bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2.5">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                Provisioned Standard Users (PIN 123456)
-              </h3>
-            </div>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Sign in via Company Code → Select User → PIN <span className="font-mono font-bold text-slate-700 dark:text-slate-200">123456</span>
-            </span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            {provisionedPinUsers.map((entry) => (
-              <div
-                key={`${entry.companyId}-${entry.member.id}`}
-                className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-3 space-y-1"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                    {entry.member.name}
-                  </span>
-                  <span className="font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
-                    PIN {entry.pin}
-                  </span>
+      {/* TAB 1: Companies & Adoption */}
+      {activeTab === 'companies' && (
+        <div className="space-y-4">
+          {/* Ready-to-Use Company PIN Users Summary (Super Admin Only) */}
+          {provisionedPinUsers.length > 0 && (
+            <div className="bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    Provisioned Standard Users (PIN 123456)
+                  </h3>
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                  {entry.companyName}
-                </div>
-                <div className="flex items-center justify-between gap-2 pt-1 text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                  <span className="truncate">{entry.member.username}</span>
-                  <span className="font-bold text-slate-700 dark:text-slate-300 shrink-0">
-                    {entry.companyCode}
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Sign in via Company Code → Select User → PIN{' '}
+                  <span className="font-mono font-bold text-slate-700 dark:text-slate-200">
+                    123456
                   </span>
-                </div>
+                </span>
               </div>
-            ))}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {provisionedPinUsers.map((entry) => (
+                  <div
+                    key={`${entry.companyId}-${entry.member.id}`}
+                    className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-3 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                        {entry.member.name}
+                      </span>
+                      <span className="font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
+                        PIN {entry.pin}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {entry.companyName}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1 text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                      <span className="truncate">{entry.member.username}</span>
+                      <span className="font-bold text-slate-700 dark:text-slate-300 shrink-0">
+                        {entry.companyCode}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Companies Table */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Registered Company Workspaces
+                </h3>
+                <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                  {filteredCompanies.length} of {companies.length}
+                </span>
+              </div>
+
+              <div className="relative flex-1 sm:max-w-xs">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search companies by name, code, or sector..."
+                  className="w-full pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-blue-600 transition"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <th className="py-2.5 px-4 sm:px-5">Company</th>
+                    <th className="py-2.5 px-4">Sign-In Code</th>
+                    <th className="py-2.5 px-4">Adoption</th>
+                    <th className="py-2.5 px-4">Status &amp; Stripe Billing</th>
+                    <th className="py-2.5 px-4">Created</th>
+                    <th className="py-2.5 px-4 sm:px-5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
+                  {filteredCompanies.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-10 px-5 text-center text-xs text-slate-500 dark:text-slate-400">
+                        No companies match your search.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredCompanies.map((company) => {
+                      const isPrimary = company.id === DEFAULT_COMPANY_ID;
+                      const isCurrent = company.id === activeCompanyId;
+                      const isBusy = busyCompanyId === company.id;
+                      const isConfirmingDelete = confirmDeleteId === company.id;
+                      const metrics = snapshot?.companiesMetrics?.[company.id];
+                      const meta = getSubscriptionStatusMeta(company.subscriptionStatus);
+                      const billedSeats = company.seatCount ?? 0;
+                      const isSubActive =
+                        company.subscriptionStatus === 'active' ||
+                        company.subscriptionStatus === 'trialing';
+                      const expectedSeats = metrics ? Math.max(1, metrics.activeUsersCount) : null;
+                      const hasSeatMismatch =
+                        isSubActive && expectedSeats !== null && billedSeats !== expectedSeats;
+                      const isSyncingSeats = syncingSeatsCompanyId === company.id;
+
+                      return (
+                        <tr
+                          key={company.id}
+                          className={`transition-colors ${
+                            isCurrent
+                              ? 'bg-blue-50/40 dark:bg-blue-950/20'
+                              : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
+                          }`}
+                        >
+                          <td className="py-3 px-4 sm:px-5">
+                            <div className="flex items-center gap-3">
+                              {isPrimary ? (
+                                <div
+                                  className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border bg-white p-1 ${
+                                    isCurrent
+                                      ? 'border-blue-500 ring-2 ring-blue-500/20'
+                                      : 'border-slate-200 dark:border-slate-700'
+                                  }`}
+                                >
+                                  <img
+                                    src={BRAND_ICON_SRC}
+                                    alt={company.name}
+                                    className="w-full h-full object-contain"
+                                  />
+                                </div>
+                              ) : (
+                                <div
+                                  className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border ${
+                                    isCurrent
+                                      ? 'bg-blue-700 text-white border-blue-800'
+                                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                  }`}
+                                >
+                                  <Building2 className="w-4 h-4" />
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="font-semibold text-slate-900 dark:text-white truncate">
+                                    {company.name}
+                                  </span>
+                                  {isPrimary && (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                      Primary
+                                    </span>
+                                  )}
+                                  {isCurrent && (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                                      Viewing Now
+                                    </span>
+                                  )}
+                                </div>
+                                {company.industry && (
+                                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                                    {company.industry}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-4">
+                            <div className="inline-flex items-center gap-1.5">
+                              <span className="font-mono text-xs font-bold tracking-wider px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
+                                {company.code}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleCopyCode(company)}
+                                className="p-1.5 text-slate-500 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition cursor-pointer"
+                                title="Copy Company Code"
+                              >
+                                {copiedCodeId === company.id ? (
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          </td>
+
+                          {/* Live Adoption Column */}
+                          <td className="py-3 px-4 text-[11px]">
+                            {metrics ? (
+                              <div className="space-y-1 font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                                <div className="flex items-center gap-2.5 flex-wrap">
+                                  <span
+                                    className="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-100"
+                                    title={`${metrics.activeUsersCount} active of ${metrics.usersCount} total users`}
+                                  >
+                                    <Users className="w-3 h-3 text-blue-600 dark:text-blue-400" />
+                                    {metrics.activeUsersCount}
+                                    {metrics.usersCount !== metrics.activeUsersCount
+                                      ? `/${metrics.usersCount}`
+                                      : ''}{' '}
+                                    users
+                                  </span>
+                                  <span
+                                    className="inline-flex items-center gap-1"
+                                    title="Registered assets"
+                                  >
+                                    <Layers className="w-3 h-3 text-slate-400" />
+                                    {metrics.assetsCount} assets
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-2.5 flex-wrap text-[10px] text-slate-500 dark:text-slate-400">
+                                  <span className="inline-flex items-center gap-1">
+                                    <Wrench className="w-2.5 h-2.5" />
+                                    {metrics.contractorsCount} contractors
+                                  </span>
+                                  <span>·</span>
+                                  <span className="inline-flex items-center gap-1">
+                                    <FileText className="w-2.5 h-2.5" />
+                                    {metrics.documentsCount} docs
+                                  </span>
+                                  <span>·</span>
+                                  <span>{metrics.calloutsCount} callouts</span>
+                                </div>
+                              </div>
+                            ) : isLoadingSnapshot ? (
+                              <span className="inline-flex items-center gap-1 text-slate-400">
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                                Loading…
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </td>
+
+                          <td className="py-3 px-4 text-xs">
+                            <div className="space-y-1">
+                              {company.status === 'active' ? (
+                                <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
+                                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                                  Active
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1.5 font-semibold text-amber-700 dark:text-amber-400">
+                                  <span className="w-2 h-2 rounded-full bg-amber-500" />
+                                  Suspended
+                                </span>
+                              )}
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                                {isSubActive
+                                  ? `Stripe: ${billedSeats} ${billedSeats === 1 ? 'seat' : 'seats'} (${formatEstimatedMonthlyTotalGbp(billedSeats)}/mo)`
+                                  : `Stripe: ${meta.label}`}
+                              </div>
+                              {hasSeatMismatch && (
+                                <button
+                                  type="button"
+                                  disabled={isSyncingSeats}
+                                  onClick={() => void handleSyncCompanySeats(company)}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/70 dark:hover:bg-amber-900/70 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800 text-[10px] font-bold transition cursor-pointer disabled:opacity-60"
+                                  title={`Active users (${expectedSeats}) differ from billed Stripe seats (${billedSeats}). Click to sync now with proration.`}
+                                >
+                                  {isSyncingSeats ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <RefreshCw className="w-3 h-3" />
+                                  )}
+                                  <span>
+                                    {isSyncingSeats
+                                      ? 'Syncing…'
+                                      : `Sync Seats (${billedSeats}→${expectedSeats})`}
+                                  </span>
+                                </button>
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-4 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                            {formatUkDate(company.createdAt)}
+                          </td>
+
+                          <td className="py-3 px-4 sm:px-5 text-right">
+                            {isConfirmingDelete ? (
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                <span className="text-xs font-medium text-rose-700 dark:text-rose-300 mr-1">
+                                  Delete company?
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleConfirmDelete(company)}
+                                  className="px-2.5 py-1 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-md transition cursor-pointer disabled:opacity-60"
+                                >
+                                  {isBusy ? 'Deleting...' : 'Confirm'}
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="inline-flex items-center justify-end gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => onSwitchCompany(company.id)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer ${
+                                    isCurrent
+                                      ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300'
+                                      : 'bg-blue-700 hover:bg-blue-800 text-white'
+                                  }`}
+                                  title={`Open ${company.name} workspace`}
+                                >
+                                  <span>{isCurrent ? 'Open Asset Register' : 'Open Workspace'}</span>
+                                  <ArrowUpRight className="w-3.5 h-3.5" />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyBillingLink(company)}
+                                  className="p-1.5 text-slate-500 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition cursor-pointer"
+                                  title={`Copy Stripe Payment Link for ${company.name}`}
+                                >
+                                  {copiedBillingCompanyId === company.id ? (
+                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                  ) : (
+                                    <CreditCard className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(company)}
+                                  className="p-1.5 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
+                                  title="Edit company details or rotate code"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleToggleSuspend(company)}
+                                  className="p-1.5 text-slate-500 hover:text-amber-700 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg transition cursor-pointer disabled:opacity-50"
+                                  title={
+                                    company.status === 'active'
+                                      ? 'Suspend company access'
+                                      : 'Reactivate company access'
+                                  }
+                                >
+                                  {company.status === 'active' ? (
+                                    <PauseCircle className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <PlayCircle className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => setConfirmDeleteId(company.id)}
+                                  className="p-1.5 text-slate-500 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer disabled:opacity-50"
+                                  title="Delete company"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Companies Table */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-        <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-            Registered Company Workspaces
-          </h3>
-          <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            Showing {filteredCompanies.length} {filteredCompanies.length === 1 ? 'company' : 'companies'}
-          </span>
-        </div>
+      {/* TAB 2: All Users & PIN Reset */}
+      {activeTab === 'users' && (
+        <SuperAdminUsersPanel
+          companies={companies}
+          users={snapshot?.users || []}
+          isLoading={isLoadingSnapshot}
+          onRefresh={() => void loadPlatformSnapshot()}
+          onSwitchCompany={onSwitchCompany}
+        />
+      )}
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                <th className="py-2.5 px-4 sm:px-5">Company</th>
-                <th className="py-2.5 px-4">Private Sign-In Code</th>
-                <th className="py-2.5 px-4">Status</th>
-                <th className="py-2.5 px-4">Created</th>
-                <th className="py-2.5 px-4 sm:px-5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
-              {filteredCompanies.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-10 px-5 text-center text-xs text-slate-500 dark:text-slate-400">
-                    No companies match your search.
-                  </td>
-                </tr>
-              ) : (
-                filteredCompanies.map((company) => {
-                  const isPrimary = company.id === DEFAULT_COMPANY_ID;
-                  const isCurrent = company.id === activeCompanyId;
-                  const isBusy = busyCompanyId === company.id;
-                  const isConfirmingDelete = confirmDeleteId === company.id;
+      {/* TAB 3: Pending Sign-Ups */}
+      {activeTab === 'leads' && (
+        <SuperAdminPendingLeadsPanel
+          leads={snapshot?.pendingSignups || []}
+          isLoading={isLoadingSnapshot}
+          onSwitchCompany={onSwitchCompany}
+        />
+      )}
 
-                  return (
-                    <tr
-                      key={company.id}
-                      className={`transition-colors ${
-                        isCurrent
-                          ? 'bg-blue-50/40 dark:bg-blue-950/20'
-                          : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
-                      }`}
-                    >
-                      <td className="py-3 px-4 sm:px-5">
-                        <div className="flex items-center gap-3">
-                          {isPrimary ? (
-                            <div
-                              className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border bg-white p-1 ${
-                                isCurrent
-                                  ? 'border-blue-500 ring-2 ring-blue-500/20'
-                                  : 'border-slate-200 dark:border-slate-700'
-                              }`}
-                            >
-                              <img
-                                src={BRAND_ICON_SRC}
-                                alt={company.name}
-                                className="w-full h-full object-contain"
-                              />
-                            </div>
-                          ) : (
-                            <div
-                              className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border ${
-                                isCurrent
-                                  ? 'bg-blue-700 text-white border-blue-800'
-                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                              }`}
-                            >
-                              <Building2 className="w-4 h-4" />
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-semibold text-slate-900 dark:text-white truncate">
-                                {company.name}
-                              </span>
-                              {isPrimary && (
-                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                                  Primary
-                                </span>
-                              )}
-                              {isCurrent && (
-                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                                  Viewing Now
-                                </span>
-                              )}
-                            </div>
-                            {company.industry && (
-                              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                                {company.industry}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="py-3 px-4">
-                        <div className="inline-flex items-center gap-1.5">
-                          <span className="font-mono text-xs font-bold tracking-wider px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
-                            {company.code}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleCopyCode(company)}
-                            className="p-1.5 text-slate-500 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition cursor-pointer"
-                            title="Copy Company Code"
-                          >
-                            {copiedCodeId === company.id ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
-                      </td>
-
-                      <td className="py-3 px-4 text-xs">
-                        <div className="space-y-1">
-                          {company.status === 'active' ? (
-                            <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
-                              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                              Active
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 font-semibold text-amber-700 dark:text-amber-400">
-                              <span className="w-2 h-2 rounded-full bg-amber-500" />
-                              Suspended
-                            </span>
-                          )}
-                          {(() => {
-                            const meta = getSubscriptionStatusMeta(company.subscriptionStatus);
-                            const seats = company.seatCount ?? 0;
-                            const isSubActive =
-                              company.subscriptionStatus === 'active' ||
-                              company.subscriptionStatus === 'trialing';
-                            return (
-                              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                                {isSubActive
-                                  ? `Stripe: ${seats} ${seats === 1 ? 'seat' : 'seats'} (${formatEstimatedMonthlyTotalGbp(seats)}/mo)`
-                                  : `Stripe: ${meta.label}`}
-                              </div>
-                            );
-                          })()}
-                        </div>
-                      </td>
-
-                      <td className="py-3 px-4 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                        {formatUkDate(company.createdAt)}
-                      </td>
-
-                      <td className="py-3 px-4 sm:px-5 text-right">
-                        {isConfirmingDelete ? (
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            <span className="text-xs font-medium text-rose-700 dark:text-rose-300 mr-1">
-                              Delete company?
-                            </span>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => setConfirmDeleteId(null)}
-                              className="px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleConfirmDelete(company)}
-                              className="px-2.5 py-1 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-md transition cursor-pointer disabled:opacity-60"
-                            >
-                              {isBusy ? 'Deleting...' : 'Confirm'}
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="inline-flex items-center justify-end gap-1">
-                            <button
-                              type="button"
-                              onClick={() => onSwitchCompany(company.id)}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer ${
-                                isCurrent
-                                  ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300'
-                                  : 'bg-blue-700 hover:bg-blue-800 text-white'
-                              }`}
-                              title={`Open ${company.name} workspace`}
-                            >
-                              <span>{isCurrent ? 'Open Asset Register' : 'Open Workspace'}</span>
-                              <ArrowUpRight className="w-3.5 h-3.5" />
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleCopyBillingLink(company)}
-                              className="p-1.5 text-slate-500 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition cursor-pointer"
-                              title={`Copy Stripe Payment Link for ${company.name}`}
-                            >
-                              {copiedBillingCompanyId === company.id ? (
-                                <Check className="w-3.5 h-3.5 text-emerald-600" />
-                              ) : (
-                                <CreditCard className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(company)}
-                              className="p-1.5 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
-                              title="Edit company details or rotate code"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleToggleSuspend(company)}
-                              className="p-1.5 text-slate-500 hover:text-amber-700 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg transition cursor-pointer disabled:opacity-50"
-                              title={
-                                company.status === 'active'
-                                  ? 'Suspend company access'
-                                  : 'Reactivate company access'
-                              }
-                            >
-                              {company.status === 'active' ? (
-                                <PauseCircle className="w-3.5 h-3.5" />
-                              ) : (
-                                <PlayCircle className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => setConfirmDeleteId(company.id)}
-                              className="p-1.5 text-slate-500 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer disabled:opacity-50"
-                              title="Delete company"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Super Admin Row-Level Security (RLS) & Tenant Isolation Audit Panel */}
-      <RlsIsolationAuditPanel
-        companies={companies}
-        provisionedPinUsers={provisionedPinUsers}
-        onEnsurePinUsers={
-          onProvisionPinUsers
-            ? async () => {
-                await onProvisionPinUsers(false);
-              }
-            : undefined
-        }
-      />
+      {/* TAB 4: Security & RLS Audit */}
+      {activeTab === 'security' && (
+        <RlsIsolationAuditPanel
+          companies={companies}
+          provisionedPinUsers={provisionedPinUsers}
+          onEnsurePinUsers={
+            onProvisionPinUsers
+              ? async () => {
+                  await onProvisionPinUsers(false);
+                }
+              : undefined
+          }
+        />
+      )}
 
       {/* Create Company Modal */}
       <SlideOverDrawer

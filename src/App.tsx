@@ -8427,6 +8427,12 @@ export default function App() {
               }}
               currentUser={currentIdentity}
               teamMembers={teamMembers}
+              isSuperAdmin={Boolean(!isDemoMode && user && isSuperAdmin)}
+              companies={companies}
+              activeCompanyId={activeCompanyId}
+              onSwitchCompany={(companyId) => {
+                void handleSwitchCompany(companyId, false);
+              }}
             />
           ) : activeView === 'users' ? (
             <UserManagementView
