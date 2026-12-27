@@ -124,6 +124,7 @@ interface HeaderProps {
   activeCompany?: CompanyRecord | null;
   companies?: CompanyRecord[];
   onSwitchCompany?: (companyId: string) => void;
+  onReturnToSuperAdminDashboard?: () => void;
   user?: User | null;
   cloudSyncStatus?: 'connected' | 'syncing' | 'disconnected' | 'error' | 'quota_exceeded';
   onOpenCloudSync?: () => void;
@@ -199,6 +200,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   activeCompany,
   companies = [],
   onSwitchCompany,
+  onReturnToSuperAdminDashboard,
   user,
   cloudSyncStatus = 'disconnected',
   onOpenCloudSync,
@@ -473,113 +475,156 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 <h1 className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap">
                   {BRAND_NAME}
                 </h1>
-                {user && isSuperAdmin && onSwitchCompany ? (
-                  <div className="relative" ref={companySwitcherRef}>
+                {user && isRealSuperAdmin && !isDemoMode && onSwitchCompany ? (
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <button
-                      id="company-switcher-btn"
+                      id="header-super-admin-dashboard-btn"
                       type="button"
                       onClick={() => {
-                        setIsMoreMenuOpen(false);
-                        setIsDropdownOpen(false);
-                        setIsCompanySwitcherOpen((prev) => !prev);
-                        setCompanySearch('');
+                        setIsCompanySwitcherOpen(false);
+                        if (onReturnToSuperAdminDashboard) {
+                          onReturnToSuperAdminDashboard();
+                        } else {
+                          setActiveView('companies');
+                        }
                       }}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-blue-200 bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 rounded-lg transition cursor-pointer max-w-[220px]"
-                      title="Switch isolated company workspace (Super Admin)"
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-lg border transition cursor-pointer whitespace-nowrap ${
+                        activeView === 'companies'
+                          ? 'bg-indigo-600 text-white border-indigo-400 shadow-2xs'
+                          : 'bg-indigo-950/90 hover:bg-indigo-800 text-indigo-100 border-indigo-700/90'
+                      }`}
+                      title={
+                        activeView === 'companies'
+                          ? 'You are on the Super Admin Platform Control Dashboard'
+                          : 'Exit company workspace and return to your Super Admin Platform Control Dashboard'
+                      }
                     >
-                      {activeCompany?.id === DEFAULT_COMPANY_ID ? (
-                        <img
-                          src={BRAND_ICON_SRC}
-                          alt=""
-                          aria-hidden="true"
-                          className="w-4 h-4 rounded-xs object-contain bg-white p-0.5 shrink-0"
-                        />
-                      ) : (
-                        <Building2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                      )}
-                      <span className="truncate">{activeCompany?.name || 'Primary Workspace'}</span>
-                      <ChevronDown className={`w-3.5 h-3.5 text-blue-400 shrink-0 transition-transform ${isCompanySwitcherOpen ? 'rotate-180' : ''}`} />
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                      <span>
+                        {activeView === 'companies'
+                          ? 'Super Admin Dashboard'
+                          : 'Exit to Super Admin'}
+                      </span>
                     </button>
 
-                    {isCompanySwitcherOpen && (
-                      <div
-                        id="company-switcher-menu"
-                        className="absolute left-0 mt-2 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-50 overflow-hidden"
+                    <div className="relative" ref={companySwitcherRef}>
+                      <button
+                        id="company-switcher-btn"
+                        type="button"
+                        onClick={() => {
+                          setIsMoreMenuOpen(false);
+                          setIsDropdownOpen(false);
+                          setIsCompanySwitcherOpen((prev) => !prev);
+                          setCompanySearch('');
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-blue-200 bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700 rounded-lg transition cursor-pointer max-w-[220px]"
+                        title="Open or switch isolated company workspace (Super Admin)"
                       >
-                        <div className="p-2 border-b border-slate-100 dark:border-slate-800">
-                          <div className="relative">
-                            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            <input
-                              type="text"
-                              value={companySearch}
-                              onChange={(e) => setCompanySearch(e.target.value)}
-                              placeholder="Switch company workspace..."
-                              className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
-                            />
+                        {activeView !== 'companies' && activeCompany?.id === DEFAULT_COMPANY_ID ? (
+                          <img
+                            src={BRAND_ICON_SRC}
+                            alt=""
+                            aria-hidden="true"
+                            className="w-4 h-4 rounded-xs object-contain bg-white p-0.5 shrink-0"
+                          />
+                        ) : (
+                          <Building2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                        )}
+                        <span className="truncate">
+                          {activeView === 'companies'
+                            ? 'Open Company…'
+                            : activeCompany?.name || 'Primary Workspace'}
+                        </span>
+                        <ChevronDown className={`w-3.5 h-3.5 text-blue-400 shrink-0 transition-transform ${isCompanySwitcherOpen ? 'rotate-180' : ''}`} />
+                      </button>
+
+                      {isCompanySwitcherOpen && (
+                        <div
+                          id="company-switcher-menu"
+                          className="absolute left-0 mt-2 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-50 overflow-hidden"
+                        >
+                          <div className="p-2 border-b border-slate-100 dark:border-slate-800">
+                            <div className="relative">
+                              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              <input
+                                type="text"
+                                value={companySearch}
+                                onChange={(e) => setCompanySearch(e.target.value)}
+                                placeholder="Open company workspace..."
+                                className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:border-blue-600"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="max-h-60 overflow-y-auto p-1 space-y-0.5">
+                            {filteredCompanies.length === 0 ? (
+                              <div className="px-3 py-3 text-center text-xs text-slate-500">
+                                No companies found
+                              </div>
+                            ) : (
+                              filteredCompanies.map((comp) => {
+                                const isSelected =
+                                  activeView !== 'companies' && comp.id === activeCompany?.id;
+                                return (
+                                  <button
+                                    key={comp.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setIsCompanySwitcherOpen(false);
+                                      onSwitchCompany(comp.id);
+                                    }}
+                                    className={`w-full text-left flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs transition cursor-pointer ${
+                                      isSelected
+                                        ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-900 dark:text-blue-200 font-semibold'
+                                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                                    }`}
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="truncate flex items-center gap-1.5">
+                                        <span>{comp.name}</span>
+                                        {comp.status === 'suspended' && (
+                                          <span className="text-[9px] font-bold px-1 py-0.2 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
+                                            Suspended
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                                        {comp.code}
+                                      </div>
+                                    </div>
+                                    {isSelected && (
+                                      <Check className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
+                                    )}
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
+
+                          <div className="p-1.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsCompanySwitcherOpen(false);
+                                if (onReturnToSuperAdminDashboard) {
+                                  onReturnToSuperAdminDashboard();
+                                } else {
+                                  setActiveView('companies');
+                                }
+                              }}
+                              className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
+                            >
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                              <span>
+                                {activeView === 'companies'
+                                  ? 'Super Admin Platform Dashboard'
+                                  : 'Exit Company → Super Admin Dashboard'}
+                              </span>
+                            </button>
                           </div>
                         </div>
-
-                        <div className="max-h-60 overflow-y-auto p-1 space-y-0.5">
-                          {filteredCompanies.length === 0 ? (
-                            <div className="px-3 py-3 text-center text-xs text-slate-500">
-                              No companies found
-                            </div>
-                          ) : (
-                            filteredCompanies.map((comp) => {
-                              const isSelected = comp.id === activeCompany?.id;
-                              return (
-                                <button
-                                  key={comp.id}
-                                  type="button"
-                                  onClick={() => {
-                                    setIsCompanySwitcherOpen(false);
-                                    if (!isSelected) {
-                                      onSwitchCompany(comp.id);
-                                    }
-                                  }}
-                                  className={`w-full text-left flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs transition cursor-pointer ${
-                                    isSelected
-                                      ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-900 dark:text-blue-200 font-semibold'
-                                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-                                  }`}
-                                >
-                                  <div className="min-w-0">
-                                    <div className="truncate flex items-center gap-1.5">
-                                      <span>{comp.name}</span>
-                                      {comp.status === 'suspended' && (
-                                        <span className="text-[9px] font-bold px-1 py-0.2 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
-                                          Suspended
-                                        </span>
-                                      )}
-                                    </div>
-                                    <div className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
-                                      {comp.code}
-                                    </div>
-                                  </div>
-                                  {isSelected && (
-                                    <Check className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
-                                  )}
-                                </button>
-                              );
-                            })
-                          )}
-                        </div>
-
-                        <div className="p-1.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsCompanySwitcherOpen(false);
-                              setActiveView('companies');
-                            }}
-                            className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
-                          >
-                            <Building2 className="w-3.5 h-3.5" />
-                            <span>Manage Companies</span>
-                          </button>
-                        </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 ) : isDemoMode && activeCompany ? (
                   <div
@@ -703,7 +748,29 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           {/* Controls & Action Buttons */}
           <div className="flex flex-wrap items-center gap-2">
             
-            {/* View Switcher: User-Customizable Main Bar Tabs + Grouped More Menu */}
+            {/* View Switcher: Super Admin Platform Mode vs Company Workspace Tabs */}
+            {isRealSuperAdmin && !isDemoMode && activeView === 'companies' ? (
+              <div className="header-nav-buttons bg-slate-950/70 dark:bg-slate-900/90 p-0.5 rounded-lg flex items-center gap-0.5 border border-indigo-700/60 text-xs font-medium text-slate-300">
+                <button
+                  type="button"
+                  aria-current="page"
+                  onClick={() => setActiveView('companies')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-indigo-600 text-white font-semibold shadow-2xs cursor-pointer whitespace-nowrap"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                  <span>Platform Dashboard</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('changelog')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer whitespace-nowrap"
+                  title="View Change Log across any company or All Companies combined"
+                >
+                  <History className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                  <span>Change Log</span>
+                </button>
+              </div>
+            ) : (
             <div className="header-nav-buttons bg-slate-950/70 dark:bg-slate-900/90 p-0.5 rounded-lg flex items-center gap-0.5 border border-slate-700/80 dark:border-slate-800 text-xs font-medium text-slate-300">
               {visibleMainIds.map((id) => {
                 const def = NAV_SECTION_MAP[id];
@@ -940,6 +1007,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 )}
               </div>
             </div>
+            )}
 
             {/* Batch Edit, Complete PPM & Clone when items selected */}
             {selectedCount > 0 && (
