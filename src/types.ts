@@ -418,6 +418,16 @@ export type CompanySubscriptionStatus =
   | 'incomplete'
   | 'none';
 
+export type TenantPlanTier = 'trial' | 'starter' | 'standard' | 'enterprise';
+
+export interface TenantFeatureFlags {
+  qrReactivePortal?: boolean;
+  poModule?: boolean;
+  contractorPortal?: boolean;
+  documentVault?: boolean;
+  betaModules?: boolean;
+}
+
 export interface CompanyRecord {
   id: string; // 'goodenough' for primary default company, or 'co-<slug>-<rand>'
   name: string;
@@ -436,6 +446,13 @@ export interface CompanyRecord {
   currentPeriodEnd?: string | null;
   cancelAtPeriodEnd?: boolean;
   billingUpdatedAt?: string;
+  // Super User Platform Governance fields (server-managed)
+  planTier?: TenantPlanTier;
+  trialEndsAt?: string | null;
+  suspensionReason?: string | null;
+  graceSeatOverride?: number | null;
+  graceSeatOverrideExpiresAt?: string | null;
+  featureFlags?: TenantFeatureFlags;
 }
 
 export interface CompanyCodeLookup {
@@ -783,5 +800,169 @@ export interface ContractorPortalSubmission {
   filedDocumentId?: string; // Linked ComplianceDocument ID once accepted into Vault
   updatedAt: string;
 }
+
+// ============================================================================
+// Super User (Platform Admin) Control Plane Types
+// ============================================================================
+
+export type PlatformAdminModuleId =
+  | 'overview'
+  | 'tenants'
+  | 'users-roles'
+  | 'billing-sync'
+  | 'master-libraries'
+  | 'health-support'
+  | 'broadcasts-controls';
+
+export interface PlatformAuditLogEntry {
+  id: string;
+  actorId: string;
+  actorEmail?: string;
+  actorName?: string;
+  impersonatedUserId?: string | null;
+  action: string;
+  targetType: string;
+  targetId: string;
+  tenantId?: string | null;
+  tenantName?: string | null;
+  metadata?: Record<string, unknown>;
+  before?: Record<string, unknown> | null;
+  after?: Record<string, unknown> | null;
+  severity?: 'info' | 'warning' | 'critical';
+  timestamp: string;
+}
+
+export type RoleTemplatePermissionKey =
+  | 'viewAssets'
+  | 'editAssets'
+  | 'completePpms'
+  | 'manageReactiveJobs'
+  | 'manageContractors'
+  | 'managePurchaseOrders'
+  | 'manageDocuments'
+  | 'manageUsers'
+  | 'exportData';
+
+export interface PlatformRoleTemplate {
+  id: string; // 'company_admin' | 'manager' | 'engineer' | 'standard'
+  displayName: string; // 'Admin' | 'Supervisor' | 'Technician' | 'Requester'
+  internalRole: CompanyMemberRole;
+  description: string;
+  permissions: Record<RoleTemplatePermissionKey, boolean>;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+export interface PlatformPpmTemplate {
+  id: string;
+  code: string; // e.g., 'SFG20-05-01', 'L8-TMV', 'BS5839-FA', 'CP12-GAS'
+  title: string;
+  category: string; // e.g., 'Statutory Water (L8)', 'Fire Safety (BS 5839-1)', 'Gas Safety (CP12)', 'HVAC / SFG20'
+  sfg20Tier: SFG20Tier;
+  frequency: PPMFrequency;
+  version: string; // e.g., 'v1.0', 'v1.1'
+  estimatedMinutes: number;
+  checklistItems: string[];
+  regulatoryNotes?: string;
+  updateNoticePublishedAt?: string | null;
+  updateNoticeSummary?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+export interface AssetBlueprintField {
+  key: string;
+  label: string;
+  type: 'text' | 'number' | 'date' | 'boolean';
+  required?: boolean;
+  unit?: string;
+}
+
+export interface PlatformAssetBlueprint {
+  id: string;
+  name: string; // e.g., 'Air Handling Unit (AHU)', 'Commercial Gas Boiler', 'Boosted Cold Water Pump', 'Fire Alarm Control Panel'
+  categoryCode: string; // e.g., 'AHU', 'BLR', 'PMP', 'FACP'
+  assetSystem: string;
+  defaultSfg20Code?: string;
+  defaultSfg20Tier: SFG20Tier;
+  expectedLifespanYears: number;
+  customFields: AssetBlueprintField[];
+  notes?: string;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+export type BackgroundJobType =
+  | 'ppm_generation'
+  | 'email_notification'
+  | 'sms_notification'
+  | 'push_notification'
+  | 'stripe_webhook';
+
+export interface PlatformBackgroundJob {
+  id: string;
+  jobType: BackgroundJobType;
+  status: 'failed' | 'retrying' | 'resolved';
+  tenantId?: string | null;
+  tenantName?: string | null;
+  summary: string;
+  errorMessage: string;
+  attempts: number;
+  canSafeRetry: boolean;
+  payloadSummary?: string;
+  createdAt: string;
+  lastAttemptAt: string;
+  resolvedAt?: string | null;
+}
+
+export interface StripeWebhookEventLog {
+  id: string;
+  type: string;
+  status: 'success' | 'failed';
+  companyId?: string | null;
+  summary?: string;
+  errorMessage?: string | null;
+  processedAt: string;
+}
+
+export type BroadcastTargetType = 'all' | 'tenant_admins' | 'specific_tenant';
+export type BroadcastSeverity = 'info' | 'warning' | 'critical';
+
+export interface PlatformBroadcast {
+  id: string;
+  title: string;
+  message: string;
+  severity: BroadcastSeverity;
+  targetType: BroadcastTargetType;
+  targetTenantId?: string | null;
+  targetTenantName?: string | null;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  isActive: boolean;
+  dismissible: boolean;
+  createdAt: string;
+  updatedAt: string;
+  createdBy?: string;
+}
+
+export interface PlatformGlobalFeatureFlagConfig {
+  key: keyof TenantFeatureFlags;
+  label: string;
+  description: string;
+  enabledGlobally: boolean;
+  canaryTenantId?: string | null;
+}
+
+export interface PlatformGlobalSettings {
+  id: 'global';
+  maintenanceMode: boolean;
+  maintenanceMessage: string;
+  featureFlags: Record<keyof TenantFeatureFlags, { enabledGlobally: boolean; canaryTenantId?: string | null }>;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
 
 

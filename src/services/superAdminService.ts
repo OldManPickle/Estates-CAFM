@@ -1,10 +1,12 @@
 import { auth } from '../firebase';
+import type { TenantFeatureFlags, TenantPlanTier } from '../types';
 import type { PlatformSnapshotResponse } from '../utils/superAdminHelpers';
 
 const DEFAULT_SUPER_ADMIN_ENDPOINTS = {
   getPlatformSnapshot: 'https://superadmingetplatformsnapshot-dyqmh5r3oa-nw.a.run.app',
   resetUserPin: 'https://superadminresetuserpin-dyqmh5r3oa-nw.a.run.app',
   forceSignOutUser: 'https://superadminforcesignoutuser-dyqmh5r3oa-nw.a.run.app',
+  platformAction: 'https://superadminplatformaction-dyqmh5r3oa-nw.a.run.app',
 } as const;
 
 function readEnv(key: string): string | undefined {
@@ -22,6 +24,9 @@ export function getSuperAdminEndpoints() {
     forceSignOutUser:
       readEnv('VITE_SUPER_ADMIN_FORCE_SIGNOUT_URL') ||
       DEFAULT_SUPER_ADMIN_ENDPOINTS.forceSignOutUser,
+    platformAction:
+      readEnv('VITE_SUPER_ADMIN_PLATFORM_ACTION_URL') ||
+      DEFAULT_SUPER_ADMIN_ENDPOINTS.platformAction,
   };
 }
 
@@ -85,4 +90,135 @@ export async function forceSignOutUserAsSuperAdmin(params: {
 }): Promise<{ ok: boolean; uid: string }> {
   const { forceSignOutUser } = getSuperAdminEndpoints();
   return postSuperAdminEndpoint<{ ok: boolean; uid: string }>(forceSignOutUser, params);
+}
+
+export async function invokeSuperAdminPlatformAction<T = Record<string, unknown>>(
+  action: string,
+  payload: Record<string, unknown> = {}
+): Promise<T> {
+  const { platformAction } = getSuperAdminEndpoints();
+  return postSuperAdminEndpoint<T>(platformAction, { action, ...payload });
+}
+
+export async function updateTenantStatusAsSuperAdmin(params: {
+  companyId: string;
+  status: 'active' | 'suspended';
+  reason: string;
+}) {
+  return invokeSuperAdminPlatformAction<{ ok: boolean; companyId: string; status: string }>(
+    'update_tenant_status',
+    params
+  );
+}
+
+export async function extendTenantTrialAsSuperAdmin(params: {
+  companyId: string;
+  trialEndsAt: string | null;
+  planTier?: TenantPlanTier;
+}) {
+  return invokeSuperAdminPlatformAction<{ ok: boolean; companyId: string; trialEndsAt: string | null }>(
+    'extend_tenant_trial',
+    params
+  );
+}
+
+export async function updateTenantFeatureFlagsAsSuperAdmin(params: {
+  companyId: string;
+  featureFlags: TenantFeatureFlags;
+}) {
+  return invokeSuperAdminPlatformAction<{ ok: boolean; companyId: string; featureFlags: TenantFeatureFlags }>(
+    'update_tenant_feature_flags',
+    params
+  );
+}
+
+export async function updateGraceCapacityAsSuperAdmin(params: {
+  companyId: string;
+  graceSeatOverride: number | null;
+  graceSeatOverrideExpiresAt: string | null;
+}) {
+  return invokeSuperAdminPlatformAction<{ ok: boolean; companyId: string }>(
+    'update_grace_capacity',
+    params
+  );
+}
+
+export async function updateTenantPlanTierAsSuperAdmin(params: {
+  companyId: string;
+  planTier: TenantPlanTier;
+}) {
+  return invokeSuperAdminPlatformAction<{ ok: boolean; companyId: string; planTier: TenantPlanTier }>(
+    'update_tenant_plan_tier',
+    params
+  );
+}
+
+export async function toggleUserStatusAsSuperAdmin(params: {
+  companyId: string;
+  memberId: string;
+  status: 'active' | 'suspended';
+}) {
+  return invokeSuperAdminPlatformAction<{ ok: boolean; companyId: string; memberId: string; status: string }>(
+    'toggle_user_status',
+    params
+  );
+}
+
+export async function generateUserResetLinkAsSuperAdmin(params: {
+  companyId: string;
+  memberId: string;
+}) {
+  return invokeSuperAdminPlatformAction<{
+    ok: boolean;
+    email: string | null;
+    resetLink: string | null;
+    deliveryNote: string;
+    companyCode: string;
+    portalUrl: string;
+  }>('generate_user_reset_link', params);
+}
+
+export async function resyncTenantBillingAsSuperAdmin(companyId: string) {
+  return invokeSuperAdminPlatformAction<{ ok: boolean; synced: boolean; message: string }>(
+    'resync_tenant_billing',
+    { companyId }
+  );
+}
+
+export async function retryBackgroundJobAsSuperAdmin(jobId: string) {
+  return invokeSuperAdminPlatformAction<{ ok: boolean; jobId: string; status: string; attempts: number }>(
+    'retry_background_job',
+    { jobId }
+  );
+}
+
+export async function exportTenantDataAsSuperAdmin(companyId: string) {
+  return invokeSuperAdminPlatformAction<{
+    ok: boolean;
+    exportedAt: string;
+    company: Record<string, unknown>;
+    collections: Record<string, unknown[]>;
+  }>('export_tenant_data', { companyId });
+}
+
+export async function deleteTenantDataAsSuperAdmin(params: {
+  companyId: string;
+  confirmCompanyName: string;
+}) {
+  return invokeSuperAdminPlatformAction<{
+    ok: boolean;
+    companyId: string;
+    deletedDocsCount: number;
+    revokedMemberships: number;
+  }>('delete_tenant_data', params);
+}
+
+export async function logImpersonationAsSuperAdmin(params: {
+  phase: 'start' | 'end';
+  companyId: string;
+  companyName: string;
+  impersonatedUserId?: string | null;
+  impersonatedUserName?: string | null;
+}) {
+  return invokeSuperAdminPlatformAction<{ ok: boolean }>('log_impersonation', params);
 }

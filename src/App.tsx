@@ -133,8 +133,19 @@ import {
   Building2,
   ShieldCheck,
   LogOut,
-  History
+  History,
+  Megaphone
 } from 'lucide-react';
+import type { PlatformBroadcast, PlatformGlobalSettings } from './types';
+import {
+  subscribePlatformBroadcasts,
+  subscribePlatformGlobalSettings,
+} from './services/platformAdminService';
+import { logImpersonationAsSuperAdmin } from './services/superAdminService';
+import {
+  DEFAULT_GLOBAL_SETTINGS,
+  filterActiveBroadcastsForContext,
+} from './utils/platformAdminHelpers';
 import { Header } from './components/Header';
 import { FooterClock } from './components/FooterClock';
 import { CommandPaletteModal } from './components/shared/CommandPaletteModal';
@@ -1239,6 +1250,24 @@ export default function App() {
   }, []);
 
   const hasAutoLandedSuperAdminRef = useRef<string | null>(null);
+  const [platformBroadcasts, setPlatformBroadcasts] = useState<PlatformBroadcast[]>([]);
+  const [dismissedBroadcastIds, setDismissedBroadcastIds] = useState<string[]>([]);
+  const [platformGlobalSettings, setPlatformGlobalSettings] =
+    useState<PlatformGlobalSettings>(DEFAULT_GLOBAL_SETTINGS);
+
+  useEffect(() => {
+    if (!user || isDemoMode) {
+      setPlatformBroadcasts([]);
+      setPlatformGlobalSettings(DEFAULT_GLOBAL_SETTINGS);
+      return;
+    }
+    const unsubBroadcasts = subscribePlatformBroadcasts(setPlatformBroadcasts);
+    const unsubSettings = subscribePlatformGlobalSettings(setPlatformGlobalSettings);
+    return () => {
+      unsubBroadcasts();
+      unsubSettings();
+    };
+  }, [user, isDemoMode]);
 
   const handleSwitchCompany = useCallback(
     (nextCompanyId: string, navigateToWorkspace = true) => {
@@ -1247,16 +1276,31 @@ export default function App() {
       hydrateCompanyLocalState(nextCompanyId, user?.uid);
       if (navigateToWorkspace) {
         setActiveView('home');
+        const target = companies.find((c) => c.id === nextCompanyId);
+        void logImpersonationAsSuperAdmin({
+          phase: 'start',
+          companyId: nextCompanyId,
+          companyName: target?.name || nextCompanyId,
+        }).catch(() => {});
       }
     },
-    [isRealSuperAdmin, hydrateCompanyLocalState, user?.uid]
+    [isRealSuperAdmin, hydrateCompanyLocalState, user?.uid, companies]
   );
 
   const handleExitCompanyToSuperAdminDashboard = useCallback(() => {
     if (!isRealSuperAdmin) return;
+    const prevCompany = companies.find((c) => c.id === activeCompanyId);
+    const prevMember = activeImpersonatedMember;
+    void logImpersonationAsSuperAdmin({
+      phase: 'end',
+      companyId: activeCompanyId,
+      companyName: prevCompany?.name || activeCompanyId,
+      impersonatedUserId: prevMember?.id || null,
+      impersonatedUserName: prevMember?.name || null,
+    }).catch(() => {});
     setImpersonatedMember(null);
     setActiveView('companies');
-  }, [isRealSuperAdmin]);
+  }, [isRealSuperAdmin, companies, activeCompanyId, activeImpersonatedMember]);
 
   // Automatically land signed-in Platform Super Admin on their Platform Control Dashboard
   useEffect(() => {
@@ -7636,18 +7680,36 @@ export default function App() {
       if (!isRealSuperAdmin || isDemoMode || member.status === 'suspended') return;
       const targetRole = normalizeCompanyMemberRole(member.role);
       setImpersonatedMember(member);
+      const targetCompany = companies.find((c) => c.id === activeCompanyId);
+      void logImpersonationAsSuperAdmin({
+        phase: 'start',
+        companyId: activeCompanyId,
+        companyName: targetCompany?.name || activeCompanyId,
+        impersonatedUserId: member.id,
+        impersonatedUserName: member.name,
+      }).catch(() => {});
       setActiveView((prev) => {
         if (prev === 'companies') return 'home';
         if (prev === 'users' && targetRole !== 'company_admin') return 'home';
         return prev;
       });
     },
-    [isRealSuperAdmin, isDemoMode]
+    [isRealSuperAdmin, isDemoMode, companies, activeCompanyId]
   );
 
   const handleExitImpersonation = useCallback(() => {
+    if (activeImpersonatedMember) {
+      const targetCompany = companies.find((c) => c.id === activeCompanyId);
+      void logImpersonationAsSuperAdmin({
+        phase: 'end',
+        companyId: activeCompanyId,
+        companyName: targetCompany?.name || activeCompanyId,
+        impersonatedUserId: activeImpersonatedMember.id,
+        impersonatedUserName: activeImpersonatedMember.name,
+      }).catch(() => {});
+    }
     setImpersonatedMember(null);
-  }, []);
+  }, [activeImpersonatedMember, companies, activeCompanyId]);
 
   const handleOpenCloudSyncModal = useCallback(() => {
     if (blockIfDemo('manage cloud sync and backups')) return;
@@ -7983,27 +8045,25 @@ export default function App() {
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
       />
 
-      {/* Persistent Super Admin Company Workspace Bar (Exit Company -> Super Admin Dashboard) */}
+      {/* Persistent High-Contrast Impersonation Safety Banner */}
       {isRealSuperAdmin && !isDemoMode && activeView !== 'companies' && (
         <div
           id="superadmin-company-workspace-banner"
           role="status"
           aria-live="polite"
-          className="bg-indigo-950 text-white border-b border-indigo-800/80"
+          className="bg-amber-400 dark:bg-amber-500 text-slate-950 border-b border-amber-500 dark:border-amber-600 shadow-xs"
         >
           <div className="max-w-[1920px] mx-auto px-3 sm:px-5 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="p-1.5 rounded-lg bg-indigo-600 text-white shrink-0">
+              <div className="p-1.5 rounded-lg bg-slate-950 text-amber-400 shrink-0">
                 <ShieldCheck className="w-3.5 h-3.5" />
               </div>
               <div className="min-w-0 text-xs leading-snug flex flex-wrap items-center gap-1.5">
-                <span className="font-semibold text-indigo-200">Viewing Company Workspace:</span>
-                <span className="font-bold text-white inline-flex items-center gap-1">
-                  <Building2 className="w-3.5 h-3.5 text-indigo-300 shrink-0" />
-                  <span>{activeCompany?.name || activeCompanyDisplayName}</span>
+                <span className="font-black tracking-tight uppercase">
+                  IMPERSONATING: {activeCompany?.name || activeCompanyDisplayName} — Read/Write Mode
                 </span>
                 {activeCompany?.code && (
-                  <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-900/90 text-indigo-200 border border-indigo-700/80">
+                  <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-950/15 text-slate-950 border border-slate-950/20">
                     {activeCompany.code}
                   </span>
                 )}
@@ -8013,15 +8073,15 @@ export default function App() {
             <div className="flex items-center gap-2 flex-wrap shrink-0">
               {companies.length > 1 && (
                 <label className="inline-flex items-center gap-1.5 text-xs">
-                  <span className="sr-only">Switch company workspace</span>
+                  <span className="sr-only">Switch tenant workspace</span>
                   <select
                     id="superadmin-banner-company-select"
                     value={activeCompanyId}
                     onChange={(e) => handleSwitchCompany(e.target.value, true)}
-                    className="h-7 px-2 text-xs font-semibold bg-indigo-900/90 text-white border border-indigo-700 rounded-md focus:outline-none focus:border-indigo-400 cursor-pointer max-w-[200px]"
+                    className="h-7 px-2 text-xs font-semibold bg-white text-slate-900 border border-amber-600/40 rounded-md focus:outline-none cursor-pointer max-w-[200px]"
                   >
                     {companies.map((c) => (
-                      <option key={c.id} value={c.id} className="bg-slate-900 text-white">
+                      <option key={c.id} value={c.id}>
                         {c.name} ({c.code})
                       </option>
                     ))}
@@ -8033,7 +8093,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveView('changelog')}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-indigo-100 bg-indigo-900/90 hover:bg-indigo-800 border border-indigo-700 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-slate-950 bg-amber-300/80 hover:bg-amber-200 border border-amber-600/40 rounded-md transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <History className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Change Log</span>
@@ -8044,15 +8104,79 @@ export default function App() {
                 id="exit-company-to-superadmin-btn"
                 type="button"
                 onClick={handleExitCompanyToSuperAdminDashboard}
-                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold text-indigo-950 bg-white hover:bg-indigo-50 rounded-md transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold text-white bg-slate-950 hover:bg-slate-800 rounded-md transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span>Exit Company → Super Admin Dashboard</span>
+                <span>Exit Impersonation</span>
               </button>
             </div>
           </div>
         </div>
       )}
+
+      {/* Global Read-Only Maintenance Mode Banner */}
+      {!isDemoMode && user && platformGlobalSettings.maintenanceMode && (
+        <div
+          id="platform-maintenance-mode-banner"
+          role="alert"
+          className="bg-rose-700 text-white border-b border-rose-800"
+        >
+          <div className="max-w-[1920px] mx-auto px-3 sm:px-5 lg:px-8 py-2 flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-300" />
+              <span className="font-bold uppercase tracking-wider shrink-0">
+                Read-Only Maintenance Mode:
+              </span>
+              <span className="truncate">{platformGlobalSettings.maintenanceMessage}</span>
+            </div>
+            {isRealSuperAdmin && (
+              <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-rose-900/80 shrink-0">
+                Super Admin Active
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Targeted System Broadcast Banners */}
+      {!isDemoMode &&
+        user &&
+        filterActiveBroadcastsForContext(platformBroadcasts, {
+          companyId: activeCompanyId,
+          isCompanyAdmin: isAdmin,
+        })
+          .filter((b) => !dismissedBroadcastIds.includes(b.id))
+          .map((banner) => (
+            <div
+              key={banner.id}
+              role="status"
+              className={`border-b ${
+                banner.severity === 'critical'
+                  ? 'bg-rose-50 dark:bg-rose-950/70 border-rose-200 dark:border-rose-800 text-rose-950 dark:text-rose-100'
+                  : banner.severity === 'warning'
+                    ? 'bg-amber-50 dark:bg-amber-950/70 border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-100'
+                    : 'bg-blue-50 dark:bg-blue-950/70 border-blue-200 dark:border-blue-800 text-blue-950 dark:text-blue-100'
+              }`}
+            >
+              <div className="max-w-[1920px] mx-auto px-3 sm:px-5 lg:px-8 py-2 flex items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Megaphone className="w-3.5 h-3.5 shrink-0" />
+                  <span className="font-bold shrink-0">{banner.title}:</span>
+                  <span className="truncate">{banner.message}</span>
+                </div>
+                {banner.dismissible && (
+                  <button
+                    type="button"
+                    onClick={() => setDismissedBroadcastIds((prev) => [...prev, banner.id])}
+                    className="p-1 opacity-70 hover:opacity-100 rounded cursor-pointer shrink-0"
+                    aria-label="Dismiss announcement"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
 
       {/* Persistent Super Admin User-Testing Banner */}
       {isRealSuperAdmin && activeImpersonatedMember && (
