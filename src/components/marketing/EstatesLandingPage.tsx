@@ -1273,38 +1273,15 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   </button>
 
                   <button
+                    id="landing-cta-subscribe-btn"
                     type="button"
                     onClick={handleRequestAccess}
                     className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-slate-950 bg-white hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
+                    <CreditCard className="w-4 h-4 text-blue-700 shrink-0" />
                     <span>Request Company Workspace</span>
                     <ArrowRight className="w-4 h-4 shrink-0" />
                   </button>
-
-                  {onOpenOnboardingWizard ? (
-                    <button
-                      id="landing-cta-subscribe-btn"
-                      type="button"
-                      onClick={onOpenOnboardingWizard}
-                      className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-white bg-blue-700 hover:bg-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <CreditCard className="w-4 h-4 shrink-0" />
-                      <span>Create Workspace &amp; Subscribe</span>
-                      <ArrowRight className="w-4 h-4 shrink-0" />
-                    </button>
-                  ) : (
-                    <a
-                      id="landing-cta-subscribe-btn"
-                      href={getStripePaymentLinkBaseUrl()}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-white bg-blue-700 hover:bg-blue-600 transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <CreditCard className="w-4 h-4 shrink-0" />
-                      <span>Subscribe Online</span>
-                      <ExternalLink className="w-3.5 h-3.5 opacity-80 shrink-0" />
-                    </a>
-                  )}
 
                   <button
                     type="button"

@@ -7753,7 +7753,7 @@ export default function App() {
                 window.scrollTo({ top: 0, behavior: 'auto' });
               }
             }}
-            onOpenRequestAccess={() => setIsRequestAccessOpen(true)}
+            onOpenRequestAccess={() => setIsOnboardingWizardOpen(true)}
             onOpenOnboardingWizard={() => setIsOnboardingWizardOpen(true)}
             isDarkMode={isDark}
             onToggleTheme={() => setTheme(isDark ? 'light' : 'dark')}
@@ -7860,7 +7860,7 @@ export default function App() {
             isTourOpen={isDemoTourOpen}
             onToggleTour={handleToggleGuidedTour}
             onResetDemo={handleResetDemoSandbox}
-            onOpenRequestAccess={() => setIsRequestAccessOpen(true)}
+            onOpenRequestAccess={() => setIsOnboardingWizardOpen(true)}
             onExitDemo={handleExitDemoMode}
           />
         </Suspense>
@@ -9360,7 +9360,7 @@ export default function App() {
             onPrev={() => handleSelectDemoTourStep(demoTourStepIndex - 1)}
             onClose={() => setIsDemoTourOpen(false)}
             onTryAction={handleDemoTourTryAction}
-            onOpenRequestAccess={() => setIsRequestAccessOpen(true)}
+            onOpenRequestAccess={() => setIsOnboardingWizardOpen(true)}
             isDemoMode={isDemoMode}
             companyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
           />
@@ -9374,7 +9374,20 @@ export default function App() {
             isOpen={Boolean(demoReadOnlyAction)}
             attemptedAction={demoReadOnlyAction || 'modify JAM College demo data'}
             onClose={() => setDemoReadOnlyAction(null)}
-            onRequestAccess={() => setIsRequestAccessOpen(true)}
+            onRequestAccess={() => {
+              setDemoReadOnlyAction(null);
+              setIsOnboardingWizardOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {isDemoMode && isOnboardingWizardOpen && (
+        <Suspense fallback={null}>
+          <CompanyOnboardingWizardModal
+            isOpen={isOnboardingWizardOpen}
+            onClose={() => setIsOnboardingWizardOpen(false)}
+            onOpenInquiryFallback={() => setIsRequestAccessOpen(true)}
           />
         </Suspense>
       )}
