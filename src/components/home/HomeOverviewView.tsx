@@ -52,6 +52,7 @@ import {
 } from './HomeDashboardCharts';
 import { BuildingHealthGrid } from './BuildingHealthGrid';
 import { DailyWorkHub } from './DailyWorkHub';
+import { FirstRunSetupChecklist } from './FirstRunSetupChecklist';
 import type { ReactiveBreakdownJob } from '../../types/reactiveJob';
 import {
   JobStatusStepper,
@@ -84,6 +85,7 @@ interface HomeOverviewViewProps {
   personalJobs: PersonalJob[];
   documents?: ComplianceDocument[];
   stats: SummaryStats;
+  activeCompanyId?: string;
   activeCompanyName: string;
   userDisplayName: string;
   onNavigateView: (view: WorkspaceViewId) => void;
@@ -185,6 +187,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   personalJobs,
   documents = [],
   stats,
+  activeCompanyId = 'goodenough',
   activeCompanyName,
   userDisplayName,
   onNavigateView,
@@ -616,6 +619,17 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
 
   return (
     <div id="home-overview-view" className="space-y-6 animate-fadeIn">
+      {/* First-Run 5-Minute Setup Checklist for newly created company workspaces */}
+      <FirstRunSetupChecklist
+        companyId={activeCompanyId}
+        companyName={activeCompanyName}
+        assetsCount={physicalAssets.length}
+        contractorsCount={contractors.length}
+        documentsCount={documents.length}
+        onNavigateView={onNavigateView}
+        onOpenNewAsset={onOpenNewAsset}
+      />
+
       {/* Calm Command Header: Switch Effortlessly Between Daily Work Queue & Visual Insights */}
       <section className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs px-5 sm:px-6 py-4 sm:py-5">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">

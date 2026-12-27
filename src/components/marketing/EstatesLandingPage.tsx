@@ -65,6 +65,7 @@ interface EstatesLandingPageProps {
   onLaunchGuidedTour: (initialView?: LandingDemoTargetView) => void;
   onOpenSignIn: () => void;
   onOpenRequestAccess: () => void;
+  onOpenOnboardingWizard?: () => void;
   isDarkMode: boolean;
   onToggleTheme: () => void;
   onOpenOccupantPortal?: (mode?: 'report' | 'track') => void;
@@ -127,6 +128,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
   onLaunchGuidedTour,
   onOpenSignIn,
   onOpenRequestAccess,
+  onOpenOnboardingWizard,
   isDarkMode,
   onToggleTheme,
   onOpenOccupantPortal,
@@ -558,16 +560,28 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                       <span aria-hidden="true">·</span>
                       <span>6-digit PIN mobile access</span>
                       <span aria-hidden="true">·</span>
-                      <a
-                        id="landing-hero-subscribe-link"
-                        href={getStripePaymentLinkBaseUrl()}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-semibold text-blue-700 dark:text-blue-400 hover:underline"
-                      >
-                        <CreditCard className="w-3.5 h-3.5 shrink-0" />
-                        <span>Subscribe Online ({DEFAULT_STRIPE_PRICE_LABEL})</span>
-                      </a>
+                      {onOpenOnboardingWizard ? (
+                        <button
+                          id="landing-hero-subscribe-link"
+                          type="button"
+                          onClick={onOpenOnboardingWizard}
+                          className="inline-flex items-center gap-1 font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                        >
+                          <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                          <span>Create Workspace &amp; Subscribe ({DEFAULT_STRIPE_PRICE_LABEL})</span>
+                        </button>
+                      ) : (
+                        <a
+                          id="landing-hero-subscribe-link"
+                          href={getStripePaymentLinkBaseUrl()}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-blue-700 dark:text-blue-400 hover:underline"
+                        >
+                          <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                          <span>Subscribe Online ({DEFAULT_STRIPE_PRICE_LABEL})</span>
+                        </a>
+                      )}
                       <span aria-hidden="true">·</span>
                       <button
                         type="button"
@@ -1267,17 +1281,30 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                     <ArrowRight className="w-4 h-4 shrink-0" />
                   </button>
 
-                  <a
-                    id="landing-cta-subscribe-btn"
-                    href={getStripePaymentLinkBaseUrl()}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-white bg-blue-700 hover:bg-blue-600 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <CreditCard className="w-4 h-4 shrink-0" />
-                    <span>Subscribe Online</span>
-                    <ExternalLink className="w-3.5 h-3.5 opacity-80 shrink-0" />
-                  </a>
+                  {onOpenOnboardingWizard ? (
+                    <button
+                      id="landing-cta-subscribe-btn"
+                      type="button"
+                      onClick={onOpenOnboardingWizard}
+                      className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-white bg-blue-700 hover:bg-blue-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <CreditCard className="w-4 h-4 shrink-0" />
+                      <span>Create Workspace &amp; Subscribe</span>
+                      <ArrowRight className="w-4 h-4 shrink-0" />
+                    </button>
+                  ) : (
+                    <a
+                      id="landing-cta-subscribe-btn"
+                      href={getStripePaymentLinkBaseUrl()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold text-white bg-blue-700 hover:bg-blue-600 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <CreditCard className="w-4 h-4 shrink-0" />
+                      <span>Subscribe Online</span>
+                      <ExternalLink className="w-3.5 h-3.5 opacity-80 shrink-0" />
+                    </a>
+                  )}
 
                   <button
                     type="button"
