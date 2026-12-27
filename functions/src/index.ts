@@ -241,6 +241,37 @@ function extractSubscriptionSeatCount(subscription: Stripe.Subscription): number
     : 0;
 }
 
+function extractSubscriptionPeriodEndIso(subscription: Stripe.Subscription): string | null {
+  const configuredPriceId = (process.env.STRIPE_PRICE_ID || '').trim();
+  const matchedItem =
+    subscription.items.data.find((item) => item.price?.id === configuredPriceId) ||
+    subscription.items.data[0];
+  const legacyPeriodEnd = (subscription as unknown as { current_period_end?: number })
+    .current_period_end;
+  const periodEndUnix =
+    typeof matchedItem?.current_period_end === 'number'
+      ? matchedItem.current_period_end
+      : typeof legacyPeriodEnd === 'number'
+        ? legacyPeriodEnd
+        : null;
+  return periodEndUnix !== null ? new Date(periodEndUnix * 1000).toISOString() : null;
+}
+
+function extractInvoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
+  const parentSub = invoice.parent?.subscription_details?.subscription;
+  if (typeof parentSub === 'string' && parentSub) return parentSub;
+  if (parentSub && typeof parentSub === 'object' && typeof parentSub.id === 'string') {
+    return parentSub.id;
+  }
+  const legacySub = (invoice as unknown as { subscription?: string | { id?: string } | null })
+    .subscription;
+  if (typeof legacySub === 'string' && legacySub) return legacySub;
+  if (legacySub && typeof legacySub === 'object' && typeof legacySub.id === 'string') {
+    return legacySub.id;
+  }
+  return null;
+}
+
 async function syncSubscriptionToCompanyDoc(
   companyId: string,
   subscription: Stripe.Subscription
@@ -259,10 +290,7 @@ async function syncSubscriptionToCompanyDoc(
   const subscriptionStatus = normalizeStripeStatus(subscription.status);
   const seatCount =
     subscriptionStatus === 'canceled' ? 0 : extractSubscriptionSeatCount(subscription);
-  const periodEndIso =
-    typeof subscription.current_period_end === 'number'
-      ? new Date(subscription.current_period_end * 1000).toISOString()
-      : null;
+  const periodEndIso = extractSubscriptionPeriodEndIso(subscription);
   const cancelAtPeriodEnd = Boolean(subscription.cancel_at_period_end);
   const nowIso = new Date().toISOString();
 
@@ -728,10 +756,7 @@ export async function stripeWebhook(req: Request, res: Response): Promise<void> 
           typeof invoice.customer === 'string'
             ? invoice.customer
             : invoice.customer?.id || '';
-        const subId =
-          typeof invoice.subscription === 'string'
-            ? invoice.subscription
-            : invoice.subscription?.id || null;
+        const subId = extractInvoiceSubscriptionId(invoice);
 
         if (subId) {
           const sub = await stripe.subscriptions.retrieve(subId);
@@ -1051,10 +1076,7 @@ async function provisionCompanyFromPendingSignup(
       const sub = await stripe.subscriptions.retrieve(stripeSubscriptionId);
       subscriptionStatus = normalizeStripeStatus(sub.status);
       seatCount = extractSubscriptionSeatCount(sub) || Math.max(1, draft.users.length);
-      currentPeriodEnd =
-        typeof sub.current_period_end === 'number'
-          ? new Date(sub.current_period_end * 1000).toISOString()
-          : null;
+      currentPeriodEnd = extractSubscriptionPeriodEndIso(sub);
       cancelAtPeriodEnd = Boolean(sub.cancel_at_period_end);
     }
 
@@ -1216,7 +1238,7 @@ async function provisionCompanyFromPendingSignup(
           budgetDoc.building = primaryBuilding;
         }
         batch.set(
-          db.collection('companies').doc(companyId).collection('cost_code_budgets').doc(cc.id),
+          db.collection('companies').doc(companyId).collection('cost_codes').doc(cc.id),
           budgetDoc
         );
       }
@@ -1593,6 +1615,432 @@ export async function getOnboardingStatus(req: Request, res: Response): Promise<
     }
 
     res.status(200).json(buildOnboardingHandoverSummary(draft));
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
+// ============================================================================
+// Platform Super Admin Control Centre Functions
+// Strictly restricted to verified Platform Super Admin only.
+// ============================================================================
+async function assertSuperAdminOnly(decoded: DecodedIdToken): Promise<void> {
+  if (decoded.email_verified === true && decoded.email === SUPER_ADMIN_EMAIL) {
+    return;
+  }
+  if (decoded.email_verified === true) {
+    const adminDoc = await db.collection('admins').doc(decoded.uid).get();
+    if (adminDoc.exists) return;
+  }
+  throw Object.assign(new Error('Platform Super Administrator access required.'), {
+    statusCode: 403,
+  });
+}
+
+function getTenantCollectionRef(companyId: string, collectionName: string) {
+  return companyId === DEFAULT_COMPANY_ID
+    ? db.collection(collectionName)
+    : db.collection('companies').doc(companyId).collection(collectionName);
+}
+
+function buildSyntheticPinEmailServer(username: string, companyId: string): string {
+  const cleanUser = username.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '');
+  if (companyId === DEFAULT_COMPANY_ID) {
+    return `${cleanUser}@ppm-tracker.local`;
+  }
+  return `${cleanUser}--${companyId}@ppm-tracker.local`;
+}
+
+// ============================================================================
+// 8. superAdminGetPlatformSnapshot
+// Returns cross-company adoption counts, global user directory (with active
+// single-session device status), and pending/abandoned self-serve sign-ups.
+// ============================================================================
+export async function superAdminGetPlatformSnapshot(req: Request, res: Response): Promise<void> {
+  if (applyCors(req, res)) return;
+  if (req.method !== 'POST') {
+    res.status(405).json({ error: 'Method not allowed. Use POST.' });
+    return;
+  }
+
+  try {
+    const decoded = await verifyCaller(req);
+    await assertSuperAdminOnly(decoded);
+
+    const companiesSnap = await db.collection('companies').get();
+    const companies: CompanyDoc[] = companiesSnap.docs.map((d) => d.data() as CompanyDoc);
+
+    interface SnapshotUserRow {
+      id: string;
+      companyId: string;
+      companyName: string;
+      companyCode: string;
+      companyStatus: 'active' | 'suspended';
+      username: string;
+      name: string;
+      role: string;
+      jobTitle?: string;
+      status: string;
+      authUid?: string;
+      hasPinConfigured: boolean;
+      activeDeviceLabel?: string | null;
+      activeSessionUpdatedAt?: string | null;
+      updatedAt?: string;
+    }
+
+    interface CompanyAdoptionRow {
+      companyId: string;
+      usersCount: number;
+      activeUsersCount: number;
+      assetsCount: number;
+      contractorsCount: number;
+      calloutsCount: number;
+      documentsCount: number;
+    }
+
+    const allUsers: SnapshotUserRow[] = [];
+    const companiesMetrics: Record<string, CompanyAdoptionRow> = {};
+
+    await Promise.all(
+      companies.map(async (company) => {
+        const cid = company.id;
+        const [membersSnap, assetsAgg, contractorsAgg, calloutsAgg, docsAgg] = await Promise.all([
+          getTenantCollectionRef(cid, 'team_members').get(),
+          getTenantCollectionRef(cid, 'assets').count().get(),
+          getTenantCollectionRef(cid, 'contractors').count().get(),
+          getTenantCollectionRef(cid, 'callouts').count().get(),
+          getTenantCollectionRef(cid, 'documents').count().get(),
+        ]);
+
+        let activeUsersCount = 0;
+        membersSnap.forEach((docSnap) => {
+          const m = docSnap.data() || {};
+          const memberStatus = typeof m.status === 'string' ? m.status : 'active';
+          if (memberStatus !== 'suspended') activeUsersCount += 1;
+          allUsers.push({
+            id: String(m.id || docSnap.id),
+            companyId: cid,
+            companyName: company.name || cid,
+            companyCode: company.code || '',
+            companyStatus: company.status || 'active',
+            username: String(m.username || ''),
+            name: String(m.name || m.username || 'Unnamed User'),
+            role: String(m.role || 'standard'),
+            jobTitle: typeof m.jobTitle === 'string' ? m.jobTitle : undefined,
+            status: memberStatus,
+            authUid: typeof m.authUid === 'string' ? m.authUid : undefined,
+            hasPinConfigured: Boolean(m.hasPinConfigured || m.authUid),
+            updatedAt: typeof m.updatedAt === 'string' ? m.updatedAt : undefined,
+          });
+        });
+
+        companiesMetrics[cid] = {
+          companyId: cid,
+          usersCount: membersSnap.size,
+          activeUsersCount,
+          assetsCount: assetsAgg.data().count,
+          contractorsCount: contractorsAgg.data().count,
+          calloutsCount: calloutsAgg.data().count,
+          documentsCount: docsAgg.data().count,
+        };
+      })
+    );
+
+    // Enrich users with live single-session active device status (batch getAll for efficiency)
+    const usersWithUid = allUsers.filter((u) => Boolean(u.authUid));
+    if (usersWithUid.length > 0) {
+      const sessionRefs = usersWithUid.map((u) =>
+        db.collection('users').doc(u.authUid!).collection('active_session').doc('current')
+      );
+      try {
+        const sessionSnaps = await db.getAll(...sessionRefs);
+        sessionSnaps.forEach((snap, idx) => {
+          if (snap.exists) {
+            const sData = snap.data() || {};
+            usersWithUid[idx].activeDeviceLabel =
+              typeof sData.deviceLabel === 'string' ? sData.deviceLabel : 'Active device';
+            usersWithUid[idx].activeSessionUpdatedAt =
+              typeof sData.updatedAt === 'string' ? sData.updatedAt : null;
+          }
+        });
+      } catch (sessionErr) {
+        console.warn('[superAdminGetPlatformSnapshot] Could not read active sessions:', sessionErr);
+      }
+    }
+
+    allUsers.sort((a, b) => {
+      const coCmp = a.companyName.localeCompare(b.companyName);
+      if (coCmp !== 0) return coCmp;
+      return a.name.localeCompare(b.name);
+    });
+
+    // Load recent self-serve signups (strip all encrypted PIN material!)
+    const pendingSnap = await db.collection('pending_signups').limit(100).get();
+    const pendingSignups = pendingSnap.docs
+      .map((docSnap) => {
+        const d = docSnap.data() as PendingSignupDoc;
+        const usersList = Array.isArray(d.users) ? d.users : [];
+        return {
+          signupId: d.signupId || docSnap.id,
+          status: d.status || 'pending_payment',
+          companyName: d.companyName || 'Unnamed Organisation',
+          companyCode: d.provisionedCompanyCode || d.companyCode || '',
+          sector: d.sector || '',
+          billingEmail: d.billingEmail || '',
+          usersCount: usersList.length,
+          monthlyTotalGbp: Math.max(1, usersList.length) * 166,
+          createdAt: d.createdAt || '',
+          expiresAt: d.expiresAt || '',
+          provisionedCompanyId: d.provisionedCompanyId || null,
+          provisionedAt: d.provisionedAt || null,
+        };
+      })
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+      .slice(0, 50);
+
+    res.status(200).json({
+      generatedAt: new Date().toISOString(),
+      companiesMetrics,
+      users: allUsers,
+      pendingSignups,
+    });
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
+// ============================================================================
+// 9. superAdminResetUserPin
+// Resets (or creates) any user's 6-digit PIN across any company via Admin SDK,
+// revokes old device sessions, and records an audited Change Log entry without
+// ever storing the plaintext PIN in Firestore.
+// ============================================================================
+export async function superAdminResetUserPin(req: Request, res: Response): Promise<void> {
+  if (applyCors(req, res)) return;
+  if (req.method !== 'POST') {
+    res.status(405).json({ error: 'Method not allowed. Use POST.' });
+    return;
+  }
+
+  try {
+    const decoded = await verifyCaller(req);
+    await assertSuperAdminOnly(decoded);
+
+    const body = (req.body || {}) as {
+      companyId?: string;
+      memberId?: string;
+      newPin?: string;
+    };
+
+    const companyId = body.companyId;
+    const memberId = String(body.memberId || '').trim();
+    const newPin = String(body.newPin || '').trim();
+
+    if (!isValidCompanyId(companyId)) {
+      res.status(400).json({ error: 'Valid companyId is required.' });
+      return;
+    }
+    if (!memberId || memberId.length > 128 || !/^[a-zA-Z0-9_-]+$/.test(memberId)) {
+      res.status(400).json({ error: 'Valid memberId is required.' });
+      return;
+    }
+    if (!/^\d{6}$/.test(newPin)) {
+      res.status(400).json({ error: 'New PIN must be exactly 6 numeric digits.' });
+      return;
+    }
+
+    const [companySnap, memberSnap] = await Promise.all([
+      db.collection('companies').doc(companyId).get(),
+      getTenantCollectionRef(companyId, 'team_members').doc(memberId).get(),
+    ]);
+
+    if (!companySnap.exists) {
+      res.status(404).json({ error: 'Company workspace not found.' });
+      return;
+    }
+    if (!memberSnap.exists) {
+      res.status(404).json({ error: 'Team member not found in that company.' });
+      return;
+    }
+
+    const company = companySnap.data() as CompanyDoc;
+    const member = memberSnap.data() || {};
+    const username = String(member.username || '').trim().toLowerCase();
+    const memberName = String(member.name || username || 'Team Member').trim();
+    const memberRole = String(member.role || 'standard');
+    if (!username) {
+      res.status(400).json({ error: 'Team member record is missing a valid sign-in handle.' });
+      return;
+    }
+
+    const syntheticEmail = buildSyntheticPinEmailServer(username, companyId);
+    let targetUid: string | null = typeof member.authUid === 'string' ? member.authUid : null;
+
+    // Locate existing Firebase Auth account by UID or synthetic email
+    if (targetUid) {
+      try {
+        await adminAuth.getUser(targetUid);
+      } catch {
+        targetUid = null;
+      }
+    }
+    if (!targetUid) {
+      try {
+        const byEmail = await adminAuth.getUserByEmail(syntheticEmail);
+        targetUid = byEmail.uid;
+      } catch {
+        targetUid = null;
+      }
+    }
+
+    if (targetUid) {
+      await adminAuth.updateUser(targetUid, {
+        password: newPin,
+        displayName: memberName,
+      });
+      await adminAuth.revokeRefreshTokens(targetUid);
+    } else {
+      const created = await adminAuth.createUser({
+        email: syntheticEmail,
+        password: newPin,
+        displayName: memberName,
+      });
+      targetUid = created.uid;
+    }
+
+    const nowIso = new Date().toISOString();
+    const nowUk = new Date().toLocaleString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    const batch = db.batch();
+    batch.set(
+      getTenantCollectionRef(companyId, 'team_members').doc(memberId),
+      {
+        authUid: targetUid,
+        hasPinConfigured: true,
+        updatedAt: nowIso,
+      },
+      { merge: true }
+    );
+    batch.set(
+      db.collection('user_memberships').doc(targetUid),
+      {
+        uid: targetUid,
+        companyId,
+        memberId,
+        username,
+        displayName: memberName,
+        role: memberRole,
+        status: member.status === 'suspended' ? 'revoked' : 'active',
+        createdAt: typeof member.createdAt === 'string' ? member.createdAt : nowIso,
+        updatedAt: nowIso,
+      },
+      { merge: true }
+    );
+    // Clear single-session slot so any older device is forced to re-login with the new PIN
+    batch.delete(db.collection('users').doc(targetUid).collection('active_session').doc('current'));
+
+    // Write audited Change Log entry (never stores the PIN)
+    const logId = `chg_pin_${crypto.randomBytes(6).toString('hex')}`;
+    batch.set(getTenantCollectionRef(companyId, 'changelog').doc(logId), {
+      id: logId,
+      timestamp: nowUk,
+      isoTimestamp: nowIso,
+      userName: decoded.email || 'Platform Super Admin',
+      action: 'update',
+      title: `PIN Reset: ${memberName}`,
+      details: `Platform Super Admin reset the 6-digit sign-in PIN for ${memberName} (@${username}) and cleared active sessions.`,
+      orgId: companyId,
+    });
+
+    await batch.commit();
+
+    res.status(200).json({
+      ok: true,
+      uid: targetUid,
+      companyId,
+      companyName: company.name,
+      companyCode: company.code,
+      memberId,
+      memberName,
+      username,
+      forcedSignOut: true,
+    });
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
+// ============================================================================
+// 10. superAdminForceSignOutUser
+// Immediately revokes refresh tokens & clears active single-session device slot
+// for a user across any company (useful for lost devices or stuck sessions).
+// ============================================================================
+export async function superAdminForceSignOutUser(req: Request, res: Response): Promise<void> {
+  if (applyCors(req, res)) return;
+  if (req.method !== 'POST') {
+    res.status(405).json({ error: 'Method not allowed. Use POST.' });
+    return;
+  }
+
+  try {
+    const decoded = await verifyCaller(req);
+    await assertSuperAdminOnly(decoded);
+
+    const body = (req.body || {}) as {
+      uid?: string;
+      companyId?: string;
+      memberName?: string;
+      username?: string;
+    };
+
+    const uid = String(body.uid || '').trim();
+    if (!uid || uid.length > 128) {
+      res.status(400).json({ error: 'Valid user authUid is required.' });
+      return;
+    }
+
+    await adminAuth.revokeRefreshTokens(uid).catch(() => {});
+    await db
+      .collection('users')
+      .doc(uid)
+      .collection('active_session')
+      .doc('current')
+      .delete()
+      .catch(() => {});
+
+    if (body.companyId && isValidCompanyId(body.companyId)) {
+      const nowIso = new Date().toISOString();
+      const nowUk = new Date().toLocaleString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const logId = `chg_signout_${crypto.randomBytes(6).toString('hex')}`;
+      const label = body.memberName || body.username || uid;
+      await getTenantCollectionRef(body.companyId, 'changelog')
+        .doc(logId)
+        .set({
+          id: logId,
+          timestamp: nowUk,
+          isoTimestamp: nowIso,
+          userName: decoded.email || 'Platform Super Admin',
+          action: 'update',
+          title: `Force Sign-Out: ${label}`,
+          details: `Platform Super Admin cleared active device session and revoked tokens for ${label}.`,
+          orgId: body.companyId,
+        })
+        .catch(() => {});
+    }
+
+    res.status(200).json({ ok: true, uid });
   } catch (err) {
     sendError(res, err);
   }

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   History,
   Search,
@@ -11,12 +11,26 @@ import {
   AlertTriangle,
   ExternalLink,
   X,
+  Building2,
+  RefreshCw,
+  ArrowUpRight,
+  Loader2,
 } from 'lucide-react';
-import { AssetItem, ManagedTeamMember, SessionChangeLogEntry } from '../../types';
+import {
+  AssetItem,
+  CompanyRecord,
+  ManagedTeamMember,
+  SessionChangeLogEntry,
+} from '../../types';
 import { getUserInitials, parseUserAttribution } from '../../utils/userAuth';
 import { formatChangeLogDateTime } from '../../data/appChanges';
 import { generateChangeLogTxt, openAndSaveChangeLogTxt } from '../../utils/changeLogTxt';
 import { formatShortUkDate } from '../../utils/ppmCompletion';
+import { fetchChangeLogsFromCloud } from '../../firebase';
+import {
+  mergeCrossCompanyChangeLogs,
+  type TaggedChangeLogEntry,
+} from '../../utils/superAdminHelpers';
 
 interface ChangeLogViewProps {
   sessionChanges: SessionChangeLogEntry[];
@@ -25,7 +39,17 @@ interface ChangeLogViewProps {
   onViewAsset?: (assetCode: string) => void;
   currentUser?: string | null;
   teamMembers?: ManagedTeamMember[];
+  isSuperAdmin?: boolean;
+  companies?: CompanyRecord[];
+  activeCompanyId?: string;
+  onSwitchCompany?: (companyId: string) => void;
 }
+
+type ScopedChangeLogEntry = SessionChangeLogEntry & {
+  companyId?: string;
+  companyName?: string;
+  companyCode?: string;
+};
 
 function isPpmCompletionEntry(entry: SessionChangeLogEntry): boolean {
   const title = entry.title || '';
@@ -39,6 +63,10 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
   onViewAsset,
   currentUser,
   teamMembers,
+  isSuperAdmin = false,
+  companies = [],
+  activeCompanyId,
+  onSwitchCompany,
 }) => {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedUserFilter, setSelectedUserFilter] = useState<string>('all');
@@ -46,8 +74,104 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
   const [selectedDateFilter, setSelectedDateFilter] = useState<'all' | 'today' | '7days' | '30days'>('all');
   const [showClearConfirm, setShowClearConfirm] = useState<boolean>(false);
 
+  // Super Admin multi-company Change Log scope ('all' or a specific companyId)
+  const canSwitchCompanies = Boolean(isSuperAdmin && companies.length > 0 && activeCompanyId);
+  const [selectedScope, setSelectedScope] = useState<string>(activeCompanyId || 'current');
+  const [remoteEntries, setRemoteEntries] = useState<TaggedChangeLogEntry[] | null>(null);
+  const [isLoadingScope, setIsLoadingScope] = useState<boolean>(false);
+  const [scopeError, setScopeError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeCompanyId && selectedScope !== 'all') {
+      setSelectedScope(activeCompanyId);
+    }
+  }, [activeCompanyId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const isViewingActiveSingleCompany =
+    !canSwitchCompanies || selectedScope === activeCompanyId || selectedScope === 'current';
+
+  const selectedCompanyRecord = useMemo(
+    () =>
+      selectedScope === 'all'
+        ? null
+        : companies.find((c) => c.id === selectedScope) ||
+          companies.find((c) => c.id === activeCompanyId) ||
+          null,
+    [companies, selectedScope, activeCompanyId]
+  );
+
+  const loadScopedChangeLogs = useCallback(async () => {
+    if (!canSwitchCompanies || isViewingActiveSingleCompany) {
+      setRemoteEntries(null);
+      setScopeError(null);
+      return;
+    }
+
+    setIsLoadingScope(true);
+    setScopeError(null);
+    try {
+      if (selectedScope === 'all') {
+        const groups = await Promise.all(
+          companies.map(async (c) => {
+            try {
+              const entries = await fetchChangeLogsFromCloud(c.id);
+              return {
+                companyId: c.id,
+                companyName: c.name,
+                companyCode: c.code,
+                entries,
+              };
+            } catch {
+              return {
+                companyId: c.id,
+                companyName: c.name,
+                companyCode: c.code,
+                entries: [] as SessionChangeLogEntry[],
+              };
+            }
+          })
+        );
+        setRemoteEntries(mergeCrossCompanyChangeLogs(groups));
+      } else {
+        const target = companies.find((c) => c.id === selectedScope);
+        const entries = await fetchChangeLogsFromCloud(selectedScope);
+        setRemoteEntries(
+          mergeCrossCompanyChangeLogs([
+            {
+              companyId: selectedScope,
+              companyName: target?.name || selectedScope,
+              companyCode: target?.code || selectedScope.toUpperCase(),
+              entries,
+            },
+          ])
+        );
+      }
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to load company change logs right now.';
+      setScopeError(msg);
+      setRemoteEntries([]);
+    } finally {
+      setIsLoadingScope(false);
+    }
+  }, [canSwitchCompanies, isViewingActiveSingleCompany, selectedScope, companies]);
+
+  useEffect(() => {
+    void loadScopedChangeLogs();
+  }, [loadScopedChangeLogs]);
+
+  // Reset user filter when switching company scope so stale user names don't hide results
+  const handleChangeScope = (nextScope: string) => {
+    setSelectedScope(nextScope);
+    setSelectedUserFilter('all');
+  };
+
   // Merge live session changes with recorded PPM completions stored on asset maintenanceLogs (deduplicated)
-  const combinedEntries = useMemo<SessionChangeLogEntry[]>(() => {
+  const combinedEntries = useMemo<ScopedChangeLogEntry[]>(() => {
+    if (!isViewingActiveSingleCompany) {
+      return remoteEntries || [];
+    }
+
     const coveredPpmKeys = new Set<string>();
     const ukDateRegex = /\b\d{2}\s+[A-Z][a-z]{2}\s+\d{4}\b/;
 
@@ -112,16 +236,16 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
       }
     }
 
-    const merged = [...sessionChanges, ...ppmLogEntries];
+    const merged: ScopedChangeLogEntry[] = [...sessionChanges, ...ppmLogEntries];
     merged.sort((a, b) => {
       const aTime = formatChangeLogDateTime(a).parsedDate?.getTime() || 0;
       const bTime = formatChangeLogDateTime(b).parsedDate?.getTime() || 0;
       return bTime - aTime;
     });
     return merged;
-  }, [sessionChanges, assets]);
+  }, [isViewingActiveSingleCompany, remoteEntries, sessionChanges, assets]);
 
-  // Authorized users for the User Attribution filter dropdown (active team roster + Admin)
+  // Authorized users for the User Attribution filter dropdown (active team roster + cross-company log authors)
   const allowedUsers = useMemo(() => {
     const seen = new Set<string>();
     const names: string[] = [];
@@ -135,20 +259,25 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
       }
     };
 
-    // Always include primary Admin name & active current user name
-    addName('Chris Vasta');
-    if (currentUser) {
-      addName(parseUserAttribution(currentUser).name);
+    if (isViewingActiveSingleCompany) {
+      addName('Chris Vasta');
+      if (currentUser) {
+        addName(parseUserAttribution(currentUser).name);
+      }
+      if (teamMembers && teamMembers.length > 0) {
+        teamMembers.forEach((m) => addName(m.name));
+      } else if (!teamMembers) {
+        ['Chris Vasta', 'Sarfraz Arfan', 'Margarita Miller'].forEach(addName);
+      }
     }
 
-    if (teamMembers && teamMembers.length > 0) {
-      teamMembers.forEach((m) => addName(m.name));
-    } else if (!teamMembers) {
-      ['Chris Vasta', 'Sarfraz Arfan', 'Margarita Miller'].forEach(addName);
-    }
+    // Include every distinct author present in the currently viewed log entries
+    combinedEntries.forEach((entry) => {
+      addName(parseUserAttribution(entry.userName).name);
+    });
 
     return names;
-  }, [teamMembers, currentUser]);
+  }, [isViewingActiveSingleCompany, teamMembers, currentUser, combinedEntries]);
 
   const userEntryCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -267,10 +396,13 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
         const matchesDetails = (entry.details || '').toLowerCase().includes(q);
         const matchesUser = userAttr.fullLabel.toLowerCase().includes(q) || (entry.userName || '').toLowerCase().includes(q);
         const matchesAsset = (entry.assetCode || '').toLowerCase().includes(q);
+        const matchesCompany =
+          (entry.companyName || '').toLowerCase().includes(q) ||
+          (entry.companyCode || '').toLowerCase().includes(q);
         const matchesTime =
           dateTime.combined.toLowerCase().includes(q) ||
           (entry.timestamp || '').toLowerCase().includes(q);
-        if (!matchesTitle && !matchesDetails && !matchesUser && !matchesAsset && !matchesTime) {
+        if (!matchesTitle && !matchesDetails && !matchesUser && !matchesAsset && !matchesCompany && !matchesTime) {
           return false;
         }
       }
@@ -279,14 +411,24 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
     });
   }, [combinedEntries, selectedUserFilter, selectedActionFilter, selectedDateFilter, searchQuery]);
 
+  const exportScopeSlug = useMemo(() => {
+    if (canSwitchCompanies && selectedScope === 'all') return 'all_companies';
+    if (selectedCompanyRecord?.code) {
+      return selectedCompanyRecord.code.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    }
+    return 'estates_cafm';
+  }, [canSwitchCompanies, selectedScope, selectedCompanyRecord]);
+
   // Export as CSV
   const handleDownloadCsv = () => {
-    const headers = ['ID', 'Date', 'Time', 'Date_And_Time', 'ISO_Timestamp', 'User_Name', 'User_Role', 'Action', 'Asset_Code', 'Title', 'Details'];
+    const includeCompanyCol = canSwitchCompanies && selectedScope === 'all';
+    const headers = includeCompanyCol
+      ? ['ID', 'Company', 'Company_Code', 'Date', 'Time', 'Date_And_Time', 'ISO_Timestamp', 'User_Name', 'User_Role', 'Action', 'Asset_Code', 'Title', 'Details']
+      : ['ID', 'Date', 'Time', 'Date_And_Time', 'ISO_Timestamp', 'User_Name', 'User_Role', 'Action', 'Asset_Code', 'Title', 'Details'];
     const rows = filteredEntries.map((e) => {
       const { dateStr, timeStr, combined } = formatChangeLogDateTime(e);
       const userAttr = parseUserAttribution(e.userName);
-      return [
-        e.id,
+      const baseCols = [
         `"${dateStr.replace(/"/g, '""')}"`,
         `"${timeStr.replace(/"/g, '""')}"`,
         `"${combined.replace(/"/g, '""')}"`,
@@ -298,6 +440,15 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
         `"${(e.title || '').replace(/"/g, '""')}"`,
         `"${(e.details || '').replace(/"/g, '""')}"`,
       ];
+      if (includeCompanyCol) {
+        return [
+          e.id,
+          `"${(e.companyName || '').replace(/"/g, '""')}"`,
+          `"${(e.companyCode || '').replace(/"/g, '""')}"`,
+          ...baseCols,
+        ];
+      }
+      return [e.id, ...baseCols];
     });
 
     const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
@@ -305,7 +456,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `jam_college_cafm_change_log_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `${exportScopeSlug}_change_log_${new Date().toISOString().split('T')[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -319,7 +470,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `jam_college_cafm_change_log_${new Date().toISOString().split('T')[0]}.txt`);
+    link.setAttribute('download', `${exportScopeSlug}_change_log_${new Date().toISOString().split('T')[0]}.txt`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -394,6 +545,8 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
     }
   };
 
+  const isCombinedAllCompaniesMode = canSwitchCompanies && selectedScope === 'all';
+
   return (
     <div className="space-y-5 animate-fadeIn">
       {/* Top Banner & Audit Overview */}
@@ -452,7 +605,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
               <span className="hidden sm:inline">Open in New Tab</span>
             </button>
 
-            {onClearLog && sessionChanges.length > 0 && (
+            {onClearLog && isViewingActiveSingleCompany && sessionChanges.length > 0 && (
               <button
                 id="btn-clear-changelog"
                 type="button"
@@ -466,6 +619,67 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
             )}
           </div>
         </div>
+
+        {/* Super Admin Multi-Company Change Log Switcher */}
+        {canSwitchCompanies && (
+          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+                <Building2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                <span>Company Scope (Super Admin):</span>
+              </div>
+              <select
+                id="changelog-company-scope-select"
+                value={selectedScope}
+                onChange={(e) => handleChangeScope(e.target.value)}
+                className="px-3 py-1.5 text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
+              >
+                <option value="all">
+                  All Companies (Combined Feed · {companies.length})
+                </option>
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.code}){c.id === activeCompanyId ? ' — Active Workspace' : ''}
+                  </option>
+                ))}
+              </select>
+
+              {!isViewingActiveSingleCompany && (
+                <button
+                  type="button"
+                  disabled={isLoadingScope}
+                  onClick={() => void loadScopedChangeLogs()}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg transition cursor-pointer disabled:opacity-60"
+                  title="Refresh cloud audit log for selected scope"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingScope ? 'animate-spin' : ''}`} />
+                  <span>Refresh</span>
+                </button>
+              )}
+            </div>
+
+            {!isViewingActiveSingleCompany &&
+              selectedScope !== 'all' &&
+              selectedCompanyRecord &&
+              onSwitchCompany && (
+                <button
+                  type="button"
+                  onClick={() => onSwitchCompany(selectedCompanyRecord.id)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition cursor-pointer self-start sm:self-auto"
+                >
+                  <span>Open {selectedCompanyRecord.name} Workspace</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+          </div>
+        )}
+
+        {scopeError && (
+          <div className="mt-3 px-3.5 py-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{scopeError}</span>
+          </div>
+        )}
 
         {/* Audit Metrics Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mt-5 pt-5 border-t border-slate-100 dark:border-slate-800">
@@ -558,7 +772,11 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search changes by title, details, user, or asset code..."
+              placeholder={
+                isCombinedAllCompaniesMode
+                  ? 'Search by company, title, details, user, or asset code...'
+                  : 'Search changes by title, details, user, or asset code...'
+              }
               className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500"
             />
             {searchQuery && (
@@ -653,6 +871,14 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
           <span>
             Showing <strong className="text-slate-900 dark:text-white font-mono">{filteredEntries.length}</strong> of{' '}
             <span className="font-mono">{combinedEntries.length}</span> recorded audit events
+            {canSwitchCompanies && (
+              <span className="ml-1.5 text-blue-700 dark:text-blue-400 font-semibold">
+                ·{' '}
+                {isCombinedAllCompaniesMode
+                  ? `All ${companies.length} Companies`
+                  : selectedCompanyRecord?.name || 'Active Company'}
+              </span>
+            )}
           </span>
           {currentUser && (
             <span className="hidden md:inline">
@@ -664,7 +890,16 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
 
       {/* Main Tabular Change Log Stream */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
-        {filteredEntries.length === 0 ? (
+        {isLoadingScope ? (
+          <div className="py-16 px-4 text-center space-y-2">
+            <Loader2 className="w-6 h-6 animate-spin text-blue-600 mx-auto" />
+            <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              {isCombinedAllCompaniesMode
+                ? `Loading combined audit trail across ${companies.length} companies…`
+                : `Loading audit trail for ${selectedCompanyRecord?.name || 'selected company'}…`}
+            </p>
+          </div>
+        ) : filteredEntries.length === 0 ? (
           <div className="py-16 px-4 text-center space-y-3">
             <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 mx-auto flex items-center justify-center">
               <History className="w-6 h-6 stroke-[1.5]" />
@@ -675,7 +910,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
               {searchQuery || selectedUserFilter !== 'all' || selectedActionFilter !== 'all' || selectedDateFilter !== 'all'
                 ? 'Try broadening your search query or adjusting your user and action filters.'
-                : 'No changes have been recorded in this session yet. As equipment, PPM schedules, and contractors are updated, records will appear here in real time.'}
+                : 'No changes have been recorded in this scope yet. As equipment, PPM schedules, and contractors are updated, records will appear here in real time.'}
             </p>
           </div>
         ) : (
@@ -684,6 +919,9 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
                   <th className="py-3 px-4 whitespace-nowrap">Date &amp; Time</th>
+                  {isCombinedAllCompaniesMode && (
+                    <th className="py-3 px-4 whitespace-nowrap">Company</th>
+                  )}
                   <th className="py-3 px-4 whitespace-nowrap">User Attribution</th>
                   <th className="py-3 px-4 whitespace-nowrap">Action</th>
                   <th className="py-3 px-4 whitespace-nowrap">Asset Code</th>
@@ -699,7 +937,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
 
                   return (
                     <tr
-                      key={entry.id}
+                      key={`${entry.companyId || 'local'}-${entry.id}`}
                       className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
                     >
                       {/* Date & Time */}
@@ -717,6 +955,31 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
                           )}
                         </div>
                       </td>
+
+                      {/* Company Badge (Combined All Companies Mode) */}
+                      {isCombinedAllCompaniesMode && (
+                        <td className="py-3 px-4 whitespace-nowrap align-top">
+                          {entry.companyId ? (
+                            <button
+                              type="button"
+                              onClick={() => handleChangeScope(entry.companyId!)}
+                              className="text-left group cursor-pointer"
+                              title={`Filter Change Log to ${entry.companyName || entry.companyId}`}
+                            >
+                              <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors">
+                                {entry.companyName || entry.companyId}
+                              </div>
+                              {entry.companyCode && (
+                                <span className="inline-block mt-0.5 font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                  {entry.companyCode}
+                                </span>
+                              )}
+                            </button>
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">&mdash;</span>
+                          )}
+                        </td>
+                      )}
 
                       {/* User Attribution */}
                       <td className="py-3 px-4 whitespace-nowrap align-top">
@@ -756,7 +1019,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
                       {/* Asset Code */}
                       <td className="py-3 px-4 whitespace-nowrap align-top">
                         {entry.assetCode ? (
-                          onViewAsset ? (
+                          onViewAsset && isViewingActiveSingleCompany ? (
                             <button
                               type="button"
                               onClick={() => onViewAsset(entry.assetCode!)}
