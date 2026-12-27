@@ -59,6 +59,7 @@ import {
   getCalloutStepperStatus,
   isReactiveJobSlaOverdue,
 } from '../shared/JobStatusStepper';
+import { recordSessionChange } from '../../data/appChanges';
 
 export type WorkspaceViewId =
   | 'home'
@@ -223,6 +224,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   const [slaTargetPct, setSlaTargetPct] = useState<number>(() => loadStoredPpmSlaTarget());
 
   const handleSlaTargetChange = (nextTarget: number) => {
+    const previousTarget = slaTargetPct;
     setSlaTargetPct(nextTarget);
     if (typeof window !== 'undefined') {
       try {
@@ -230,6 +232,17 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
       } catch {
         // ignore storage write errors
       }
+    }
+    if (nextTarget !== previousTarget) {
+      recordSessionChange(
+        'update',
+        `PPM SLA Target Updated to ${nextTarget}%`,
+        `Changed company PPM on-time SLA target from ${previousTarget}% to ${nextTarget}%.`,
+        {
+          userName: userDisplayName || undefined,
+          companyId: activeCompanyId,
+        }
+      );
     }
   };
 

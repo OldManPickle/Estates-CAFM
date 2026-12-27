@@ -4,8 +4,11 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "changelog:sync": "node scripts/generate-release-changelog.mjs",
+    "predev": "node scripts/generate-release-changelog.mjs",
     "dev": "tsx server.ts",
     "start": "node server.ts",
+    "prebuild": "node scripts/generate-release-changelog.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
