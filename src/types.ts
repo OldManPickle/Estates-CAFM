@@ -166,8 +166,12 @@ export interface AppChangeLogEntry {
   date: string;
   title: string;
   badge: string;
-  type: 'feature' | 'enhancement' | 'compliance' | 'foundation';
+  type: 'feature' | 'enhancement' | 'compliance' | 'foundation' | 'fix';
   summary: string;
+  phase?: string;
+  prNumber?: number;
+  commitHash?: string;
+  source?: 'curated' | 'git_auto';
   keyChanges: {
     category: string;
     items: string[];

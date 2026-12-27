@@ -163,7 +163,15 @@ import {
   loadNavigationLayout,
   saveNavigationLayout,
 } from './utils/navigationLayout';
-import { loadSessionChanges, saveSessionChanges, mergeAndSortChangeLogs, recordSessionChange, clearSessionChanges } from './data/appChanges';
+import {
+  loadSessionChanges,
+  saveSessionChanges,
+  mergeAndSortChangeLogs,
+  recordSessionChange,
+  clearSessionChanges,
+  SESSION_CHANGE_RECORDED_EVENT,
+  type SessionChangeRecordedDetail,
+} from './data/appChanges';
 import { SessionChangeLogEntry } from './types';
 import { User } from 'firebase/auth';
 import { QuotaExceededBanner } from './components/QuotaExceededBanner';
@@ -2443,7 +2451,7 @@ export default function App() {
           clearPurgedSentinel(targetCompanyId);
         }
         const localLogs = loadSessionChanges(targetCompanyId);
-        const merged = mergeAndSortChangeLogs(cloudLogs, localLogs);
+        const merged = mergeAndSortChangeLogs(cloudLogs, localLogs, targetCompanyId);
         setSessionChanges(merged);
         saveSessionChanges(merged, targetCompanyId);
       },
@@ -2466,6 +2474,23 @@ export default function App() {
       unsubChangeLogs();
     };
   }, [shouldSyncChangeLogs, activeCompanyId]);
+
+  // Automatically ingest change log entries recorded from any child component/module,
+  // strictly isolated to the currently active company workspace.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const expectedCompanyId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+    const handleRecordedChange = (event: Event) => {
+      const detail = (event as CustomEvent<SessionChangeRecordedDetail>).detail;
+      if (!detail?.entry) return;
+      if (detail.companyId && detail.companyId !== expectedCompanyId) return;
+      setSessionChanges((prev) => mergeAndSortChangeLogs([detail.entry], prev, expectedCompanyId));
+    };
+    window.addEventListener(SESSION_CHANGE_RECORDED_EVENT, handleRecordedChange);
+    return () => {
+      window.removeEventListener(SESSION_CHANGE_RECORDED_EVENT, handleRecordedChange);
+    };
+  }, [activeCompanyId, isDemoMode]);
 
   // 5. Lightweight server-side count refresh via getCountFromServer (scoped to activeCompanyId)
   useEffect(() => {
@@ -3747,7 +3772,7 @@ export default function App() {
     setCloudSyncStatus('syncing');
     setCloudErrorMessage(null);
     try {
-      await seedChangeLogsToCloud(sessionChanges);
+      await seedChangeLogsToCloud(sessionChanges, activeCompanyId);
       setCloudChangeLogsCount(sessionChanges.length);
       setCloudSyncStatus('connected');
       setLastCloudSyncTime(new Date());
@@ -3760,12 +3785,16 @@ export default function App() {
     setCloudSyncStatus('syncing');
     setCloudErrorMessage(null);
     try {
-      const cloudLogs = await fetchChangeLogsFromCloud();
+      const cloudLogs = await fetchChangeLogsFromCloud(activeCompanyId);
       if (cloudLogs && cloudLogs.length > 0) {
-        clearPurgedSentinel();
-        const merged = mergeAndSortChangeLogs(cloudLogs, loadSessionChanges());
+        clearPurgedSentinel(activeCompanyId);
+        const merged = mergeAndSortChangeLogs(
+          cloudLogs,
+          loadSessionChanges(activeCompanyId),
+          activeCompanyId
+        );
         setSessionChanges(merged);
-        saveSessionChanges(merged);
+        saveSessionChanges(merged, activeCompanyId);
         setCloudChangeLogsCount(cloudLogs.length);
       }
       setCloudSyncStatus('connected');
@@ -5935,8 +5964,19 @@ export default function App() {
         syncToCloud: shouldCloudSyncReactive,
       });
       applyLocalReactiveJobUpdate(updated);
+      recordSessionChange(
+        'update',
+        `Reactive Job ${updated.referenceNumber} ${engineer ? 'Assigned' : 'Unassigned'}`,
+        `${updated.site} — ${updated.location} • ${engineer ? `Assigned to ${engineer.name}` : 'Returned to unassigned queue'}`,
+        {
+          assetCode: updated.assetCode,
+          userName: currentIdentity,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
     },
-    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, currentIdentity, isDemoMode, activeCompanyId]
   );
 
   const handleClaimAndStartReactiveJob = useCallback(
@@ -5946,8 +5986,19 @@ export default function App() {
         syncToCloud: shouldCloudSyncReactive,
       });
       applyLocalReactiveJobUpdate(updated);
+      recordSessionChange(
+        'update',
+        `Reactive Job ${updated.referenceNumber} Claimed & Started`,
+        `${updated.site} — ${updated.location} • Claimed by ${currentEngineerActor.name}`,
+        {
+          assetCode: updated.assetCode,
+          userName: currentIdentity,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
     },
-    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, currentIdentity, isDemoMode, activeCompanyId]
   );
 
   const handleStartReactiveJob = useCallback(
@@ -5957,15 +6008,19 @@ export default function App() {
         syncToCloud: shouldCloudSyncReactive,
       });
       applyLocalReactiveJobUpdate(updated);
-      const logged = recordSessionChange(
+      recordSessionChange(
         'update',
         `Reactive Job ${updated.referenceNumber} In Progress`,
         `${updated.site} — ${updated.location} • Started by ${currentEngineerActor.name}`,
-        { userName: currentIdentity, skipPersistence: isDemoMode }
+        {
+          assetCode: updated.assetCode,
+          userName: currentIdentity,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          skipPersistence: isDemoMode,
+        }
       );
-      setSessionChanges((prev) => [logged, ...prev]);
     },
-    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, currentIdentity, isDemoMode]
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, currentIdentity, isDemoMode, activeCompanyId]
   );
 
   const handlePauseReactiveJob = useCallback(
@@ -5975,8 +6030,19 @@ export default function App() {
         syncToCloud: shouldCloudSyncReactive,
       });
       applyLocalReactiveJobUpdate(updated);
+      recordSessionChange(
+        'update',
+        `Reactive Job ${updated.referenceNumber} Paused`,
+        `${updated.site} — ${updated.location} • Reason: ${reason}${detail ? ` (${detail})` : ''}`,
+        {
+          assetCode: updated.assetCode,
+          userName: currentIdentity,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
     },
-    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, currentIdentity, isDemoMode, activeCompanyId]
   );
 
   const handleResumeReactiveJob = useCallback(
@@ -5986,8 +6052,19 @@ export default function App() {
         syncToCloud: shouldCloudSyncReactive,
       });
       applyLocalReactiveJobUpdate(updated);
+      recordSessionChange(
+        'update',
+        `Reactive Job ${updated.referenceNumber} Resumed`,
+        `${updated.site} — ${updated.location} • Resumed by ${currentEngineerActor.name}`,
+        {
+          assetCode: updated.assetCode,
+          userName: currentIdentity,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
     },
-    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, currentIdentity, isDemoMode, activeCompanyId]
   );
 
   const handleAddReactiveJobNote = useCallback(
@@ -5997,8 +6074,19 @@ export default function App() {
         syncToCloud: shouldCloudSyncReactive,
       });
       applyLocalReactiveJobUpdate(updated);
+      recordSessionChange(
+        'update',
+        `Reactive Job Note Added: ${updated.referenceNumber}`,
+        `${updated.site} — ${updated.location} • ${text.trim().slice(0, 240)}`,
+        {
+          assetCode: updated.assetCode,
+          userName: currentIdentity,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
     },
-    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, currentIdentity, isDemoMode, activeCompanyId]
   );
 
   const handleCompleteReactiveJob = useCallback(
@@ -6008,15 +6096,19 @@ export default function App() {
         syncToCloud: shouldCloudSyncReactive,
       });
       applyLocalReactiveJobUpdate(updated);
-      const logged = recordSessionChange(
+      recordSessionChange(
         'update',
         `Reactive Job ${updated.referenceNumber} Completed`,
         `${updated.site} — ${updated.location} • ${updated.completionSummary || 'Resolved'}`,
-        { userName: currentIdentity, skipPersistence: isDemoMode }
+        {
+          assetCode: updated.assetCode,
+          userName: currentIdentity,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          skipPersistence: isDemoMode,
+        }
       );
-      setSessionChanges((prev) => [logged, ...prev]);
     },
-    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, currentIdentity, isDemoMode]
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, currentIdentity, isDemoMode, activeCompanyId]
   );
 
   const handleReopenReactiveJob = useCallback(
@@ -6026,8 +6118,19 @@ export default function App() {
         syncToCloud: shouldCloudSyncReactive,
       });
       applyLocalReactiveJobUpdate(updated);
+      recordSessionChange(
+        'update',
+        `Reactive Job ${updated.referenceNumber} Reopened`,
+        `${updated.site} — ${updated.location} • Reason: ${reason || 'Follow-up required'}`,
+        {
+          assetCode: updated.assetCode,
+          userName: currentIdentity,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
     },
-    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, currentIdentity, isDemoMode, activeCompanyId]
   );
 
   const handleLinkAssetToReactiveJob = useCallback(
@@ -6037,8 +6140,19 @@ export default function App() {
         syncToCloud: shouldCloudSyncReactive,
       });
       applyLocalReactiveJobUpdate(updated);
+      recordSessionChange(
+        'update',
+        `Asset Linked to Reactive Job ${updated.referenceNumber}`,
+        `Linked ${asset.assetCode} (${asset.assetDescription}) in ${asset.building} to breakdown ticket ${updated.referenceNumber}.`,
+        {
+          assetCode: asset.assetCode,
+          userName: currentIdentity,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
     },
-    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, currentIdentity, isDemoMode, activeCompanyId]
   );
 
   const handleDeleteReactiveJob = useCallback(
@@ -6164,8 +6278,19 @@ export default function App() {
             : r
         )
       );
+      recordSessionChange(
+        'update',
+        `QR Portal Report ${report.referenceNumber} Marked ${nextStatus.toUpperCase()}`,
+        `${report.site} — ${report.location} • ${report.category}${convertedCalloutId ? ' • Converted to Callout' : ''}`,
+        {
+          assetCode: report.assetCode,
+          userName: currentIdentity,
+          companyId: targetTenantId,
+          skipPersistence: isDemoMode,
+        }
+      );
     },
-    [activeCompanyId, isDemoMode, user]
+    [activeCompanyId, currentIdentity, isDemoMode, user]
   );
 
   const handleConvertPublicReportToCallout = useCallback(
@@ -6492,6 +6617,17 @@ export default function App() {
           console.error('Cloud save assigned personal job error:', err);
         });
       }
+      recordSessionChange(
+        existing ? 'update' : 'create',
+        `${existing ? 'Assigned Job Updated' : 'Job Assigned'}: ${jobRecord.title}`.slice(0, 290),
+        `Assigned to ${jobRecord.ownerName} • Stage: ${jobRecord.stage} • Priority: ${jobRecord.priority}${jobRecord.dueDate ? ` • Due: ${jobRecord.dueDate}` : ''}`,
+        {
+          assetCode: jobRecord.linkedAssetCode,
+          userName: currentIdentity,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
       return;
     }
 
@@ -6555,6 +6691,17 @@ export default function App() {
         console.error('Cloud save personal job error:', err);
       });
     }
+    recordSessionChange(
+      existing ? 'update' : 'create',
+      `${existing ? 'Personal Job Updated' : 'Personal Job Created'}: ${jobRecord.title}`.slice(0, 290),
+      `Stage: ${jobRecord.stage} • Priority: ${jobRecord.priority}${jobRecord.dueDate ? ` • Due: ${jobRecord.dueDate}` : ''}`,
+      {
+        assetCode: jobRecord.linkedAssetCode,
+        userName: currentIdentity,
+        companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+        skipPersistence: isDemoMode,
+      }
+    );
   };
 
   const handleMovePersonalJobStage = (jobId: string, nextStage: PersonalJobStage) => {
@@ -6614,12 +6761,25 @@ export default function App() {
         console.error('Cloud move personal job stage error:', err);
       });
     }
+    recordSessionChange(
+      'update',
+      `Job Stage Changed: ${updatedJob.title}`.slice(0, 290),
+      `Moved from "${target.stage}" to "${nextStage}" (${updatedJob.ownerName}).`,
+      {
+        assetCode: updatedJob.linkedAssetCode,
+        userName: currentIdentity,
+        companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+        skipPersistence: isDemoMode,
+      }
+    );
   };
 
   const handleDeletePersonalJob = (jobId: string) => {
     const actorUid = effectivePersonalJobsOwnerUid;
     if (!actorUid) return;
+    const ownTarget = personalJobs.find((j) => j.id === jobId);
     const assignedTarget = assignedByMeJobs.find((j) => j.id === jobId);
+    const deletedJob = ownTarget || assignedTarget;
 
     setPersonalJobs((prev) => {
       if (!prev.some((j) => j.id === jobId)) return prev;
@@ -6656,6 +6816,19 @@ export default function App() {
         }
         console.error('Cloud delete personal job error:', err);
       });
+    }
+    if (deletedJob) {
+      recordSessionChange(
+        'delete',
+        `Job Deleted: ${deletedJob.title}`.slice(0, 290),
+        `Removed job (${deletedJob.stage} · ${deletedJob.priority}) owned by ${deletedJob.ownerName}.`,
+        {
+          assetCode: deletedJob.linkedAssetCode,
+          userName: currentIdentity,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
     }
   };
 
@@ -6918,8 +7091,19 @@ export default function App() {
         companyName: activeCompanyDisplayName,
         contractor: matchedContractor,
       });
+      recordSessionChange(
+        'export',
+        `Purchase Order PDF Exported: ${po.poNumber}`,
+        `${po.title} • ${po.contractorName || 'Supplier'} • Gross £${(po.grossAmount || 0).toFixed(2)}`,
+        {
+          assetCode: po.assetCode,
+          userName: currentIdentity,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
     },
-    [activeCompanyDisplayName, contractors]
+    [activeCompanyDisplayName, activeCompanyId, contractors, currentIdentity, isDemoMode]
   );
 
   const handleChangePoApprovalThreshold = useCallback(
@@ -6928,13 +7112,24 @@ export default function App() {
       if (!isDemoMode) {
         saveApprovalThresholdGbp(amount, activeCompanyId);
       }
+      recordSessionChange(
+        'update',
+        `PO Approval Threshold Updated to £${amount.toLocaleString('en-GB')}`,
+        `Purchase Orders above £${amount.toLocaleString('en-GB')} now require manager approval.`,
+        {
+          userName: currentIdentity,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
     },
-    [activeCompanyId, isDemoMode]
+    [activeCompanyId, currentIdentity, isDemoMode]
   );
 
   const handleSaveCostCode = useCallback(
     async (cc: CostCodeBudget) => {
       const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const existed = costCodes.some((item) => item.id === cc.id);
       const saved = await upsertCompanyCostCode(cc, {
         isDemoMode,
         companyId: effectiveOrgId,
@@ -6944,20 +7139,43 @@ export default function App() {
           a.code.localeCompare(b.code)
         )
       );
+      recordSessionChange(
+        existed ? 'update' : 'create',
+        `${existed ? 'Cost Code Budget Updated' : 'Cost Code Budget Created'}: ${saved.code}`,
+        `${saved.name}${saved.building ? ` (${saved.building})` : ''} • Annual budget £${(saved.annualBudget || 0).toLocaleString('en-GB')}`,
+        {
+          userName: currentIdentity,
+          companyId: effectiveOrgId,
+          skipPersistence: isDemoMode,
+        }
+      );
     },
-    [activeCompanyId, isDemoMode]
+    [activeCompanyId, costCodes, currentIdentity, isDemoMode]
   );
 
   const handleDeleteCostCode = useCallback(
     async (costCodeId: string) => {
       const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const removed = costCodes.find((item) => item.id === costCodeId);
       await removeCompanyCostCode(costCodeId, {
         isDemoMode,
         companyId: effectiveOrgId,
       });
       setCostCodes((prev) => prev.filter((item) => item.id !== costCodeId));
+      recordSessionChange(
+        'delete',
+        `Cost Code Budget Deleted: ${removed?.code || costCodeId}`,
+        removed
+          ? `Removed cost code "${removed.name}"${removed.building ? ` (${removed.building})` : ''} (£${(removed.annualBudget || 0).toLocaleString('en-GB')}).`
+          : `Removed cost code budget ${costCodeId}.`,
+        {
+          userName: currentIdentity,
+          companyId: effectiveOrgId,
+          skipPersistence: isDemoMode,
+        }
+      );
     },
-    [activeCompanyId, isDemoMode]
+    [activeCompanyId, costCodes, currentIdentity, isDemoMode]
   );
 
   // Phase 4: Magic-Link Contractor Portal handlers
@@ -7658,8 +7876,18 @@ export default function App() {
     (nextLayout: NavigationLayoutConfig) => {
       setNavigationLayout(nextLayout);
       saveNavigationLayout(navLayoutScopeKey, nextLayout);
+      recordSessionChange(
+        'update',
+        'Navigation Bar Layout Updated',
+        `Saved customised top-bar navigation layout (${nextLayout.main.length} pinned, ${nextLayout.dropdown.length} in menu, ${nextLayout.hidden.length} hidden).`,
+        {
+          userName: currentIdentity,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
     },
-    [navLayoutScopeKey]
+    [activeCompanyId, currentIdentity, isDemoMode, navLayoutScopeKey]
   );
 
   const handleCloseNavigationCustomizer = useCallback(() => {

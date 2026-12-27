@@ -1273,12 +1273,14 @@ service cloud.firestore {
         allow create: if canAccessCompany(companyId)
           && isValidId(changeId)
           && isValidChangeLogEntry(incoming())
-          && incoming().id == changeId;
+          && incoming().id == changeId
+          && (!('orgId' in incoming()) || incoming().orgId == companyId);
         allow update: if canAdminCompany(companyId)
           && isValidId(changeId)
           && isValidChangeLogEntry(incoming())
           && incoming().id == existing().id
-          && incoming().timestamp == existing().timestamp;
+          && incoming().timestamp == existing().timestamp
+          && (!('orgId' in incoming()) || incoming().orgId == companyId);
         allow delete: if canAdminCompany(companyId) && isValidId(changeId);
       }
 
@@ -1712,12 +1714,14 @@ service cloud.firestore {
       allow create: if canAccessCompany('goodenough')
         && isValidId(changeId)
         && isValidChangeLogEntry(incoming())
-        && incoming().id == changeId;
+        && incoming().id == changeId
+        && (!('orgId' in incoming()) || incoming().orgId == 'goodenough');
       allow update: if canAdminCompany('goodenough')
         && isValidId(changeId)
         && isValidChangeLogEntry(incoming())
         && incoming().id == existing().id
-        && incoming().timestamp == existing().timestamp;
+        && incoming().timestamp == existing().timestamp
+        && (!('orgId' in incoming()) || incoming().orgId == 'goodenough');
       allow delete: if canAdminCompany('goodenough') && isValidId(changeId);
     }
 

@@ -15,6 +15,8 @@ import {
   RefreshCw,
   ArrowUpRight,
   Loader2,
+  GitCommit,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   AssetItem,
@@ -23,7 +25,7 @@ import {
   SessionChangeLogEntry,
 } from '../../types';
 import { getUserInitials, parseUserAttribution } from '../../utils/userAuth';
-import { formatChangeLogDateTime } from '../../data/appChanges';
+import { APP_CHANGELOG, formatChangeLogDateTime } from '../../data/appChanges';
 import { generateChangeLogTxt, openAndSaveChangeLogTxt } from '../../utils/changeLogTxt';
 import { formatShortUkDate } from '../../utils/ppmCompletion';
 import { fetchChangeLogsFromCloud } from '../../firebase';
@@ -31,6 +33,8 @@ import {
   mergeCrossCompanyChangeLogs,
   type TaggedChangeLogEntry,
 } from '../../utils/superAdminHelpers';
+import { filterSessionChangesForCompany } from '../../utils/releaseChangelogHelpers';
+import { PlatformReleaseChangelogPanel } from './PlatformReleaseChangelogPanel';
 
 interface ChangeLogViewProps {
   sessionChanges: SessionChangeLogEntry[];
@@ -73,6 +77,14 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
   const [selectedActionFilter, setSelectedActionFilter] = useState<string>('all');
   const [selectedDateFilter, setSelectedDateFilter] = useState<'all' | 'today' | '7days' | '30days'>('all');
   const [showClearConfirm, setShowClearConfirm] = useState<boolean>(false);
+  const [activeLogTab, setActiveLogTab] = useState<'company_audit' | 'platform_releases'>('company_audit');
+
+  // Ensure non-super-admins can never stay on the Super User software release tab
+  useEffect(() => {
+    if (!isSuperAdmin && activeLogTab !== 'company_audit') {
+      setActiveLogTab('company_audit');
+    }
+  }, [isSuperAdmin, activeLogTab]);
 
   // Super Admin multi-company Change Log scope ('all' or a specific companyId)
   const canSwitchCompanies = Boolean(isSuperAdmin && companies.length > 0 && activeCompanyId);
@@ -172,10 +184,15 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
       return remoteEntries || [];
     }
 
+    // Strict defense-in-depth tenant isolation: only display entries belonging to activeCompanyId
+    const scopedSessionChanges = activeCompanyId
+      ? filterSessionChangesForCompany(sessionChanges, activeCompanyId)
+      : sessionChanges;
+
     const coveredPpmKeys = new Set<string>();
     const ukDateRegex = /\b\d{2}\s+[A-Z][a-z]{2}\s+\d{4}\b/;
 
-    for (const entry of sessionChanges) {
+    for (const entry of scopedSessionChanges) {
       if (!isPpmCompletionEntry(entry)) continue;
       const detailDateMatch = (entry.details || '').match(ukDateRegex);
       const { dateStr } = formatChangeLogDateTime(entry);
@@ -232,18 +249,19 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
           assetCode: asset.assetCode,
           count: 1,
           userName: log.performedBy || asset.assignedTo || 'Estates Team',
+          orgId: activeCompanyId,
         });
       }
     }
 
-    const merged: ScopedChangeLogEntry[] = [...sessionChanges, ...ppmLogEntries];
+    const merged: ScopedChangeLogEntry[] = [...scopedSessionChanges, ...ppmLogEntries];
     merged.sort((a, b) => {
       const aTime = formatChangeLogDateTime(a).parsedDate?.getTime() || 0;
       const bTime = formatChangeLogDateTime(b).parsedDate?.getTime() || 0;
       return bTime - aTime;
     });
     return merged;
-  }, [isViewingActiveSingleCompany, remoteEntries, sessionChanges, assets]);
+  }, [isViewingActiveSingleCompany, remoteEntries, sessionChanges, assets, activeCompanyId]);
 
   // Authorized users for the User Attribution filter dropdown (active team roster + cross-company log authors)
   const allowedUsers = useMemo(() => {
@@ -549,16 +567,67 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
 
   return (
     <div className="space-y-5 animate-fadeIn">
+      {/* Super Admin Only: Switch between Company User Audit Trail and Platform Software Releases (Phase 1+) */}
+      {isSuperAdmin && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 shadow-xs flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              id="changelog-tab-company-audit"
+              type="button"
+              onClick={() => setActiveLogTab('company_audit')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
+                activeLogTab === 'company_audit'
+                  ? 'bg-slate-900 dark:bg-blue-700 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <History className="w-3.5 h-3.5" />
+              <span>Company User Change Log</span>
+            </button>
+            <button
+              id="changelog-tab-platform-releases"
+              type="button"
+              onClick={() => setActiveLogTab('platform_releases')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
+                activeLogTab === 'platform_releases'
+                  ? 'bg-slate-900 dark:bg-blue-700 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <GitCommit className="w-3.5 h-3.5" />
+              <span>Software Releases (Phase 1+)</span>
+              <span
+                className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                  activeLogTab === 'platform_releases'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                {APP_CHANGELOG.length}
+              </span>
+            </button>
+          </div>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400 px-2 hidden sm:inline">
+            Super User View · Release log is hidden from tenant users
+          </span>
+        </div>
+      )}
+
+      {isSuperAdmin && activeLogTab === 'platform_releases' ? (
+        <PlatformReleaseChangelogPanel />
+      ) : (
+      <>
       {/* Top Banner & Audit Overview */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 shadow-xs">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                 Statutory Compliance
               </span>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                Immutable Estates Modification Stream
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                <ShieldCheck className="w-3 h-3" />
+                <span>Company-Isolated Audit Stream</span>
               </span>
             </div>
             <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
@@ -566,7 +635,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
               <span>Estates CAFM Change Log</span>
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-3xl">
-              Real-time, shared operational audit history across all CAFM users (Administrators and PIN Team Members). Every equipment registration, PPM frequency adjustment, contractor amendment, callout defect dispatch, and batch modification is synchronized in the cloud and stamped with verified user identity and timestamp.
+              Real-time, company-isolated operational audit history across your organisation&apos;s users (Administrators, Managers, Engineers, and PIN Team Members). Every equipment update, PPM sign-off, certificate upload, Purchase Order, reactive breakdown update, and team change is automatically stamped with user identity and visible strictly within your company.
             </p>
           </div>
 
@@ -1117,6 +1186,8 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

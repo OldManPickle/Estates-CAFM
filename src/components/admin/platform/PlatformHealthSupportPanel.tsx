@@ -16,6 +16,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  GitCommit,
 } from 'lucide-react';
 import type {
   CompanyRecord,
@@ -39,6 +40,8 @@ import {
 } from '../../../services/superAdminService';
 import { RlsIsolationAuditPanel } from '../RlsIsolationAuditPanel';
 import { DEFAULT_COMPANY_ID } from '../../../utils/companyContext';
+import { APP_CHANGELOG } from '../../../data/appChanges';
+import { PlatformReleaseChangelogPanel } from '../../changelog/PlatformReleaseChangelogPanel';
 
 interface PlatformHealthSupportPanelProps {
   companies: CompanyRecord[];
@@ -68,7 +71,7 @@ export const PlatformHealthSupportPanel: React.FC<PlatformHealthSupportPanelProp
   onEnsurePinUsers,
   onRefresh,
 }) => {
-  const [subTab, setSubTab] = useState<'audit' | 'jobs' | 'import-export' | 'rls'>('audit');
+  const [subTab, setSubTab] = useState<'audit' | 'releases' | 'jobs' | 'import-export' | 'rls'>('audit');
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // 1. Audit Log state
@@ -330,6 +333,11 @@ export const PlatformHealthSupportPanel: React.FC<PlatformHealthSupportPanelProp
           [
             { id: 'audit', label: `Global Audit Log (${auditLogs.length})`, icon: FileSearch },
             {
+              id: 'releases',
+              label: `Software Releases · Phase 1+ (${APP_CHANGELOG.length})`,
+              icon: GitCommit,
+            },
+            {
               id: 'jobs',
               label: `Error & Job Monitor (${jobs.filter((j) => j.status === 'failed').length})`,
               icon: Activity,
@@ -357,6 +365,8 @@ export const PlatformHealthSupportPanel: React.FC<PlatformHealthSupportPanelProp
           );
         })}
       </div>
+
+      {subTab === 'releases' && <PlatformReleaseChangelogPanel />}
 
       {notice && (
         <div

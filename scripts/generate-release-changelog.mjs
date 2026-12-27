@@ -1,0 +1,625 @@
+#!/usr/bin/env node
+/**
+ * Automatic Super User Platform Release Changelog Generator (Phase 1 onwards)
+ *
+ * - Curates rich, structured release notes for every milestone delivered from
+ *   Phase 1 (`cf62dba`, PR #1) through PR #17 (`a7c4948`).
+ * - Automatically scans `git log cf62dba^..HEAD` on every build/dev run so any
+ *   future commits or merged Pull Requests are appended to the Super User
+ *   Software Release Change Log automatically without manual editing.
+ * - Safe in shallow clones or zip deployments without `.git`: keeps the
+ *   committed generated file intact when Git history is unavailable.
+ */
+
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..');
+const OUTPUT_FILE = path.join(ROOT_DIR, 'src', 'data', 'generatedReleaseChangelog.ts');
+const PHASE_1_COMMIT = 'cf62dba';
+
+/**
+ * Curated structured release notes keyed by short commit SHA (7 chars).
+ * Any future commits beyond these SHAs are automatically formatted from Git!
+ */
+const CURATED_RELEASES = {
+  cf62dba: {
+    version: 'v1.1.0',
+    phase: 'Phase 1',
+    prNumber: 1,
+    badge: 'Phase 1 · Compliance Vault',
+    type: 'compliance',
+    title: 'Phase 1 — Compliance Certificate & Document Vault',
+    summary:
+      'Introduced Firebase Storage-backed Compliance Certificate & Document Vault with UK statutory document categories, expiry traffic-light alerts, and tenant-isolated storage/Firestore rules.',
+    keyChanges: [
+      {
+        category: 'Certificate & Document Vault',
+        items: [
+          'Added dedicated Document Vault view with search, building/category filters, and expiry status tracking (Valid, Expiring Soon, Expired).',
+          'Enabled direct PDF/image uploads to Firebase Storage scoped per company with metadata stored in Firestore.',
+          'Linked compliance certificates (CP12 Gas Safety, EICR, LOLER, BS 5839 Fire Alarm, L8 Legionella, F-Gas, PAT) directly to Asset Passports, Contractors, and PPM completions.',
+        ],
+      },
+      {
+        category: 'Security & Storage Rules',
+        items: [
+          'Enforced company-isolated Firestore and Firebase Storage rules preventing cross-tenant document reads or uploads.',
+        ],
+      },
+    ],
+  },
+  fdea32d: {
+    version: 'v1.2.0',
+    phase: 'Phase 2',
+    prNumber: 2,
+    badge: 'Phase 2 · Multi-Frequency PPM & SFG20',
+    type: 'compliance',
+    title: 'Phase 2 — Multi-Frequency PPM Regimes & SFG20 Checklists',
+    summary:
+      'Upgraded preventive maintenance from single-schedule assets to unlimited multi-frequency PPM regimes per asset with built-in SFG20 task checklists, numeric test readings, and automatic remedial defect logging.',
+    keyChanges: [
+      {
+        category: 'Multi-Frequency PPM Regimes',
+        items: [
+          'Added per-asset multi-frequency PPM schedules (e.g. Weekly Call-Point Test + 6-Monthly Service + Annual Certification on the same fire panel).',
+          'Automatically synced each asset’s earliest upcoming due date and summary frequency from its active regimes.',
+        ],
+      },
+      {
+        category: 'SFG20 Checklists & Remedial Sign-Off',
+        items: [
+          'Built reusable SFG20/statutory checklist templates with Pass/Fail/N/A steps and numeric readings (water temperatures, pressures, durations).',
+          'Added one-click remedial work order generation whenever checklist steps fail during PPM sign-off.',
+        ],
+      },
+    ],
+  },
+  '26f2d9b': {
+    version: 'v1.3.0',
+    phase: 'UI Polish',
+    prNumber: 3,
+    badge: 'UI Polish Sprint',
+    type: 'enhancement',
+    title: 'UI Polish Sprint — Cmd+K Quick Jump, Building Health Cards & Executive Register',
+    summary:
+      'Delivered high-contrast executive polish while preserving the top navigation bar: universal Cmd+K / Ctrl+K quick jump palette, building compliance health cards, and refined Asset Register ergonomics.',
+    keyChanges: [
+      {
+        category: 'Navigation & Productivity',
+        items: [
+          'Added Cmd+K / Ctrl+K global Quick Jump command palette for instant navigation across assets, buildings, contractors, and views.',
+          'Introduced Building Health Cards on the Home Overview showing per-building compliance scores, overdue counts, and active callouts.',
+          'Polished the Executive Asset Register table typography, status badges, and inline action clarity.',
+        ],
+      },
+    ],
+  },
+  '4cb6699': {
+    version: 'v1.3.1',
+    phase: 'Marketing',
+    prNumber: 4,
+    badge: 'Marketing · Multi-Page Showcase',
+    type: 'enhancement',
+    title: 'Marketing Multi-Page Upgrade — Dedicated Module Pages & Live Screenshots',
+    summary:
+      'Expanded the public marketing homepage so every top-bar navigation module has its own dedicated overview page with real application screenshots and feature breakdowns.',
+    keyChanges: [
+      {
+        category: 'Public Marketing Site',
+        items: [
+          'Created dedicated module explainer views aligned with every top-bar section of Estates CAFM.',
+          'Captured and embedded real, high-resolution UI screenshots across core workflows.',
+        ],
+      },
+    ],
+  },
+  '3da8453': {
+    version: 'v1.4.0',
+    phase: 'Phase 3',
+    prNumber: 5,
+    badge: 'Phase 3 · Finance & POs',
+    type: 'feature',
+    title: 'Phase 3 — Job Costing, Purchase Orders, Budgets & Asset TCO',
+    summary:
+      'Launched end-to-end Estates Finance: Purchase Order creation with PDF export and document uploads, contractor quotes/invoices, configurable approval thresholds, annual cost code budgets, and Asset Total Cost of Ownership (TCO) roll-ups.',
+    keyChanges: [
+      {
+        category: 'Purchase Orders & Job Costing',
+        items: [
+          'Built full Purchase Order & Job Costing hub with line items, VAT calculation, PDF generation, and uploaded PO/quote/invoice attachments.',
+          'Added configurable GBP approval thresholds with Approve/Reject manager workflows.',
+        ],
+      },
+      {
+        category: 'Budgets, Asset TCO & Homepage Showcase',
+        items: [
+          'Added Cost Code Budget tracking (Allocated vs. Committed vs. Invoiced spend) and per-asset TCO cost histories.',
+          'Updated the public marketing site with Phase 3 Job Costing & PO showcase and screenshots.',
+        ],
+      },
+    ],
+  },
+  aa87136: {
+    version: 'v1.4.1',
+    phase: 'Reliability',
+    badge: 'Stability Fix',
+    type: 'fix',
+    title: 'Firebase Quota Resilience & Stale Chunk Recovery',
+    summary:
+      'Hardened runtime resilience by recovering gracefully from stale lazy-loaded React chunks after deploys and optimising Firestore read listeners against quota limits.',
+    keyChanges: [
+      {
+        category: 'Reliability & Performance',
+        items: [
+          'Added automatic stale chunk reload recovery when users keep tabs open across new production deploys.',
+          'Optimised Firestore quota error handling and local-cache fallback messaging.',
+        ],
+      },
+    ],
+  },
+  '24683a9': {
+    version: 'v1.4.2',
+    phase: 'UI Polish',
+    badge: 'UI Refinement',
+    type: 'enhancement',
+    title: 'Home Overview Header Light-Theme Refinement',
+    summary:
+      'Refined the Home Overview header styling for crisp high-contrast light-mode readability across desktop and tablet screens.',
+    keyChanges: [
+      {
+        category: 'Interface Styling',
+        items: [
+          'Standardised Home Overview header surfaces, borders, and contrast ratios to match the light-mode design system.',
+        ],
+      },
+    ],
+  },
+  '8090dcc': {
+    version: 'v1.4.3',
+    phase: 'Marketing',
+    prNumber: 6,
+    badge: 'Marketing · Positioning',
+    type: 'enhancement',
+    title: 'Homepage Positioning — Built for UK Mid-Size Portfolios (5–50 Buildings)',
+    summary:
+      'Added explicit target-audience positioning on the homepage highlighting independent colleges, schools/MATs, heritage estates, charities, hotels, and 5–50 building UK portfolios.',
+    keyChanges: [
+      {
+        category: 'Homepage Messaging',
+        items: [
+          'Added "Who Estates CAFM Is Built For" target sector section with UK statutory readiness and transparent pricing positioning.',
+        ],
+      },
+    ],
+  },
+  '05ec1ce': {
+    version: 'v1.5.0',
+    phase: 'Phase 4',
+    prNumber: 7,
+    badge: 'Phase 4 · Contractor Portal',
+    type: 'feature',
+    title: 'Phase 4 — Magic-Link Contractor Portal, Estates Review Queue & Security Rules',
+    summary:
+      'Built passwordless, time-limited Magic-Link dispatch links for external contractors to confirm ETAs, upload certificates/photos/VAT invoices into a quarantined Firebase Storage path, and submit work into an Estates Manager Review Queue.',
+    keyChanges: [
+      {
+        category: 'External Magic-Link Contractor Portal',
+        items: [
+          'Added one-click Magic-Link generation from Purchase Orders, Callouts, and Assets with expiry controls and link revocation.',
+          'Built branded public contractor submission page supporting ETA updates, work notes, invoice values, and quarantined file uploads.',
+        ],
+      },
+      {
+        category: 'Estates Review Queue & Security',
+        items: [
+          'Added Estates Review Queue with Accept/Reject workflow that promotes approved certificates into the Document Vault and updates linked POs/Callouts.',
+          'Deployed updated firestore.rules and storage.rules enforcing strict /contractor_portal/ quarantine rules.',
+        ],
+      },
+    ],
+  },
+  c684678: {
+    version: 'v1.5.1',
+    phase: 'Phase 4',
+    prNumber: 8,
+    badge: 'Phase 4 · Marketing Showcase',
+    type: 'enhancement',
+    title: 'Phase 4 Marketing Showcase — Module 10 Guide & Contractor Portal Screenshots',
+    summary:
+      'Added Module 10 (Magic-Link Contractor Portal) interactive showcase and 4 live screenshots to the public marketing homepage.',
+    keyChanges: [
+      {
+        category: 'Marketing Showcase',
+        items: [
+          'Published dedicated Module 10 walkthrough covering contractor link dispatch, mobile uploads, and Estates sign-off.',
+        ],
+      },
+    ],
+  },
+  '1c04611': {
+    version: 'v1.6.0',
+    phase: 'Billing',
+    prNumber: 10,
+    badge: 'Billing · Stripe Links',
+    type: 'feature',
+    title: 'Stripe Subscription Billing & Homepage Subscribe CTAs',
+    summary:
+      'Launched initial Stripe subscription checkout links, customer billing portal access, and transparent £166/user/month pricing displays across the app and landing page.',
+    keyChanges: [
+      {
+        category: 'Subscription Billing',
+        items: [
+          'Integrated Stripe subscription checkout and Customer Billing Portal links inside Company Billing settings and marketing CTAs.',
+        ],
+      },
+    ],
+  },
+  f531933: {
+    version: 'v1.7.0',
+    phase: 'Security',
+    prNumber: 11,
+    badge: 'Security · Single Session',
+    type: 'compliance',
+    title: 'Single-Session ("One Device at a Time") Login Enforcement',
+    summary:
+      'Added real-time active-session tracking in Firestore so signing into an account on a new device automatically signs out older concurrent sessions to prevent credential sharing.',
+    keyChanges: [
+      {
+        category: 'Session Security',
+        items: [
+          'Implemented per-user active session tokens with real-time onSnapshot invalidation and clear "Signed out on another device" notice.',
+          'Updated firestore.rules to protect user session documents per authenticated UID and Super Admin.',
+        ],
+      },
+    ],
+  },
+  '9c944c8': {
+    version: 'v1.8.0',
+    phase: 'Billing',
+    prNumber: 12,
+    badge: 'Billing · Auto Per-Seat Stripe',
+    type: 'feature',
+    title: 'Automatic Per-User Stripe Billing, Cloud Functions v2 & Live Seat Sync',
+    summary:
+      'Upgraded billing to full server-side per-seat Stripe subscriptions via Cloud Functions v2 (europe-west2) with automatic proration whenever company users are added or removed, plus live webhook sync into Firestore.',
+    keyChanges: [
+      {
+        category: 'Server-Side Stripe Functions v2',
+        items: [
+          'Deployed createCheckoutSession, createPortalSession, syncCompanySeatsWithStripe, and stripeWebhook Cloud Functions backed by Secret Manager.',
+          'Enforced strict server-only writes to tenant billing fields in firestore.rules.',
+        ],
+      },
+      {
+        category: 'Live Seat Pricing UI',
+        items: [
+          'Displayed live seat count × £166/month pricing previews and automatic pro-rated Stripe updates when adding or deleting team members.',
+        ],
+      },
+    ],
+  },
+  '084deb1': {
+    version: 'v1.9.0',
+    phase: 'Onboarding',
+    prNumber: 13,
+    badge: 'Self-Serve Onboarding',
+    type: 'feature',
+    title: '4-Step Self-Serve Company Sign-Up & Onboarding Wizard',
+    summary:
+      'Built a complete 4-step self-serve company registration wizard (Company Details → Initial Team Roster & PINs → Live Per-Seat Price Review → Immediate Stripe Checkout) that auto-provisions tenant workspaces upon payment.',
+    keyChanges: [
+      {
+        category: 'Self-Serve Provisioning',
+        items: [
+          'Added CompanyOnboardingWizard modal allowing new organisations to enter company profile, admin details, and initial users before checkout.',
+          'Wired Stripe webhook completion to automatically create the company record, company code, and initial team roster.',
+        ],
+      },
+    ],
+  },
+  '696bb3e': {
+    version: 'v1.9.1',
+    phase: 'Onboarding',
+    prNumber: 14,
+    badge: 'Onboarding · Homepage CTA',
+    type: 'enhancement',
+    title: 'Wire "Request Company Workspace" Homepage Buttons to Onboarding Wizard',
+    summary:
+      'Connected all homepage "Request Company Workspace" CTA buttons directly into the 4-step Self-Serve Company Onboarding Wizard.',
+    keyChanges: [
+      {
+        category: 'Conversion Flow',
+        items: [
+          'Replaced static workspace request links with direct launch of the self-serve Company Onboarding Wizard across homepage CTAs.',
+        ],
+      },
+    ],
+  },
+  '98dfe1f': {
+    version: 'v2.0.0',
+    phase: 'Super Admin',
+    prNumber: 15,
+    badge: 'Super Admin · v1 + Stripe SDK Fix',
+    type: 'feature',
+    title: 'Super Admin Platform Control Dashboard, Cross-Company PIN Reset & Multi-Company Change Log',
+    summary:
+      'Introduced the Super Admin Platform Control Dashboard with cross-company 6-digit PIN resets, multi-company Change Log scope switching, and upgraded the Stripe SDK to v23 (`2026-12-16.endive`) to resolve Stripe Managed Payments API compatibility.',
+    keyChanges: [
+      {
+        category: 'Super Admin Operations',
+        items: [
+          'Built cross-company user directory with server-side 6-digit PIN reset and Force Sign-Out controls.',
+          'Added Super Admin Company Scope switcher ("All Companies" or single tenant) to the Change Log view.',
+        ],
+      },
+      {
+        category: 'Stripe API Compatibility Fix',
+        items: [
+          'Upgraded functions Stripe SDK to v23 (2026-12-16.endive) to support Stripe Managed Payments checkout sessions.',
+        ],
+      },
+    ],
+  },
+  b736a05: {
+    version: 'v2.0.1',
+    phase: 'Super Admin',
+    prNumber: 16,
+    badge: 'Super Admin · Navigation Fix',
+    type: 'fix',
+    title: 'Super Admin Auto-Landing & Persistent Exit-Company Navigation Bar',
+    summary:
+      'Ensured Super Admins automatically land on their Platform Dashboard on sign-in and always have a persistent one-click button to exit any inspected company workspace back to the Platform Dashboard.',
+    keyChanges: [
+      {
+        category: 'Super Admin Navigation',
+        items: [
+          'Defaulted Super Admin sign-in landing route to the Platform Control Dashboard instead of a tenant Home view.',
+          'Added persistent top-bar "Super Admin Dashboard / Exit to Super Admin" control and clean Platform Mode header.',
+        ],
+      },
+    ],
+  },
+  a7c4948: {
+    version: 'v2.1.0',
+    phase: 'Super Admin',
+    prNumber: 17,
+    badge: 'Super Admin · 7-Module Console',
+    type: 'feature',
+    title: '7-Module Super User (Platform Admin) Console, Governance API & Security Guardrails',
+    summary:
+      'Expanded the Super User Dashboard into a comprehensive 7-module Platform Control Console with left-hand sidebar navigation, server-side governance Cloud Functions, immutable audit logging with JSON diffs, master compliance libraries, staged CSV/JSON onboarding imports, GDPR export/delete, and live system broadcasts & maintenance mode.',
+    keyChanges: [
+      {
+        category: 'Core Security & Governance API',
+        items: [
+          'Enforced super_admin claims/rules server-side across Firestore rules and new superAdminPlatformAction Cloud Function v2.',
+          'Added append-only platform_audit_logs with mandatory logging on every governance mutation and impersonation start/exit.',
+          'Upgraded persistent impersonation banner ("IMPERSONATING: [Tenant Name] — Read/Write Mode — [Exit Impersonation]").',
+        ],
+      },
+      {
+        category: '7 Left-Sidebar Platform Modules',
+        items: [
+          '0. Platform Overview (6 KPI cards, billing alerts, critical audit stream) & 1. Tenants Directory with Slide-Over Governance Drawer (suspend/reactivate with reason, trial extension, grace seats, feature flag overrides, impersonation).',
+          '2. Global Users & Role Permission Matrices + 3. Billing & Stripe Webhook Sync Logs with 1-click Re-sync Tenant Status.',
+          '4. Master PPM & Compliance Libraries (versioned SFG20/L8/BS 5839/CP12 templates & Asset Blueprints) + 5. Global Audit Log with JSON Diffs, Job Monitor, CSV/JSON Staging Import, GDPR Export & Guarded Tenant Delete.',
+          '6. Targeted System Broadcast Banners, Global Feature Flags (with single-tenant canary rollout), and Guarded Read-Only Maintenance Mode.',
+        ],
+      },
+    ],
+  },
+};
+
+function parsePrNumber(subject) {
+  const match = subject.match(/\(#(\d+)\)\s*$/);
+  return match ? Number(match[1]) : undefined;
+}
+
+function cleanCommitTitle(subject) {
+  return subject
+    .replace(/\s*\(#\d+\)\s*$/, '')
+    .replace(/^(feat|fix|refactor|perf|chore|docs|style|test)(\([^)]+\))?:\s*/i, '')
+    .replace(/^\w/, (c) => c.toUpperCase())
+    .trim();
+}
+
+function inferReleaseType(subject) {
+  const lower = subject.toLowerCase();
+  if (/^fix(\(|:)|\bfix\b|\bbug\b|\bhotfix\b/.test(lower)) return 'fix';
+  if (/\bsecurity\b|\bcompliance\b|\brules\b|\bsfg20\b|\bstatutory\b|\bvault\b|\bsession\b/.test(lower)) {
+    return 'compliance';
+  }
+  if (/^feat(\(|:)|\bphase\s+\d+\b|\bbuild\b|\badd\b/.test(lower)) return 'feature';
+  return 'enhancement';
+}
+
+function inferPhaseLabel(subject) {
+  const phaseMatch = subject.match(/\b(Phase\s+\d+)\b/i);
+  if (phaseMatch) return phaseMatch[1].replace(/^phase/i, 'Phase');
+  const scopeMatch = subject.match(/^[a-z]+\(([^)]+)\):/i);
+  if (scopeMatch) {
+    return scopeMatch[1]
+      .split(/[-_]/g)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+  }
+  return 'Platform Update';
+}
+
+function buildAutoEntryFromGit(commit, indexAfterCurated) {
+  const prNumber = parsePrNumber(commit.subject);
+  const type = inferReleaseType(commit.subject);
+  const phase = inferPhaseLabel(commit.subject);
+  const title = cleanCommitTitle(commit.subject) || commit.subject;
+
+  const bodyLines = (commit.body || '')
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[-*•]\s*/, '').trim())
+    .filter((line) => line.length > 0 && !/^co-authored-by:/i.test(line));
+
+  let touchedFilesSummary = [];
+  try {
+    const rawFiles = execSync(`git show --pretty="" --name-only ${commit.fullHash}`, {
+      cwd: ROOT_DIR,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const files = rawFiles
+      .split(/\r?\n/)
+      .map((f) => f.trim())
+      .filter((f) => f && f !== 'src/data/generatedReleaseChangelog.ts');
+    if (files.length > 0) {
+      const shown = files.slice(0, 6);
+      const extra = files.length > 6 ? ` (+${files.length - 6} more files)` : '';
+      touchedFilesSummary = [`Updated ${files.length} file${files.length === 1 ? '' : 's'}: ${shown.join(', ')}${extra}.`];
+    }
+  } catch {
+    // Ignore git stat failure
+  }
+
+  const keyItems = bodyLines.length > 0 ? bodyLines.slice(0, 8) : [title];
+  const keyChanges = [
+    {
+      category: 'Automated Release Notes',
+      items: keyItems,
+    },
+  ];
+  if (touchedFilesSummary.length > 0) {
+    keyChanges.push({
+      category: 'Modified Files',
+      items: touchedFilesSummary,
+    });
+  }
+
+  return {
+    version: prNumber ? `v2.${1 + indexAfterCurated}.0` : `v2.1.${indexAfterCurated}`,
+    date: commit.date,
+    title,
+    badge: prNumber ? `${phase} · PR #${prNumber}` : `${phase} · Auto-Logged`,
+    type,
+    summary: bodyLines[0] || `${title} (automatically captured from repository history).`,
+    phase,
+    ...(prNumber ? { prNumber } : {}),
+    commitHash: commit.shortHash,
+    source: 'git_auto',
+    keyChanges,
+  };
+}
+
+function readGitCommitsFromPhase1() {
+  try {
+    const rangeCheck = execSync(`git rev-parse --verify ${PHASE_1_COMMIT}`, {
+      cwd: ROOT_DIR,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    if (!rangeCheck) return null;
+
+    const raw = execSync(
+      `git log --reverse --format="%H%x1f%h%x1f%ad%x1f%s%x1f%b%x1e" --date=short ${PHASE_1_COMMIT}^..HEAD`,
+      {
+        cwd: ROOT_DIR,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        maxBuffer: 10 * 1024 * 1024,
+      }
+    );
+
+    return raw
+      .split('\x1e')
+      .map((chunk) => chunk.trim())
+      .filter(Boolean)
+      .map((chunk) => {
+        const [fullHash, shortHash, date, subject, body = ''] = chunk.split('\x1f');
+        return {
+          fullHash: (fullHash || '').trim(),
+          shortHash: (shortHash || '').trim(),
+          date: (date || '').trim(),
+          subject: (subject || '').trim(),
+          body: (body || '').trim(),
+        };
+      })
+      .filter((c) => c.shortHash && c.subject);
+  } catch {
+    return null;
+  }
+}
+
+function buildReleaseList() {
+  const gitCommits = readGitCommitsFromPhase1();
+
+  // If .git is unavailable (e.g. zip/shallow build container), preserve existing generated file if present
+  if (!gitCommits || gitCommits.length === 0) {
+    if (fs.existsSync(OUTPUT_FILE)) {
+      console.log('[changelog:sync] Git history unavailable; keeping committed generatedReleaseChangelog.ts');
+      return null;
+    }
+    // Fallback to curated list in chronological order then reversed
+    return Object.entries(CURATED_RELEASES)
+      .map(([shortHash, meta]) => ({
+        ...meta,
+        date: '2026-12-27',
+        commitHash: shortHash,
+        source: 'curated',
+      }))
+      .reverse();
+  }
+
+  const chronologicalEntries = [];
+  let autoIndex = 0;
+
+  for (const commit of gitCommits) {
+    const curated = CURATED_RELEASES[commit.shortHash];
+    if (curated) {
+      chronologicalEntries.push({
+        version: curated.version,
+        date: commit.date,
+        title: curated.title,
+        badge: curated.badge,
+        type: curated.type,
+        summary: curated.summary,
+        phase: curated.phase,
+        ...(curated.prNumber ? { prNumber: curated.prNumber } : {}),
+        commitHash: commit.shortHash,
+        source: 'curated',
+        keyChanges: curated.keyChanges,
+      });
+    } else {
+      // Skip noise commits that only regenerate the changelog itself
+      if (/^chore\(changelog\):/i.test(commit.subject)) continue;
+      autoIndex += 1;
+      chronologicalEntries.push(buildAutoEntryFromGit(commit, autoIndex));
+    }
+  }
+
+  // Return newest first
+  return chronologicalEntries.reverse();
+}
+
+const releases = buildReleaseList();
+if (releases) {
+  const fileContent = `/* eslint-disable */
+// AUTO-GENERATED by scripts/generate-release-changelog.mjs
+// Captures all Estates CAFM software changes from Phase 1 (${PHASE_1_COMMIT}) onwards.
+// Automatically refreshed on every \`npm run dev\` / \`npm run build\`.
+
+import type { AppChangeLogEntry } from '../types';
+
+export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = ${JSON.stringify(releases, null, 2)};
+`;
+
+  const existing = fs.existsSync(OUTPUT_FILE) ? fs.readFileSync(OUTPUT_FILE, 'utf8') : null;
+  if (existing !== fileContent) {
+    fs.writeFileSync(OUTPUT_FILE, fileContent, 'utf8');
+    console.log(
+      `[changelog:sync] Wrote ${releases.length} Phase 1+ release entries to src/data/generatedReleaseChangelog.ts`
+    );
+  } else {
+    console.log(`[changelog:sync] Up to date (${releases.length} Phase 1+ release entries).`);
+  }
+}

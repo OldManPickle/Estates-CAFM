@@ -2,14 +2,25 @@ import { AppChangeLogEntry, SessionChangeLogEntry } from '../types';
 import { getFormattedUserIdentity } from '../utils/userAuth';
 import { auth, saveChangeLogEntryToCloud } from '../firebase';
 import { getActiveCompanyId, scopedStorageKey } from '../utils/companyContext';
+import { GENERATED_RELEASE_CHANGELOG } from './generatedReleaseChangelog';
+import { filterSessionChangesForCompany } from '../utils/releaseChangelogHelpers';
 
-export const APP_CHANGELOG: AppChangeLogEntry[] = [];
+export const APP_CHANGELOG: AppChangeLogEntry[] = GENERATED_RELEASE_CHANGELOG;
+
+export const SESSION_CHANGE_RECORDED_EVENT = 'cafm:session-change-recorded';
+
+export interface SessionChangeRecordedDetail {
+  entry: SessionChangeLogEntry;
+  companyId: string;
+  skipPersistence?: boolean;
+}
 
 const SESSION_CHANGES_STORAGE_KEY = 'jam_college_cafm_session_changes_v1';
 
 export const mergeAndSortChangeLogs = (
   primary: SessionChangeLogEntry[],
-  secondary: SessionChangeLogEntry[] = []
+  secondary: SessionChangeLogEntry[] = [],
+  companyId?: string
 ): SessionChangeLogEntry[] => {
   const byId = new Map<string, SessionChangeLogEntry>();
   secondary.forEach((entry) => {
@@ -18,7 +29,10 @@ export const mergeAndSortChangeLogs = (
   primary.forEach((entry) => {
     if (entry?.id) byId.set(entry.id, entry);
   });
-  return Array.from(byId.values()).sort((a, b) => {
+  const combined = companyId
+    ? filterSessionChangesForCompany(Array.from(byId.values()), companyId)
+    : Array.from(byId.values());
+  return combined.sort((a, b) => {
     const timeA = a.isoTimestamp ? Date.parse(a.isoTimestamp) : 0;
     const timeB = b.isoTimestamp ? Date.parse(b.isoTimestamp) : 0;
     if (timeB !== timeA) return timeB - timeA;
@@ -27,21 +41,25 @@ export const mergeAndSortChangeLogs = (
 };
 
 export const loadSessionChanges = (companyId?: string): SessionChangeLogEntry[] => {
-  const key = scopedStorageKey(SESSION_CHANGES_STORAGE_KEY, companyId);
+  const resolvedCid = companyId || getActiveCompanyId();
+  const key = scopedStorageKey(SESSION_CHANGES_STORAGE_KEY, resolvedCid);
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return filterSessionChangesForCompany(parsed, resolvedCid);
   } catch {
     return [];
   }
 };
 
 export const saveSessionChanges = (entries: SessionChangeLogEntry[], companyId?: string): void => {
-  const key = scopedStorageKey(SESSION_CHANGES_STORAGE_KEY, companyId);
+  const resolvedCid = companyId || getActiveCompanyId();
+  const key = scopedStorageKey(SESSION_CHANGES_STORAGE_KEY, resolvedCid);
   try {
-    localStorage.setItem(key, JSON.stringify(entries.slice(0, 500)));
+    const scoped = filterSessionChangesForCompany(entries, resolvedCid);
+    localStorage.setItem(key, JSON.stringify(scoped.slice(0, 500)));
   } catch (e) {
     console.error('Failed to save session changes:', e);
   }
@@ -149,6 +167,22 @@ export const recordSessionChange = (
     count: meta?.count,
     orgId: activeCompanyId,
   };
+
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    try {
+      window.dispatchEvent(
+        new CustomEvent<SessionChangeRecordedDetail>(SESSION_CHANGE_RECORDED_EVENT, {
+          detail: {
+            entry: newEntry,
+            companyId: activeCompanyId,
+            skipPersistence: meta?.skipPersistence,
+          },
+        })
+      );
+    } catch {
+      // Ignore event dispatch failures in restricted environments
+    }
+  }
 
   if (meta?.skipPersistence) {
     return newEntry;

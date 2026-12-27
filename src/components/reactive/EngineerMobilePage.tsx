@@ -34,6 +34,7 @@ import {
 } from '../../services/documentVaultService';
 import { EntityDocumentsPanel } from '../documents/EntityDocumentsPanel';
 import type { DocumentUploadPayload } from '../documents/DocumentUploadModal';
+import { recordSessionChange } from '../../data/appChanges';
 import {
   EngineerActor,
   PAUSE_REASON_PRESETS,
@@ -541,6 +542,16 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
       } else {
         const updated = await claimAndStartReactiveJob(job, currentActor);
         applyStandaloneUpdate(updated);
+        recordSessionChange(
+          'update',
+          `Reactive Job ${updated.referenceNumber} Claimed & Started`,
+          `${updated.site} — ${updated.location} • Claimed on mobile by ${currentActor.name}`,
+          {
+            assetCode: updated.assetCode,
+            userName: currentActor.name,
+            companyId: standaloneCompany?.id || DEFAULT_COMPANY_ID,
+          }
+        );
       }
       setSelectedJobId(job.id);
       setActiveTab('my-jobs');
@@ -561,6 +572,16 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
       } else {
         const updated = await startReactiveJob(job, currentActor);
         applyStandaloneUpdate(updated);
+        recordSessionChange(
+          'update',
+          `Reactive Job ${updated.referenceNumber} In Progress`,
+          `${updated.site} — ${updated.location} • Started on mobile by ${currentActor.name}`,
+          {
+            assetCode: updated.assetCode,
+            userName: currentActor.name,
+            companyId: standaloneCompany?.id || DEFAULT_COMPANY_ID,
+          }
+        );
       }
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Unable to start job.');
@@ -580,6 +601,16 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
       } else {
         const updated = await pauseReactiveJob(selectedJob, pauseReason, pauseDetail, currentActor);
         applyStandaloneUpdate(updated);
+        recordSessionChange(
+          'update',
+          `Reactive Job ${updated.referenceNumber} Paused`,
+          `${updated.site} — ${updated.location} • Reason: ${pauseReason}${pauseDetail ? ` (${pauseDetail})` : ''}`,
+          {
+            assetCode: updated.assetCode,
+            userName: currentActor.name,
+            companyId: standaloneCompany?.id || DEFAULT_COMPANY_ID,
+          }
+        );
       }
       setShowPauseSheet(false);
       setPauseDetail('');
@@ -600,6 +631,16 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
       } else {
         const updated = await resumeReactiveJob(job, currentActor);
         applyStandaloneUpdate(updated);
+        recordSessionChange(
+          'update',
+          `Reactive Job ${updated.referenceNumber} Resumed`,
+          `${updated.site} — ${updated.location} • Resumed on mobile by ${currentActor.name}`,
+          {
+            assetCode: updated.assetCode,
+            userName: currentActor.name,
+            companyId: standaloneCompany?.id || DEFAULT_COMPANY_ID,
+          }
+        );
       }
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Unable to resume job.');
@@ -619,6 +660,16 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
       } else {
         const updated = await addReactiveJobNote(selectedJob, noteInput, currentActor);
         applyStandaloneUpdate(updated);
+        recordSessionChange(
+          'update',
+          `Field Note Added: ${updated.referenceNumber}`,
+          `${updated.site} — ${updated.location} • ${noteInput.trim().slice(0, 240)}`,
+          {
+            assetCode: updated.assetCode,
+            userName: currentActor.name,
+            companyId: standaloneCompany?.id || DEFAULT_COMPANY_ID,
+          }
+        );
       }
       setNoteInput('');
     } catch (err) {
@@ -639,6 +690,16 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
       } else {
         const updated = await completeReactiveJob(selectedJob, completeSummary, currentActor);
         applyStandaloneUpdate(updated);
+        recordSessionChange(
+          'update',
+          `Reactive Job ${updated.referenceNumber} Completed`,
+          `${updated.site} — ${updated.location} • ${updated.completionSummary || 'Resolved'}`,
+          {
+            assetCode: updated.assetCode,
+            userName: currentActor.name,
+            companyId: standaloneCompany?.id || DEFAULT_COMPANY_ID,
+          }
+        );
       }
       setShowCompleteSheet(false);
       setCompleteSummary('');
@@ -1352,13 +1413,25 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
                   if (embeddedContext?.onUploadDocument) {
                     return embeddedContext.onUploadDocument(payload);
                   }
+                  const cid = standaloneCompany?.id || DEFAULT_COMPANY_ID;
+                  const actorName = standaloneActor?.name || 'Field Engineer';
                   const uploaded = await uploadComplianceDocument({
                     ...payload,
-                    companyId: standaloneCompany?.id || DEFAULT_COMPANY_ID,
-                    uploadedBy: standaloneActor?.name || 'Field Engineer',
+                    companyId: cid,
+                    uploadedBy: actorName,
                     isDemoMode: false,
                   });
                   setStandaloneDocuments((prev) => [uploaded, ...prev]);
+                  recordSessionChange(
+                    'create',
+                    `Field Attachment Uploaded: ${uploaded.title}`,
+                    `${uploaded.fileName} attached to reactive job ${job.referenceNumber} (${job.site} — ${job.location}).`,
+                    {
+                      assetCode: uploaded.assetCode || job.assetCode,
+                      userName: actorName,
+                      companyId: cid,
+                    }
+                  );
                   return uploaded;
                 }}
               />
