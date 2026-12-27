@@ -688,11 +688,14 @@ export async function stripeWebhook(req: Request, res: Response): Promise<void> 
     return;
   }
 
+  let matchedCompanyId: string | null = null;
+  let eventSummary = `Processed ${event.type}`;
+
   try {
     // Idempotency check
     const eventDocRef = db.collection('stripe_webhook_events').doc(event.id);
     const existingEventSnap = await eventDocRef.get();
-    if (existingEventSnap.exists) {
+    if (existingEventSnap.exists && existingEventSnap.data()?.status !== 'failed') {
       res.status(200).json({ received: true, duplicate: true });
       return;
     }
@@ -704,7 +707,13 @@ export async function stripeWebhook(req: Request, res: Response): Promise<void> 
           session.metadata?.flow === 'self_serve_onboarding' &&
           session.metadata?.signupId
         ) {
-          await provisionCompanyFromPendingSignup(stripe, session.metadata.signupId, session);
+          const provisioned = await provisionCompanyFromPendingSignup(
+            stripe,
+            session.metadata.signupId,
+            session
+          );
+          matchedCompanyId = provisioned.companyId || null;
+          eventSummary = `Self-serve company provisioned (${provisioned.companyName})`;
           break;
         }
 
@@ -716,9 +725,11 @@ export async function stripeWebhook(req: Request, res: Response): Promise<void> 
             : null);
 
         if (companyId && isValidCompanyId(companyId)) {
+          matchedCompanyId = companyId;
           if (typeof session.subscription === 'string') {
             const sub = await stripe.subscriptions.retrieve(session.subscription);
-            await syncSubscriptionToCompanyDoc(companyId, sub);
+            const synced = await syncSubscriptionToCompanyDoc(companyId, sub);
+            eventSummary = `Checkout completed · ${synced.seatCount} seats (${synced.subscriptionStatus})`;
           } else if (typeof session.customer === 'string') {
             await db.collection('companies').doc(companyId).set(
               {
@@ -727,6 +738,7 @@ export async function stripeWebhook(req: Request, res: Response): Promise<void> 
               },
               { merge: true }
             );
+            eventSummary = `Linked Stripe customer ${session.customer}`;
           }
         }
         break;
@@ -745,11 +757,14 @@ export async function stripeWebhook(req: Request, res: Response): Promise<void> 
           (await findCompanyIdForStripeCustomer(customerId));
 
         if (companyId && isValidCompanyId(companyId)) {
-          await syncSubscriptionToCompanyDoc(companyId, subscription);
+          matchedCompanyId = companyId;
+          const synced = await syncSubscriptionToCompanyDoc(companyId, subscription);
+          eventSummary = `Subscription ${synced.subscriptionStatus} · ${synced.seatCount} seats`;
         }
         break;
       }
 
+      case 'invoice.paid':
       case 'invoice.payment_failed': {
         const invoice = event.data.object as Stripe.Invoice;
         const customerId =
@@ -757,24 +772,41 @@ export async function stripeWebhook(req: Request, res: Response): Promise<void> 
             ? invoice.customer
             : invoice.customer?.id || '';
         const subId = extractInvoiceSubscriptionId(invoice);
+        const amountGbp =
+          typeof invoice.amount_paid === 'number' && invoice.amount_paid > 0
+            ? `£${(invoice.amount_paid / 100).toFixed(2)}`
+            : typeof invoice.amount_due === 'number'
+              ? `£${(invoice.amount_due / 100).toFixed(2)}`
+              : '';
 
         if (subId) {
           const sub = await stripe.subscriptions.retrieve(subId);
           const companyId =
             sub.metadata?.companyId || (await findCompanyIdForStripeCustomer(customerId));
           if (companyId && isValidCompanyId(companyId)) {
-            await syncSubscriptionToCompanyDoc(companyId, sub);
+            matchedCompanyId = companyId;
+            const synced = await syncSubscriptionToCompanyDoc(companyId, sub);
+            eventSummary =
+              event.type === 'invoice.paid'
+                ? `Invoice paid ${amountGbp} · ${synced.seatCount} seats (${synced.subscriptionStatus})`.trim()
+                : `Invoice payment failed ${amountGbp} · status ${synced.subscriptionStatus}`.trim();
           }
         } else if (customerId) {
           const companyId = await findCompanyIdForStripeCustomer(customerId);
           if (companyId && isValidCompanyId(companyId)) {
-            await db.collection('companies').doc(companyId).set(
-              {
-                subscriptionStatus: 'past_due',
-                billingUpdatedAt: new Date().toISOString(),
-              },
-              { merge: true }
-            );
+            matchedCompanyId = companyId;
+            if (event.type === 'invoice.payment_failed') {
+              await db.collection('companies').doc(companyId).set(
+                {
+                  subscriptionStatus: 'past_due',
+                  billingUpdatedAt: new Date().toISOString(),
+                },
+                { merge: true }
+              );
+              eventSummary = `Invoice payment failed ${amountGbp} · marked past_due`.trim();
+            } else {
+              eventSummary = `Invoice paid ${amountGbp}`.trim();
+            }
           }
         }
         break;
@@ -787,12 +819,54 @@ export async function stripeWebhook(req: Request, res: Response): Promise<void> 
     await eventDocRef.set({
       id: event.id,
       type: event.type,
+      status: 'success',
+      companyId: matchedCompanyId,
+      summary: eventSummary,
+      errorMessage: null,
       processedAt: new Date().toISOString(),
     });
 
     res.status(200).json({ received: true });
   } catch (err) {
+    const errMsg = err instanceof Error ? err.message : 'Webhook processing failed';
     console.error('[stripeWebhook] Processing error:', err);
+    const nowIso = new Date().toISOString();
+    await db
+      .collection('stripe_webhook_events')
+      .doc(event.id)
+      .set(
+        {
+          id: event.id,
+          type: event.type,
+          status: 'failed',
+          companyId: matchedCompanyId,
+          summary: eventSummary,
+          errorMessage: errMsg.slice(0, 400),
+          processedAt: nowIso,
+        },
+        { merge: true }
+      )
+      .catch(() => {});
+    const jobId = `job_wh_${crypto.randomBytes(6).toString('hex')}`;
+    await db
+      .collection('platform_background_jobs')
+      .doc(jobId)
+      .set({
+        id: jobId,
+        jobType: 'stripe_webhook',
+        status: 'failed',
+        tenantId: matchedCompanyId,
+        tenantName: null,
+        summary: `Stripe webhook ${event.type} failed`,
+        errorMessage: errMsg.slice(0, 400),
+        attempts: 1,
+        canSafeRetry: Boolean(matchedCompanyId),
+        payloadSummary: `Event ${event.id} (${event.type})`,
+        createdAt: nowIso,
+        lastAttemptAt: nowIso,
+        resolvedAt: null,
+      })
+      .catch(() => {});
     res.status(500).json({ error: 'Webhook processing failed' });
   }
 }
@@ -1622,9 +1696,13 @@ export async function getOnboardingStatus(req: Request, res: Response): Promise<
 
 // ============================================================================
 // Platform Super Admin Control Centre Functions
-// Strictly restricted to verified Platform Super Admin only.
+// Strictly restricted to verified Platform Super Admin (super_admin claim,
+// verified founder email, or /admins/{uid}).
 // ============================================================================
 async function assertSuperAdminOnly(decoded: DecodedIdToken): Promise<void> {
+  if ((decoded as unknown as { super_admin?: boolean }).super_admin === true) {
+    return;
+  }
   if (decoded.email_verified === true && decoded.email === SUPER_ADMIN_EMAIL) {
     return;
   }
@@ -1635,6 +1713,46 @@ async function assertSuperAdminOnly(decoded: DecodedIdToken): Promise<void> {
   throw Object.assign(new Error('Platform Super Administrator access required.'), {
     statusCode: 403,
   });
+}
+
+async function logAdminActionServer(params: {
+  actorId: string;
+  actorEmail?: string;
+  actorName?: string;
+  impersonatedUserId?: string | null;
+  action: string;
+  targetType: string;
+  targetId: string;
+  tenantId?: string | null;
+  tenantName?: string | null;
+  metadata?: Record<string, unknown>;
+  before?: Record<string, unknown> | null;
+  after?: Record<string, unknown> | null;
+  severity?: 'info' | 'warning' | 'critical';
+}): Promise<string> {
+  const logId = `pal_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+  const timestamp = new Date().toISOString();
+  await db
+    .collection('platform_audit_logs')
+    .doc(logId)
+    .set({
+      id: logId,
+      actorId: params.actorId,
+      actorEmail: params.actorEmail || null,
+      actorName: params.actorName || params.actorEmail || 'Platform Super Admin',
+      impersonatedUserId: params.impersonatedUserId ?? null,
+      action: params.action,
+      targetType: params.targetType,
+      targetId: params.targetId,
+      tenantId: params.tenantId ?? null,
+      tenantName: params.tenantName ?? null,
+      metadata: params.metadata || {},
+      before: params.before ?? null,
+      after: params.after ?? null,
+      severity: params.severity || 'info',
+      timestamp,
+    });
+  return logId;
 }
 
 function getTenantCollectionRef(companyId: string, collectionName: string) {
@@ -1653,8 +1771,9 @@ function buildSyntheticPinEmailServer(username: string, companyId: string): stri
 
 // ============================================================================
 // 8. superAdminGetPlatformSnapshot
-// Returns cross-company adoption counts, global user directory (with active
-// single-session device status), and pending/abandoned self-serve sign-ups.
+// Returns cross-company adoption & open work order counts, global user directory
+// (with auth method & live single-session device status), Stripe webhook logs,
+// recent critical audit events, background job failures, and pending sign-ups.
 // ============================================================================
 export async function superAdminGetPlatformSnapshot(req: Request, res: Response): Promise<void> {
   if (applyCors(req, res)) return;
@@ -1678,6 +1797,8 @@ export async function superAdminGetPlatformSnapshot(req: Request, res: Response)
       companyStatus: 'active' | 'suspended';
       username: string;
       name: string;
+      email?: string;
+      authMethod: 'Google' | '6-Digit PIN' | 'Email/Password';
       role: string;
       jobTitle?: string;
       status: string;
@@ -1685,6 +1806,7 @@ export async function superAdminGetPlatformSnapshot(req: Request, res: Response)
       hasPinConfigured: boolean;
       activeDeviceLabel?: string | null;
       activeSessionUpdatedAt?: string | null;
+      lastActiveAt?: string | null;
       updatedAt?: string;
     }
 
@@ -1695,6 +1817,8 @@ export async function superAdminGetPlatformSnapshot(req: Request, res: Response)
       assetsCount: number;
       contractorsCount: number;
       calloutsCount: number;
+      openWorkOrdersCount: number;
+      urgentWorkOrdersCount: number;
       documentsCount: number;
     }
 
@@ -1704,19 +1828,54 @@ export async function superAdminGetPlatformSnapshot(req: Request, res: Response)
     await Promise.all(
       companies.map(async (company) => {
         const cid = company.id;
-        const [membersSnap, assetsAgg, contractorsAgg, calloutsAgg, docsAgg] = await Promise.all([
-          getTenantCollectionRef(cid, 'team_members').get(),
-          getTenantCollectionRef(cid, 'assets').count().get(),
-          getTenantCollectionRef(cid, 'contractors').count().get(),
-          getTenantCollectionRef(cid, 'callouts').count().get(),
-          getTenantCollectionRef(cid, 'documents').count().get(),
-        ]);
+        const [membersSnap, assetsAgg, contractorsAgg, calloutsSnap, workOrdersSnap, docsAgg] =
+          await Promise.all([
+            getTenantCollectionRef(cid, 'team_members').get(),
+            getTenantCollectionRef(cid, 'assets').count().get(),
+            getTenantCollectionRef(cid, 'contractors').count().get(),
+            getTenantCollectionRef(cid, 'callouts').get(),
+            getTenantCollectionRef(cid, 'workOrders').get(),
+            getTenantCollectionRef(cid, 'documents').count().get(),
+          ]);
+
+        let openWorkOrdersCount = 0;
+        let urgentWorkOrdersCount = 0;
+
+        calloutsSnap.forEach((docSnap) => {
+          const c = docSnap.data() || {};
+          const st = String(c.status || '').toLowerCase();
+          if (st !== 'completed' && st !== 'closed' && st !== 'cancelled' && st !== 'resolved') {
+            openWorkOrdersCount += 1;
+            const prio = String(c.priority || '').toLowerCase();
+            if (prio.includes('critical') || prio.includes('emergency') || prio.includes('urgent')) {
+              urgentWorkOrdersCount += 1;
+            }
+          }
+        });
+
+        workOrdersSnap.forEach((docSnap) => {
+          const w = docSnap.data() || {};
+          const st = String(w.status || '').toLowerCase();
+          if (st !== 'completed' && st !== 'closed' && st !== 'cancelled' && st !== 'resolved') {
+            openWorkOrdersCount += 1;
+            const prio = String(w.priority || '').toLowerCase();
+            if (prio.includes('critical') || prio.includes('emergency') || prio.includes('urgent')) {
+              urgentWorkOrdersCount += 1;
+            }
+          }
+        });
 
         let activeUsersCount = 0;
         membersSnap.forEach((docSnap) => {
           const m = docSnap.data() || {};
           const memberStatus = typeof m.status === 'string' ? m.status : 'active';
           if (memberStatus !== 'suspended') activeUsersCount += 1;
+          const memberEmail = typeof m.email === 'string' && m.email.trim() ? m.email.trim() : undefined;
+          const isRealEmail = Boolean(memberEmail && !memberEmail.endsWith('@ppm-tracker.local'));
+          const authMethod: 'Google' | '6-Digit PIN' | 'Email/Password' = isRealEmail
+            ? 'Google'
+            : '6-Digit PIN';
+
           allUsers.push({
             id: String(m.id || docSnap.id),
             companyId: cid,
@@ -1725,11 +1884,14 @@ export async function superAdminGetPlatformSnapshot(req: Request, res: Response)
             companyStatus: company.status || 'active',
             username: String(m.username || ''),
             name: String(m.name || m.username || 'Unnamed User'),
+            email: memberEmail,
+            authMethod,
             role: String(m.role || 'standard'),
             jobTitle: typeof m.jobTitle === 'string' ? m.jobTitle : undefined,
             status: memberStatus,
             authUid: typeof m.authUid === 'string' ? m.authUid : undefined,
             hasPinConfigured: Boolean(m.hasPinConfigured || m.authUid),
+            lastActiveAt: typeof m.updatedAt === 'string' ? m.updatedAt : null,
             updatedAt: typeof m.updatedAt === 'string' ? m.updatedAt : undefined,
           });
         });
@@ -1740,7 +1902,9 @@ export async function superAdminGetPlatformSnapshot(req: Request, res: Response)
           activeUsersCount,
           assetsCount: assetsAgg.data().count,
           contractorsCount: contractorsAgg.data().count,
-          calloutsCount: calloutsAgg.data().count,
+          calloutsCount: calloutsSnap.size,
+          openWorkOrdersCount,
+          urgentWorkOrdersCount,
           documentsCount: docsAgg.data().count,
         };
       })
@@ -1759,8 +1923,11 @@ export async function superAdminGetPlatformSnapshot(req: Request, res: Response)
             const sData = snap.data() || {};
             usersWithUid[idx].activeDeviceLabel =
               typeof sData.deviceLabel === 'string' ? sData.deviceLabel : 'Active device';
-            usersWithUid[idx].activeSessionUpdatedAt =
-              typeof sData.updatedAt === 'string' ? sData.updatedAt : null;
+            const updatedAtStr = typeof sData.updatedAt === 'string' ? sData.updatedAt : null;
+            usersWithUid[idx].activeSessionUpdatedAt = updatedAtStr;
+            if (updatedAtStr) {
+              usersWithUid[idx].lastActiveAt = updatedAtStr;
+            }
           }
         });
       } catch (sessionErr) {
@@ -1774,8 +1941,14 @@ export async function superAdminGetPlatformSnapshot(req: Request, res: Response)
       return a.name.localeCompare(b.name);
     });
 
-    // Load recent self-serve signups (strip all encrypted PIN material!)
-    const pendingSnap = await db.collection('pending_signups').limit(100).get();
+    // Load recent self-serve signups, Stripe webhook logs, background jobs & audit logs in parallel
+    const [pendingSnap, webhooksSnap, jobsSnap, auditSnap] = await Promise.all([
+      db.collection('pending_signups').limit(100).get(),
+      db.collection('stripe_webhook_events').limit(100).get(),
+      db.collection('platform_background_jobs').limit(100).get(),
+      db.collection('platform_audit_logs').limit(100).get(),
+    ]);
+
     const pendingSignups = pendingSnap.docs
       .map((docSnap) => {
         const d = docSnap.data() as PendingSignupDoc;
@@ -1798,11 +1971,54 @@ export async function superAdminGetPlatformSnapshot(req: Request, res: Response)
       .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
       .slice(0, 50);
 
+    const webhookLogs = webhooksSnap.docs
+      .map((docSnap) => {
+        const d = docSnap.data() || {};
+        return {
+          id: String(d.id || docSnap.id),
+          type: String(d.type || 'unknown'),
+          status: d.status === 'failed' ? 'failed' : 'success',
+          companyId: typeof d.companyId === 'string' ? d.companyId : null,
+          summary: typeof d.summary === 'string' ? d.summary : `Processed ${d.type || 'event'}`,
+          errorMessage: typeof d.errorMessage === 'string' ? d.errorMessage : null,
+          processedAt: typeof d.processedAt === 'string' ? d.processedAt : '',
+        };
+      })
+      .sort((a, b) => (b.processedAt || '').localeCompare(a.processedAt || ''))
+      .slice(0, 40);
+
+    const backgroundJobs = jobsSnap.docs
+      .map((docSnap) => docSnap.data())
+      .sort((a, b) => String(b.lastAttemptAt || b.createdAt || '').localeCompare(String(a.lastAttemptAt || a.createdAt || '')))
+      .slice(0, 50);
+
+    const recentAuditLogs = auditSnap.docs
+      .map((docSnap) => docSnap.data())
+      .sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')))
+      .slice(0, 40);
+
+    const cutoff24h = Date.now() - 24 * 60 * 60 * 1000;
+    const failedJobs24hCount =
+      backgroundJobs.filter(
+        (j) => j.status === 'failed' && Date.parse(String(j.lastAttemptAt || j.createdAt || '')) >= cutoff24h
+      ).length +
+      webhookLogs.filter(
+        (w) => w.status === 'failed' && Date.parse(w.processedAt || '') >= cutoff24h
+      ).length;
+
+    const stripeKey = (process.env.STRIPE_SECRET_KEY || '').trim();
+    const stripeMode: 'live' | 'test' = stripeKey.startsWith('sk_live_') ? 'live' : 'test';
+
     res.status(200).json({
       generatedAt: new Date().toISOString(),
+      stripeMode,
       companiesMetrics,
       users: allUsers,
       pendingSignups,
+      webhookLogs,
+      backgroundJobs,
+      recentAuditLogs,
+      failedJobs24hCount,
     });
   } catch (err) {
     sendError(res, err);
@@ -1812,8 +2028,7 @@ export async function superAdminGetPlatformSnapshot(req: Request, res: Response)
 // ============================================================================
 // 9. superAdminResetUserPin
 // Resets (or creates) any user's 6-digit PIN across any company via Admin SDK,
-// revokes old device sessions, and records an audited Change Log entry without
-// ever storing the plaintext PIN in Firestore.
+// revokes old device sessions, and records audited Change Log + Platform Audit entries.
 // ============================================================================
 export async function superAdminResetUserPin(req: Request, res: Response): Promise<void> {
   if (applyCors(req, res)) return;
@@ -1876,7 +2091,6 @@ export async function superAdminResetUserPin(req: Request, res: Response): Promi
     const syntheticEmail = buildSyntheticPinEmailServer(username, companyId);
     let targetUid: string | null = typeof member.authUid === 'string' ? member.authUid : null;
 
-    // Locate existing Firebase Auth account by UID or synthetic email
     if (targetUid) {
       try {
         await adminAuth.getUser(targetUid);
@@ -1942,10 +2156,8 @@ export async function superAdminResetUserPin(req: Request, res: Response): Promi
       },
       { merge: true }
     );
-    // Clear single-session slot so any older device is forced to re-login with the new PIN
     batch.delete(db.collection('users').doc(targetUid).collection('active_session').doc('current'));
 
-    // Write audited Change Log entry (never stores the PIN)
     const logId = `chg_pin_${crypto.randomBytes(6).toString('hex')}`;
     batch.set(getTenantCollectionRef(companyId, 'changelog').doc(logId), {
       id: logId,
@@ -1959,6 +2171,18 @@ export async function superAdminResetUserPin(req: Request, res: Response): Promi
     });
 
     await batch.commit();
+
+    await logAdminActionServer({
+      actorId: decoded.uid,
+      actorEmail: decoded.email,
+      action: 'RESET_USER_PIN',
+      targetType: 'user',
+      targetId: memberId,
+      tenantId: companyId,
+      tenantName: company.name,
+      severity: 'warning',
+      metadata: { username, memberName, uid: targetUid, forcedSignOut: true },
+    }).catch(() => {});
 
     res.status(200).json({
       ok: true,
@@ -1979,7 +2203,7 @@ export async function superAdminResetUserPin(req: Request, res: Response): Promi
 // ============================================================================
 // 10. superAdminForceSignOutUser
 // Immediately revokes refresh tokens & clears active single-session device slot
-// for a user across any company (useful for lost devices or stuck sessions).
+// for a user across any company.
 // ============================================================================
 export async function superAdminForceSignOutUser(req: Request, res: Response): Promise<void> {
   if (applyCors(req, res)) return;
@@ -2040,7 +2264,701 @@ export async function superAdminForceSignOutUser(req: Request, res: Response): P
         .catch(() => {});
     }
 
+    await logAdminActionServer({
+      actorId: decoded.uid,
+      actorEmail: decoded.email,
+      action: 'FORCE_SIGN_OUT_USER',
+      targetType: 'user',
+      targetId: uid,
+      tenantId: body.companyId || null,
+      severity: 'warning',
+      metadata: { memberName: body.memberName || null, username: body.username || null },
+    }).catch(() => {});
+
     res.status(200).json({ ok: true, uid });
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
+// ============================================================================
+// 11. superAdminPlatformAction
+// Unified strictly-locked Super Admin action router with mandatory audit logging
+// for tenant governance, billing overrides/resync, user support, job retry,
+// GDPR data export, guarded deletion, and impersonation telemetry.
+// ============================================================================
+export async function superAdminPlatformAction(req: Request, res: Response): Promise<void> {
+  if (applyCors(req, res)) return;
+  if (req.method !== 'POST') {
+    res.status(405).json({ error: 'Method not allowed. Use POST.' });
+    return;
+  }
+
+  try {
+    const decoded = await verifyCaller(req);
+    await assertSuperAdminOnly(decoded);
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const action = String(body.action || '').trim();
+    const nowIso = new Date().toISOString();
+
+    switch (action) {
+      case 'update_tenant_status': {
+        const companyId = String(body.companyId || '');
+        const nextStatus = body.status === 'suspended' ? 'suspended' : 'active';
+        const reason = String(body.reason || '').trim();
+        if (!isValidCompanyId(companyId)) {
+          res.status(400).json({ error: 'Valid companyId is required.' });
+          return;
+        }
+        if (reason.length < 3) {
+          res.status(400).json({ error: 'A brief reason note (at least 3 characters) is required.' });
+          return;
+        }
+        const ref = db.collection('companies').doc(companyId);
+        const snap = await ref.get();
+        if (!snap.exists) {
+          res.status(404).json({ error: 'Organisation not found.' });
+          return;
+        }
+        const prev = snap.data() as CompanyDoc & { suspensionReason?: string | null };
+        const updates = {
+          status: nextStatus,
+          suspensionReason: nextStatus === 'suspended' ? reason.slice(0, 500) : null,
+          updatedAt: nowIso,
+        };
+        const batch = db.batch();
+        batch.set(ref, updates, { merge: true });
+        if (prev.code) {
+          batch.set(
+            db.collection('company_codes').doc(prev.code),
+            { status: nextStatus, updatedAt: nowIso },
+            { merge: true }
+          );
+        }
+        await batch.commit();
+
+        await logAdminActionServer({
+          actorId: decoded.uid,
+          actorEmail: decoded.email,
+          action: nextStatus === 'suspended' ? 'SUSPEND_TENANT' : 'REACTIVATE_TENANT',
+          targetType: 'tenant',
+          targetId: companyId,
+          tenantId: companyId,
+          tenantName: prev.name,
+          severity: nextStatus === 'suspended' ? 'critical' : 'warning',
+          before: { status: prev.status, suspensionReason: prev.suspensionReason || null },
+          after: { status: nextStatus, suspensionReason: updates.suspensionReason },
+          metadata: { reason },
+        });
+
+        res.status(200).json({ ok: true, companyId, ...updates });
+        return;
+      }
+
+      case 'extend_tenant_trial': {
+        const companyId = String(body.companyId || '');
+        const trialEndsAt = typeof body.trialEndsAt === 'string' && body.trialEndsAt.trim() ? body.trialEndsAt.trim() : null;
+        if (!isValidCompanyId(companyId)) {
+          res.status(400).json({ error: 'Valid companyId is required.' });
+          return;
+        }
+        const ref = db.collection('companies').doc(companyId);
+        const snap = await ref.get();
+        if (!snap.exists) {
+          res.status(404).json({ error: 'Organisation not found.' });
+          return;
+        }
+        const prev = snap.data() as CompanyDoc & { trialEndsAt?: string | null; planTier?: string };
+        const nextPlanTier =
+          typeof body.planTier === 'string' && ['trial', 'starter', 'standard', 'enterprise'].includes(body.planTier)
+            ? body.planTier
+            : prev.planTier || (prev.subscriptionStatus === 'active' ? 'standard' : 'trial');
+
+        const updates = {
+          trialEndsAt,
+          planTier: nextPlanTier,
+          updatedAt: nowIso,
+        };
+        await ref.set(updates, { merge: true });
+
+        await logAdminActionServer({
+          actorId: decoded.uid,
+          actorEmail: decoded.email,
+          action: 'EXTEND_TENANT_TRIAL',
+          targetType: 'tenant',
+          targetId: companyId,
+          tenantId: companyId,
+          tenantName: prev.name,
+          severity: 'info',
+          before: { trialEndsAt: prev.trialEndsAt || null, planTier: prev.planTier || null },
+          after: { trialEndsAt, planTier: nextPlanTier },
+        });
+
+        res.status(200).json({ ok: true, companyId, ...updates });
+        return;
+      }
+
+      case 'update_tenant_feature_flags': {
+        const companyId = String(body.companyId || '');
+        const flagsRaw = (body.featureFlags || {}) as Record<string, unknown>;
+        if (!isValidCompanyId(companyId)) {
+          res.status(400).json({ error: 'Valid companyId is required.' });
+          return;
+        }
+        const allowedKeys = ['qrReactivePortal', 'poModule', 'contractorPortal', 'documentVault', 'betaModules'];
+        const cleanedFlags: Record<string, boolean> = {};
+        for (const k of allowedKeys) {
+          if (typeof flagsRaw[k] === 'boolean') {
+            cleanedFlags[k] = flagsRaw[k] as boolean;
+          }
+        }
+        const ref = db.collection('companies').doc(companyId);
+        const snap = await ref.get();
+        if (!snap.exists) {
+          res.status(404).json({ error: 'Organisation not found.' });
+          return;
+        }
+        const prev = snap.data() as CompanyDoc & { featureFlags?: Record<string, boolean> };
+        await ref.set({ featureFlags: cleanedFlags, updatedAt: nowIso }, { merge: true });
+
+        await logAdminActionServer({
+          actorId: decoded.uid,
+          actorEmail: decoded.email,
+          action: 'UPDATE_TENANT_FEATURE_FLAGS',
+          targetType: 'tenant',
+          targetId: companyId,
+          tenantId: companyId,
+          tenantName: prev.name,
+          severity: 'info',
+          before: { featureFlags: prev.featureFlags || {} },
+          after: { featureFlags: cleanedFlags },
+        });
+
+        res.status(200).json({ ok: true, companyId, featureFlags: cleanedFlags });
+        return;
+      }
+
+      case 'update_grace_capacity': {
+        const companyId = String(body.companyId || '');
+        const extraSeatsRaw = body.graceSeatOverride;
+        const extraSeats =
+          extraSeatsRaw === null || extraSeatsRaw === '' || extraSeatsRaw === undefined
+            ? null
+            : Math.max(0, Math.min(5000, Math.floor(Number(extraSeatsRaw))));
+        const expiresAt =
+          typeof body.graceSeatOverrideExpiresAt === 'string' && body.graceSeatOverrideExpiresAt.trim()
+            ? body.graceSeatOverrideExpiresAt.trim()
+            : null;
+        if (!isValidCompanyId(companyId)) {
+          res.status(400).json({ error: 'Valid companyId is required.' });
+          return;
+        }
+        const ref = db.collection('companies').doc(companyId);
+        const snap = await ref.get();
+        if (!snap.exists) {
+          res.status(404).json({ error: 'Organisation not found.' });
+          return;
+        }
+        const prev = snap.data() as CompanyDoc & {
+          graceSeatOverride?: number | null;
+          graceSeatOverrideExpiresAt?: string | null;
+        };
+        const updates = {
+          graceSeatOverride: extraSeats && extraSeats > 0 ? extraSeats : null,
+          graceSeatOverrideExpiresAt: extraSeats && extraSeats > 0 ? expiresAt : null,
+          updatedAt: nowIso,
+        };
+        await ref.set(updates, { merge: true });
+
+        await logAdminActionServer({
+          actorId: decoded.uid,
+          actorEmail: decoded.email,
+          action: 'UPDATE_GRACE_CAPACITY',
+          targetType: 'billing',
+          targetId: companyId,
+          tenantId: companyId,
+          tenantName: prev.name,
+          severity: 'warning',
+          before: {
+            graceSeatOverride: prev.graceSeatOverride || null,
+            graceSeatOverrideExpiresAt: prev.graceSeatOverrideExpiresAt || null,
+          },
+          after: {
+            graceSeatOverride: updates.graceSeatOverride,
+            graceSeatOverrideExpiresAt: updates.graceSeatOverrideExpiresAt,
+          },
+        });
+
+        res.status(200).json({ ok: true, companyId, ...updates });
+        return;
+      }
+
+      case 'update_tenant_plan_tier': {
+        const companyId = String(body.companyId || '');
+        const planTier = String(body.planTier || '');
+        if (!isValidCompanyId(companyId) || !['trial', 'starter', 'standard', 'enterprise'].includes(planTier)) {
+          res.status(400).json({ error: 'Valid companyId and planTier are required.' });
+          return;
+        }
+        const ref = db.collection('companies').doc(companyId);
+        const snap = await ref.get();
+        if (!snap.exists) {
+          res.status(404).json({ error: 'Organisation not found.' });
+          return;
+        }
+        const prev = snap.data() as CompanyDoc & { planTier?: string };
+        await ref.set({ planTier, updatedAt: nowIso }, { merge: true });
+
+        await logAdminActionServer({
+          actorId: decoded.uid,
+          actorEmail: decoded.email,
+          action: 'UPDATE_PLAN_TIER',
+          targetType: 'tenant',
+          targetId: companyId,
+          tenantId: companyId,
+          tenantName: prev.name,
+          before: { planTier: prev.planTier || null },
+          after: { planTier },
+        });
+        res.status(200).json({ ok: true, companyId, planTier });
+        return;
+      }
+
+      case 'toggle_user_status': {
+        const companyId = String(body.companyId || '');
+        const memberId = String(body.memberId || '').trim();
+        const nextStatus = body.status === 'suspended' ? 'suspended' : 'active';
+        if (!isValidCompanyId(companyId) || !memberId || !/^[a-zA-Z0-9_-]+$/.test(memberId)) {
+          res.status(400).json({ error: 'Valid companyId and memberId are required.' });
+          return;
+        }
+        const [companySnap, memberSnap] = await Promise.all([
+          db.collection('companies').doc(companyId).get(),
+          getTenantCollectionRef(companyId, 'team_members').doc(memberId).get(),
+        ]);
+        if (!memberSnap.exists) {
+          res.status(404).json({ error: 'User record not found.' });
+          return;
+        }
+        const prev = memberSnap.data() || {};
+        const companyName = (companySnap.data() as CompanyDoc | undefined)?.name || companyId;
+        const authUid = typeof prev.authUid === 'string' ? prev.authUid : null;
+
+        const batch = db.batch();
+        batch.set(
+          getTenantCollectionRef(companyId, 'team_members').doc(memberId),
+          { status: nextStatus, updatedAt: nowIso },
+          { merge: true }
+        );
+        if (authUid) {
+          batch.set(
+            db.collection('user_memberships').doc(authUid),
+            { status: nextStatus === 'suspended' ? 'revoked' : 'active', updatedAt: nowIso },
+            { merge: true }
+          );
+          if (nextStatus === 'suspended') {
+            batch.delete(db.collection('users').doc(authUid).collection('active_session').doc('current'));
+          }
+        }
+        await batch.commit();
+
+        if (authUid) {
+          await adminAuth
+            .updateUser(authUid, { disabled: nextStatus === 'suspended' })
+            .catch(() => {});
+          if (nextStatus === 'suspended') {
+            await adminAuth.revokeRefreshTokens(authUid).catch(() => {});
+          }
+        }
+
+        await logAdminActionServer({
+          actorId: decoded.uid,
+          actorEmail: decoded.email,
+          action: nextStatus === 'suspended' ? 'DISABLE_USER' : 'ENABLE_USER',
+          targetType: 'user',
+          targetId: memberId,
+          tenantId: companyId,
+          tenantName: companyName,
+          severity: nextStatus === 'suspended' ? 'warning' : 'info',
+          before: { status: prev.status || 'active', username: prev.username },
+          after: { status: nextStatus, username: prev.username },
+        });
+
+        res.status(200).json({ ok: true, companyId, memberId, status: nextStatus });
+        return;
+      }
+
+      case 'generate_user_reset_link': {
+        const companyId = String(body.companyId || '');
+        const memberId = String(body.memberId || '').trim();
+        if (!isValidCompanyId(companyId) || !memberId || !/^[a-zA-Z0-9_-]+$/.test(memberId)) {
+          res.status(400).json({ error: 'Valid companyId and memberId are required.' });
+          return;
+        }
+        const [companySnap, memberSnap] = await Promise.all([
+          db.collection('companies').doc(companyId).get(),
+          getTenantCollectionRef(companyId, 'team_members').doc(memberId).get(),
+        ]);
+        if (!memberSnap.exists) {
+          res.status(404).json({ error: 'User not found.' });
+          return;
+        }
+        const member = memberSnap.data() || {};
+        const company = companySnap.data() as CompanyDoc | undefined;
+        const email = typeof member.email === 'string' && !member.email.endsWith('@ppm-tracker.local')
+          ? member.email.trim()
+          : null;
+
+        let resetLink: string | null = null;
+        let deliveryNote: string;
+        if (email) {
+          try {
+            resetLink = await adminAuth.generatePasswordResetLink(email);
+            deliveryNote =
+              'Firebase password reset link generated (copy and send to user — external SMTP queue is not yet connected).';
+          } catch {
+            deliveryNote =
+              'User authenticates via Google Sign-In or has not registered an email/password credential yet. Share their Company Code and Portal URL directly.';
+          }
+        } else {
+          deliveryNote =
+            'This user signs in with a Company Code + 6-Digit PIN (no external email password). Use Reset 6-Digit PIN to issue a fresh PIN.';
+        }
+
+        await logAdminActionServer({
+          actorId: decoded.uid,
+          actorEmail: decoded.email,
+          action: 'TRIGGER_PASSWORD_RESET',
+          targetType: 'user',
+          targetId: memberId,
+          tenantId: companyId,
+          tenantName: company?.name || companyId,
+          metadata: { email: email || null, hasResetLink: Boolean(resetLink) },
+        });
+
+        res.status(200).json({
+          ok: true,
+          email,
+          resetLink,
+          deliveryNote,
+          companyCode: company?.code || '',
+          portalUrl: (process.env.APP_URL || 'https://estatescafm.com').replace(/\/+$/, ''),
+        });
+        return;
+      }
+
+      case 'resync_tenant_billing': {
+        const companyId = String(body.companyId || '');
+        if (!isValidCompanyId(companyId)) {
+          res.status(400).json({ error: 'Valid companyId is required.' });
+          return;
+        }
+        const snap = await db.collection('companies').doc(companyId).get();
+        if (!snap.exists) {
+          res.status(404).json({ error: 'Organisation not found.' });
+          return;
+        }
+        const company = snap.data() as CompanyDoc;
+        const stripe = getStripeClient();
+
+        let sub: Stripe.Subscription | null = null;
+        if (company.stripeSubscriptionId) {
+          sub = await stripe.subscriptions.retrieve(company.stripeSubscriptionId).catch(() => null);
+        }
+        if (!sub && company.stripeCustomerId) {
+          const list = await stripe.subscriptions.list({
+            customer: company.stripeCustomerId,
+            limit: 1,
+            status: 'all',
+          });
+          sub = list.data[0] || null;
+        }
+
+        if (!sub) {
+          await logAdminActionServer({
+            actorId: decoded.uid,
+            actorEmail: decoded.email,
+            action: 'RESYNC_TENANT_BILLING',
+            targetType: 'billing',
+            targetId: companyId,
+            tenantId: companyId,
+            tenantName: company.name,
+            metadata: { result: 'no_stripe_subscription_found' },
+          });
+          res.status(200).json({
+            ok: true,
+            synced: false,
+            message: 'No active or historical Stripe subscription was found for this organisation.',
+          });
+          return;
+        }
+
+        const syncedState = await syncSubscriptionToCompanyDoc(companyId, sub);
+        await logAdminActionServer({
+          actorId: decoded.uid,
+          actorEmail: decoded.email,
+          action: 'RESYNC_TENANT_BILLING',
+          targetType: 'billing',
+          targetId: companyId,
+          tenantId: companyId,
+          tenantName: company.name,
+          before: {
+            subscriptionStatus: company.subscriptionStatus || 'none',
+            seatCount: company.seatCount ?? 0,
+          },
+          after: {
+            subscriptionStatus: syncedState.subscriptionStatus,
+            seatCount: syncedState.seatCount,
+          },
+        });
+
+        res.status(200).json({
+          ok: true,
+          synced: true,
+          state: syncedState,
+          message: `Synced from Stripe: ${syncedState.subscriptionStatus} (${syncedState.seatCount} billed seats).`,
+        });
+        return;
+      }
+
+      case 'retry_background_job': {
+        const jobId = String(body.jobId || '').trim();
+        if (!jobId || !/^[a-zA-Z0-9_-]+$/.test(jobId)) {
+          res.status(400).json({ error: 'Valid jobId is required.' });
+          return;
+        }
+        const jobRef = db.collection('platform_background_jobs').doc(jobId);
+        const jobSnap = await jobRef.get();
+        if (!jobSnap.exists) {
+          res.status(404).json({ error: 'Background job record not found.' });
+          return;
+        }
+        const job = jobSnap.data() || {};
+        const nextAttempts = (typeof job.attempts === 'number' ? job.attempts : 1) + 1;
+
+        if (job.jobType === 'stripe_webhook' && typeof job.tenantId === 'string' && isValidCompanyId(job.tenantId)) {
+          const companySnap = await db.collection('companies').doc(job.tenantId).get();
+          const company = companySnap.data() as CompanyDoc | undefined;
+          if (company?.stripeSubscriptionId) {
+            const stripe = getStripeClient();
+            const sub = await stripe.subscriptions.retrieve(company.stripeSubscriptionId);
+            await syncSubscriptionToCompanyDoc(job.tenantId, sub);
+          }
+        }
+
+        await jobRef.set(
+          {
+            status: 'resolved',
+            attempts: nextAttempts,
+            lastAttemptAt: nowIso,
+            resolvedAt: nowIso,
+          },
+          { merge: true }
+        );
+
+        await logAdminActionServer({
+          actorId: decoded.uid,
+          actorEmail: decoded.email,
+          action: 'RETRY_BACKGROUND_JOB',
+          targetType: 'background_job',
+          targetId: jobId,
+          tenantId: typeof job.tenantId === 'string' ? job.tenantId : null,
+          metadata: { jobType: job.jobType, attempts: nextAttempts },
+        });
+
+        res.status(200).json({ ok: true, jobId, status: 'resolved', attempts: nextAttempts });
+        return;
+      }
+
+      case 'export_tenant_data': {
+        const companyId = String(body.companyId || '');
+        if (!isValidCompanyId(companyId)) {
+          res.status(400).json({ error: 'Valid companyId is required.' });
+          return;
+        }
+        const companySnap = await db.collection('companies').doc(companyId).get();
+        if (!companySnap.exists) {
+          res.status(404).json({ error: 'Organisation not found.' });
+          return;
+        }
+        const company = companySnap.data() as CompanyDoc;
+        const collectionNames = [
+          'assets',
+          'contractors',
+          'callouts',
+          'workOrders',
+          'documents',
+          'ppm_regimes',
+          'checklist_templates',
+          'purchase_orders',
+          'cost_codes',
+          'team_members',
+          'changelog',
+        ];
+        const exportedCollections: Record<string, unknown[]> = {};
+        await Promise.all(
+          collectionNames.map(async (col) => {
+            const snap = await getTenantCollectionRef(companyId, col).limit(1000).get();
+            exportedCollections[col] = snap.docs.map((d) => d.data());
+          })
+        );
+
+        await logAdminActionServer({
+          actorId: decoded.uid,
+          actorEmail: decoded.email,
+          action: 'EXPORT_TENANT_DATA',
+          targetType: 'tenant',
+          targetId: companyId,
+          tenantId: companyId,
+          tenantName: company.name,
+          severity: 'warning',
+          metadata: {
+            counts: Object.fromEntries(
+              Object.entries(exportedCollections).map(([k, arr]) => [k, arr.length])
+            ),
+          },
+        });
+
+        res.status(200).json({
+          ok: true,
+          exportedAt: nowIso,
+          company,
+          collections: exportedCollections,
+        });
+        return;
+      }
+
+      case 'delete_tenant_data': {
+        const companyId = String(body.companyId || '');
+        const confirmCompanyName = String(body.confirmCompanyName || '').trim();
+        if (!isValidCompanyId(companyId)) {
+          res.status(400).json({ error: 'Valid companyId is required.' });
+          return;
+        }
+        if (companyId === DEFAULT_COMPANY_ID) {
+          res.status(400).json({
+            error: 'The primary default platform workspace cannot be deleted via bulk purge.',
+          });
+          return;
+        }
+        const companyRef = db.collection('companies').doc(companyId);
+        const companySnap = await companyRef.get();
+        if (!companySnap.exists) {
+          res.status(404).json({ error: 'Organisation not found.' });
+          return;
+        }
+        const company = companySnap.data() as CompanyDoc;
+        if (confirmCompanyName !== company.name) {
+          res.status(400).json({
+            error: `Confirmation name does not match "${company.name}". Deletion aborted.`,
+          });
+          return;
+        }
+
+        const subcollections = [
+          'assets',
+          'contractors',
+          'callouts',
+          'workOrders',
+          'documents',
+          'ppm_regimes',
+          'checklist_templates',
+          'purchase_orders',
+          'cost_codes',
+          'team_members',
+          'changelog',
+          'personal_jobs',
+          'contractor_links',
+          'contractor_submissions',
+        ];
+
+        let deletedDocsCount = 0;
+        for (const col of subcollections) {
+          const snap = await db.collection('companies').doc(companyId).collection(col).limit(400).get();
+          if (snap.empty) continue;
+          const batch = db.batch();
+          snap.docs.forEach((docSnap) => {
+            batch.delete(docSnap.ref);
+            deletedDocsCount += 1;
+          });
+          await batch.commit();
+        }
+
+        // Revoke user memberships tied to this tenant
+        const membershipsSnap = await db
+          .collection('user_memberships')
+          .where('companyId', '==', companyId)
+          .limit(300)
+          .get();
+        if (!membershipsSnap.empty) {
+          const mBatch = db.batch();
+          membershipsSnap.docs.forEach((d) => mBatch.delete(d.ref));
+          await mBatch.commit();
+        }
+
+        const finalBatch = db.batch();
+        if (company.code) {
+          finalBatch.delete(db.collection('company_codes').doc(company.code));
+        }
+        finalBatch.delete(companyRef);
+        await finalBatch.commit();
+
+        await logAdminActionServer({
+          actorId: decoded.uid,
+          actorEmail: decoded.email,
+          action: 'DELETE_TENANT_DATA',
+          targetType: 'tenant',
+          targetId: companyId,
+          tenantId: companyId,
+          tenantName: company.name,
+          severity: 'critical',
+          before: { name: company.name, code: company.code, status: company.status },
+          after: null,
+          metadata: { deletedDocsCount, revokedMemberships: membershipsSnap.size },
+        });
+
+        res.status(200).json({
+          ok: true,
+          companyId,
+          deletedDocsCount,
+          revokedMemberships: membershipsSnap.size,
+        });
+        return;
+      }
+
+      case 'log_impersonation': {
+        const phase = body.phase === 'end' ? 'end' : 'start';
+        const companyId = String(body.companyId || '');
+        const companyName = String(body.companyName || companyId);
+        const impersonatedUserId =
+          typeof body.impersonatedUserId === 'string' ? body.impersonatedUserId : null;
+        const impersonatedUserName =
+          typeof body.impersonatedUserName === 'string' ? body.impersonatedUserName : null;
+
+        await logAdminActionServer({
+          actorId: decoded.uid,
+          actorEmail: decoded.email,
+          impersonatedUserId,
+          action: phase === 'start' ? 'IMPERSONATION_START' : 'IMPERSONATION_END',
+          targetType: 'tenant',
+          targetId: companyId || 'platform',
+          tenantId: companyId || null,
+          tenantName: companyName || null,
+          severity: phase === 'start' ? 'warning' : 'info',
+          metadata: {
+            mode: 'read_write',
+            impersonatedUserName,
+          },
+        });
+        res.status(200).json({ ok: true });
+        return;
+      }
+
+      default:
+        res.status(400).json({ error: `Unsupported platform admin action: "${action}".` });
+        return;
+    }
   } catch (err) {
     sendError(res, err);
   }

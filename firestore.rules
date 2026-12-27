@@ -40,7 +40,8 @@ service cloud.firestore {
     }
 
     function isSuperAdmin() {
-      return (isVerified() && request.auth.token.email == 'cjvasta@gmail.com')
+      return (isSignedIn() && request.auth.token.super_admin == true)
+        || (isVerified() && request.auth.token.email == 'cjvasta@gmail.com')
         || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
@@ -126,7 +127,13 @@ service cloud.firestore {
         'seatCount',
         'currentPeriodEnd',
         'cancelAtPeriodEnd',
-        'billingUpdatedAt'
+        'billingUpdatedAt',
+        'planTier',
+        'trialEndsAt',
+        'suspensionReason',
+        'graceSeatOverride',
+        'graceSeatOverrideExpiresAt',
+        'featureFlags'
       ]);
     }
 
@@ -138,7 +145,13 @@ service cloud.firestore {
         'seatCount',
         'currentPeriodEnd',
         'cancelAtPeriodEnd',
-        'billingUpdatedAt'
+        'billingUpdatedAt',
+        'planTier',
+        'trialEndsAt',
+        'suspensionReason',
+        'graceSeatOverride',
+        'graceSeatOverrideExpiresAt',
+        'featureFlags'
       ]);
     }
 
@@ -148,7 +161,9 @@ service cloud.firestore {
           'id', 'name', 'code', 'status', 'industry', 'notes',
           'createdAt', 'createdBy', 'updatedAt',
           'stripeCustomerId', 'stripeSubscriptionId', 'subscriptionStatus',
-          'seatCount', 'currentPeriodEnd', 'cancelAtPeriodEnd', 'billingUpdatedAt'
+          'seatCount', 'currentPeriodEnd', 'cancelAtPeriodEnd', 'billingUpdatedAt',
+          'planTier', 'trialEndsAt', 'suspensionReason',
+          'graceSeatOverride', 'graceSeatOverrideExpiresAt', 'featureFlags'
         ])
         && isValidCompanyId(data.id)
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 128
@@ -165,7 +180,13 @@ service cloud.firestore {
         && (!('seatCount' in data) || (data.seatCount is number && data.seatCount >= 0 && data.seatCount <= 10000))
         && (!('currentPeriodEnd' in data) || data.currentPeriodEnd == null || data.currentPeriodEnd is timestamp || (data.currentPeriodEnd is string && data.currentPeriodEnd.size() <= 64))
         && (!('cancelAtPeriodEnd' in data) || data.cancelAtPeriodEnd is bool)
-        && (!('billingUpdatedAt' in data) || (data.billingUpdatedAt is string && data.billingUpdatedAt.size() <= 64));
+        && (!('billingUpdatedAt' in data) || (data.billingUpdatedAt is string && data.billingUpdatedAt.size() <= 64))
+        && (!('planTier' in data) || data.planTier in ['trial', 'starter', 'standard', 'enterprise'])
+        && (!('trialEndsAt' in data) || data.trialEndsAt == null || (data.trialEndsAt is string && data.trialEndsAt.size() <= 64))
+        && (!('suspensionReason' in data) || data.suspensionReason == null || (data.suspensionReason is string && data.suspensionReason.size() <= 500))
+        && (!('graceSeatOverride' in data) || data.graceSeatOverride == null || (data.graceSeatOverride is number && data.graceSeatOverride >= 0 && data.graceSeatOverride <= 5000))
+        && (!('graceSeatOverrideExpiresAt' in data) || data.graceSeatOverrideExpiresAt == null || (data.graceSeatOverrideExpiresAt is string && data.graceSeatOverrideExpiresAt.size() <= 64))
+        && (!('featureFlags' in data) || data.featureFlags is map);
     }
 
     function isValidCompanyCodeDoc(data) {
@@ -2206,6 +2227,65 @@ service cloud.firestore {
             && existing().ownerUid == userId;
         }
       }
+    }
+
+    // =========================================================================
+    // Platform Super Admin Control Plane Collections
+    // =========================================================================
+
+    // Immutable platform audit trail (append-only; update & delete strictly denied)
+    match /platform_audit_logs/{logId} {
+      allow read: if isSuperAdmin();
+      allow create: if isSuperAdmin()
+        && isValidId(logId)
+        && incoming().keys().hasAll(['id', 'actorId', 'action', 'targetType', 'targetId', 'timestamp'])
+        && incoming().id == logId
+        && incoming().actorId is string && incoming().actorId.size() >= 1 && incoming().actorId.size() <= 128
+        && incoming().action is string && incoming().action.size() >= 1 && incoming().action.size() <= 128
+        && incoming().targetType is string && incoming().targetType.size() >= 1 && incoming().targetType.size() <= 64
+        && incoming().targetId is string && incoming().targetId.size() >= 1 && incoming().targetId.size() <= 128
+        && incoming().timestamp is string && incoming().timestamp.size() >= 1 && incoming().timestamp.size() <= 64;
+      allow update, delete: if false;
+    }
+
+    // Global Role Permission Templates (Super Admin read/write)
+    match /platform_role_templates/{roleKey} {
+      allow read, write: if isSuperAdmin() && isValidId(roleKey);
+    }
+
+    // Master PPM & Compliance Libraries (Signed-in tenants read-only to browse/clone; Super Admin write)
+    match /platform_ppm_templates/{templateId} {
+      allow read: if isSignedIn();
+      allow write: if isSuperAdmin() && isValidId(templateId);
+    }
+
+    // Global Asset Category Blueprints (Signed-in tenants read-only; Super Admin write)
+    match /platform_asset_blueprints/{blueprintId} {
+      allow read: if isSignedIn();
+      allow write: if isSuperAdmin() && isValidId(blueprintId);
+    }
+
+    // Error & Background Job Monitor queue (Super Admin only)
+    match /platform_background_jobs/{jobId} {
+      allow read, write: if isSuperAdmin() && isValidId(jobId);
+    }
+
+    // Stripe Webhook Event Logs (written by Admin SDK only; Super Admin read-only)
+    match /stripe_webhook_events/{eventId} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
+
+    // System Broadcast Banners (Signed-in users read-only; Super Admin write)
+    match /platform_broadcasts/{broadcastId} {
+      allow read: if isSignedIn();
+      allow write: if isSuperAdmin() && isValidId(broadcastId);
+    }
+
+    // Global Platform Settings: Feature Flags & Read-Only Maintenance Mode (Signed-in read; Super Admin write)
+    match /platform_settings/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isSuperAdmin() && docId == 'global';
     }
 
     // Connectivity test endpoint (read-only exact check; list and all writes denied)
