@@ -17,6 +17,7 @@ import {
   Lock,
   RefreshCw,
   History,
+  GitCommit,
 } from 'lucide-react';
 import type {
   CompanyRecord,
@@ -47,6 +48,7 @@ import {
   computePlatformKpis,
   type PlatformSnapshotResponse,
 } from '../../utils/superAdminHelpers';
+import { APP_CHANGELOG } from '../../data/appChanges';
 import { PlatformOverviewPanel } from './platform/PlatformOverviewPanel';
 import { PlatformTenantsPanel } from './platform/PlatformTenantsPanel';
 import { PlatformUsersRolesPanel } from './platform/PlatformUsersRolesPanel';
@@ -54,6 +56,7 @@ import { PlatformBillingSyncPanel } from './platform/PlatformBillingSyncPanel';
 import { PlatformMasterLibrariesPanel } from './platform/PlatformMasterLibrariesPanel';
 import { PlatformHealthSupportPanel } from './platform/PlatformHealthSupportPanel';
 import { PlatformBroadcastsControlsPanel } from './platform/PlatformBroadcastsControlsPanel';
+import { PlatformReleaseChangelogPanel } from '../changelog/PlatformReleaseChangelogPanel';
 
 export interface CreateCompanyInput {
   name: string;
@@ -128,6 +131,10 @@ const MODULE_META: Record<
   'broadcasts-controls': {
     title: 'Broadcasts & Platform Controls',
     subtitle: 'Scheduled in-app announcement banners, global/canary feature flags, and read-only maintenance mode',
+  },
+  'software-changelog': {
+    title: 'Software Change Log (Phase 1+)',
+    subtitle: 'Complete engineering release history from Phase 1 onwards — automatically updated on every build',
   },
 };
 
@@ -493,6 +500,12 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
       badgeTone: 'rose',
     },
     { id: 'broadcasts-controls', label: 'Broadcasts & Controls', icon: Megaphone },
+    {
+      id: 'software-changelog',
+      label: 'Software Change Log',
+      icon: GitCommit,
+      badge: APP_CHANGELOG.length,
+    },
   ];
 
   const activeMeta = MODULE_META[activeModule];
@@ -723,6 +736,8 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
         {activeModule === 'broadcasts-controls' && (
           <PlatformBroadcastsControlsPanel companies={companies} />
         )}
+
+        {activeModule === 'software-changelog' && <PlatformReleaseChangelogPanel />}
       </div>
 
       {/* Manual Provisioning Modal (SlideOverDrawer) */}

@@ -816,7 +816,8 @@ export type PlatformAdminModuleId =
   | 'billing-sync'
   | 'master-libraries'
   | 'health-support'
-  | 'broadcasts-controls';
+  | 'broadcasts-controls'
+  | 'software-changelog';
 
 export interface PlatformAuditLogEntry {
   id: string;
