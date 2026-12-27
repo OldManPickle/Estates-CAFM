@@ -7,6 +7,32 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.2.0",
+    "date": "2026-12-27",
+    "title": "Enforce company-isolated user change logging and automatic Phase 1+ Super User release log",
+    "badge": "Phase 1 · PR #18",
+    "type": "feature",
+    "summary": "Enforce company-isolated user change logging and automatic Phase 1+ Super User release log (automatically captured from repository history).",
+    "phase": "Phase 1",
+    "prNumber": 18,
+    "commitHash": "2cb5567",
+    "source": "git_auto",
+    "keyChanges": [
+      {
+        "category": "Automated Release Notes",
+        "items": [
+          "Enforce company-isolated user change logging and automatic Phase 1+ Super User release log"
+        ]
+      },
+      {
+        "category": "Modified Files",
+        "items": [
+          "Updated 13 files: firestore.rules, package.json, scripts/generate-release-changelog.mjs, src/App.tsx, src/components/admin/platform/PlatformHealthSupportPanel.tsx, src/components/changelog/ChangeLogView.tsx (+7 more files)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.1.0",
     "date": "2026-12-27",
     "title": "7-Module Super User (Platform Admin) Console, Governance API & Security Guardrails",
