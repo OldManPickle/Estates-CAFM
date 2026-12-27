@@ -15,7 +15,7 @@
   "dependencies": {
     "@google-cloud/functions-framework": "^3.4.5",
     "firebase-admin": "^13.2.0",
-    "stripe": "^17.7.0"
+    "stripe": "^23.4.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

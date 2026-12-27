@@ -241,6 +241,37 @@ function extractSubscriptionSeatCount(subscription: Stripe.Subscription): number
     : 0;
 }
 
+function extractSubscriptionPeriodEndIso(subscription: Stripe.Subscription): string | null {
+  const configuredPriceId = (process.env.STRIPE_PRICE_ID || '').trim();
+  const matchedItem =
+    subscription.items.data.find((item) => item.price?.id === configuredPriceId) ||
+    subscription.items.data[0];
+  const legacyPeriodEnd = (subscription as unknown as { current_period_end?: number })
+    .current_period_end;
+  const periodEndUnix =
+    typeof matchedItem?.current_period_end === 'number'
+      ? matchedItem.current_period_end
+      : typeof legacyPeriodEnd === 'number'
+        ? legacyPeriodEnd
+        : null;
+  return periodEndUnix !== null ? new Date(periodEndUnix * 1000).toISOString() : null;
+}
+
+function extractInvoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
+  const parentSub = invoice.parent?.subscription_details?.subscription;
+  if (typeof parentSub === 'string' && parentSub) return parentSub;
+  if (parentSub && typeof parentSub === 'object' && typeof parentSub.id === 'string') {
+    return parentSub.id;
+  }
+  const legacySub = (invoice as unknown as { subscription?: string | { id?: string } | null })
+    .subscription;
+  if (typeof legacySub === 'string' && legacySub) return legacySub;
+  if (legacySub && typeof legacySub === 'object' && typeof legacySub.id === 'string') {
+    return legacySub.id;
+  }
+  return null;
+}
+
 async function syncSubscriptionToCompanyDoc(
   companyId: string,
   subscription: Stripe.Subscription
@@ -259,10 +290,7 @@ async function syncSubscriptionToCompanyDoc(
   const subscriptionStatus = normalizeStripeStatus(subscription.status);
   const seatCount =
     subscriptionStatus === 'canceled' ? 0 : extractSubscriptionSeatCount(subscription);
-  const periodEndIso =
-    typeof subscription.current_period_end === 'number'
-      ? new Date(subscription.current_period_end * 1000).toISOString()
-      : null;
+  const periodEndIso = extractSubscriptionPeriodEndIso(subscription);
   const cancelAtPeriodEnd = Boolean(subscription.cancel_at_period_end);
   const nowIso = new Date().toISOString();
 
@@ -728,10 +756,7 @@ export async function stripeWebhook(req: Request, res: Response): Promise<void> 
           typeof invoice.customer === 'string'
             ? invoice.customer
             : invoice.customer?.id || '';
-        const subId =
-          typeof invoice.subscription === 'string'
-            ? invoice.subscription
-            : invoice.subscription?.id || null;
+        const subId = extractInvoiceSubscriptionId(invoice);
 
         if (subId) {
           const sub = await stripe.subscriptions.retrieve(subId);
@@ -1051,10 +1076,7 @@ async function provisionCompanyFromPendingSignup(
       const sub = await stripe.subscriptions.retrieve(stripeSubscriptionId);
       subscriptionStatus = normalizeStripeStatus(sub.status);
       seatCount = extractSubscriptionSeatCount(sub) || Math.max(1, draft.users.length);
-      currentPeriodEnd =
-        typeof sub.current_period_end === 'number'
-          ? new Date(sub.current_period_end * 1000).toISOString()
-          : null;
+      currentPeriodEnd = extractSubscriptionPeriodEndIso(sub);
       cancelAtPeriodEnd = Boolean(sub.cancel_at_period_end);
     }
 
