@@ -322,6 +322,10 @@ import {
   syncCompanySeatsWithStripe,
 } from './services/stripeBillingService';
 import { formatEstimatedMonthlyTotalGbp } from './utils/stripePaymentLinks';
+import {
+  parseOnboardingReturnFromSearch,
+  type OnboardingReturnParams,
+} from './utils/companyOnboarding';
 
 // Lazy-loaded secondary views and modals with automatic retry & stale-chunk recovery
 const FilterToolbar = lazyWithRetry(() => import('./components/FilterToolbar').then((m) => ({ default: m.FilterToolbar })));
@@ -332,6 +336,8 @@ const DemoShowcaseBanner = lazyWithRetry(() => import('./components/demo/DemoSho
 const DemoGuidedTourCard = lazyWithRetry(() => import('./components/demo/DemoGuidedTourCard').then((m) => ({ default: m.DemoGuidedTourCard })));
 const DemoReadOnlyModal = lazyWithRetry(() => import('./components/demo/DemoReadOnlyModal').then((m) => ({ default: m.DemoReadOnlyModal })));
 const RequestAccessModal = lazyWithRetry(() => import('./components/demo/RequestAccessModal').then((m) => ({ default: m.RequestAccessModal })));
+const CompanyOnboardingWizardModal = lazyWithRetry(() => import('./components/onboarding/CompanyOnboardingWizardModal').then((m) => ({ default: m.CompanyOnboardingWizardModal })));
+const OnboardingWelcomeModal = lazyWithRetry(() => import('./components/onboarding/OnboardingWelcomeModal').then((m) => ({ default: m.OnboardingWelcomeModal })));
 const HomeOverviewView = lazyWithRetry(() => import('./components/home/HomeOverviewView').then((m) => ({ default: m.HomeOverviewView })));
 const SummaryCards = lazyWithRetry(() => import('./components/SummaryCards').then((m) => ({ default: m.SummaryCards })));
 const MonthlyPpmScheduleView = lazyWithRetry(() => import('./components/ppm/MonthlyPpmScheduleView').then((m) => ({ default: m.MonthlyPpmScheduleView })));
@@ -648,6 +654,27 @@ export default function App() {
   const [demoTourStepIndex, setDemoTourStepIndex] = useState<number>(0);
   const [demoReadOnlyAction, setDemoReadOnlyAction] = useState<string | null>(null);
   const [isRequestAccessOpen, setIsRequestAccessOpen] = useState<boolean>(false);
+  const [isOnboardingWizardOpen, setIsOnboardingWizardOpen] = useState<boolean>(false);
+  const [onboardingReturn, setOnboardingReturn] = useState<OnboardingReturnParams | null>(() =>
+    typeof window !== 'undefined' ? parseOnboardingReturnFromSearch(window.location.search) : null
+  );
+  const [signInPrefill, setSignInPrefill] = useState<{
+    companyCode: string;
+    username: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!onboardingReturn || typeof window === 'undefined') return;
+    try {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete('onboarding');
+      cleanUrl.searchParams.delete('signupId');
+      cleanUrl.searchParams.delete('session_id');
+      window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+    } catch {
+      // ignore history errors
+    }
+  }, [onboardingReturn]);
   const [jamDemoShowcase, setJamDemoShowcase] = useState<JamDemoShowcasePayload | null>(() =>
     loadCachedJamDemoShowcase()
   );
@@ -7727,6 +7754,7 @@ export default function App() {
               }
             }}
             onOpenRequestAccess={() => setIsRequestAccessOpen(true)}
+            onOpenOnboardingWizard={() => setIsOnboardingWizardOpen(true)}
             isDarkMode={isDark}
             onToggleTheme={() => setTheme(isDark ? 'light' : 'dark')}
             demoBundle={liveDemoBundle}
@@ -7737,6 +7765,35 @@ export default function App() {
               <RequestAccessModal
                 isOpen={isRequestAccessOpen}
                 onClose={() => setIsRequestAccessOpen(false)}
+              />
+            </Suspense>
+          )}
+          {isOnboardingWizardOpen && (
+            <Suspense fallback={null}>
+              <CompanyOnboardingWizardModal
+                isOpen={isOnboardingWizardOpen}
+                onClose={() => setIsOnboardingWizardOpen(false)}
+                onOpenInquiryFallback={() => setIsRequestAccessOpen(true)}
+              />
+            </Suspense>
+          )}
+          {onboardingReturn && (
+            <Suspense fallback={null}>
+              <OnboardingWelcomeModal
+                isOpen={Boolean(onboardingReturn)}
+                status={onboardingReturn.status}
+                signupId={onboardingReturn.signupId}
+                sessionId={onboardingReturn.sessionId}
+                onClose={() => setOnboardingReturn(null)}
+                onRetryOnboarding={() => setIsOnboardingWizardOpen(true)}
+                onEnterWorkspaceSignIn={(companyCode, adminUsername) => {
+                  setOnboardingReturn(null);
+                  setSignInPrefill({ companyCode, username: adminUsername });
+                  setPreAuthView('login');
+                  if (typeof window !== 'undefined') {
+                    window.scrollTo({ top: 0, behavior: 'auto' });
+                  }
+                }}
               />
             </Suspense>
           )}
@@ -7756,9 +7813,12 @@ export default function App() {
           actionDescription="access the Estates CAFM portal"
           teamMembers={teamMembers}
           accessRevokedMessage={accessRevokedMessage}
+          prefillCompanyCode={signInPrefill?.companyCode}
+          prefillUsername={signInPrefill?.username}
           onEnterDemoMode={() => handleEnterDemoMode('home')}
           onBackToOverview={() => {
             setAccessRevokedMessage(null);
+            setSignInPrefill(null);
             setPreAuthView('landing');
             if (typeof window !== 'undefined') {
               window.scrollTo({ top: 0, behavior: 'auto' });
@@ -7766,6 +7826,25 @@ export default function App() {
           }}
           demoPreviewCounts={liveDemoPreviewCounts}
         />
+        {onboardingReturn && (
+          <Suspense fallback={null}>
+            <OnboardingWelcomeModal
+              isOpen={Boolean(onboardingReturn)}
+              status={onboardingReturn.status}
+              signupId={onboardingReturn.signupId}
+              sessionId={onboardingReturn.sessionId}
+              onClose={() => setOnboardingReturn(null)}
+              onRetryOnboarding={() => {
+                setPreAuthView('landing');
+                setIsOnboardingWizardOpen(true);
+              }}
+              onEnterWorkspaceSignIn={(companyCode, adminUsername) => {
+                setOnboardingReturn(null);
+                setSignInPrefill({ companyCode, username: adminUsername });
+              }}
+            />
+          </Suspense>
+        )}
       </Suspense>
     );
   }
@@ -7998,6 +8077,7 @@ export default function App() {
               personalJobs={personalJobs}
               documents={complianceDocuments}
               stats={summaryStats}
+              activeCompanyId={activeCompanyId}
               activeCompanyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
               userDisplayName={currentUserDisplayName}
               onNavigateView={(view) => handleHeaderSetActiveView(view)}

@@ -58,6 +58,8 @@ interface GoogleSignInPromptModalProps {
   isFullPage?: boolean;
   teamMembers?: ManagedTeamMember[];
   accessRevokedMessage?: string | null;
+  prefillCompanyCode?: string | null;
+  prefillUsername?: string | null;
   onEnterDemoMode?: () => void;
   onBackToOverview?: () => void;
   demoPreviewCounts?: {
@@ -79,6 +81,8 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
   actionDescription = 'make changes to the estates database',
   isFullPage = false,
   accessRevokedMessage,
+  prefillCompanyCode,
+  prefillUsername,
   onEnterDemoMode,
   onBackToOverview,
   demoPreviewCounts,
@@ -187,7 +191,7 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
         setResolvedCompany(lookup);
         setCompanyMembers(members);
         const firstActive = members.find((m) => m.status !== 'suspended');
-        setSelectedUser(firstActive?.username || '');
+        setSelectedUser((prev) => firstActive?.username || prev || '');
         setPin('');
         setConfirmPin('');
         setIsFirstTime(false);
@@ -205,9 +209,23 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
     []
   );
 
+  // Apply explicit prefill from post-onboarding welcome handover when provided
+  useEffect(() => {
+    if (!isOpen || !prefillCompanyCode) return;
+    const normalized = normalizeCompanyCode(prefillCompanyCode);
+    if (!normalized) return;
+    setCompanyCodeInput(normalized);
+    setRememberCode(true);
+    if (prefillUsername) {
+      setSelectedUser(prefillUsername.trim().toLowerCase());
+    }
+    setHasAutoCheckedRemembered(true);
+    void resolveCompanyAndRoster(normalized, true, true);
+  }, [isOpen, prefillCompanyCode, prefillUsername, resolveCompanyAndRoster]);
+
   // Auto-resolve remembered company code once when modal opens
   useEffect(() => {
-    if (!isOpen || hasAutoCheckedRemembered) return;
+    if (!isOpen || hasAutoCheckedRemembered || prefillCompanyCode) return;
     setHasAutoCheckedRemembered(true);
     const savedCode = getRememberedCompanyCode();
     if (savedCode) {
@@ -215,11 +233,10 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
       setRememberCode(true);
       void resolveCompanyAndRoster(savedCode, true, true);
     }
-  }, [isOpen, hasAutoCheckedRemembered, resolveCompanyAndRoster]);
+  }, [isOpen, hasAutoCheckedRemembered, prefillCompanyCode, resolveCompanyAndRoster]);
 
   useEffect(() => {
     if (activeMembers.length === 0) {
-      setSelectedUser('');
       return;
     }
     if (!activeMembers.some((m) => m.username === selectedUser)) {
@@ -782,19 +799,9 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
                 </span>
               </div>
 
-              {activeMembers.length === 0 ? (
-                <div className="p-4 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-2">
-                  <Users className="w-6 h-6 text-slate-400 mx-auto" />
-                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                    No users are registered in {resolvedCompany?.companyName} yet.
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Ask your Company Administrator or Platform Super Admin to add your user profile to this company.
-                  </p>
-                </div>
-              ) : (
-                <form onSubmit={handlePinSubmit} className="space-y-3.5">
-                  {/* User Dropdown */}
+              <form onSubmit={handlePinSubmit} className="space-y-3.5">
+                {/* User Dropdown (when roster available) OR Private Sign-In Handle Input */}
+                {activeMembers.length > 0 ? (
                   <div>
                     <label
                       htmlFor="pin-user-select"
@@ -805,14 +812,13 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
                     <select
                       id="pin-user-select"
                       value={selectedUser}
-                      disabled={activeMembers.length === 0}
                       onChange={(e) => {
                         setSelectedUser(e.target.value);
                         setPin('');
                         setConfirmPin('');
                         if (errorMessage) setErrorMessage(null);
                       }}
-                      className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500 focus:outline-hidden disabled:opacity-60"
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
                     >
                       {activeMembers.map((member) => (
                         <option key={member.username} value={member.username}>
@@ -822,6 +828,34 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
                       ))}
                     </select>
                   </div>
+                ) : (
+                  <div>
+                    <label
+                      htmlFor="pin-user-manual-input"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                    >
+                      Your Sign-In Handle in {resolvedCompany?.companyName}
+                    </label>
+                    <input
+                      id="pin-user-manual-input"
+                      type="text"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      value={selectedUser}
+                      onChange={(e) => {
+                        setSelectedUser(e.target.value.toLowerCase().replace(/[^a-z0-9._-]+/g, ''));
+                        if (errorMessage) setErrorMessage(null);
+                      }}
+                      placeholder="e.g. sarah.jones"
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:font-sans placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                      required
+                    />
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                      Enter the handle created during onboarding (e.g. <span className="font-mono">firstname.lastname</span>). Staff directories remain private until you sign in.
+                    </p>
+                  </div>
+                )}
 
                   {/* First-Time Setup vs Sign-In Field(s) */}
                   {isFirstTime ? (
@@ -995,7 +1029,6 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
                     </button>
                   </div>
                 </form>
-              )}
             </div>
           )}
 
