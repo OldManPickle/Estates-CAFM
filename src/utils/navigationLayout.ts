@@ -148,13 +148,12 @@ export const NAV_SECTIONS: NavSectionDefinition[] = [
   },
   {
     id: 'users',
-    defaultLabel: 'Users',
-    description: 'Team members & portal access roles',
+    defaultLabel: 'Users & Backups',
+    description: 'Company Admin: 3-slot database backups, billing & team access',
     category: 'Governance & Admin',
     buttonId: 'view-admin-users-btn',
     accentTone: 'emerald',
     requiresAdmin: true,
-    hideInDemo: true,
   },
   {
     id: 'companies',
@@ -257,7 +256,7 @@ export function isNavSectionAvailable(
   if (!def) return false;
   if (def.hideInDemo && ctx.isDemoMode) return false;
   if (def.requiresSuperAdmin && (!ctx.hasUser || !ctx.isSuperAdmin)) return false;
-  if (def.requiresAdmin && !ctx.isAdmin) return false;
+  if (def.requiresAdmin && !ctx.isAdmin && !ctx.isDemoMode) return false;
   if (id === 'occupant-portal' && ctx.hasOccupantPortal === false) return false;
   return true;
 }

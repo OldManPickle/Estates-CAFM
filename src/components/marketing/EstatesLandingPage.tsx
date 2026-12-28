@@ -6,9 +6,12 @@ import {
   ChevronDown,
   Compass,
   CreditCard,
+  Database,
+  Download,
   ExternalLink,
   GraduationCap,
   HeartHandshake,
+  History,
   Hotel,
   Landmark,
   Lock,
@@ -16,6 +19,7 @@ import {
   Moon,
   Play,
   QrCode,
+  RotateCcw,
   School,
   ShieldCheck,
   Sparkles,
@@ -59,7 +63,8 @@ export type LandingDemoTargetView =
   | 'my-jobs'
   | 'data-hub'
   | 'customize-nav'
-  | 'changelog';
+  | 'changelog'
+  | 'users';
 
 interface EstatesLandingPageProps {
   onLaunchGuidedTour: (initialView?: LandingDemoTargetView) => void;
@@ -115,12 +120,71 @@ const HERO_PREVIEW_TABS = [
     route: { kind: 'module-detail', slug: 'certificate-vault' } as MarketingRoute,
   },
   {
+    id: 'backups',
+    label: '3-Slot Backups',
+    src: '/screenshots/company-backups-slots.png',
+    url: 'estatescafm.com/app/users — Company Backups',
+    caption: '3 rolling full-database cloud backups with 1-click JSON download & Safe Rollback',
+    route: { kind: 'compliance' } as MarketingRoute,
+  },
+  {
     id: 'cmd',
     label: '⌘K Quick Jump',
     src: '/screenshots/command-palette.png',
     url: 'estatescafm.com/app — ⌘K',
     caption: 'Jump to any asset, regime, cert, PO, or contractor in milliseconds',
     route: { kind: 'live-speed' } as MarketingRoute,
+  },
+] as const;
+
+const SECURITY_BACKUP_SCREENSHOTS = [
+  {
+    id: 'slots',
+    label: '3 Rolling Cloud Backups',
+    badge: 'Company Admin',
+    src: '/screenshots/company-backups-slots.png',
+    url: 'estatescafm.com/app/users — Company Database Backups',
+    alt: 'Company Admin Database Backups card displaying 3 rolling cloud backup slots (Latest, Previous, Oldest) with Auto Daily and Manual badges, record counts, Download and Roll Back buttons',
+    headline: '3 rolling full-database backups—always ready to download or restore',
+    caption:
+      'Every company automatically retains its 3 most recent full backups (Auto Daily + Manual) covering Assets, PPM Regimes, Contractors, POs & Budgets, Compliance Documents, Reactive Jobs, Contractor Portal, Team Roster & Change Log.',
+    points: [
+      'Stored in strictly company-isolated cloud storage (up to 25 MB per snapshot)',
+      '1-click Download (.json) gives Company Admins offline archive copies anytime',
+      'Click "Create Backup Now" before bulk imports or major schedule updates',
+    ],
+  },
+  {
+    id: 'rollback',
+    label: 'Safe Rollback Preview',
+    badge: 'Mistake Recovery',
+    src: '/screenshots/company-backups-rollback-modal.png',
+    url: 'estatescafm.com/app/users — Safe Company Rollback',
+    alt: 'Safe Company Rollback modal showing live Before to After Record Preview table, Pre-Rollback Safety Backup checkbox, and typed RESTORE confirmation guardrail',
+    headline: 'Preview exact Before → After counts before rolling back a mistake',
+    caption:
+      'If a user accidentally deletes assets, edits PPM schedules, or imports the wrong spreadsheet, roll back cleanly to any of your 3 slots—or upload a previously downloaded .json backup file.',
+    points: [
+      'Live Before → After table highlights every module count change in advance',
+      'Roll back your entire database or cherry-pick specific modules only',
+      'Auto-saves a Pre-Rollback Safety Backup first & requires typing RESTORE',
+    ],
+  },
+  {
+    id: 'audit',
+    label: 'Company-Isolated Change Log',
+    badge: 'Audit & Privacy',
+    src: '/screenshots/company-isolated-changelog.png',
+    url: 'estatescafm.com/app/changelog — Company-Isolated Audit Stream',
+    alt: 'Estates CAFM Change Log showing green Company-Isolated Audit Stream badge, audit metrics, user attribution filters, and timestamped modification history',
+    headline: 'Every user edit logged automatically—strictly isolated to your company',
+    caption:
+      'Database security rules enforce hard multi-tenant isolation on every collection and file path. Only verified users inside your organisation can view your change log, assets, documents, or backups.',
+    points: [
+      'Every desktop & mobile update is stamped with verified user identity & time',
+      'Single-Session ("One Device at a Time") protection prevents login sharing',
+      '1-click CSV & TXT audit exports for HSE inspectors, insurers, and boards',
+    ],
   },
 ] as const;
 
@@ -142,6 +206,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [modulesDropdownOpen, setModulesDropdownOpen] = useState(false);
   const [activeHeroPreviewId, setActiveHeroPreviewId] = useState<string>('home');
+  const [activeSecurityShotId, setActiveSecurityShotId] = useState<string>('slots');
   const modulesDropdownRef = useRef<HTMLDivElement | null>(null);
 
   const demoBundle = useMemo(
@@ -1191,6 +1256,229 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   </div>
                 </div>
               </div>
+            </section>
+
+            {/* 5B. DATA SECURITY, ISOLATION & 3-SLOT COMPANY BACKUPS — Dedicated Screenshot Showcase */}
+            <section
+              id="data-security-backups"
+              className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950"
+            >
+              {(() => {
+                const activeShot =
+                  SECURITY_BACKUP_SCREENSHOTS.find((s) => s.id === activeSecurityShotId) ||
+                  SECURITY_BACKUP_SCREENSHOTS[0];
+                return (
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+                    {/* Header */}
+                    <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+                      <div className="max-w-3xl space-y-3">
+                        <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold tracking-wide text-emerald-700 dark:text-emerald-400">
+                          <ShieldCheck className="w-4 h-4" />
+                          <span>Data Security, Multi-Tenant Isolation &amp; 3-Slot Backups</span>
+                        </p>
+                        <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
+                          Your estates database is strictly isolated, backed up automatically, and reversible in clicks.
+                        </h2>
+                        <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                          Every organisation gets its own encrypted, server-enforced workspace with <strong className="text-slate-900 dark:text-white">3 rolling full-database backups</strong> on the Company Admin page—so you can download a complete copy anytime or roll back safely if a user makes a mistake.
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 shrink-0">
+                        <button
+                          id="landing-try-backups-live-btn"
+                          type="button"
+                          onClick={() => handleLaunchTour('users')}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 transition-colors cursor-pointer"
+                        >
+                          <Database className="w-4 h-4" />
+                          <span>Try 3-Slot Backups Live</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigateToRoute({ kind: 'compliance' })}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        >
+                          <span>Compliance &amp; Security Page</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Interactive Screenshot Tabs */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {SECURITY_BACKUP_SCREENSHOTS.map((shot, idx) => {
+                        const isSelected = shot.id === activeShot.id;
+                        return (
+                          <button
+                            key={shot.id}
+                            id={`security-shot-tab-${shot.id}`}
+                            type="button"
+                            onClick={() => setActiveSecurityShotId(shot.id)}
+                            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer ${
+                              isSelected
+                                ? 'bg-slate-900 dark:bg-emerald-600 text-white border-slate-900 dark:border-emerald-600 shadow-xs'
+                                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                            }`}
+                          >
+                            <span
+                              className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                                isSelected
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                              }`}
+                            >
+                              0{idx + 1}
+                            </span>
+                            <span>{shot.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Featured Real Screenshot + Explainer Card */}
+                    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+                      {/* Left: Real App Screenshot in Crisp Browser Frame */}
+                      <div className="lg:col-span-8 bg-slate-100 dark:bg-slate-950 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 flex flex-col">
+                        <div className="px-4 py-2.5 bg-slate-900 text-slate-300 flex items-center justify-between gap-3 border-b border-slate-800">
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
+                            <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
+                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/80" />
+                          </div>
+                          <div className="flex-1 max-w-md mx-auto px-3 py-1 rounded bg-slate-800/90 border border-slate-700 text-[11px] font-mono text-slate-300 truncate text-center flex items-center justify-center gap-1.5">
+                            <Lock className="w-3 h-3 text-emerald-400 shrink-0" />
+                            <span className="truncate">{activeShot.url}</span>
+                          </div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0 hidden sm:inline">
+                            Live App Capture
+                          </span>
+                        </div>
+                        <div className="relative bg-white dark:bg-slate-950 flex-1 overflow-hidden">
+                          <img
+                            src={activeShot.src}
+                            alt={activeShot.alt}
+                            loading="lazy"
+                            className="w-full h-full object-cover object-top"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Right: Plain-English Security & Backup Breakdown */}
+                      <div className="lg:col-span-4 p-6 sm:p-7 flex flex-col justify-between gap-6">
+                        <div className="space-y-4">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <span>{activeShot.badge}</span>
+                          </span>
+                          <h3 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white leading-snug">
+                            {activeShot.headline}
+                          </h3>
+                          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {activeShot.caption}
+                          </p>
+                          <ul className="space-y-2.5 pt-1 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+                            {activeShot.points.map((pt) => (
+                              <li key={pt} className="flex items-start gap-2.5">
+                                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                                <span>{pt}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        {/* Thumbnail Switcher Strip */}
+                        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Click any screenshot to inspect
+                          </div>
+                          <div className="grid grid-cols-3 gap-2">
+                            {SECURITY_BACKUP_SCREENSHOTS.map((thumb) => {
+                              const active = thumb.id === activeShot.id;
+                              return (
+                                <button
+                                  key={thumb.id}
+                                  type="button"
+                                  onClick={() => setActiveSecurityShotId(thumb.id)}
+                                  className={`rounded-lg overflow-hidden border-2 transition cursor-pointer text-left ${
+                                    active
+                                      ? 'border-emerald-600 dark:border-emerald-400 ring-2 ring-emerald-500/20'
+                                      : 'border-slate-200 dark:border-slate-700 opacity-75 hover:opacity-100'
+                                  }`}
+                                  title={thumb.label}
+                                >
+                                  <div className="aspect-[16/10] bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                                    <img
+                                      src={thumb.src}
+                                      alt={thumb.label}
+                                      loading="lazy"
+                                      className="w-full h-full object-cover object-top"
+                                    />
+                                  </div>
+                                  <div className="px-1.5 py-1 bg-white dark:bg-slate-900 text-[10px] font-semibold text-slate-700 dark:text-slate-200 truncate">
+                                    {thumb.label}
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 4 Core Security & Backup Architecture Pillars */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                      <div className="cafm-surface-card rounded-xl p-5 space-y-2">
+                        <div className="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
+                          <Lock className="w-4 h-4" />
+                        </div>
+                        <h3 className="text-sm font-bold text-slate-950 dark:text-white">
+                          Strict Multi-Tenant Isolation
+                        </h3>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                          Server-enforced Firestore &amp; Storage security rules lock every asset, certificate, backup, and change log strictly to your company ID.
+                        </p>
+                      </div>
+
+                      <div className="cafm-surface-card rounded-xl p-5 space-y-2">
+                        <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400 flex items-center justify-center">
+                          <Download className="w-4 h-4" />
+                        </div>
+                        <h3 className="text-sm font-bold text-slate-950 dark:text-white">
+                          3 Rolling Cloud Backups + Export
+                        </h3>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                          Your Company Admin page keeps 3 rolling full-database backups (Auto Daily + Manual) with 1-click JSON download anytime—no vendor lock-in.
+                        </p>
+                      </div>
+
+                      <div className="cafm-surface-card rounded-xl p-5 space-y-2">
+                        <div className="w-9 h-9 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400 flex items-center justify-center">
+                          <RotateCcw className="w-4 h-4" />
+                        </div>
+                        <h3 className="text-sm font-bold text-slate-950 dark:text-white">
+                          Safe Rollback With Safety Net
+                        </h3>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                          Preview exact Before → After record counts, restore full or individual modules, and auto-capture a Pre-Rollback Safety Backup first.
+                        </p>
+                      </div>
+
+                      <div className="cafm-surface-card rounded-xl p-5 space-y-2">
+                        <div className="w-9 h-9 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-400 flex items-center justify-center">
+                          <History className="w-4 h-4" />
+                        </div>
+                        <h3 className="text-sm font-bold text-slate-950 dark:text-white">
+                          Single-Session &amp; Full Audit Trail
+                        </h3>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                          One-device-at-a-time login protection stops shared credentials, while every user change is automatically logged privately inside your company.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </section>
 
             {/* 6. TRUST & ONBOARDING CLARITY BAND */}

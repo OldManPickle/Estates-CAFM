@@ -21,7 +21,14 @@ import {
   CreditCard,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
-import { CompanyMemberRole, CompanyRecord, ManagedTeamMember } from '../../types';
+import {
+  CompanyBackupCounts,
+  CompanyBackupRecord,
+  CompanyFullBackupPayload,
+  CompanyMemberRole,
+  CompanyRecord,
+  ManagedTeamMember,
+} from '../../types';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import {
   formatCompanyMemberRoleLabel,
@@ -40,6 +47,10 @@ import {
 } from '../../services/stripeBillingService';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { WorkspaceBillingCard } from './WorkspaceBillingCard';
+import {
+  CompanyBackupsCard,
+  type CompanyRollbackOptions,
+} from './CompanyBackupsCard';
 
 export interface AddTeamMemberInput {
   name: string;
@@ -67,6 +78,18 @@ interface UserManagementViewProps {
   onUpdateUserRole?: (member: ManagedTeamMember, role: CompanyMemberRole) => Promise<void>;
   onRestoreDefaults?: () => Promise<void>;
   onSeedSampleEngineers?: () => Promise<{ addedEngineers: number; addedJobs: number }>;
+  companyBackups?: CompanyBackupRecord[];
+  currentBackupCounts?: CompanyBackupCounts;
+  isLoadingBackups?: boolean;
+  isCreatingBackup?: boolean;
+  onRefreshBackups?: () => Promise<void> | void;
+  onCreateBackupNow?: () => Promise<void>;
+  onDownloadBackup?: (record: CompanyBackupRecord) => Promise<void>;
+  onLoadBackupPayload?: (record: CompanyBackupRecord) => Promise<CompanyFullBackupPayload>;
+  onExecuteRollback?: (
+    payload: CompanyFullBackupPayload,
+    options: CompanyRollbackOptions
+  ) => Promise<void>;
 }
 
 function formatUkDate(iso?: string): string {
@@ -96,6 +119,15 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
   onUpdateUserRole,
   onRestoreDefaults,
   onSeedSampleEngineers,
+  companyBackups = [],
+  currentBackupCounts,
+  isLoadingBackups = false,
+  isCreatingBackup = false,
+  onRefreshBackups,
+  onCreateBackupNow,
+  onDownloadBackup,
+  onLoadBackupPayload,
+  onExecuteRollback,
 }) => {
   const isBillingActive = isCompanySubscriptionActive(activeCompany);
   const isBillingBlocked = isCompanySubscriptionBlockedForNewSeats(activeCompany);
@@ -504,11 +536,28 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
             </select>
           </div>
 
-          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
-            <span>Signed in as:</span>
-            <span className="font-semibold text-slate-800 dark:text-slate-200">{adminName}</span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono text-[11px]">{isSuperAdmin ? adminEmail : 'Admin'}</span>
+          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2.5 flex-wrap">
+            {onCreateBackupNow && (
+              <button
+                type="button"
+                onClick={() => {
+                  document
+                    .getElementById('company-admin-backups-card')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition cursor-pointer"
+                title="Jump to Company Database Backups & Rollback"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Database Backups ({companyBackups.length}/3)</span>
+              </button>
+            )}
+            <div className="flex items-center gap-2">
+              <span>Signed in as:</span>
+              <span className="font-semibold text-slate-800 dark:text-slate-200">{adminName}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-[11px]">{isSuperAdmin ? adminEmail : 'Admin'}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -520,6 +569,29 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
         adminEmail={currentUser?.email}
         isDemoMode={isDemoMode}
       />
+
+      {/* Company Database Backups & Safe Rollback Card (3 Rolling Slots) */}
+      {currentBackupCounts &&
+        onRefreshBackups &&
+        onCreateBackupNow &&
+        onDownloadBackup &&
+        onLoadBackupPayload &&
+        onExecuteRollback && (
+          <CompanyBackupsCard
+            companyId={activeCompany?.id || DEFAULT_COMPANY_ID}
+            companyName={activeCompany?.name || 'Your Company'}
+            backups={companyBackups}
+            currentCounts={currentBackupCounts}
+            isLoading={isLoadingBackups}
+            isCreating={isCreatingBackup}
+            isDemoMode={isDemoMode}
+            onRefresh={onRefreshBackups}
+            onCreateBackupNow={onCreateBackupNow}
+            onDownloadBackup={onDownloadBackup}
+            onLoadBackupPayload={onLoadBackupPayload}
+            onExecuteRollback={onExecuteRollback}
+          />
+        )}
 
       {/* Action Feedback Banner */}
       {feedback && (

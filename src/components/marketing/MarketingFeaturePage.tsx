@@ -138,6 +138,42 @@ const COMPLIANCE_SCREENSHOTS: MarketingScreenshotSpec[] = [
       'Built-in Row-Level Security (RLS) audit suite verifies multi-tenant data isolation',
     ],
   },
+  {
+    src: '/screenshots/company-backups-slots.png',
+    alt: 'Company Admin Database Backups card showing 3 rolling cloud backup slots with Auto Daily and Manual Backup badges, record counts, and Download and Roll Back actions',
+    caption: '3 Rolling Full-Database Cloud Backups right on your Company Admin page—download anytime or roll back in clicks.',
+    urlLabel: 'estatescafm.com/app/users — Company Backups',
+    device: 'desktop',
+    highlights: [
+      'Backs up all 13 operational modules: Assets, PPM Regimes, Contractors, POs & Budgets, Compliance Docs, Reactive Jobs & Team Roster',
+      'Stored in strictly company-isolated Firebase Storage paths (up to 25 MB per snapshot) with automatic daily rotation',
+      'One-click JSON download lets Company Admins keep independent offline copies whenever required',
+    ],
+  },
+  {
+    src: '/screenshots/company-backups-rollback-modal.png',
+    alt: 'Safe Company Rollback modal showing live Before to After Record Preview table, Pre-Rollback Safety Backup checkbox, and typed RESTORE confirmation guardrail',
+    caption: 'Guarded Safe Rollback previews exact Before → After record counts and takes an automatic safety backup first.',
+    urlLabel: 'estatescafm.com/app/users — Safe Rollback',
+    device: 'desktop',
+    highlights: [
+      'Shows live record count diffs across every module before a single record is changed',
+      'Choose Full Company Rollback or Specific Modules Only (e.g., restore Assets & PPMs without touching today’s Reactive Jobs)',
+      'Automatically captures a Pre-Rollback Safety Backup first and requires typing RESTORE to prevent accidental clicks',
+    ],
+  },
+  {
+    src: '/screenshots/company-isolated-changelog.png',
+    alt: 'Estates CAFM Change Log showing Company-Isolated Audit Stream badge, audit KPI metrics, search and user attribution filters, and timestamped modification rows',
+    caption: 'Company-Isolated Change Log automatically stamps every user edit across desktop and mobile with strict tenant isolation.',
+    urlLabel: 'estatescafm.com/app/changelog',
+    device: 'desktop',
+    highlights: [
+      'Every asset edit, PPM sign-off, PO approval, document upload, and reactive update is logged with user identity and timestamp',
+      'Database security rules enforce strict company isolation so no organisation can ever view another company’s activity',
+      'Export filtered CSV or TXT audit reports in one click for external auditors and trustees',
+    ],
+  },
 ];
 
 const UK_STATUTORY_PILLARS = [

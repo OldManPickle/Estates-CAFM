@@ -504,6 +504,33 @@ service cloud.firestore {
         && (!('orgId' in data) || (data.orgId is string && data.orgId.size() <= 64));
     }
 
+    function isValidCompanyBackupMeta(data) {
+      return data.keys().hasAll([
+          'id', 'companyId', 'companyName', 'createdAt', 'createdBy',
+          'trigger', 'fileName', 'fileSizeBytes', 'counts', 'schemaVersion'
+        ])
+        && data.keys().hasOnly([
+          'id', 'companyId', 'companyName', 'companyCode', 'createdAt', 'createdBy',
+          'trigger', 'fileName', 'fileSizeBytes', 'storagePath', 'downloadUrl',
+          'counts', 'schemaVersion', 'note', 'isLocalFallback'
+        ])
+        && isValidId(data.id)
+        && isValidCompanyId(data.companyId)
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 160
+        && (!('companyCode' in data) || (data.companyCode is string && data.companyCode.size() <= 40))
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 160
+        && data.trigger in ['manual', 'auto_daily', 'pre_rollback']
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
+        && data.fileSizeBytes is number && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 30 * 1024 * 1024
+        && data.counts is map
+        && data.schemaVersion is number && data.schemaVersion >= 1 && data.schemaVersion <= 20
+        && (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() <= 300))
+        && (!('downloadUrl' in data) || (data.downloadUrl is string && data.downloadUrl.size() <= 2000))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 300))
+        && (!('isLocalFallback' in data) || data.isLocalFallback is bool);
+    }
+
     function isValidComplianceDocument(data) {
       return data.keys().hasAll([
           'id', 'orgId', 'entityType', 'entityId', 'category', 'title',
@@ -1299,6 +1326,23 @@ service cloud.firestore {
         allow delete: if canAdminCompany(companyId) && isValidId(snapshotId);
       }
 
+      match /company_backups/{backupId} {
+        allow get: if canAdminCompany(companyId) && isValidId(backupId);
+        allow list: if canAdminCompany(companyId);
+        allow create: if canAdminCompany(companyId)
+          && isValidId(backupId)
+          && isValidCompanyBackupMeta(incoming())
+          && incoming().id == backupId
+          && incoming().companyId == companyId;
+        allow update: if canAdminCompany(companyId)
+          && isValidId(backupId)
+          && isValidCompanyBackupMeta(incoming())
+          && incoming().id == existing().id
+          && incoming().companyId == companyId
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if canAdminCompany(companyId) && isValidId(backupId);
+      }
+
       match /personal_job_snapshots/{snapshotId} {
         allow get: if canAccessCompany(companyId)
           && isValidId(snapshotId)
@@ -1476,6 +1520,23 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().createdAt == existing().createdAt;
       allow delete: if canAdminCompany('goodenough') && isValidId(snapshotId);
+    }
+
+    match /company_backups/{backupId} {
+      allow get: if canAdminCompany('goodenough') && isValidId(backupId);
+      allow list: if canAdminCompany('goodenough');
+      allow create: if canAdminCompany('goodenough')
+        && isValidId(backupId)
+        && isValidCompanyBackupMeta(incoming())
+        && incoming().id == backupId
+        && incoming().companyId == 'goodenough';
+      allow update: if canAdminCompany('goodenough')
+        && isValidId(backupId)
+        && isValidCompanyBackupMeta(incoming())
+        && incoming().id == existing().id
+        && incoming().companyId == 'goodenough'
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if canAdminCompany('goodenough') && isValidId(backupId);
     }
 
     match /personal_job_snapshots/{snapshotId} {
