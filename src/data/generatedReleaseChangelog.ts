@@ -7,52 +7,50 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
-    "version": "v2.1.3",
+    "version": "v2.3.0",
     "date": "2026-12-28",
-    "title": "Add 3-slot Company Admin full database backups, download & safe rollback",
-    "badge": "Backups · Auto-Logged",
+    "title": "Company Admin 3-Slot Full Database Backups, Safe Rollback & Homepage Security Showcase",
+    "badge": "Backups · 3-Slot Cloud Rollback",
     "type": "feature",
-    "summary": "Add 3-slot Company Admin full database backups, download & safe rollback (automatically captured from repository history).",
-    "phase": "Backups",
-    "commitHash": "350de88",
-    "source": "git_auto",
+    "summary": "Launched a clean 3-slot rolling full-database backup & Safe Rollback card directly on the Company Admin page covering all Phase 1–4 modules, backed by tenant-isolated Firebase Storage + Firestore rules, plus a dedicated Data Security & Backups homepage section with 3 real screenshots.",
+    "phase": "Backups & Security",
+    "prNumber": 20,
+    "commitHash": "26ba322",
+    "source": "curated",
     "keyChanges": [
       {
-        "category": "Automated Release Notes",
+        "category": "3-Slot Company Database Backups & Safe Rollback",
         "items": [
-          "Add 3-slot Company Admin full database backups, download & safe rollback"
+          "Added CompanyBackupsCard to the Company Admin page displaying 3 rolling slots (Latest, Previous, Oldest) with Auto Daily rotation, manual \"Create Backup Now\", 1-click JSON download, and uploaded file restore.",
+          "Captured all 13 company datasets (Assets, PPM Regimes, SFG20 Checklists, Compliance Documents, Contractors, Callouts, Reactive Jobs, POs, Cost Codes, Contractor Portal, Team Roster & Change Log) in tenant-isolated Firebase Storage (up to 25 MB).",
+          "Built Guarded Safe Rollback Modal featuring live Before → After record count diffs, Full vs. Specific Module restore, Pre-Rollback Safety Backup toggle, and typed RESTORE confirmation.",
+          "Deployed hardened firestore.rules (admin-only company_backups) and storage.rules (/tenants/{companyId}/backups/*.json)."
         ]
       },
       {
-        "category": "Modified Files",
+        "category": "Homepage Data Security & Backups Showcase",
         "items": [
-          "Updated 9 files: firestore.rules, src/App.tsx, src/components/admin/CompanyBackupsCard.tsx, src/components/admin/UserManagementView.tsx, src/services/companyBackupService.ts, src/types.ts (+3 more files)."
+          "Added a dedicated \"Data Security, Multi-Tenant Isolation & 3-Slot Backups\" section on the homepage with 3 real 1440×900 app screenshots, interactive tab switcher, and live Demo Mode \"Try 3-Slot Backups Live\" walkthrough."
         ]
       }
     ]
   },
   {
-    "version": "v2.3.0",
+    "version": "v2.2.1",
     "date": "2026-12-27",
-    "title": "Add Software Change Log (Phase 1+) directly to Super User left sidebar",
-    "badge": "Phase 1 · PR #19",
-    "type": "feature",
-    "summary": "Add Software Change Log (Phase 1+) directly to Super User left sidebar (automatically captured from repository history).",
-    "phase": "Phase 1",
+    "title": "Software Change Log (Phase 1+) Added Directly to Super User Left Sidebar",
+    "badge": "Super Admin · Sidebar Release Log",
+    "type": "enhancement",
+    "summary": "Promoted the Phase 1+ Software Change Log to a dedicated top-level navigation item in the Super User Console left-hand sidebar with a live release count badge.",
+    "phase": "Super Admin",
     "prNumber": 19,
     "commitHash": "dab7dfa",
-    "source": "git_auto",
+    "source": "curated",
     "keyChanges": [
       {
-        "category": "Automated Release Notes",
+        "category": "Super User Navigation",
         "items": [
-          "Add Software Change Log (Phase 1+) directly to Super User left sidebar"
-        ]
-      },
-      {
-        "category": "Modified Files",
-        "items": [
-          "Updated 2 files: src/components/admin/CompaniesManagementView.tsx, src/types.ts."
+          "Added \"Software Change Log\" directly to the Super User Console left sidebar for 1-click access to every software release from Phase 1 onwards."
         ]
       }
     ]
@@ -60,25 +58,26 @@ export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
     "version": "v2.2.0",
     "date": "2026-12-27",
-    "title": "Enforce company-isolated user change logging and automatic Phase 1+ Super User release log",
-    "badge": "Phase 1 · PR #18",
-    "type": "feature",
-    "summary": "Enforce company-isolated user change logging and automatic Phase 1+ Super User release log (automatically captured from repository history).",
-    "phase": "Phase 1",
+    "title": "Company-Isolated User Change Logging & Automatic Phase 1+ Super User Release Log",
+    "badge": "Audit · Company-Isolated Change Log",
+    "type": "compliance",
+    "summary": "Wired every user-initiated edit across all CAFM modules (desktop and mobile) into each company’s strictly isolated Change Log, hardened Firestore orgId rules, and introduced the automatic Phase 1+ Software Release Change Log strictly for Super Users.",
+    "phase": "Compliance & Audit",
     "prNumber": 18,
     "commitHash": "2cb5567",
-    "source": "git_auto",
+    "source": "curated",
     "keyChanges": [
       {
-        "category": "Automated Release Notes",
+        "category": "Strict Company Isolation & Full Action Coverage",
         "items": [
-          "Enforce company-isolated user change logging and automatic Phase 1+ Super User release log"
+          "Hardened firestore.rules on company changelog collections to validate matching orgId alongside tenant membership.",
+          "Wired automatic change logging across Reactive Breakdown Jobs (desktop + mobile app), QR Portal triage, Personal & Assigned Jobs, Cost Code Budgets, PO PDF exports, PPM SLA Targets, and custom Navigation Layouts."
         ]
       },
       {
-        "category": "Modified Files",
+        "category": "Automatic Super User Release Log",
         "items": [
-          "Updated 13 files: firestore.rules, package.json, scripts/generate-release-changelog.mjs, src/App.tsx, src/components/admin/platform/PlatformHealthSupportPanel.tsx, src/components/changelog/ChangeLogView.tsx (+7 more files)."
+          "Added scripts/generate-release-changelog.mjs hooked into predev and prebuild so every release from Phase 1 onwards is automatically captured for Super Users only."
         ]
       }
     ]
