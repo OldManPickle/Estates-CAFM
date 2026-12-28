@@ -6,6 +6,7 @@ import {
   BarChart3,
   BookOpen,
   Building2,
+  Calendar,
   CalendarRange,
   CheckCircle2,
   ClipboardCheck,
@@ -13,6 +14,7 @@ import {
   FileCheck2,
   FileText,
   Filter,
+  LayoutDashboard,
   ListChecks,
   PhoneCall,
   Plus,
@@ -53,6 +55,7 @@ import {
 import { BuildingHealthGrid } from './BuildingHealthGrid';
 import { DailyWorkHub } from './DailyWorkHub';
 import { FirstRunSetupChecklist } from './FirstRunSetupChecklist';
+import { VisualHomeOverview } from './VisualHomeOverview';
 import type { ReactiveBreakdownJob } from '../../types/reactiveJob';
 import {
   JobStatusStepper,
@@ -128,7 +131,7 @@ interface HomeOverviewViewProps {
 
 type AttentionTab = 'overdue' | 'due_month' | 'callouts';
 type BreakdownMode = 'bsria' | 'sfg20';
-type HomeMode = 'work' | 'insights';
+type HomeMode = 'overview' | 'work' | 'insights';
 
 const BSRIA_RANK: Record<BSRIARisk, number> = {
   Critical: 4,
@@ -217,7 +220,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   onOpenFrameworkGuide,
   onOpenUserGuide,
 }) => {
-  const [homeMode, setHomeMode] = useState<HomeMode>('work');
+  const [homeMode, setHomeMode] = useState<HomeMode>('overview');
   const [selectedBuilding, setSelectedBuilding] = useState<string>('ALL');
   const [breakdownMode, setBreakdownMode] = useState<BreakdownMode>('bsria');
   const [attentionTab, setAttentionTab] = useState<AttentionTab>('overdue');
@@ -253,6 +256,13 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
       month: 'long',
       year: 'numeric',
     });
+  }, []);
+
+  const shortTodayFormatted = useMemo(() => {
+    return `Today, ${new Date().toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+    })}`;
   }, []);
 
   const allPhysicalAssets = useMemo(
@@ -364,6 +374,12 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
         if (diffRisk !== 0) return diffRisk;
         return (a.nextDueDate || '').localeCompare(b.nextDueDate || '');
       });
+  }, [physicalAssets]);
+
+  const dueSoonItems = useMemo(() => {
+    return physicalAssets
+      .filter((a) => getDateState(a.nextDueDate) === 'due_soon')
+      .sort((a, b) => (a.nextDueDate || '').localeCompare(b.nextDueDate || ''));
   }, [physicalAssets]);
 
   // Statutory compliance metrics
@@ -643,434 +659,453 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
         onOpenNewAsset={onOpenNewAsset}
       />
 
-      {/* Calm Command Header: Switch Effortlessly Between Daily Work Queue & Visual Insights */}
-      <section className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs px-5 sm:px-6 py-4 sm:py-5">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-              <span className="font-semibold text-slate-700 dark:text-slate-200">
-                {activeCompanyName}
-              </span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <span>{todayFormatted}</span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                {homeMode === 'work'
-                  ? `${totalOpenWorkCount} active work item${totalOpenWorkCount === 1 ? '' : 's'}`
-                  : `${physicalAssets.length} active plant assets`}
-              </span>
-            </div>
-            <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white leading-snug">
-              {homeMode === 'work'
-                ? `Today's Work Hub — Ready when you are, ${firstName}`
-                : `Estates Overview & Insights — ${activeCompanyName}`}
-            </h1>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {/* Clean 2-Mode Switcher: Work Queue (Calm Default) vs Visual Charts */}
-            <div
-              role="tablist"
-              aria-label="Home workspace mode"
-              className="inline-flex h-9 items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
-            >
-              <button
-                id="home-mode-work-btn"
-                type="button"
-                role="tab"
-                aria-selected={homeMode === 'work'}
-                onClick={() => setHomeMode('work')}
-                className={`inline-flex h-7 items-center gap-1.5 px-3 rounded-md text-xs font-semibold leading-none transition-colors cursor-pointer whitespace-nowrap ${
-                  homeMode === 'work'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <ListChecks className="w-3.5 h-3.5 shrink-0" />
-                <span>Work Queue</span>
-              </button>
-              <button
-                id="home-mode-insights-btn"
-                type="button"
-                role="tab"
-                aria-selected={homeMode === 'insights'}
-                onClick={() => setHomeMode('insights')}
-                className={`inline-flex h-7 items-center gap-1.5 px-3 rounded-md text-xs font-semibold leading-none transition-colors cursor-pointer whitespace-nowrap ${
-                  homeMode === 'insights'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <BarChart3 className="w-3.5 h-3.5 shrink-0" />
-                <span>Charts &amp; Insights</span>
-              </button>
-            </div>
-
-            {/* Live Building Scope Switcher */}
-            {availableBuildings.length > 1 && (
-              <div className="inline-flex h-9 items-center gap-2 px-3 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
-                <Filter className="w-3.5 h-3.5 text-slate-400 dark:text-slate-400 shrink-0" />
-                <label htmlFor="home-building-scope" className="sr-only">
-                  Filter workspace by building
-                </label>
-                <select
-                  id="home-building-scope"
-                  value={selectedBuilding}
-                  onChange={(e) => setSelectedBuilding(e.target.value)}
-                  className="bg-transparent text-slate-800 dark:text-slate-100 font-semibold leading-none focus:outline-none cursor-pointer pr-1 max-w-[180px]"
-                >
-                  <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
-                    All Buildings
-                  </option>
-                  {availableBuildings.map((b) => (
-                    <option key={b} value={b} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
-                      {b}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            {onOpenCommandPalette && (
-              <button
-                id="home-quick-jump-btn"
-                type="button"
-                onClick={onOpenCommandPalette}
-                className="inline-flex h-8 items-center gap-2 px-2.5 rounded-lg text-xs font-medium leading-none text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
-                title="Instant jump to any asset, PPM regime, certificate, or contractor (Cmd/Ctrl+K)"
-              >
-                <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span>Quick Jump</span>
-                <kbd className="cafm-kbd text-slate-500 dark:text-slate-300 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900">⌘K</kbd>
-              </button>
-            )}
-
-            <button
-              id="home-document-vault-btn"
-              type="button"
-              onClick={() => onNavigateView('document-vault')}
-              className="inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium leading-none text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
-              title="Open Compliance Certificate & Document Vault"
-            >
-              <FileCheck2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
-              <span>Certificate Vault</span>
-            </button>
-
-            <button
-              id="home-job-costing-btn"
-              type="button"
-              onClick={() => onNavigateView('job-costing')}
-              className="inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium leading-none text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
-              title="Open Job Costing, Purchase Orders & Budgets"
-            >
-              <Receipt className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Job Costing &amp; POs</span>
-            </button>
-
-            <button
-              id="home-audit-trail-btn"
-              type="button"
-              onClick={() => onNavigateView('audit-trail')}
-              className="inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg text-xs font-medium leading-none text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer whitespace-nowrap"
-              title="Inspect repeat-fault problem assets across PPMs, Callouts, and Reactives"
-            >
-              <ClipboardCheck className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-              <span>Audit Trail</span>
-            </button>
-          </div>
-
-          <button
-            id="home-emergency-dir-btn"
-            type="button"
-            onClick={onOpenEmergencyDirectory}
-            className="inline-flex h-8 items-center gap-1.5 px-2.5 rounded-lg text-xs font-semibold leading-none text-rose-700 dark:text-rose-300 hover:text-rose-800 dark:hover:text-rose-200 bg-rose-50/70 dark:bg-rose-950/40 hover:bg-rose-100/80 dark:hover:bg-rose-950/70 border border-rose-200 dark:border-rose-800/80 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
-            <span>24/7 Emergency</span>
-          </button>
-        </div>
-      </section>
-
-      {/* Interactive Visual Building Health Cards */}
-      <BuildingHealthGrid
-        assets={assets}
-        callouts={callouts}
-        reactiveJobs={reactiveJobs}
-        documents={documents}
-        ppmRegimes={ppmRegimes}
-        selectedBuilding={selectedBuilding}
-        onSelectBuilding={setSelectedBuilding}
-      />
-
-      {/* Expiring / Expired Statutory Certificates Banner */}
-      {(() => {
-        const docStats = summarizeDocumentCompliance(documents);
-        if (docStats.expiredCount === 0 && docStats.expiring30Count === 0) return null;
-        return (
-          <section
-            id="home-certificate-expiry-alert"
-            className={`rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-              docStats.expiredCount > 0
-                ? 'bg-rose-50/80 dark:bg-rose-950/35 border-rose-200 dark:border-rose-800/80'
-                : 'bg-amber-50/80 dark:bg-amber-950/35 border-amber-200 dark:border-amber-800/80'
-            }`}
-          >
-            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-              <FileCheck2
-                className={`w-4 h-4 shrink-0 mt-0.5 sm:mt-0 ${
-                  docStats.expiredCount > 0
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-amber-600 dark:text-amber-400'
-                }`}
-              />
-              <div className="text-xs text-slate-800 dark:text-slate-100">
-                <span className="font-bold">Certificate Vault Attention:</span>{' '}
-                {docStats.expiredCount > 0 && (
-                  <span className="font-semibold text-rose-700 dark:text-rose-300">
-                    {docStats.expiredCount} expired{' '}
-                    {docStats.expiredCount === 1 ? 'certificate' : 'certificates'}
-                  </span>
-                )}
-                {docStats.expiredCount > 0 && docStats.expiring30Count > 0 && ' · '}
-                {docStats.expiring30Count > 0 && (
-                  <span className="font-semibold text-amber-700 dark:text-amber-300">
-                    {docStats.expiring30Count} expiring within 30 days
-                  </span>
-                )}{' '}
-                across {docStats.total} stored compliance documents.
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigateView('document-vault')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
-            >
-              <span>Review in Vault</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </section>
-        );
-      })()}
-
-      {/* Visual PPM On-Time Completion SLA Target Progress Bar */}
-      <section
-        id="home-ppm-sla-bar"
-        aria-label="PPM on-time completion SLA target progress"
-        className="cafm-surface-card rounded-xl px-5 py-4"
-      >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-start sm:items-center gap-3 min-w-0">
-            <div
-              className={`p-2 rounded-lg shrink-0 ${
-                ppmSlaMetrics.status === 'met'
-                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400'
-                  : ppmSlaMetrics.status === 'near'
-                  ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400'
-                  : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400'
-              }`}
-            >
-              <Target className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
-                  PPM On-Time Completion SLA
-                </h2>
-                {selectedBuilding !== 'ALL' && (
-                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    · {selectedBuilding}
-                  </span>
-                )}
-                <span
-                  className={`text-xs font-semibold ${
-                    ppmSlaMetrics.status === 'met'
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : ppmSlaMetrics.status === 'near'
-                      ? 'text-amber-700 dark:text-amber-400'
-                      : 'text-rose-700 dark:text-rose-400'
-                  }`}
-                >
-                  ·{' '}
-                  {ppmSlaMetrics.status === 'met'
-                    ? 'On Target'
-                    : ppmSlaMetrics.status === 'near'
-                    ? 'Near SLA Threshold'
-                    : 'Below SLA Target'}
+      {/* Clean, Airy Page Header (Matches Simplified Visual Overview Aesthetic) */}
+      <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pt-1">
+        <div className="min-w-0 space-y-0.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+            <span>Welcome back, {firstName}</span>
+            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+            <span className="font-semibold text-slate-700 dark:text-slate-200">
+              {activeCompanyName}
+            </span>
+            {homeMode !== 'overview' && (
+              <>
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+                <span>{todayFormatted}</span>
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+                <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                  {homeMode === 'work'
+                    ? `${totalOpenWorkCount} active work item${totalOpenWorkCount === 1 ? '' : 's'}`
+                    : `${physicalAssets.length} active plant assets`}
                 </span>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
-                {ppmSlaMetrics.onTimeCount} / {ppmSlaMetrics.scheduledCount} scheduled PPMs on time
-                {ppmSlaMetrics.overdueCount > 0 ? ` · ${ppmSlaMetrics.overdueCount} overdue` : ' · 0 overdue'}
-                {statutoryStats.total > 0
-                  ? ` · Statutory ${statutoryStats.rate.toFixed(1)}% (${statutoryStats.compliant}/${statutoryStats.total})`
-                  : ''}
-              </p>
-            </div>
+              </>
+            )}
           </div>
+          <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+            {homeMode === 'overview'
+              ? 'Estates Overview'
+              : homeMode === 'work'
+              ? `Today's Work Queue`
+              : 'Estates Charts & Insights'}
+          </h1>
+        </div>
 
-          <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3 sm:gap-4 shrink-0">
-            <div className="flex items-baseline gap-2 font-mono tabular-nums">
-              <span
-                id="home-ppm-sla-actual-pct"
-                className={`text-2xl font-bold leading-none ${
-                  ppmSlaMetrics.status === 'met'
-                    ? 'text-emerald-700 dark:text-emerald-400'
-                    : ppmSlaMetrics.status === 'near'
-                    ? 'text-amber-700 dark:text-amber-400'
-                    : 'text-rose-700 dark:text-rose-400'
-                }`}
-              >
-                {ppmSlaMetrics.onTimePct.toFixed(1)}%
-              </span>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                / {slaTargetPct}% target
-              </span>
-            </div>
-
-            <div className="inline-flex items-center gap-1.5 text-xs">
-              <label
-                htmlFor="home-ppm-sla-target-select"
-                className="text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap"
-              >
-                SLA Target:
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {/* Live Building Scope Switcher */}
+          {availableBuildings.length > 1 && (
+            <div className="inline-flex h-9 items-center gap-1.5 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-700 text-xs shadow-2xs">
+              <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <label htmlFor="home-building-scope" className="sr-only">
+                Filter workspace by building
               </label>
               <select
-                id="home-ppm-sla-target-select"
-                value={slaTargetPct}
-                onChange={(e) => handleSlaTargetChange(Number(e.target.value))}
-                className="h-7 px-2 text-xs font-semibold font-mono tabular-nums bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-600 cursor-pointer"
+                id="home-building-scope"
+                value={selectedBuilding}
+                onChange={(e) => setSelectedBuilding(e.target.value)}
+                className="bg-transparent text-slate-800 dark:text-slate-100 font-semibold leading-none focus:outline-none cursor-pointer pr-1 max-w-[165px]"
               >
-                {PPM_SLA_TARGET_PRESETS.map((preset) => (
-                  <option key={preset} value={preset}>
-                    {preset}%
+                <option value="ALL" className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
+                  All Buildings
+                </option>
+                {availableBuildings.map((b) => (
+                  <option key={b} value={b} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
+                    {b}
                   </option>
                 ))}
               </select>
             </div>
+          )}
 
+          {/* Clean 3-Mode Switcher: Overview (Visual Default) | Work Queue | Insights */}
+          <div
+            role="tablist"
+            aria-label="Home workspace mode"
+            className="inline-flex h-9 items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700"
+          >
             <button
-              id="home-ppm-sla-action-btn"
+              id="home-mode-overview-btn"
               type="button"
-              onClick={
-                ppmSlaMetrics.overdueCount > 0
-                  ? onFilterOverdueInRegister
-                  : () => onNavigateView('ppm-schedule')
-              }
-              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-[#EA580C] dark:hover:text-orange-400 transition-colors cursor-pointer whitespace-nowrap"
+              role="tab"
+              aria-selected={homeMode === 'overview'}
+              onClick={() => setHomeMode('overview')}
+              className={`inline-flex h-7 items-center gap-1.5 px-3 rounded-lg text-xs font-semibold leading-none transition-all cursor-pointer whitespace-nowrap ${
+                homeMode === 'overview'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
             >
-              <span>
-                {ppmSlaMetrics.overdueCount > 0
-                  ? `Review ${ppmSlaMetrics.overdueCount} Overdue`
-                  : 'Open PPM Schedule'}
-              </span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
+              <span>Overview</span>
+            </button>
+            <button
+              id="home-mode-work-btn"
+              type="button"
+              role="tab"
+              aria-selected={homeMode === 'work'}
+              onClick={() => setHomeMode('work')}
+              className={`inline-flex h-7 items-center gap-1.5 px-3 rounded-lg text-xs font-semibold leading-none transition-all cursor-pointer whitespace-nowrap ${
+                homeMode === 'work'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <ListChecks className="w-3.5 h-3.5 shrink-0" />
+              <span>Work Queue</span>
+            </button>
+            <button
+              id="home-mode-insights-btn"
+              type="button"
+              role="tab"
+              aria-selected={homeMode === 'insights'}
+              onClick={() => setHomeMode('insights')}
+              className={`inline-flex h-7 items-center gap-1.5 px-3 rounded-lg text-xs font-semibold leading-none transition-all cursor-pointer whitespace-nowrap ${
+                homeMode === 'insights'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+              <span>Insights</span>
             </button>
           </div>
-        </div>
 
-        {/* Visual Progress Track with Target Threshold Marker */}
-        <div className="mt-4 pt-3.5 relative">
-          <div
-            className="absolute top-0 -translate-x-1/2 text-[10px] font-mono font-bold tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap select-none"
-            style={{ left: `${Math.min(96, Math.max(4, slaTargetPct))}%` }}
-          >
-            SLA {slaTargetPct}%
-          </div>
+          {onOpenCommandPalette && (
+            <button
+              id="home-quick-jump-btn"
+              type="button"
+              onClick={onOpenCommandPalette}
+              className="hidden sm:inline-flex h-9 items-center gap-2 px-3 rounded-xl text-xs font-medium leading-none text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200/90 dark:border-slate-700 shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+              title="Instant jump to any asset, PPM regime, certificate, or contractor (Cmd/Ctrl+K)"
+            >
+              <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <kbd className="cafm-kbd text-slate-500 dark:text-slate-300 border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800">⌘K</kbd>
+            </button>
+          )}
 
-          <div
-            role="progressbar"
-            aria-label="On-time PPM completion percentage against SLA target"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(ppmSlaMetrics.onTimePct)}
-            aria-valuetext={`${ppmSlaMetrics.onTimePct.toFixed(1)}% on-time PPM completion against ${slaTargetPct}% SLA target`}
-            className="relative h-3 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-visible"
-          >
-            <div className="h-full w-full rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  ppmSlaMetrics.status === 'met'
-                    ? 'bg-emerald-600 dark:bg-emerald-500'
-                    : ppmSlaMetrics.status === 'near'
-                    ? 'bg-amber-500 dark:bg-amber-400'
-                    : 'bg-rose-600 dark:bg-rose-500'
-                }`}
-                style={{ width: `${Math.min(100, Math.max(0, ppmSlaMetrics.onTimePct))}%` }}
-              />
-            </div>
-
-            {/* Target Threshold Indicator Line */}
-            <div
-              aria-hidden="true"
-              className="absolute -top-1 -bottom-1 w-0.5 bg-slate-900 dark:bg-white rounded-full shadow-2xs pointer-events-none"
-              style={{ left: `${slaTargetPct}%` }}
-            />
-          </div>
-
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-            <div className="flex items-center gap-3">
-              <span>0%</span>
-              <span>50%</span>
-              <span>100%</span>
-            </div>
-            <div className="font-sans text-xs">
-              {ppmSlaMetrics.scheduledCount === 0 ? (
-                <span>No scheduled PPM assets in current scope</span>
-              ) : ppmSlaMetrics.status === 'met' ? (
-                <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                  {ppmSlaMetrics.deltaPct > 0
-                    ? `+${ppmSlaMetrics.deltaPct.toFixed(1)}% above ${slaTargetPct}% SLA target`
-                    : `Meeting ${slaTargetPct}% SLA target`}
-                </span>
-              ) : (
-                <span
-                  className={`font-semibold ${
-                    ppmSlaMetrics.status === 'near'
-                      ? 'text-amber-700 dark:text-amber-400'
-                      : 'text-rose-700 dark:text-rose-400'
-                  }`}
-                >
-                  {Math.abs(ppmSlaMetrics.deltaPct).toFixed(1)}% below target · Complete{' '}
-                  {ppmSlaMetrics.neededToMeetTarget} overdue PPM
-                  {ppmSlaMetrics.neededToMeetTarget === 1 ? '' : 's'} to reach {slaTargetPct}%
-                </span>
-              )}
-            </div>
+          {/* Calm Today Date Pill */}
+          <div className="hidden md:inline-flex h-9 items-center gap-1.5 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 shadow-2xs whitespace-nowrap">
+            <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <span>{shortTodayFormatted}</span>
           </div>
         </div>
-      </section>
+      </header>
 
-      {homeMode === 'work' ? (
-        <DailyWorkHub
+      {homeMode === 'overview' ? (
+        <VisualHomeOverview
           assets={assets}
-          contractors={contractors}
+          ppmRegimes={ppmRegimes}
           callouts={callouts}
           reactiveJobs={reactiveJobs}
-          personalJobs={personalJobs}
+          documents={documents}
           selectedBuilding={selectedBuilding}
+          onSelectBuilding={setSelectedBuilding}
+          ppmSlaMetrics={ppmSlaMetrics}
+          slaTargetPct={slaTargetPct}
+          overdueItems={overdueItems}
+          dueSoonItems={dueSoonItems}
+          openCallouts={openCallouts}
+          onNavigateView={onNavigateView}
+          onSwitchToWorkQueue={() => setHomeMode('work')}
+          onSwitchToInsights={() => setHomeMode('insights')}
+          onFilterOverdueInRegister={onFilterOverdueInRegister}
+          onFilterBuildingInRegister={onFilterBuildingInRegister}
+          onOpenAssetPassport={onOpenAssetPassport}
+          onCompletePpmAsset={onCompletePpmAsset}
+          onOpenCalloutDetail={onOpenCalloutDetail}
           onOpenNewAsset={onOpenNewAsset}
           onOpenNewCallout={onOpenNewCallout}
-          onOpenNewPersonalJob={onOpenNewPersonalJob}
-          onQuickCreatePersonalJob={onQuickCreatePersonalJob}
-          onMovePersonalJobStage={onMovePersonalJobStage}
-          onOpenEditPersonalJob={onOpenEditPersonalJob}
-          onCompletePpmAsset={onCompletePpmAsset}
-          onOpenAssetPassport={onOpenAssetPassport}
-          onOpenAssetBreakdownAudit={onOpenAssetBreakdownAudit}
-          onOpenCalloutDetail={onOpenCalloutDetail}
-          onOpenUpdateCallout={onOpenUpdateCallout}
-          onQuickSaveCallout={onQuickSaveCallout}
-          onStartReactiveJob={onStartReactiveJob}
-          onCompleteReactiveJob={onCompleteReactiveJob}
-          currentUserDisplayName={userDisplayName}
-          onNavigateView={onNavigateView}
+          onOpenEmergencyDirectory={onOpenEmergencyDirectory}
+          onExportPdf={onExportPdf}
+          onOpenUserGuide={onOpenUserGuide}
         />
+      ) : homeMode === 'work' ? (
+        <>
+          <BuildingHealthGrid
+            assets={assets}
+            callouts={callouts}
+            reactiveJobs={reactiveJobs}
+            documents={documents}
+            ppmRegimes={ppmRegimes}
+            selectedBuilding={selectedBuilding}
+            onSelectBuilding={setSelectedBuilding}
+          />
+
+          <DailyWorkHub
+            assets={assets}
+            contractors={contractors}
+            callouts={callouts}
+            reactiveJobs={reactiveJobs}
+            personalJobs={personalJobs}
+            selectedBuilding={selectedBuilding}
+            onOpenNewAsset={onOpenNewAsset}
+            onOpenNewCallout={onOpenNewCallout}
+            onOpenNewPersonalJob={onOpenNewPersonalJob}
+            onQuickCreatePersonalJob={onQuickCreatePersonalJob}
+            onMovePersonalJobStage={onMovePersonalJobStage}
+            onOpenEditPersonalJob={onOpenEditPersonalJob}
+            onCompletePpmAsset={onCompletePpmAsset}
+            onOpenAssetPassport={onOpenAssetPassport}
+            onOpenAssetBreakdownAudit={onOpenAssetBreakdownAudit}
+            onOpenCalloutDetail={onOpenCalloutDetail}
+            onOpenUpdateCallout={onOpenUpdateCallout}
+            onQuickSaveCallout={onQuickSaveCallout}
+            onStartReactiveJob={onStartReactiveJob}
+            onCompleteReactiveJob={onCompleteReactiveJob}
+            currentUserDisplayName={userDisplayName}
+            onNavigateView={onNavigateView}
+          />
+        </>
       ) : (
         <>
+          {/* Interactive Visual Building Health Cards */}
+          <BuildingHealthGrid
+            assets={assets}
+            callouts={callouts}
+            reactiveJobs={reactiveJobs}
+            documents={documents}
+            ppmRegimes={ppmRegimes}
+            selectedBuilding={selectedBuilding}
+            onSelectBuilding={setSelectedBuilding}
+          />
+
+          {/* Expiring / Expired Statutory Certificates Banner */}
+          {(() => {
+            const docStats = summarizeDocumentCompliance(documents);
+            if (docStats.expiredCount === 0 && docStats.expiring30Count === 0) return null;
+            return (
+              <section
+                id="home-certificate-expiry-alert"
+                className={`rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  docStats.expiredCount > 0
+                    ? 'bg-rose-50/80 dark:bg-rose-950/35 border-rose-200 dark:border-rose-800/80'
+                    : 'bg-amber-50/80 dark:bg-amber-950/35 border-amber-200 dark:border-amber-800/80'
+                }`}
+              >
+                <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                  <FileCheck2
+                    className={`w-4 h-4 shrink-0 mt-0.5 sm:mt-0 ${
+                      docStats.expiredCount > 0
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-amber-600 dark:text-amber-400'
+                    }`}
+                  />
+                  <div className="text-xs text-slate-800 dark:text-slate-100">
+                    <span className="font-bold">Certificate Vault Attention:</span>{' '}
+                    {docStats.expiredCount > 0 && (
+                      <span className="font-semibold text-rose-700 dark:text-rose-300">
+                        {docStats.expiredCount} expired{' '}
+                        {docStats.expiredCount === 1 ? 'certificate' : 'certificates'}
+                      </span>
+                    )}
+                    {docStats.expiredCount > 0 && docStats.expiring30Count > 0 && ' · '}
+                    {docStats.expiring30Count > 0 && (
+                      <span className="font-semibold text-amber-700 dark:text-amber-300">
+                        {docStats.expiring30Count} expiring within 30 days
+                      </span>
+                    )}{' '}
+                    across {docStats.total} stored compliance documents.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigateView('document-vault')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+                >
+                  <span>Review in Vault</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </section>
+            );
+          })()}
+
+          {/* Visual PPM On-Time Completion SLA Target Progress Bar */}
+          <section
+            id="home-ppm-sla-bar"
+            aria-label="PPM on-time completion SLA target progress"
+            className="cafm-surface-card rounded-xl px-5 py-4"
+          >
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex items-start sm:items-center gap-3 min-w-0">
+                <div
+                  className={`p-2 rounded-lg shrink-0 ${
+                    ppmSlaMetrics.status === 'met'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400'
+                      : ppmSlaMetrics.status === 'near'
+                      ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400'
+                      : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400'
+                  }`}
+                >
+                  <Target className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+                      PPM On-Time Completion SLA
+                    </h2>
+                    {selectedBuilding !== 'ALL' && (
+                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                        · {selectedBuilding}
+                      </span>
+                    )}
+                    <span
+                      className={`text-xs font-semibold ${
+                        ppmSlaMetrics.status === 'met'
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : ppmSlaMetrics.status === 'near'
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : 'text-rose-700 dark:text-rose-400'
+                      }`}
+                    >
+                      ·{' '}
+                      {ppmSlaMetrics.status === 'met'
+                        ? 'On Target'
+                        : ppmSlaMetrics.status === 'near'
+                        ? 'Near SLA Threshold'
+                        : 'Below SLA Target'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
+                    {ppmSlaMetrics.onTimeCount} / {ppmSlaMetrics.scheduledCount} scheduled PPMs on time
+                    {ppmSlaMetrics.overdueCount > 0 ? ` · ${ppmSlaMetrics.overdueCount} overdue` : ' · 0 overdue'}
+                    {statutoryStats.total > 0
+                      ? ` · Statutory ${statutoryStats.rate.toFixed(1)}% (${statutoryStats.compliant}/${statutoryStats.total})`
+                      : ''}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3 sm:gap-4 shrink-0">
+                <div className="flex items-baseline gap-2 font-mono tabular-nums">
+                  <span
+                    id="home-ppm-sla-actual-pct"
+                    className={`text-2xl font-bold leading-none ${
+                      ppmSlaMetrics.status === 'met'
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : ppmSlaMetrics.status === 'near'
+                        ? 'text-amber-700 dark:text-amber-400'
+                        : 'text-rose-700 dark:text-rose-400'
+                    }`}
+                  >
+                    {ppmSlaMetrics.onTimePct.toFixed(1)}%
+                  </span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    / {slaTargetPct}% target
+                  </span>
+                </div>
+
+                <div className="inline-flex items-center gap-1.5 text-xs">
+                  <label
+                    htmlFor="home-ppm-sla-target-select"
+                    className="text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap"
+                  >
+                    SLA Target:
+                  </label>
+                  <select
+                    id="home-ppm-sla-target-select"
+                    value={slaTargetPct}
+                    onChange={(e) => handleSlaTargetChange(Number(e.target.value))}
+                    className="h-7 px-2 text-xs font-semibold font-mono tabular-nums bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:border-blue-600 cursor-pointer"
+                  >
+                    {PPM_SLA_TARGET_PRESETS.map((preset) => (
+                      <option key={preset} value={preset}>
+                        {preset}%
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <button
+                  id="home-ppm-sla-action-btn"
+                  type="button"
+                  onClick={
+                    ppmSlaMetrics.overdueCount > 0
+                      ? onFilterOverdueInRegister
+                      : () => onNavigateView('ppm-schedule')
+                  }
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-[#EA580C] dark:hover:text-orange-400 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>
+                    {ppmSlaMetrics.overdueCount > 0
+                      ? `Review ${ppmSlaMetrics.overdueCount} Overdue`
+                      : 'Open PPM Schedule'}
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Visual Progress Track with Target Threshold Marker */}
+            <div className="mt-4 pt-3.5 relative">
+              <div
+                className="absolute top-0 -translate-x-1/2 text-[10px] font-mono font-bold tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap select-none"
+                style={{ left: `${Math.min(96, Math.max(4, slaTargetPct))}%` }}
+              >
+                SLA {slaTargetPct}%
+              </div>
+
+              <div
+                role="progressbar"
+                aria-label="On-time PPM completion percentage against SLA target"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(ppmSlaMetrics.onTimePct)}
+                aria-valuetext={`${ppmSlaMetrics.onTimePct.toFixed(1)}% on-time PPM completion against ${slaTargetPct}% SLA target`}
+                className="relative h-3 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-visible"
+              >
+                <div className="h-full w-full rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      ppmSlaMetrics.status === 'met'
+                        ? 'bg-emerald-600 dark:bg-emerald-500'
+                        : ppmSlaMetrics.status === 'near'
+                        ? 'bg-amber-500 dark:bg-amber-400'
+                        : 'bg-rose-600 dark:bg-rose-500'
+                    }`}
+                    style={{ width: `${Math.min(100, Math.max(0, ppmSlaMetrics.onTimePct))}%` }}
+                  />
+                </div>
+
+                {/* Target Threshold Indicator Line */}
+                <div
+                  aria-hidden="true"
+                  className="absolute -top-1 -bottom-1 w-0.5 bg-slate-900 dark:bg-white rounded-full shadow-2xs pointer-events-none"
+                  style={{ left: `${slaTargetPct}%` }}
+                />
+              </div>
+
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                <div className="flex items-center gap-3">
+                  <span>0%</span>
+                  <span>50%</span>
+                  <span>100%</span>
+                </div>
+                <div className="font-sans text-xs">
+                  {ppmSlaMetrics.scheduledCount === 0 ? (
+                    <span>No scheduled PPM assets in current scope</span>
+                  ) : ppmSlaMetrics.status === 'met' ? (
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                      {ppmSlaMetrics.deltaPct > 0
+                        ? `+${ppmSlaMetrics.deltaPct.toFixed(1)}% above ${slaTargetPct}% SLA target`
+                        : `Meeting ${slaTargetPct}% SLA target`}
+                    </span>
+                  ) : (
+                    <span
+                      className={`font-semibold ${
+                        ppmSlaMetrics.status === 'near'
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : 'text-rose-700 dark:text-rose-400'
+                      }`}
+                    >
+                      {Math.abs(ppmSlaMetrics.deltaPct).toFixed(1)}% below target · Complete{' '}
+                      {ppmSlaMetrics.neededToMeetTarget} overdue PPM
+                      {ppmSlaMetrics.neededToMeetTarget === 1 ? '' : 's'} to reach {slaTargetPct}%
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+
           {/* Row 1: 4 Visual KPI Cards with Gauges & Segmented Status Bars */}
           <section aria-label="Key visual estate metrics" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {/* KPI 1: Statutory Compliance Gauge */}
