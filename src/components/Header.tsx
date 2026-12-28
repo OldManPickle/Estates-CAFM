@@ -46,6 +46,7 @@ import {
   Receipt,
   X,
   GitCommit,
+  Presentation,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { PWAInstallButton } from './pwa/PWAInstallButton';
@@ -78,6 +79,7 @@ interface HeaderProps {
   onExport: () => void;
   onExportCsv: () => void;
   onExportPdf: () => void;
+  onOpenBoardPack?: () => void;
   onExportPpmSchedule?: () => void;
   onExportStatutoryPack?: () => void;
   onExportOverduePack?: () => void;
@@ -156,6 +158,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   onExport,
   onExportCsv,
   onExportPdf,
+  onOpenBoardPack,
   onExportPpmSchedule,
   onExportStatutoryPack,
   onExportOverduePack,
@@ -1538,6 +1541,27 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                             </button>
                           )}
                         </div>
+
+                        {onOpenBoardPack && (
+                          <button
+                            id="header-data-board-pack-btn"
+                            type="button"
+                            onClick={() => {
+                              setIsDropdownOpen(false);
+                              onOpenBoardPack();
+                            }}
+                            className="mt-1.5 w-full flex items-center justify-between gap-2 px-2.5 py-2 text-xs font-semibold text-orange-900 dark:text-orange-200 bg-orange-50 dark:bg-orange-950/50 hover:bg-orange-100 dark:hover:bg-orange-900/60 border border-orange-200 dark:border-orange-800/80 rounded-lg transition-colors cursor-pointer"
+                            role="menuitem"
+                          >
+                            <span className="inline-flex items-center gap-2 min-w-0">
+                              <Presentation className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400 shrink-0" />
+                              <span className="truncate">Monthly Board Pack</span>
+                            </span>
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-orange-700 dark:text-orange-300 shrink-0">
+                              Deck + PDF
+                            </span>
+                          </button>
+                        )}
                       </div>
 
                       {/* Contractors & Callouts Direct Exports */}

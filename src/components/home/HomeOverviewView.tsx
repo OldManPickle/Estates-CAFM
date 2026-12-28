@@ -18,6 +18,7 @@ import {
   ListChecks,
   PhoneCall,
   Plus,
+  Presentation,
   Receipt,
   Search,
   ShieldAlert,
@@ -125,6 +126,7 @@ interface HomeOverviewViewProps {
   onCompleteReactiveJob?: (job: ReactiveBreakdownJob) => Promise<void> | void;
   onOpenEmergencyDirectory: () => void;
   onExportPdf: () => void;
+  onOpenBoardPack?: () => void;
   onOpenFrameworkGuide: () => void;
   onOpenUserGuide: () => void;
 }
@@ -217,6 +219,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   onCompleteReactiveJob,
   onOpenEmergencyDirectory,
   onExportPdf,
+  onOpenBoardPack,
   onOpenFrameworkGuide,
   onOpenUserGuide,
 }) => {
@@ -769,6 +772,19 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
             </button>
           </div>
 
+          {onOpenBoardPack && (
+            <button
+              id="home-header-board-pack-btn"
+              type="button"
+              onClick={onOpenBoardPack}
+              className="inline-flex h-9 items-center gap-1.5 px-3 rounded-xl text-xs font-semibold leading-none text-white bg-slate-900 hover:bg-slate-800 dark:bg-orange-600 dark:hover:bg-orange-500 shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+              title="Create or present Monthly Governor / Board Compliance Pack (Admins)"
+            >
+              <Presentation className="w-3.5 h-3.5 text-orange-400 dark:text-white shrink-0" />
+              <span>Board Pack</span>
+            </button>
+          )}
+
           {onOpenCommandPalette && (
             <button
               id="home-quick-jump-btn"
@@ -816,6 +832,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
           onOpenNewCallout={onOpenNewCallout}
           onOpenEmergencyDirectory={onOpenEmergencyDirectory}
           onExportPdf={onExportPdf}
+          onOpenBoardPack={onOpenBoardPack}
           onOpenUserGuide={onOpenUserGuide}
         />
       ) : homeMode === 'work' ? (
