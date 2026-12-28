@@ -7,6 +7,41 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.9.0",
+    "date": "2026-12-28",
+    "title": "Bidirectional Relational Linking, Stacked Drawers & Lifecycle Traceability",
+    "badge": "Relational · Linked Records & Stacked Drawers",
+    "type": "feature",
+    "summary": "Wired up full bidirectional relational linking and visual record navigation across Assets, Contractors, PPM Schedules, Reactive Work Orders / Call-Outs, and Purchase Orders with stacked slide-over drawers, breadcrumb navigation, inline EntityChips, horizontal Lifecycle Traceability Strips, and standardised Connected Records panels.",
+    "phase": "Relational CAFM",
+    "prNumber": 29,
+    "commitHash": "76303f2",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "Relational Foreign Keys, Security Rules & Resolver Engine",
+        "items": [
+          "Standardised optional foreign-key fields across AssetItem (contractorId, orgId), AssetPpmRegime (contractorId), CalloutRecord (ppmRegimeId, ppmRegimeName), ReactiveBreakdownJob (contractorId, contractorName, ppmRegimeId, ppmRegimeName), and PurchaseOrderRecord (ppmRegimeId, ppmRegimeName, additionalAssetIds), with matching allowlists and validation in firestore.rules.",
+          "Built relationalGraph.ts and useConnectedRecords to resolve, tenant-scope, and deduplicate connected records in all 5 directions — including legacy text/name fallbacks, reactive-mirror call-out deduplication, inherited PO assets, and net/gross aggregate PO spend."
+        ]
+      },
+      {
+        "category": "Universal Stacked Drawers, Breadcrumbs & Inline EntityChips",
+        "items": [
+          "Built useDrawerStack and DrawerBreadcrumbBar so opening linked records pushes onto a cycle-safe navigation stack with \"← Back to [Type]: [Label]\", full clickable ancestor trail, \"Close All\", and non-breaking ?record=type:id URL deep-link sync.",
+          "Created calm neutral EntityChip badges and integrated clickable relational chips into AssetTable, JobCostingView, and Connected Records rows."
+        ]
+      },
+      {
+        "category": "Lifecycle Traceability Strips & Connected Records Across All 5 Drawers",
+        "items": [
+          "Created single-row LifecycleTraceabilityStrip (Asset → PPM / Breakdown → Contractor → PO) with clickable nodes and \"+ Link\" / \"+ Create PO\" actions at the top of PPM Schedule, Call-Out, Reactive Breakdown, and Purchase Order drawers.",
+          "Added dedicated PpmScheduleDetailDrawer and standardised ConnectedRecordsPanel across Asset, Contractor (with Contract Status Bar), PPM, Reactive/Call-Out, and Purchase Order (with Cost Allocation Summary) drawers, including an inline Link / Unlink Record picker with company-isolated audit trail logging."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.8.0",
     "date": "2026-12-28",
     "title": "Contractor Contracts, Expiry Warnings & Unified Call-Out History",
