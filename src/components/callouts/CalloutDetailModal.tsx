@@ -29,6 +29,22 @@ import {
   getCalloutStepperStatus,
   isReactiveJobSlaOverdue,
 } from '../shared/JobStatusStepper';
+import { DrawerBreadcrumbBar } from '../shared/DrawerBreadcrumbBar';
+import {
+  LifecycleTraceabilityStrip,
+  type TraceabilityNode,
+} from '../shared/LifecycleTraceabilityStrip';
+import {
+  ConnectedRecordsPanel,
+  type EntityLinkActionPayload,
+} from '../shared/ConnectedRecordsPanel';
+import type { DrawerStackEntry } from '../../hooks/useDrawerStack';
+import { useConnectedRecords } from '../../hooks/useConnectedRecords';
+import { formatGbp } from '../../services/jobCostingService';
+import type {
+  RelationalDataset,
+  RelationalEntityType,
+} from '../../utils/relationalGraph';
 
 interface CalloutDetailModalProps {
   isOpen: boolean;
@@ -40,6 +56,16 @@ interface CalloutDetailModalProps {
   onOpenAssetMaintenanceLog?: (asset: AssetItem, callout: CalloutRecord) => void;
   purchaseOrders?: PurchaseOrderRecord[];
   documents?: ComplianceDocument[];
+  relationalDataset?: RelationalDataset;
+  tenantId?: string;
+  drawerStack?: DrawerStackEntry[];
+  onStackBack?: () => void;
+  onStackJumpTo?: (index: number) => void;
+  onStackCloseAll?: () => void;
+  onNavigateEntity?: (type: RelationalEntityType, id: string, label: string) => void;
+  canLinkRecords?: boolean;
+  onLinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
+  onUnlinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
   canEditPurchaseOrders?: boolean;
   canApprovePurchaseOrders?: boolean;
   onCreatePurchaseOrder?: (prefill: PurchaseOrderPrefillContext) => void;
@@ -48,6 +74,15 @@ interface CalloutDetailModalProps {
   onApprovePurchaseOrder?: (po: PurchaseOrderRecord) => void;
   onShareContractorLink?: (callout: CalloutRecord) => void;
 }
+
+const EMPTY_DATASET: RelationalDataset = {
+  assets: [],
+  contractors: [],
+  ppmRegimes: [],
+  callouts: [],
+  reactiveJobs: [],
+  purchaseOrders: [],
+};
 
 export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
   isOpen,
@@ -59,6 +94,16 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
   onOpenAssetMaintenanceLog,
   purchaseOrders = [],
   documents = [],
+  relationalDataset,
+  tenantId,
+  drawerStack = [],
+  onStackBack,
+  onStackJumpTo,
+  onStackCloseAll,
+  onNavigateEntity,
+  canLinkRecords = false,
+  onLinkRecord,
+  onUnlinkRecord,
   canEditPurchaseOrders = true,
   canApprovePurchaseOrders = false,
   onCreatePurchaseOrder,
@@ -68,6 +113,14 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
   onShareContractorLink,
 }) => {
   const [isMaximized, setIsMaximized] = useState(false);
+  const [linkTargetRequest, setLinkTargetRequest] = useState<RelationalEntityType | null>(null);
+
+  const connected = useConnectedRecords(
+    'callout',
+    callout?.id,
+    relationalDataset || EMPTY_DATASET,
+    { tenantId }
+  );
 
   if (!isOpen || !callout) return null;
 
@@ -109,6 +162,66 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
       ? 'Ongoing Defect'
       : 'Dispatched';
 
+  const resolvedAsset = connected.assets[0]?.asset || linkedAsset || undefined;
+  const resolvedContractor = connected.contractors[0]?.contractor;
+  const primaryPo = connected.purchaseOrders[0]?.po;
+
+  const traceabilityNodes: TraceabilityNode[] = [
+    {
+      slot: 'asset',
+      title: 'Asset',
+      entityType: 'asset',
+      entityId: resolvedAsset?.id,
+      label: resolvedAsset?.assetCode,
+      sublabel: resolvedAsset?.building,
+      missingLabel: 'Link Asset',
+      onLinkMissing: canLinkRecords ? () => setLinkTargetRequest('asset') : undefined,
+    },
+    {
+      slot: 'work',
+      title: 'Call-Out',
+      entityType: 'callout',
+      entityId: callout.id,
+      label: callout.referenceNumber,
+      sublabel: statusLabel,
+      isCurrent: true,
+    },
+    {
+      slot: 'contractor',
+      title: 'Contractor',
+      entityType: 'contractor',
+      entityId: resolvedContractor?.id,
+      label: resolvedContractor?.companyName,
+      missingLabel: inHouse ? undefined : 'Link Contractor',
+      onLinkMissing: !inHouse && canLinkRecords ? () => setLinkTargetRequest('contractor') : undefined,
+    },
+    {
+      slot: 'po',
+      title: 'Purchase Order',
+      entityType: 'po',
+      entityId: primaryPo?.id,
+      label: primaryPo?.poNumber,
+      sublabel: primaryPo ? formatGbp(primaryPo.grossAmount) : undefined,
+      missingLabel: onCreatePurchaseOrder ? 'Create PO' : 'Link PO',
+      onLinkMissing: onCreatePurchaseOrder
+        ? () =>
+            onCreatePurchaseOrder({
+              sourceType: 'callout',
+              title: `${callout.referenceNumber}: ${callout.defectDescription.slice(0, 72)}`,
+              assetId: resolvedAsset?.id || callout.assetId || undefined,
+              assetCode: resolvedAsset?.assetCode || callout.assetCode || undefined,
+              building: callout.building || resolvedAsset?.building || undefined,
+              contractorId: resolvedContractor?.id || callout.contractorId || undefined,
+              contractorName: resolvedContractor?.companyName || callout.contractorName || undefined,
+              calloutId: callout.id,
+              calloutRef: callout.referenceNumber,
+            })
+        : canLinkRecords
+        ? () => setLinkTargetRequest('po')
+        : undefined,
+    },
+  ];
+
   return (
     <SlideOverDrawer
       size="3xl"
@@ -118,6 +231,16 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
       panelClassName="print:border-none print:shadow-none print:max-w-full print:h-auto"
       onClose={onClose}
     >
+      {/* Breadcrumb Stack Bar */}
+      {drawerStack.length > 1 && onStackBack && onStackJumpTo && onStackCloseAll && (
+        <DrawerBreadcrumbBar
+          stack={drawerStack}
+          onBack={onStackBack}
+          onJumpTo={onStackJumpTo}
+          onCloseAll={onStackCloseAll}
+        />
+      )}
+
       {/* Unified Dark Drawer Header */}
       <header className="shrink-0 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 px-5 sm:px-6 py-4 print:bg-white print:text-black print:border-slate-200">
         <div className="flex items-start justify-between gap-4">
@@ -199,6 +322,16 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
 
       {/* Scrollable Content Body */}
       <div className="flex-1 overflow-y-auto overscroll-contain px-5 sm:px-6 py-5 space-y-6 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 print:overflow-visible">
+        {/* Mini Lifecycle Traceability Strip */}
+        {relationalDataset && (
+          <div className="print:hidden">
+            <LifecycleTraceabilityStrip
+              nodes={traceabilityNodes}
+              onNavigate={onNavigateEntity}
+            />
+          </div>
+        )}
+
         {/* Full Labeled Horizontal Job Status Stepper */}
         <div className="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-800/40 px-4 py-3.5 space-y-2.5">
           <JobStatusStepper
@@ -576,6 +709,24 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
               onEditPo={(po) => onEditPurchaseOrder?.(po)}
               onDownloadPoPdf={onDownloadPurchaseOrderPdf}
               onApprovePo={onApprovePurchaseOrder}
+            />
+          </div>
+        )}
+
+        {/* Standardised Connected Records Panel */}
+        {relationalDataset && (
+          <div className="print:hidden">
+            <ConnectedRecordsPanel
+              entityType="callout"
+              entityId={callout.id}
+              dataset={relationalDataset}
+              tenantId={tenantId}
+              canLinkRecords={canLinkRecords}
+              onNavigate={onNavigateEntity}
+              onLinkRecord={onLinkRecord}
+              onUnlinkRecord={onUnlinkRecord}
+              initialLinkTargetType={linkTargetRequest}
+              onClearInitialLinkTarget={() => setLinkTargetRequest(null)}
             />
           </div>
         )}

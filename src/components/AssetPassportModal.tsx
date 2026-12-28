@@ -39,6 +39,16 @@ import type { PurchaseOrderPrefillContext } from './finance/PurchaseOrderModal';
 import { AssetRegimesPanel } from './ppm/AssetRegimesPanel';
 import { AssetBreakdownAuditCard } from './shared/AssetBreakdownAuditCard';
 import { SlideOverDrawer } from './shared/SlideOverDrawer';
+import { DrawerBreadcrumbBar } from './shared/DrawerBreadcrumbBar';
+import {
+  ConnectedRecordsPanel,
+  type EntityLinkActionPayload,
+} from './shared/ConnectedRecordsPanel';
+import type { DrawerStackEntry } from '../hooks/useDrawerStack';
+import type {
+  RelationalDataset,
+  RelationalEntityType,
+} from '../utils/relationalGraph';
 import {
   X,
   QrCode,
@@ -95,6 +105,15 @@ interface AssetPassportModalProps {
   reactiveJobs?: ReactiveBreakdownJob[];
   documents?: ComplianceDocument[];
   purchaseOrders?: PurchaseOrderRecord[];
+  relationalDataset?: RelationalDataset;
+  drawerStack?: DrawerStackEntry[];
+  onStackBack?: () => void;
+  onStackJumpTo?: (index: number) => void;
+  onStackCloseAll?: () => void;
+  onNavigateEntity?: (type: RelationalEntityType, id: string, label: string) => void;
+  canLinkRecords?: boolean;
+  onLinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
+  onUnlinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
   canDeleteDocuments?: boolean;
   canApprovePurchaseOrders?: boolean;
   onUploadDocument?: (payload: DocumentUploadPayload) => Promise<ComplianceDocument>;
@@ -173,6 +192,15 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
   reactiveJobs = [],
   documents = [],
   purchaseOrders = [],
+  relationalDataset,
+  drawerStack = [],
+  onStackBack,
+  onStackJumpTo,
+  onStackCloseAll,
+  onNavigateEntity,
+  canLinkRecords = false,
+  onLinkRecord,
+  onUnlinkRecord,
   canDeleteDocuments = false,
   canApprovePurchaseOrders = false,
   onUploadDocument,
@@ -1711,6 +1739,18 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
       backdropClassName="print:bg-white"
       panelClassName="print:bg-white text-slate-900 dark:text-slate-100 print:text-slate-900"
     >
+      {/* Breadcrumb Stack Bar */}
+      {drawerStack.length > 1 && onStackBack && onStackJumpTo && onStackCloseAll && (
+        <div className="no-print">
+          <DrawerBreadcrumbBar
+            stack={drawerStack}
+            onBack={onStackBack}
+            onJumpTo={onStackJumpTo}
+            onCloseAll={onStackCloseAll}
+          />
+        </div>
+      )}
+
       {/* Unified Black Window Header */}
       <header
         id="asset-passport-modal-header"
@@ -1884,8 +1924,22 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
         {renderAlertBanners()}
 
         {/* Active Tab View (screen) + All Sections Visible on Print */}
-        <div className={activeTab === 'overview' ? 'block' : 'hidden print:block'}>
+        <div className={activeTab === 'overview' ? 'block space-y-6' : 'hidden print:block'}>
           {renderDetailsSection()}
+          {relationalDataset && (
+            <div className="no-print">
+              <ConnectedRecordsPanel
+                entityType="asset"
+                entityId={asset.id}
+                dataset={relationalDataset}
+                tenantId={orgId}
+                canLinkRecords={canLinkRecords}
+                onNavigate={onNavigateEntity}
+                onLinkRecord={onLinkRecord}
+                onUnlinkRecord={onUnlinkRecord}
+              />
+            </div>
+          )}
         </div>
 
         <div className={activeTab === 'ppm' ? 'block' : 'hidden print:block'}>

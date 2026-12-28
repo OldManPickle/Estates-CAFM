@@ -64,8 +64,12 @@ export interface ReactiveBreakdownJob {
   completedAt?: string;
   completionSummary?: string;
 
-  // Optional Escalation to External Contractor Callout
+  // Optional Escalation to External Contractor Callout & Source PPM
   escalatedCalloutId?: string;
+  contractorId?: string;
+  contractorName?: string;
+  ppmRegimeId?: string;
+  ppmRegimeName?: string;
 
   // Chronological Timestamped Engineer Notes & Lifecycle Log (max 50)
   notes: ReactiveJobNote[];

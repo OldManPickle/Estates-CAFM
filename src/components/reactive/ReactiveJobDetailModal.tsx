@@ -38,6 +38,31 @@ import {
 } from '../../services/reactiveJobsService';
 import { formatCompanyMemberRoleLabel, normalizeCompanyMemberRole } from '../../utils/userAuth';
 import { JobStatusStepper, isReactiveJobSlaOverdue } from '../shared/JobStatusStepper';
+import { DrawerBreadcrumbBar } from '../shared/DrawerBreadcrumbBar';
+import {
+  LifecycleTraceabilityStrip,
+  type TraceabilityNode,
+} from '../shared/LifecycleTraceabilityStrip';
+import {
+  ConnectedRecordsPanel,
+  type EntityLinkActionPayload,
+} from '../shared/ConnectedRecordsPanel';
+import type { DrawerStackEntry } from '../../hooks/useDrawerStack';
+import { useConnectedRecords } from '../../hooks/useConnectedRecords';
+import { formatGbp } from '../../services/jobCostingService';
+import type {
+  RelationalDataset,
+  RelationalEntityType,
+} from '../../utils/relationalGraph';
+
+const EMPTY_RELATIONAL_DATASET: RelationalDataset = {
+  assets: [],
+  contractors: [],
+  ppmRegimes: [],
+  callouts: [],
+  reactiveJobs: [],
+  purchaseOrders: [],
+};
 
 const ROLE_SORT_ORDER: Record<CompanyMemberRole, number> = {
   engineer: 0,
@@ -53,6 +78,16 @@ interface ReactiveJobDetailModalProps {
   assets: AssetItem[];
   documents?: ComplianceDocument[];
   purchaseOrders?: PurchaseOrderRecord[];
+  relationalDataset?: RelationalDataset;
+  tenantId?: string;
+  drawerStack?: DrawerStackEntry[];
+  onStackBack?: () => void;
+  onStackJumpTo?: (index: number) => void;
+  onStackCloseAll?: () => void;
+  onNavigateEntity?: (type: RelationalEntityType, id: string, label: string) => void;
+  canLinkRecords?: boolean;
+  onLinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
+  onUnlinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
   onUploadDocument?: (payload: DocumentUploadPayload) => Promise<ComplianceDocument>;
   onDeleteDocument?: (doc: ComplianceDocument) => Promise<void> | void;
   onCreatePurchaseOrder?: (prefill: PurchaseOrderPrefillContext) => void;
@@ -99,6 +134,16 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
   assets,
   documents = [],
   purchaseOrders = [],
+  relationalDataset,
+  tenantId,
+  drawerStack = [],
+  onStackBack,
+  onStackJumpTo,
+  onStackCloseAll,
+  onNavigateEntity,
+  canLinkRecords = false,
+  onLinkRecord,
+  onUnlinkRecord,
   onUploadDocument,
   onDeleteDocument,
   onCreatePurchaseOrder,
@@ -187,6 +232,15 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
       )
       .slice(0, 25);
   }, [assets, assetSearch]);
+
+  const [linkTargetRequest, setLinkTargetRequest] = useState<RelationalEntityType | null>(null);
+
+  const connected = useConnectedRecords(
+    'reactive',
+    job?.id,
+    relationalDataset || EMPTY_RELATIONAL_DATASET,
+    { tenantId }
+  );
 
   if (!job) return null;
 
@@ -280,12 +334,82 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
     (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
   );
 
+  const resolvedAsset = connected.assets[0]?.asset;
+  const resolvedContractor = connected.contractors[0]?.contractor;
+  const primaryPo = connected.purchaseOrders[0]?.po;
+
+  const traceabilityNodes: TraceabilityNode[] = [
+    {
+      slot: 'asset',
+      title: 'Asset',
+      entityType: 'asset',
+      entityId: resolvedAsset?.id,
+      label: resolvedAsset?.assetCode,
+      sublabel: resolvedAsset?.building,
+      missingLabel: 'Link Asset',
+      onLinkMissing: canLinkRecords ? () => setLinkTargetRequest('asset') : undefined,
+    },
+    {
+      slot: 'work',
+      title: 'Breakdown',
+      entityType: 'reactive',
+      entityId: job.id,
+      label: job.referenceNumber,
+      sublabel: job.status,
+      isCurrent: true,
+    },
+    {
+      slot: 'contractor',
+      title: 'Contractor',
+      entityType: 'contractor',
+      entityId: resolvedContractor?.id,
+      label: resolvedContractor?.companyName,
+      missingLabel: 'Link Contractor',
+      onLinkMissing: canLinkRecords ? () => setLinkTargetRequest('contractor') : undefined,
+    },
+    {
+      slot: 'po',
+      title: 'Purchase Order',
+      entityType: 'po',
+      entityId: primaryPo?.id,
+      label: primaryPo?.poNumber,
+      sublabel: primaryPo ? formatGbp(primaryPo.grossAmount) : undefined,
+      missingLabel: onCreatePurchaseOrder ? 'Create PO' : 'Link PO',
+      onLinkMissing: onCreatePurchaseOrder
+        ? () =>
+            onCreatePurchaseOrder({
+              sourceType: 'reactive',
+              title: `${job.referenceNumber}: ${job.description.slice(0, 72)}`,
+              assetId: resolvedAsset?.id || job.assetId || undefined,
+              assetCode: resolvedAsset?.assetCode || job.assetCode || undefined,
+              building: job.site || resolvedAsset?.building || undefined,
+              contractorId: resolvedContractor?.id || job.contractorId || undefined,
+              contractorName: resolvedContractor?.companyName || job.contractorName || undefined,
+              reactiveJobId: job.id,
+              reactiveJobRef: job.referenceNumber,
+            })
+        : canLinkRecords
+        ? () => setLinkTargetRequest('po')
+        : undefined,
+    },
+  ];
+
   return (
     <SlideOverDrawer
       size="2xl"
       ariaLabelledBy="reactive-job-detail-title"
       onClose={onClose}
     >
+        {/* Breadcrumb Stack Bar */}
+        {drawerStack.length > 1 && onStackBack && onStackJumpTo && onStackCloseAll && (
+          <DrawerBreadcrumbBar
+            stack={drawerStack}
+            onBack={onStackBack}
+            onJumpTo={onStackJumpTo}
+            onCloseAll={onStackCloseAll}
+          />
+        )}
+
         {/* Unified Dark Drawer Header */}
         <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-start justify-between gap-4 shrink-0">
           <div className="flex items-start gap-3 min-w-0">
@@ -339,6 +463,14 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
 
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {/* Mini Lifecycle Traceability Strip */}
+          {relationalDataset && (
+            <LifecycleTraceabilityStrip
+              nodes={traceabilityNodes}
+              onNavigate={onNavigateEntity}
+            />
+          )}
+
           {/* Full Labeled Horizontal Job Status Stepper */}
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-3.5">
             <JobStatusStepper
@@ -875,6 +1007,22 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
               </div>
             )}
           </div>
+
+          {/* Standardised Connected Records Panel */}
+          {relationalDataset && (
+            <ConnectedRecordsPanel
+              entityType="reactive"
+              entityId={job.id}
+              dataset={relationalDataset}
+              tenantId={tenantId}
+              canLinkRecords={canLinkRecords}
+              onNavigate={onNavigateEntity}
+              onLinkRecord={onLinkRecord}
+              onUnlinkRecord={onUnlinkRecord}
+              initialLinkTargetType={linkTargetRequest}
+              onClearInitialLinkTarget={() => setLinkTargetRequest(null)}
+            />
+          )}
         </div>
 
         {/* Footer Secondary Actions */}

@@ -43,6 +43,30 @@ import {
 import { formatFileSize, validateDocumentFile } from '../../services/documentVaultService';
 import type { DocumentUploadPayload } from '../documents/DocumentUploadModal';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
+import { DrawerBreadcrumbBar } from '../shared/DrawerBreadcrumbBar';
+import {
+  LifecycleTraceabilityStrip,
+  type TraceabilityNode,
+} from '../shared/LifecycleTraceabilityStrip';
+import {
+  ConnectedRecordsPanel,
+  type EntityLinkActionPayload,
+} from '../shared/ConnectedRecordsPanel';
+import type { DrawerStackEntry } from '../../hooks/useDrawerStack';
+import { useConnectedRecords } from '../../hooks/useConnectedRecords';
+import type {
+  RelationalDataset,
+  RelationalEntityType,
+} from '../../utils/relationalGraph';
+
+const EMPTY_PO_DATASET: RelationalDataset = {
+  assets: [],
+  contractors: [],
+  ppmRegimes: [],
+  callouts: [],
+  reactiveJobs: [],
+  purchaseOrders: [],
+};
 
 export interface PurchaseOrderPrefillContext {
   sourceType?: PurchaseOrderSourceType;
@@ -57,6 +81,8 @@ export interface PurchaseOrderPrefillContext {
   calloutRef?: string;
   reactiveJobId?: string;
   reactiveJobRef?: string;
+  ppmRegimeId?: string;
+  ppmRegimeName?: string;
   isExternalPo?: boolean;
 }
 
@@ -71,6 +97,15 @@ interface PurchaseOrderModalProps {
   contractors: ContractorSupplier[];
   buildings: string[];
   documents: ComplianceDocument[];
+  relationalDataset?: RelationalDataset;
+  drawerStack?: DrawerStackEntry[];
+  onStackBack?: () => void;
+  onStackJumpTo?: (index: number) => void;
+  onStackCloseAll?: () => void;
+  onNavigateEntity?: (type: RelationalEntityType, id: string, label: string) => void;
+  canLinkRecords?: boolean;
+  onLinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
+  onUnlinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
   approvalThresholdGbp: number;
   currentUserName: string;
   isAdminOrManager: boolean;
@@ -102,6 +137,15 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
   contractors,
   buildings,
   documents,
+  relationalDataset,
+  drawerStack = [],
+  onStackBack,
+  onStackJumpTo,
+  onStackCloseAll,
+  onNavigateEntity,
+  canLinkRecords = false,
+  onLinkRecord,
+  onUnlinkRecord,
   approvalThresholdGbp,
   currentUserName,
   isAdminOrManager,
@@ -111,6 +155,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
   onDownloadPoPdf,
 }) => {
   const isEditing = Boolean(existingPo);
+  const [linkTargetRequest, setLinkTargetRequest] = useState<RelationalEntityType | null>(null);
   const [draftId, setDraftId] = useState<string>('');
   const [poNumber, setPoNumber] = useState<string>('');
   const [isExternalPo, setIsExternalPo] = useState<boolean>(false);
@@ -128,6 +173,15 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
   const [calloutId, setCalloutId] = useState<string>('');
   const [calloutRef, setCalloutRef] = useState<string>('');
   const [reactiveJobId, setReactiveJobId] = useState<string>('');
+  const [ppmRegimeId, setPpmRegimeId] = useState<string>('');
+  const [ppmRegimeName, setPpmRegimeName] = useState<string>('');
+
+  const connectedPo = useConnectedRecords(
+    'po',
+    existingPo?.id,
+    relationalDataset || EMPTY_PO_DATASET,
+    { tenantId: orgId }
+  );
   const [reactiveJobRef, setReactiveJobRef] = useState<string>('');
 
   // Cost Entry Mode: Quick Lump Sum vs Detailed Line Items
@@ -184,6 +238,8 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
       setCalloutRef(existingPo.calloutRef || '');
       setReactiveJobId(existingPo.reactiveJobId || '');
       setReactiveJobRef(existingPo.reactiveJobRef || '');
+      setPpmRegimeId(existingPo.ppmRegimeId || '');
+      setPpmRegimeName(existingPo.ppmRegimeName || '');
       setQuotedAmount(
         typeof existingPo.quotedAmount === 'number' ? String(existingPo.quotedAmount) : ''
       );
@@ -228,7 +284,18 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
       setExternalPoReference('');
       setTitle(prefill?.title || '');
       setDescription(prefill?.description || '');
-      setSourceType(prefill?.sourceType || (prefill?.calloutId ? 'callout' : prefill?.reactiveJobId ? 'reactive' : prefill?.assetId ? 'asset' : 'general'));
+      setSourceType(
+        prefill?.sourceType ||
+          (prefill?.calloutId
+            ? 'callout'
+            : prefill?.reactiveJobId
+            ? 'reactive'
+            : prefill?.ppmRegimeId
+            ? 'ppm'
+            : prefill?.assetId
+            ? 'asset'
+            : 'general')
+      );
       setStatus('approved');
       setContractorId(prefill?.contractorId || '');
       setContractorName(prefill?.contractorName || '');
@@ -240,6 +307,8 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
       setCalloutRef(prefill?.calloutRef || '');
       setReactiveJobId(prefill?.reactiveJobId || '');
       setReactiveJobRef(prefill?.reactiveJobRef || '');
+      setPpmRegimeId(prefill?.ppmRegimeId || '');
+      setPpmRegimeName(prefill?.ppmRegimeName || '');
       setEntryMode('lump_sum');
       setLumpSumNet('');
       setLumpSumVatRate(20);
@@ -465,8 +534,11 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
       calloutRef: calloutRef || undefined,
       reactiveJobId: reactiveJobId || undefined,
       reactiveJobRef: reactiveJobRef || undefined,
+      ppmRegimeId: ppmRegimeId || undefined,
+      ppmRegimeName: ppmRegimeName || undefined,
       assetId: assetId || undefined,
       assetCode: assetCode || undefined,
+      additionalAssetIds: existingPo?.additionalAssetIds,
       building: building || undefined,
       contractorId: contractorId || undefined,
       contractorName: contractorName.trim(),
@@ -623,6 +695,82 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
     );
   };
 
+  const poTraceabilityNodes: TraceabilityNode[] = useMemo(() => {
+    if (!existingPo) return [];
+    const primaryAsset = connectedPo.assets[0]?.asset;
+    const linkedCallout = connectedPo.callouts[0]?.callout;
+    const linkedReactive = connectedPo.reactiveJobs[0]?.job;
+    const linkedPpm = connectedPo.ppms[0]?.ppm;
+    const linkedContractor = connectedPo.contractors[0]?.contractor;
+
+    const workNode: TraceabilityNode = linkedCallout
+      ? {
+          slot: 'work',
+          title: 'Call-Out',
+          entityType: 'callout',
+          entityId: linkedCallout.id,
+          label: linkedCallout.referenceNumber,
+          sublabel: linkedCallout.status,
+        }
+      : linkedReactive
+      ? {
+          slot: 'work',
+          title: 'Breakdown',
+          entityType: 'reactive',
+          entityId: linkedReactive.id,
+          label: linkedReactive.referenceNumber,
+          sublabel: linkedReactive.status,
+        }
+      : linkedPpm
+      ? {
+          slot: 'work',
+          title: 'PPM Schedule',
+          entityType: 'ppm',
+          entityId: linkedPpm.id,
+          label: linkedPpm.regimeName,
+          sublabel: linkedPpm.frequency,
+        }
+      : {
+          slot: 'work',
+          title: 'Job / PPM',
+          entityType: 'callout',
+          missingLabel: 'Link Job / PPM',
+          onLinkMissing: canLinkRecords ? () => setLinkTargetRequest('callout') : undefined,
+        };
+
+    return [
+      {
+        slot: 'asset',
+        title: 'Asset',
+        entityType: 'asset',
+        entityId: primaryAsset?.id,
+        label: primaryAsset?.assetCode,
+        sublabel: primaryAsset?.building,
+        missingLabel: 'Link Asset',
+        onLinkMissing: canLinkRecords ? () => setLinkTargetRequest('asset') : undefined,
+      },
+      workNode,
+      {
+        slot: 'contractor',
+        title: 'Contractor',
+        entityType: 'contractor',
+        entityId: linkedContractor?.id,
+        label: linkedContractor?.companyName,
+        missingLabel: 'Link Contractor',
+        onLinkMissing: canLinkRecords ? () => setLinkTargetRequest('contractor') : undefined,
+      },
+      {
+        slot: 'po',
+        title: 'Purchase Order',
+        entityType: 'po',
+        entityId: existingPo.id,
+        label: existingPo.poNumber,
+        sublabel: formatGbp(existingPo.grossAmount),
+        isCurrent: true,
+      },
+    ];
+  }, [existingPo, connectedPo, canLinkRecords]);
+
   return (
     <SlideOverDrawer
       isOpen={isOpen}
@@ -632,6 +780,16 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
       ariaLabel={isEditing ? `Edit Purchase Order ${poNumber}` : 'Create Purchase Order or Upload Job Costing'}
     >
       <div className="flex flex-col h-full bg-white">
+        {/* Breadcrumb Stack Bar */}
+        {drawerStack.length > 1 && onStackBack && onStackJumpTo && onStackCloseAll && (
+          <DrawerBreadcrumbBar
+            stack={drawerStack}
+            onBack={onStackBack}
+            onJumpTo={onStackJumpTo}
+            onCloseAll={onStackCloseAll}
+          />
+        )}
+
         {/* Header */}
         <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -671,6 +829,28 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+          {/* Mini Lifecycle Traceability Strip & Connected Records (for existing POs) */}
+          {isEditing && existingPo && relationalDataset && (
+            <div className="space-y-4">
+              <LifecycleTraceabilityStrip
+                nodes={poTraceabilityNodes}
+                onNavigate={onNavigateEntity}
+              />
+              <ConnectedRecordsPanel
+                entityType="po"
+                entityId={existingPo.id}
+                dataset={relationalDataset}
+                tenantId={orgId}
+                canLinkRecords={canLinkRecords}
+                onNavigate={onNavigateEntity}
+                onLinkRecord={onLinkRecord}
+                onUnlinkRecord={onUnlinkRecord}
+                initialLinkTargetType={linkTargetRequest}
+                onClearInitialLinkTarget={() => setLinkTargetRequest(null)}
+              />
+            </div>
+          )}
+
           {formError && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
