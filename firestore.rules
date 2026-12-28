@@ -283,6 +283,8 @@ service cloud.firestore {
           'id', 'companyName', 'tradeCategory', 'accountNumber', 'status',
           'primaryContactName', 'email', 'officePhone', 'emergencyPhone',
           'address', 'notes', 'slaLevel', 'insuranceExpiry', 'contractRenewalDate',
+          'contractStartDate', 'contractEndDate', 'contractNoticePeriodDays',
+          'contractExpiryThresholdDays', 'contracts',
           'createdAt', 'updatedAt', 'updatedBy', 'orgId'
         ])
         && data.id is string && data.id.size() <= 128
@@ -299,6 +301,11 @@ service cloud.firestore {
         && (!('slaLevel' in data) || (data.slaLevel is string && data.slaLevel.size() <= 128))
         && (!('insuranceExpiry' in data) || (data.insuranceExpiry is string && data.insuranceExpiry.size() <= 32))
         && (!('contractRenewalDate' in data) || (data.contractRenewalDate is string && data.contractRenewalDate.size() <= 32))
+        && (!('contractStartDate' in data) || (data.contractStartDate is string && data.contractStartDate.size() <= 32))
+        && (!('contractEndDate' in data) || (data.contractEndDate is string && data.contractEndDate.size() <= 32))
+        && (!('contractNoticePeriodDays' in data) || (data.contractNoticePeriodDays is number && data.contractNoticePeriodDays >= 0 && data.contractNoticePeriodDays <= 730))
+        && (!('contractExpiryThresholdDays' in data) || (data.contractExpiryThresholdDays is number && data.contractExpiryThresholdDays >= 1 && data.contractExpiryThresholdDays <= 365))
+        && (!('contracts' in data) || (data.contracts is list && data.contracts.size() <= 40))
         && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
         && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
         && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))

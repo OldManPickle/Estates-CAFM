@@ -17,6 +17,10 @@ import {
 } from 'lucide-react';
 import { ConfirmationDialog } from '../ConfirmationDialog';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
+import {
+  resolvePrimaryContractorContract,
+  syncContractorWithContracts,
+} from '../../utils/contractorContracts';
 
 interface ContractorModalProps {
   isOpen: boolean;
@@ -79,7 +83,8 @@ export const ContractorModal: React.FC<ContractorModalProps> = ({
   const [address, setAddress] = useState('');
   const [slaLevel, setSlaLevel] = useState('Gold - 2hr Emergency Callout');
   const [insuranceExpiry, setInsuranceExpiry] = useState('');
-  const [contractRenewalDate, setContractRenewalDate] = useState('');
+  const [contractStartDate, setContractStartDate] = useState('');
+  const [contractEndDate, setContractEndDate] = useState('');
   const [notes, setNotes] = useState('');
 
   const [validationError, setValidationError] = useState('');
@@ -106,7 +111,16 @@ export const ContractorModal: React.FC<ContractorModalProps> = ({
       setAddress(targetContractor.address || '');
       setSlaLevel(targetContractor.slaLevel || 'Gold - 2hr Emergency Callout');
       setInsuranceExpiry(targetContractor.insuranceExpiry || '');
-      setContractRenewalDate(targetContractor.contractRenewalDate || '');
+      const primary = resolvePrimaryContractorContract(targetContractor);
+      setContractStartDate(
+        primary?.contract.startDate || targetContractor.contractStartDate || ''
+      );
+      setContractEndDate(
+        primary?.contract.endDate ||
+          targetContractor.contractEndDate ||
+          targetContractor.contractRenewalDate ||
+          ''
+      );
       setNotes(targetContractor.notes || '');
     } else {
       const randomSuffix = Math.floor(100 + Math.random() * 900);
@@ -122,7 +136,8 @@ export const ContractorModal: React.FC<ContractorModalProps> = ({
       setAddress('');
       setSlaLevel('Gold - 2hr Emergency Callout');
       setInsuranceExpiry('');
-      setContractRenewalDate('');
+      setContractStartDate('');
+      setContractEndDate('');
       setNotes('');
     }
     setValidationError('');
@@ -156,8 +171,13 @@ export const ContractorModal: React.FC<ContractorModalProps> = ({
       setValidationError('24/7 Out-of-Hours Emergency Number is required.');
       return;
     }
+    if (contractStartDate && contractEndDate && contractEndDate < contractStartDate) {
+      setValidationError('Contract End Date cannot be earlier than the Contract Start Date.');
+      return;
+    }
 
-    const payload: ContractorSupplier = {
+    const basePayload: ContractorSupplier = {
+      ...(targetContractor || {}),
       id: targetContractor ? targetContractor.id : `CON-${Date.now().toString(36).toUpperCase()}`,
       companyName: companyName.trim(),
       tradeCategory: tradeCategory.trim(),
@@ -170,11 +190,56 @@ export const ContractorModal: React.FC<ContractorModalProps> = ({
       address: address.trim() || undefined,
       slaLevel: slaLevel || undefined,
       insuranceExpiry: insuranceExpiry || undefined,
-      contractRenewalDate: contractRenewalDate || undefined,
+      contractStartDate: contractStartDate || undefined,
+      contractEndDate: contractEndDate || undefined,
+      contractRenewalDate: contractEndDate || undefined,
       notes: notes.trim() || undefined,
       createdAt: targetContractor?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
+
+    // Keep contracts array aligned with primary dates edited here
+    let payload = basePayload;
+    const existingContracts = Array.isArray(targetContractor?.contracts)
+      ? [...targetContractor.contracts]
+      : [];
+
+    if (existingContracts.length > 0) {
+      const primaryIdx = existingContracts.findIndex(
+        (c) => c.status !== 'Renewed' && c.isPrimary
+      );
+      const fallbackIdx =
+        primaryIdx >= 0
+          ? primaryIdx
+          : existingContracts.findIndex((c) => c.status !== 'Renewed');
+      if (fallbackIdx >= 0 && (contractStartDate || contractEndDate)) {
+        existingContracts[fallbackIdx] = {
+          ...existingContracts[fallbackIdx],
+          startDate: contractStartDate || existingContracts[fallbackIdx].startDate,
+          endDate: contractEndDate || null,
+          updatedAt: new Date().toISOString(),
+        };
+        payload = syncContractorWithContracts(basePayload, existingContracts);
+      } else {
+        payload.contracts = existingContracts;
+      }
+    } else if (contractStartDate) {
+      const nowIso = new Date().toISOString();
+      payload = syncContractorWithContracts(basePayload, [
+        {
+          contractId: `CTR-${Date.now().toString(36).toUpperCase()}`,
+          contractRef: `SLA-${accountNumber.trim().toUpperCase()}`,
+          title: `${tradeCategory.trim() || 'Maintenance'} Service Agreement`,
+          startDate: contractStartDate,
+          endDate: contractEndDate || null,
+          status: 'Active',
+          scopeSummary: slaLevel || undefined,
+          isPrimary: true,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        },
+      ]);
+    }
 
     setPendingPayload(payload);
     setIsConfirmModalOpen(true);
@@ -521,14 +586,35 @@ export const ContractorModal: React.FC<ContractorModalProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className={LABEL_CLASS}>Contract Agreement Renewal Date</label>
+                  <label className={LABEL_CLASS}>Contract Start Date</label>
+                  <input
+                    id="contractor-contract-start-input"
+                    type="date"
+                    value={contractStartDate}
+                    onChange={(e) => {
+                      setContractStartDate(e.target.value);
+                      if (validationError) setValidationError('');
+                    }}
+                    className={`${INPUT_CLASS} font-mono tabular-nums`}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className={LABEL_CLASS}>Contract End / Renewal Date</label>
                   <input
                     id="contractor-renewal-input"
                     type="date"
-                    value={contractRenewalDate}
-                    onChange={(e) => setContractRenewalDate(e.target.value)}
+                    value={contractEndDate}
+                    onChange={(e) => {
+                      setContractEndDate(e.target.value);
+                      if (validationError) setValidationError('');
+                    }}
                     className={`${INPUT_CLASS} font-mono tabular-nums`}
                   />
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Leave blank for rolling agreements (&ldquo;No end date set&rdquo;). Multiple
+                    contracts and renewals can be managed in the Contractor Passport.
+                  </p>
                 </div>
 
                 <div className="sm:col-span-2 space-y-1.5">
