@@ -249,7 +249,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   pulseFilter = null,
   openNewModalTrigger,
 }) => {
-  const [subTab, setSubTab] = useState<ReactiveSubTab>(initialSubTab || 'list');
+  const [subTab, setSubTab] = useState<ReactiveSubTab>(initialSubTab || 'board');
   const [qrMode, setQrMode] = useState<'quick' | 'studio'>('quick');
   const [studioInitialAssetId, setStudioInitialAssetId] = useState<string | null>(initialQrAssetId);
   const [assignmentScope, setAssignmentScope] = useState<AssignmentScopeFilter>('all');
@@ -607,6 +607,27 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
     };
   }, [unifiedItems, assignmentScope]);
 
+  const urgencyCounts = useMemo(() => {
+    const scopePool =
+      assignmentScope === 'all'
+        ? unifiedItems
+        : unifiedItems.filter((i) => i.kind === assignmentScope);
+    let emergency = 0;
+    let urgent = 0;
+    let routine = 0;
+    for (const item of scopePool) {
+      if (item.urgency === 'Emergency') emergency += 1;
+      else if (item.urgency === 'Urgent') urgent += 1;
+      else routine += 1;
+    }
+    return {
+      all: scopePool.length,
+      Emergency: emergency,
+      Urgent: urgent,
+      Routine: routine,
+    };
+  }, [unifiedItems, assignmentScope]);
+
   const selectedJob = useMemo(
     () => jobs.find((j) => j.id === selectedJobId) || null,
     [jobs, selectedJobId]
@@ -766,6 +787,16 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
       selectedMonth !== null
   );
 
+  const getAssigneeInitials = (name: string, kind: 'in_house' | 'contractor' = 'in_house'): string => {
+    const clean = (name || '').trim();
+    if (!clean || clean.toLowerCase() === 'unassigned') {
+      return kind === 'contractor' ? 'EX' : 'IH';
+    }
+    const parts = clean.split(/[\s/&_-]+/).filter(Boolean);
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    return clean.slice(0, 2).toUpperCase();
+  };
+
   const renderUnifiedCard = (item: UnifiedReactiveItem) => {
     const job = item.reactiveJob;
     const callout = item.callout;
@@ -773,14 +804,33 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
     const isRunning = Boolean(
       job && job.status === 'ongoing' && !job.isPaused && job.activeTimerStartedAt
     );
-    const urgencyTextClass =
-      item.urgency === 'Emergency'
-        ? 'text-rose-700 dark:text-rose-400'
-        : item.urgency === 'Urgent'
-        ? 'text-amber-700 dark:text-amber-400'
-        : 'text-slate-500 dark:text-slate-400';
+    const isOverdueSla = job
+      ? isReactiveJobSlaOverdue(job)
+      : callout
+      ? isReactiveJobSlaOverdue({
+          status: callout.status,
+          urgency: callout.priority,
+          createdAt: callout.calloutDateTime,
+        })
+      : false;
 
-    const leftEdgeColor = getItemLeftEdgeAccent(item);
+    const priorityPillClass =
+      item.urgency === 'Emergency'
+        ? 'bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-800/70'
+        : item.urgency === 'Urgent'
+        ? 'bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/70'
+        : 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200/80 dark:border-blue-800/60';
+
+    const leftEdgeColor =
+      item.stage === 'completed'
+        ? '#10B981'
+        : item.urgency === 'Emergency'
+        ? '#DC2626'
+        : item.urgency === 'Urgent'
+        ? '#F59E0B'
+        : '#2563EB';
+
+    const photoThumb = job?.photoThumbnail;
 
     return (
       <div
@@ -795,91 +845,98 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
           }
         }}
         style={{ borderLeftWidth: '4px', borderLeftColor: leftEdgeColor }}
-        className="w-full text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-blue-50/80 dark:hover:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 rounded-lg p-3.5 transition-colors cursor-pointer space-y-2.5"
+        className="w-full text-left bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm rounded-xl p-4 transition-all cursor-pointer space-y-3"
       >
-        {/* Top Metadata Line (Zero-Pill Clean Typographic Separation) */}
+        {/* Top Row: Priority Pill + Reference Code + SLA / Age */}
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0 text-xs flex-wrap">
-            <span className="font-mono font-bold text-slate-950 dark:text-white tabular-nums">
+          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+            <span
+              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${priorityPillClass}`}
+            >
+              {item.urgency}
+            </span>
+            <span className="font-mono text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums">
               {item.referenceNumber}
             </span>
-            <span className="text-slate-300 dark:text-slate-700">·</span>
-            <span
-              className={`font-semibold ${
-                item.kind === 'in_house'
-                  ? 'text-teal-700 dark:text-teal-400'
-                  : 'text-blue-700 dark:text-blue-400'
-              }`}
-            >
-              {item.kind === 'in_house' ? 'In-House' : 'Contractor'}
-            </span>
-            <span className="text-slate-300 dark:text-slate-700">·</span>
-            <span className={`font-semibold ${urgencyTextClass}`}>{item.urgency}</span>
+            {item.kind === 'contractor' && (
+              <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+                · Contractor
+              </span>
+            )}
           </div>
-          <span className="text-[11px] font-mono tabular-nums text-slate-400 shrink-0">
-            {formatRelativeAge(item.createdAt)}
-          </span>
+          {isOverdueSla && item.stage !== 'completed' ? (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/70 shrink-0">
+              <Clock className="w-2.5 h-2.5" />
+              <span>SLA</span>
+            </span>
+          ) : (
+            <span className="text-[11px] font-mono tabular-nums text-slate-400 shrink-0">
+              {formatRelativeAge(item.createdAt)}
+            </span>
+          )}
         </div>
 
-        {/* Description */}
-        <p className="text-sm font-medium text-slate-900 dark:text-slate-100 leading-snug line-clamp-2">
-          {item.description}
-        </p>
+        {/* Main Content + Optional Inline Photo Thumbnail */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <p className="text-sm font-bold text-slate-900 dark:text-white leading-snug line-clamp-2">
+              {item.description}
+            </p>
+            <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+              <span className="truncate">
+                {item.site} · {item.location}
+              </span>
+            </div>
+            {item.assetCode && (
+              <div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (onOpenAsset) onOpenAsset(item.assetId || item.assetCode!);
+                  }}
+                  className="text-[11px] font-mono font-semibold text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>{item.assetCode}</span>
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </button>
+              </div>
+            )}
+          </div>
 
-        {/* Location & Optional Clickable Asset Code */}
-        <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 flex-wrap">
-          <MapPin className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-          <span className="truncate">
-            {item.site} · {item.location}
-          </span>
+          {photoThumb && (
+            <img
+              src={photoThumb}
+              alt={`Fault photo for ${item.referenceNumber}`}
+              className="w-14 h-14 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0 bg-slate-100 dark:bg-slate-800"
+            />
+          )}
         </div>
 
-        {item.assetCode && (
-          <div>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (onOpenAsset) onOpenAsset(item.assetId || item.assetCode!);
-              }}
-              className="text-xs font-mono font-semibold text-teal-700 dark:text-teal-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
-            >
-              <span>{item.assetCode}</span>
-              <ExternalLink className="w-3 h-3" />
-            </button>
+        {/* Status Pill / Pause Notice if applicable */}
+        {item.isPaused && item.stage === 'ongoing' && (
+          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 border border-amber-200/80 dark:border-amber-800/60 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+            <Clock className="w-3 h-3 shrink-0" />
+            <span className="truncate">{item.pauseReason || 'On Hold / Awaiting Parts'}</span>
           </div>
         )}
 
-        {/* Compact Linear Status Stepper */}
-        <div className="pt-0.5">
-          {job ? (
-            <JobStatusStepper
-              status={job.status === 'ongoing' && job.isPaused ? 'paused' : job.status}
-              jobType="reactive"
-              isOverdue={isReactiveJobSlaOverdue(job)}
-              statusHint={job.isPaused ? job.pauseReason || 'Hold' : undefined}
-              compact
-            />
-          ) : callout ? (
-            <JobStatusStepper
-              status={getCalloutStepperStatus(callout)}
-              jobType="reactive"
-              isOverdue={isReactiveJobSlaOverdue({
-                status: callout.status,
-                urgency: callout.priority,
-                createdAt: callout.calloutDateTime,
-              })}
-              statusHint={item.pauseReason}
-              compact
-            />
-          ) : null}
-        </div>
-
-        {/* Footer: Timer / Assignee / Quick Action */}
-        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-          <div className="min-w-0">
+        {/* Footer: Assignee Initials Avatar / Live Timer + Quick Action */}
+        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2">
+          <div className="min-w-0 flex items-center gap-2">
             {job && job.status === 'ongoing' ? (
               <div className="flex items-center gap-1.5 text-xs">
+                <span
+                  className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                    isRunning
+                      ? 'bg-teal-100 dark:bg-teal-950/70 text-teal-800 dark:text-teal-300'
+                      : 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300'
+                  }`}
+                  title={item.assigneeName}
+                >
+                  {getAssigneeInitials(item.assigneeName)}
+                </span>
                 <Clock
                   className={`w-3.5 h-3.5 shrink-0 ${
                     isRunning
@@ -890,16 +947,11 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                 <span className="font-mono font-bold tabular-nums text-slate-900 dark:text-white">
                   {formatWorkDurationClock(elapsed)}
                 </span>
-                {job.isPaused && (
-                  <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400 truncate">
-                    · {job.pauseReason || 'Paused'}
-                  </span>
-                )}
               </div>
             ) : job && job.status === 'completed' ? (
-              <div className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400 font-medium">
+              <div className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400 font-medium min-w-0">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span className="font-mono tabular-nums">
+                <span className="font-mono tabular-nums shrink-0">
                   {formatWorkDurationShort(job.accumulatedWorkSeconds)}
                 </span>
                 {job.assignedEngineerName && (
@@ -909,14 +961,20 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                 )}
               </div>
             ) : (
-              <div className="text-xs text-slate-600 dark:text-slate-300 truncate flex items-center gap-1.5">
-                {item.kind === 'contractor' ? (
-                  <PhoneCall className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                ) : (
-                  <UserCheck className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
-                )}
-                <span className="font-medium truncate">
-                  {item.isUnassigned ? 'Unassigned · Open Queue' : item.assigneeName}
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                    item.isUnassigned
+                      ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                      : item.kind === 'contractor'
+                      ? 'bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300'
+                      : 'bg-teal-100 dark:bg-teal-950/70 text-teal-800 dark:text-teal-300'
+                  }`}
+                >
+                  {getAssigneeInitials(item.assigneeName)}
+                </span>
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300 truncate">
+                  {item.isUnassigned ? 'Unassigned' : item.assigneeName}
                 </span>
               </div>
             )}
@@ -929,7 +987,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                 e.stopPropagation();
                 void onClaimAndStart(job);
               }}
-              className="h-8 px-2.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition"
+              className="h-7 px-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition"
             >
               <Play className="w-3 h-3 fill-current" />
               <span>Claim &amp; Start</span>
@@ -943,7 +1001,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                 e.stopPropagation();
                 void onStartJob(job);
               }}
-              className="h-8 px-2.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition"
+              className="h-7 px-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition"
             >
               <Play className="w-3 h-3 fill-current" />
               <span>Start</span>
@@ -963,7 +1021,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                 e.stopPropagation();
                 onOpenUpdateCallout(callout);
               }}
-              className="h-8 px-2.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-800 dark:text-blue-200 text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition"
+              className="h-7 px-2.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-800 dark:text-blue-200 text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition"
             >
               <Edit3 className="w-3 h-3" />
               <span>Update</span>
@@ -1246,18 +1304,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
           {/* Primary View Switcher */}
           <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700">
             <button
-              type="button"
-              onClick={() => setSubTab('list')}
-              className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
-                subTab === 'list'
-                  ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <List className="w-3.5 h-3.5" />
-              <span>Table View</span>
-            </button>
-            <button
+              id="reactive-subtab-board-btn"
               type="button"
               onClick={() => setSubTab('board')}
               className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
@@ -1268,6 +1315,19 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
             >
               <LayoutGrid className="w-3.5 h-3.5" />
               <span>Dispatch Board</span>
+            </button>
+            <button
+              id="reactive-subtab-list-btn"
+              type="button"
+              onClick={() => setSubTab('list')}
+              className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                subTab === 'list'
+                  ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span>Table View</span>
             </button>
             <button
               type="button"
@@ -1470,69 +1530,144 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
         </div>
       )}
 
-      {/* VIEW 1: 3-Column Unified Dispatch Board (Reported / Ongoing / Completed) */}
+      {/* VIEW 1: 3-Column Visual Kanban Dispatch Board (New & Reported / In Progress / Completed) */}
       {subTab === 'board' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
-          <section className="rounded-2xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 p-3.5 space-y-3">
-            <div className="flex items-center justify-between px-1">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Reported / Dispatched
-                </h3>
-              </div>
-              <span className="font-mono text-xs font-bold tabular-nums text-slate-500 dark:text-slate-400">
-                {reportedItems.length}
-              </span>
-            </div>
-            {reportedItems.length === 0 ? (
-              <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
-                No reported or dispatched jobs matching your filter.
-              </div>
-            ) : (
-              <div className="space-y-2.5">{reportedItems.map(renderUnifiedCard)}</div>
-            )}
-          </section>
+        <div id="reactive-visual-kanban-board" className="space-y-4">
+          {/* Quick Priority Filter Pills */}
+          <div
+            role="group"
+            aria-label="Filter dispatch board by priority"
+            className="flex items-center gap-2 flex-wrap"
+          >
+            {(
+              [
+                {
+                  id: 'all' as const,
+                  label: 'All Faults',
+                  count: urgencyCounts.all,
+                  activeClass:
+                    'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100',
+                  idleClass:
+                    'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800',
+                  dotClass: '',
+                },
+                {
+                  id: 'Emergency' as const,
+                  label: 'Emergency',
+                  count: urgencyCounts.Emergency,
+                  activeClass: 'bg-rose-600 text-white border-rose-600',
+                  idleClass:
+                    'bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-900/70 hover:bg-rose-50 dark:hover:bg-rose-950/50',
+                  dotClass: 'bg-rose-500',
+                },
+                {
+                  id: 'Urgent' as const,
+                  label: 'Urgent',
+                  count: urgencyCounts.Urgent,
+                  activeClass: 'bg-amber-600 text-white border-amber-600',
+                  idleClass:
+                    'bg-white dark:bg-slate-900 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-900/70 hover:bg-amber-50 dark:hover:bg-amber-950/50',
+                  dotClass: 'bg-amber-500',
+                },
+                {
+                  id: 'Routine' as const,
+                  label: 'Routine',
+                  count: urgencyCounts.Routine,
+                  activeClass: 'bg-blue-700 text-white border-blue-700',
+                  idleClass:
+                    'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-900/70 hover:bg-blue-50 dark:hover:bg-blue-950/50',
+                  dotClass: 'bg-blue-500',
+                },
+              ] as const
+            ).map((pill) => {
+              const active = urgencyFilter === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setUrgencyFilter(active && pill.id !== 'all' ? 'all' : pill.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                    active ? pill.activeClass : pill.idleClass
+                  }`}
+                >
+                  {pill.dotClass && (
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${active ? 'bg-white' : pill.dotClass}`}
+                    />
+                  )}
+                  <span>{pill.label}</span>
+                  <span className="font-mono text-[11px] tabular-nums opacity-80">
+                    {pill.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-          <section className="rounded-2xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 p-3.5 space-y-3">
-            <div className="flex items-center justify-between px-1">
-              <div className="flex items-center gap-2">
-                <Wrench className="w-4 h-4 text-teal-700 dark:text-teal-400" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Ongoing</h3>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+            <section className="rounded-2xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200/90 dark:border-slate-800 p-4 space-y-3">
+              <div className="flex items-center justify-between px-0.5 pb-1 border-b border-slate-200/70 dark:border-slate-800">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+                    New &amp; Reported
+                  </h3>
+                </div>
+                <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 font-mono text-xs font-bold tabular-nums">
+                  {reportedItems.length}
+                </span>
               </div>
-              <span className="font-mono text-xs font-bold tabular-nums text-slate-500 dark:text-slate-400">
-                {ongoingItems.length}
-              </span>
-            </div>
-            {ongoingItems.length === 0 ? (
-              <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
-                No jobs currently in progress or awaiting parts.
-              </div>
-            ) : (
-              <div className="space-y-2.5">{ongoingItems.map(renderUnifiedCard)}</div>
-            )}
-          </section>
+              {reportedItems.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+                  No new or reported faults matching your filter.
+                </div>
+              ) : (
+                <div className="space-y-3">{reportedItems.map(renderUnifiedCard)}</div>
+              )}
+            </section>
 
-          <section className="rounded-2xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 p-3.5 space-y-3">
-            <div className="flex items-center justify-between px-1">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Completed / Closed
-                </h3>
+            <section className="rounded-2xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200/90 dark:border-slate-800 p-4 space-y-3">
+              <div className="flex items-center justify-between px-0.5 pb-1 border-b border-slate-200/70 dark:border-slate-800">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-blue-600 shrink-0" />
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+                    In Progress / Dispatched
+                  </h3>
+                </div>
+                <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 font-mono text-xs font-bold tabular-nums">
+                  {ongoingItems.length}
+                </span>
               </div>
-              <span className="font-mono text-xs font-bold tabular-nums text-slate-500 dark:text-slate-400">
-                {completedItems.length}
-              </span>
-            </div>
-            {completedItems.length === 0 ? (
-              <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
-                Completed breakdowns and closed contractor callouts appear here.
+              {ongoingItems.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+                  No jobs currently in progress or awaiting parts.
+                </div>
+              ) : (
+                <div className="space-y-3">{ongoingItems.map(renderUnifiedCard)}</div>
+              )}
+            </section>
+
+            <section className="rounded-2xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200/90 dark:border-slate-800 p-4 space-y-3">
+              <div className="flex items-center justify-between px-0.5 pb-1 border-b border-slate-200/70 dark:border-slate-800">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+                    Completed / Closed
+                  </h3>
+                </div>
+                <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-mono text-xs font-bold tabular-nums">
+                  {completedItems.length}
+                </span>
               </div>
-            ) : (
-              <div className="space-y-2.5">{completedItems.map(renderUnifiedCard)}</div>
-            )}
-          </section>
+              {completedItems.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+                  Completed breakdowns and closed contractor callouts appear here.
+                </div>
+              ) : (
+                <div className="space-y-3">{completedItems.map(renderUnifiedCard)}</div>
+              )}
+            </section>
+          </div>
         </div>
       )}
 

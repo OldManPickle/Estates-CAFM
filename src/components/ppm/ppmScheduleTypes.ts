@@ -1,6 +1,6 @@
 import { MonthlyContractorGroup, RollingMonthBucket } from '../../utils/monthlyPpmSchedule';
 
-export type PpmScheduleViewMode = 'matrix52' | 'board' | 'calendar' | 'matrix';
+export type PpmScheduleViewMode = 'action' | 'matrix52' | 'board' | 'calendar' | 'matrix';
 
 export type PpmTriageFilter =
   | 'all'

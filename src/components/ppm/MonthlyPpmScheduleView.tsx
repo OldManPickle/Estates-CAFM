@@ -12,6 +12,7 @@ import {
   ChevronRight,
   ClipboardCheck,
   Clock,
+  Columns3,
   Copy,
   FileSpreadsheet,
   Filter,
@@ -58,13 +59,14 @@ import {
   PpmTriageFilter,
 } from './ppmScheduleTypes';
 import { TwelveMonthWorkloadChart } from './TwelveMonthWorkloadChart';
+import { PpmActionBoardView } from './PpmActionBoardView';
 import { PpmCalendarGridView } from './PpmCalendarGridView';
 import { PpmTwelveMonthMatrixView } from './PpmTwelveMonthMatrixView';
 import { AssignedTeamBadge } from './AssignedTeamBadge';
 import { PpmSlaIndicator } from './PpmSlaIndicator';
 import { JobStatusStepper } from '../shared/JobStatusStepper';
 
-const PPM_VIEW_MODE_STORAGE_KEY = 'jam_college_ppm_schedule_view_mode_v1';
+const PPM_VIEW_MODE_STORAGE_KEY = 'estates_cafm_ppm_schedule_view_mode_v2';
 
 export interface PpmEscalationRequest {
   asset: AssetItem;
@@ -356,13 +358,13 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
   const [viewMode, setViewMode] = useState<PpmScheduleViewMode>(() => {
     try {
       const saved = localStorage.getItem(PPM_VIEW_MODE_STORAGE_KEY);
-      if (saved === 'board' || saved === 'calendar' || saved === 'matrix') {
+      if (saved === 'action' || saved === 'board' || saved === 'calendar' || saved === 'matrix') {
         return saved;
       }
     } catch {
       // ignore storage errors
     }
-    return 'board';
+    return 'action';
   });
 
   const handleChangeViewMode = (mode: PpmScheduleViewMode) => {
@@ -1128,12 +1130,27 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
             })}
           </div>
 
-          {/* 3-Way View Mode Switcher */}
+          {/* 4-Way View Mode Switcher */}
           <div
             role="tablist"
             aria-label="Schedule display mode"
-            className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-lg self-start xl:self-auto shrink-0"
+            className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-lg self-start xl:self-auto shrink-0 flex-wrap"
           >
+            <button
+              id="ppm-view-mode-action"
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'action'}
+              onClick={() => handleChangeViewMode('action')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                viewMode === 'action'
+                  ? 'bg-blue-700 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Columns3 className="w-3.5 h-3.5" />
+              <span>Action Board</span>
+            </button>
             <button
               id="ppm-view-mode-board"
               type="button"
@@ -1279,7 +1296,8 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
 
       {/* Conditional PPM SLA Alert & Escalation Strip (shown only when breaches or due-soon tasks exist) */}
       {(activeBaseProjection.overdueCount > 0 || activeBaseProjection.atRiskCount > 0) &&
-        viewMode !== 'matrix' && (
+        viewMode !== 'matrix' &&
+        viewMode !== 'action' && (
           <div
             id="ppm-sla-alert-strip"
             className={`rounded-xl border px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
@@ -1359,7 +1377,14 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
         )}
 
       {/* 4. Active View Canvas */}
-      {viewMode === 'matrix' ? (
+      {viewMode === 'action' ? (
+        <PpmActionBoardView
+          projection={activeProjection}
+          todayIso={todayIso}
+          onOpenAssetPassport={onOpenAssetPassport}
+          onCompletePpmAsset={onCompletePpmAsset}
+        />
+      ) : viewMode === 'matrix' ? (
         <PpmTwelveMonthMatrixView
           months={filteredMonths}
           selectedMonthId={selectedMonthId}
