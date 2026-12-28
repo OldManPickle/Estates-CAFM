@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { SlideOverDrawer } from './shared/SlideOverDrawer';
 import { AssetItem, SFG20Tier, BSRIARisk, PPMFrequency, CalloutRecord } from '../types';
 import { toNaturalLanguageSystem, getSystemCoverage, isUnassignedBuilding } from '../utils/assetSystems';
 import { getSFG20Meaning, getSFG20Code, inferSFG20Frequency, getSFG20FrequencyExplanation } from '../utils/sfg20Codes';
@@ -130,7 +130,6 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
   const cellPyClass = rowDensity === 'compact' ? 'py-1.5' : 'py-2.5';
 
   // Lock background window scrolling when deletion modal is open
-  useBodyScrollLock(Boolean(assetToDelete));
   
   // Pagination
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -1323,11 +1322,16 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
         </div>
       </div>
 
-      {/* Asset Deletion Confirmation Modal */}
-      {assetToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn overscroll-contain">
-          <div className="bg-white dark:bg-slate-900 rounded-lg shadow-2xl border-2 border-slate-200 dark:border-slate-700 w-full max-w-md overflow-hidden animate-scaleUp">
-            <header className="bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 px-5 py-4 flex items-center justify-between gap-3">
+      {/* Asset Deletion Confirmation Drawer */}
+      <SlideOverDrawer
+        isOpen={Boolean(assetToDelete)}
+        onClose={() => setAssetToDelete(null)}
+        size="md"
+        ariaLabel="Delete Asset Confirmation"
+      >
+        {assetToDelete && (
+          <>
+            <header className="bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 px-5 py-4 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-lg bg-rose-600/20 border border-rose-500/40 text-rose-300 flex items-center justify-center shrink-0">
                   <AlertTriangle className="w-4 h-4" />
@@ -1352,7 +1356,7 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
               </button>
             </header>
 
-            <div className="p-5 space-y-4">
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
               <p className="text-xs text-slate-700 dark:text-slate-300 font-bold leading-relaxed">
                 Are you sure you want to permanently remove this asset from the Estates CAFM Register?
               </p>
@@ -1379,34 +1383,34 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
               <p className="text-[11px] text-red-600 dark:text-red-400 font-medium italic">
                 All associated maintenance logs and compliance records for this asset will also be removed.
               </p>
-
-              <div className="pt-3 border-t-2 border-slate-200 dark:border-slate-700 flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setAssetToDelete(null)}
-                  className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg transition-colors uppercase cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  id="btn-confirm-row-delete"
-                  onClick={() => {
-                    if (onDeleteAsset) {
-                      onDeleteAsset(assetToDelete.id);
-                    }
-                    setAssetToDelete(null);
-                  }}
-                  className="px-4 py-2 text-xs font-black text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors shadow-xs flex items-center gap-1.5 uppercase tracking-wider cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  <span>Delete Asset</span>
-                </button>
-              </div>
             </div>
-          </div>
-        </div>
-      )}
+
+            <footer className="px-5 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex items-center justify-end gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setAssetToDelete(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 rounded-lg transition-colors uppercase cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                id="btn-confirm-row-delete"
+                onClick={() => {
+                  if (onDeleteAsset) {
+                    onDeleteAsset(assetToDelete.id);
+                  }
+                  setAssetToDelete(null);
+                }}
+                className="px-4 py-2 text-xs font-black text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors shadow-xs flex items-center gap-1.5 uppercase tracking-wider cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Delete Asset</span>
+              </button>
+            </footer>
+          </>
+        )}
+      </SlideOverDrawer>
 
     </div>
   );

@@ -37,6 +37,7 @@ import {
   BRAND_NAME,
   BRAND_TAGLINE,
 } from '../../utils/branding';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 
 interface GoogleSignInPromptModalProps {
   isOpen: boolean;
@@ -403,144 +404,162 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
 
   const showDemoShowcase = Boolean(isFullPage && onEnterDemoMode);
 
-  return (
-    <div
-      id={isFullPage ? 'login-gate-screen' : 'signin-prompt-modal'}
-      className={
-        isFullPage
-          ? 'min-h-screen w-full bg-slate-100 dark:bg-slate-950 flex flex-col items-center justify-center p-4 sm:p-6 lg:p-10'
-          : 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs animate-fadeIn'
-      }
-    >
-      {isFullPage && onBackToOverview && (
-        <div
-          className={`w-full mb-4 flex items-center justify-between ${
-            showDemoShowcase ? 'max-w-5xl' : 'max-w-lg'
-          }`}
+  const renderContainer = (content: React.ReactNode) => {
+    if (!isFullPage) {
+      return (
+        <SlideOverDrawer
+          id="signin-prompt-modal"
+          isOpen={isOpen}
+          onClose={onClose}
+          size="lg"
+          ariaLabel="Authentication and Access Control"
         >
-          <button
-            id="login-back-to-overview-btn"
-            type="button"
-            onClick={onBackToOverview}
-            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4 shrink-0" />
-            <span>Back to Product Overview</span>
-          </button>
-        </div>
-      )}
+          {content}
+        </SlideOverDrawer>
+      );
+    }
+
+    return (
       <div
-        className={
-          showDemoShowcase
-            ? 'w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch'
-            : 'w-full max-w-lg'
-        }
+        id="login-gate-screen"
+        className="min-h-screen w-full bg-slate-100 dark:bg-slate-950 flex flex-col items-center justify-center p-4 sm:p-6 lg:p-10"
       >
-        {showDemoShowcase && onEnterDemoMode && (
-          <section
-            id="login-live-demo-showcase"
-            aria-label="Interactive Live Demo Showcase"
-            className="lg:col-span-6 bg-slate-900 dark:bg-slate-900 text-white rounded-2xl border border-slate-800 shadow-xl p-6 sm:p-8 flex flex-col justify-between gap-6"
+        {onBackToOverview && (
+          <div
+            className={`w-full mb-4 flex items-center justify-between ${
+              showDemoShowcase ? 'max-w-5xl' : 'max-w-lg'
+            }`}
           >
-            <div className="space-y-6">
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div className="inline-flex items-center bg-white rounded-xl px-3.5 py-2 border border-slate-700/80 shadow-xs">
-                  <img
-                    src={BRAND_LOGO_FULL_SRC}
-                    alt={`${BRAND_NAME} — ${BRAND_TAGLINE}`}
-                    className="h-12 sm:h-14 w-auto object-contain"
-                  />
+            <button
+              id="login-back-to-overview-btn"
+              type="button"
+              onClick={onBackToOverview}
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4 shrink-0" />
+              <span>Back to Product Overview</span>
+            </button>
+          </div>
+        )}
+        <div
+          className={
+            showDemoShowcase
+              ? 'w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch'
+              : 'w-full max-w-lg'
+          }
+        >
+          {showDemoShowcase && onEnterDemoMode && (
+            <section
+              id="login-live-demo-showcase"
+              aria-label="Interactive Live Demo Showcase"
+              className="lg:col-span-6 bg-slate-900 dark:bg-slate-900 text-white rounded-2xl border border-slate-800 shadow-xl p-6 sm:p-8 flex flex-col justify-between gap-6"
+            >
+              <div className="space-y-6">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="inline-flex items-center bg-white rounded-xl px-3.5 py-2 border border-slate-700/80 shadow-xs">
+                    <img
+                      src={BRAND_LOGO_FULL_SRC}
+                      alt={`${BRAND_NAME} — ${BRAND_TAGLINE}`}
+                      className="h-12 sm:h-14 w-auto object-contain"
+                    />
+                  </div>
+                  <div className="text-xs font-medium text-sky-400">
+                    Interactive Live Demo · No Sign-Up Required
+                  </div>
                 </div>
-                <div className="text-xs font-medium text-sky-400">
-                  Interactive Live Demo · No Sign-Up Required
+
+                <div className="space-y-3">
+                  <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white leading-tight [text-wrap:balance]">
+                    Explore a Live Estate Register Using JAM College
+                  </h1>
+                  <p className="text-sm text-slate-300 leading-relaxed">
+                    Test how Estates CAFM unifies every JAM College asset across{' '}
+                    {demoPreviewCounts?.buildings ?? 2} campus buildings—complete with SFG20 statutory maintenance, BSRIA risk analytics, approved specialist contractors, and reactive breakdown callouts—without creating an account.
+                  </p>
+                </div>
+
+                {/* Quantitative Showcase Scope */}
+                <div className="grid grid-cols-3 gap-4 py-4 border-y border-slate-800">
+                  <div>
+                    <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-white">
+                      {(demoPreviewCounts?.assets ?? 28).toLocaleString()}
+                    </div>
+                    <div className="text-xs text-slate-400 mt-0.5">
+                      Estate Assets
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-white">
+                      {(demoPreviewCounts?.contractors ?? 12).toLocaleString()}
+                    </div>
+                    <div className="text-xs text-slate-400 mt-0.5">
+                      Contractors
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-white">
+                      {(demoPreviewCounts?.callouts ?? 80).toLocaleString()}
+                    </div>
+                    <div className="text-xs text-slate-400 mt-0.5">
+                      Callout Logs
+                    </div>
+                  </div>
+                </div>
+
+                {/* Mechanism-to-Outcome Capabilities */}
+                <div className="space-y-3 text-xs text-slate-300">
+                  <div className="flex items-start gap-2.5">
+                    <ShieldCheck className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                    <span>
+                      <strong className="text-white font-semibold">SFG20 &amp; BSRIA Risk Intelligence:</strong> Inspect statutory compliance health, risk matrices, and the 52-week PPM planner.
+                    </span>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <Eye className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                    <span>
+                      <strong className="text-white font-semibold">QR Asset Passports &amp; Callouts:</strong> Open live equipment records, contractor SLAs, and active breakdown defects.
+                    </span>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <FileCheck2 className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                    <span>
+                      <strong className="text-white font-semibold">Instant Live Reports:</strong> Download real JAM College PDF compliance audits and Excel workbooks across the entire register.
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              <div className="space-y-3">
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white leading-tight [text-wrap:balance]">
-                  Explore a Live Estate Register Using JAM College
-                </h1>
-                <p className="text-sm text-slate-300 leading-relaxed">
-                  Test how Estates CAFM unifies every JAM College asset across{' '}
-                  {demoPreviewCounts?.buildings ?? 2} campus buildings—complete with SFG20 statutory maintenance, BSRIA risk analytics, approved specialist contractors, and reactive breakdown callouts—without creating an account.
+              <div className="space-y-3 pt-2">
+                <button
+                  id="launch-live-demo-btn"
+                  type="button"
+                  onClick={onEnterDemoMode}
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-colors shadow-sm cursor-pointer active:scale-[0.99]"
+                >
+                  <span>Launch Interactive Live Demo</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </button>
+                <p className="text-[11px] text-slate-400 text-center">
+                  Full interactive sandbox · Uses all live JAM College estate data · 8-step guided product tour
                 </p>
               </div>
+            </section>
+          )}
 
-              {/* Quantitative Showcase Scope */}
-              <div className="grid grid-cols-3 gap-4 py-4 border-y border-slate-800">
-                <div>
-                  <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-white">
-                    {(demoPreviewCounts?.assets ?? 28).toLocaleString()}
-                  </div>
-                  <div className="text-xs text-slate-400 mt-0.5">
-                    Estate Assets
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-white">
-                    {(demoPreviewCounts?.contractors ?? 12).toLocaleString()}
-                  </div>
-                  <div className="text-xs text-slate-400 mt-0.5">
-                    Contractors
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-white">
-                    {(demoPreviewCounts?.callouts ?? 80).toLocaleString()}
-                  </div>
-                  <div className="text-xs text-slate-400 mt-0.5">
-                    Callout Logs
-                  </div>
-                </div>
-              </div>
+          <div
+            className={`bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 w-full overflow-hidden animate-scaleUp text-slate-900 dark:text-slate-100 flex flex-col ${
+              showDemoShowcase ? 'lg:col-span-6' : ''
+            }`}
+          >
+            {content}
+          </div>
+        </div>
+      </div>
+    );
+  };
 
-              {/* Mechanism-to-Outcome Capabilities */}
-              <div className="space-y-3 text-xs text-slate-300">
-                <div className="flex items-start gap-2.5">
-                  <ShieldCheck className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
-                  <span>
-                    <strong className="text-white font-semibold">SFG20 &amp; BSRIA Risk Intelligence:</strong> Inspect statutory compliance health, risk matrices, and the 52-week PPM planner.
-                  </span>
-                </div>
-                <div className="flex items-start gap-2.5">
-                  <Eye className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
-                  <span>
-                    <strong className="text-white font-semibold">QR Asset Passports &amp; Callouts:</strong> Open live equipment records, contractor SLAs, and active breakdown defects.
-                  </span>
-                </div>
-                <div className="flex items-start gap-2.5">
-                  <FileCheck2 className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
-                  <span>
-                    <strong className="text-white font-semibold">Instant Live Reports:</strong> Download real JAM College PDF compliance audits and Excel workbooks across the entire register.
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-3 pt-2">
-              <button
-                id="launch-live-demo-btn"
-                type="button"
-                onClick={onEnterDemoMode}
-                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-colors shadow-sm cursor-pointer active:scale-[0.99]"
-              >
-                <span>Launch Interactive Live Demo</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
-              <p className="text-[11px] text-slate-400 text-center">
-                Full interactive sandbox · Uses all live JAM College estate data · 8-step guided product tour
-              </p>
-            </div>
-          </section>
-        )}
-
-      <div
-        className={`bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 w-full overflow-hidden animate-scaleUp text-slate-900 dark:text-slate-100 flex flex-col ${
-          showDemoShowcase ? 'lg:col-span-6' : ''
-        } ${
-          isFullPage ? '' : 'max-h-[92vh]'
-        }`}
-      >
+  return renderContainer(
+    <>
         {/* Header */}
         <header className="bg-slate-900 dark:bg-slate-950 text-white px-5 py-4 flex items-center justify-between gap-3 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -1111,8 +1130,6 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
             </button>
           )}
         </div>
-      </div>
-      </div>
-    </div>
+    </>
   );
 };

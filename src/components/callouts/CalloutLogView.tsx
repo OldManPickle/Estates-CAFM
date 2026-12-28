@@ -38,7 +38,7 @@ import {
 } from '../../utils/calloutStorage';
 import { MonthlyCalloutChart } from './MonthlyCalloutChart';
 import { QrPortalStudioView } from './QrPortalStudioView';
-import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import {
   JobStatusStepper,
   getCalloutStepperStatus,
@@ -138,7 +138,6 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
   const [selectedContractor, setSelectedContractor] = useState<string>('all');
   const [calloutToDelete, setCalloutToDelete] = useState<CalloutRecord | null>(null);
 
-  useBodyScrollLock(Boolean(calloutToDelete || previewPhotoUrl));
 
   const openPublicReports = useMemo(
     () => publicReports.filter((r) => r.status !== 'closed'),
@@ -1577,17 +1576,16 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
         onSelectMonth={(month) => setSelectedMonth(month)}
       />
 
-      {/* Callout Deletion Confirmation Modal */}
-      {calloutToDelete && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn overscroll-contain"
-          onClick={() => setCalloutToDelete(null)}
-        >
-          <div
-            className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border-2 border-slate-200 dark:border-slate-700 w-full max-w-md overflow-hidden animate-scaleUp"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <header className="bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 px-5 py-4 flex items-center justify-between gap-3">
+      {/* Callout Deletion Confirmation Drawer */}
+      <SlideOverDrawer
+        isOpen={Boolean(calloutToDelete)}
+        onClose={() => setCalloutToDelete(null)}
+        size="md"
+        ariaLabel="Delete Callout Record"
+      >
+        {calloutToDelete && (
+          <>
+            <header className="bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 px-5 py-4 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-lg bg-rose-600/20 border border-rose-500/40 text-rose-300 flex items-center justify-center shrink-0">
                   <AlertTriangle className="w-4 h-4" />
@@ -1612,7 +1610,7 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
               </button>
             </header>
 
-            <div className="p-5 space-y-4">
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
               <p className="text-xs text-slate-700 dark:text-slate-300 font-bold leading-relaxed">
                 Are you sure you want to permanently delete this contractor callout record?
               </p>
@@ -1636,67 +1634,71 @@ export const CalloutLogView: React.FC<CalloutLogViewProps> = ({
                   </span>
                 </div>
               </div>
-
-              <div className="pt-3 border-t border-slate-200 dark:border-slate-700 flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setCalloutToDelete(null)}
-                  className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors uppercase cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  id="btn-confirm-callout-delete"
-                  onClick={() => {
-                    onDeleteCallout(calloutToDelete.id);
-                    setCalloutToDelete(null);
-                  }}
-                  className="px-4 py-2 text-xs font-black text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors shadow-xs flex items-center gap-1.5 uppercase tracking-wider cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  <span>Delete Record</span>
-                </button>
-              </div>
             </div>
-          </div>
-        </div>
-      )}
 
-      {/* Reporter Photo Lightbox */}
-      {previewPhotoUrl && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs"
-          onClick={() => setPreviewPhotoUrl(null)}
-        >
-          <div
-            className="relative max-w-2xl w-full bg-white dark:bg-slate-900 rounded-2xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <header className="px-5 py-3.5 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-3">
-              <span className="text-sm font-bold text-white tracking-tight">
-                Reporter Fault Photo
-              </span>
+            <footer className="px-5 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex items-center justify-end gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setCalloutToDelete(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors uppercase cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                id="btn-confirm-callout-delete"
+                onClick={() => {
+                  onDeleteCallout(calloutToDelete.id);
+                  setCalloutToDelete(null);
+                }}
+                className="px-4 py-2 text-xs font-black text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors shadow-xs flex items-center gap-1.5 uppercase tracking-wider cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Delete Record</span>
+              </button>
+            </footer>
+          </>
+        )}
+      </SlideOverDrawer>
+
+      {/* Reporter Photo Drawer */}
+      <SlideOverDrawer
+        isOpen={Boolean(previewPhotoUrl)}
+        onClose={() => setPreviewPhotoUrl(null)}
+        size="2xl"
+        ariaLabel="Reporter Fault Photo"
+      >
+        {previewPhotoUrl && (
+          <>
+            <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <div className="text-[11px] font-mono font-semibold text-blue-300">
+                  FAULT EVIDENCE
+                </div>
+                <span className="text-base font-bold text-white tracking-tight">
+                  Reporter Fault Photo
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setPreviewPhotoUrl(null)}
-                className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
                 aria-label="Close photo preview"
                 title="Close"
               >
                 <X className="w-5 h-5" />
               </button>
             </header>
-            <div className="p-4 bg-slate-950 flex items-center justify-center">
+            <div className="flex-1 overflow-y-auto p-5 bg-slate-950 flex items-center justify-center">
               <img
                 src={previewPhotoUrl}
                 alt="Fault submission photo"
-                className="max-h-[70vh] w-auto object-contain rounded-lg"
+                className="max-h-full max-w-full w-auto object-contain rounded-lg shadow-lg"
               />
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </SlideOverDrawer>
         </>
       )}
     </div>

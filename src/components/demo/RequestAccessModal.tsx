@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, Mail, Copy, Check, Building2, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 
 interface RequestAccessModalProps {
   isOpen: boolean;
@@ -88,90 +89,85 @@ export const RequestAccessModal: React.FC<RequestAccessModalProps> = ({
   };
 
   return (
-    <div
+    <SlideOverDrawer
       id="demo-request-access-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="request-access-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-xs"
-      onClick={handleCloseAndReset}
+      isOpen={isOpen}
+      onClose={handleCloseAndReset}
+      size="lg"
+      ariaLabelledBy="request-access-title"
     >
-      <div
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl w-full max-w-lg overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-300 shrink-0">
-              <Building2 className="w-4 h-4" />
+      <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-lg bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-300 shrink-0">
+            <Building2 className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-mono text-blue-300 font-semibold">
+              PRIVATE WORKSPACE
             </div>
-            <div className="min-w-0">
-              <div className="text-[11px] font-mono text-blue-300 font-semibold">
-                PRIVATE WORKSPACE
-              </div>
-              <h2
-                id="request-access-title"
-                className="text-base font-bold text-white tracking-tight leading-snug"
-              >
-                Request Your Private Estates CAFM Workspace
-              </h2>
+            <h2
+              id="request-access-title"
+              className="text-base font-bold text-white tracking-tight leading-snug"
+            >
+              Request Your Private Estates CAFM Workspace
+            </h2>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleCloseAndReset}
+          className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+          aria-label="Close modal"
+          title="Close"
+        >
+          <X className="w-5 h-5" />
+        </button>
+      </header>
+
+      {submitted ? (
+        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          <div className="p-3.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 flex items-start gap-2.5">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <div className="text-xs text-emerald-900 dark:text-emerald-200 leading-relaxed">
+              <span className="font-semibold">Your workspace brief is ready.</span> Send it directly via your email client or copy the formatted summary below for your procurement team.
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleCloseAndReset}
-            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-            aria-label="Close modal"
-            title="Close"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </header>
+          <pre className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed overflow-x-auto">
+            {inquirySummary}
+          </pre>
 
-        {submitted ? (
-          <div className="p-5 space-y-4">
-            <div className="p-3.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 flex items-start gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-              <div className="text-xs text-emerald-900 dark:text-emerald-200 leading-relaxed">
-                <span className="font-semibold">Your workspace brief is ready.</span> Send it directly via your email client or copy the formatted summary below for your procurement team.
-              </div>
-            </div>
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={handleCopySummary}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {copied ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>Copied Brief</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy Brief</span>
+                </>
+              )}
+            </button>
 
-            <pre className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed overflow-x-auto">
-              {inquirySummary}
-            </pre>
-
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={handleCopySummary}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                {copied ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    <span>Copied Brief</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copy Brief</span>
-                  </>
-                )}
-              </button>
-
-              <a
-                href={mailtoHref}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0"
-              >
-                <Mail className="w-3.5 h-3.5" />
-                <span>Open Email Draft</span>
-              </a>
-            </div>
+            <a
+              href={mailtoHref}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Mail className="w-3.5 h-3.5" />
+              <span>Open Email Draft</span>
+            </a>
           </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
             {validationError && (
               <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs font-medium text-rose-800 dark:text-rose-200">
                 {validationError}
@@ -313,8 +309,7 @@ export const RequestAccessModal: React.FC<RequestAccessModalProps> = ({
               </button>
             </div>
           </form>
-        )}
-      </div>
-    </div>
+      )}
+    </SlideOverDrawer>
   );
 };

@@ -32,6 +32,7 @@ import type { ReactiveBreakdownJob } from '../../types/reactiveJob';
 import { SystemIconAvatar } from '../../utils/visualSystemIcons';
 import { getDocumentExpiryStatus } from '../../services/documentVaultService';
 import { formatGbp, PURCHASE_ORDER_STATUS_META } from '../../services/jobCostingService';
+import { SlideOverDrawer } from './SlideOverDrawer';
 
 export interface CommandPaletteItem {
   id: string;
@@ -549,135 +550,157 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   });
 
   return (
-    <div
+    <SlideOverDrawer
       id="global-command-palette-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Global Quick Jump and Search"
-      onClick={onClose}
-      className="fixed inset-0 z-[85] bg-slate-950/60 backdrop-blur-xs flex items-start justify-center pt-[10vh] px-4"
+      panelId="global-command-palette-card"
+      isOpen={isOpen}
+      onClose={onClose}
+      closeOnEscape={false}
+      size="xl"
+      zIndexClass="z-[85]"
+      ariaLabel="Global Quick Jump and Search"
     >
-      <div
-        id="global-command-palette-card"
-        onClick={(e) => e.stopPropagation()}
-        className="animate-command-palette w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/90 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[76vh]"
-      >
-        {/* Search Input Header */}
-        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-200 dark:border-slate-800">
-          <Search className="w-4.5 h-4.5 text-slate-400 dark:text-slate-500 shrink-0" />
-          <input
-            ref={inputRef}
-            id="command-palette-input"
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to any asset code, PPM regime, certificate, contractor, or view..."
-            className="w-full bg-transparent text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-              aria-label="Clear search"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-          <kbd className="cafm-kbd text-slate-500 dark:text-slate-400 hidden sm:inline-block shrink-0">
-            ESC
-          </kbd>
-        </div>
-
-        {/* Grouped Results */}
-        <div ref={listRef} className="overflow-y-auto flex-1 p-2 space-y-3">
-          {groupedSections.length === 0 ? (
-            <div className="py-12 text-center space-y-2">
-              <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 mx-auto flex items-center justify-center text-slate-400">
-                <CheckCircle2 className="w-5 h-5" />
-              </div>
-              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                No matching records for &ldquo;{query}&rdquo;
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Try searching by asset code (e.g. BLR, FIR, WTR), building name, certificate type, or contractor.
-              </p>
-            </div>
-          ) : (
-            groupedSections.map((section) => (
-              <div key={section.group} className="space-y-1">
-                <div className="px-2.5 pt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                  {section.group}
-                </div>
-                <div className="space-y-0.5">
-                  {section.entries.map(({ item, flatIndex }) => {
-                    const isSelected = flatIndex === selectedIndex;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        data-cmd-index={flatIndex}
-                        onMouseEnter={() => setSelectedIndex(flatIndex)}
-                        onClick={item.onSelect}
-                        className={`w-full text-left flex items-center justify-between gap-3 px-2.5 py-2 rounded-xl transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'bg-slate-100 dark:bg-slate-800/90 text-slate-950 dark:text-white'
-                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-7 h-7 rounded-lg bg-slate-100/80 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-center shrink-0">
-                            {item.icon}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold truncate">{item.title}</div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                              {item.subtitle}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          {item.badge && (
-                            <span
-                              className={`px-1.5 py-0.5 rounded-md border text-[10px] font-semibold ${
-                                BADGE_TONE_CLASS[item.badgeTone || 'slate']
-                              }`}
-                            >
-                              {item.badge}
-                            </span>
-                          )}
-                          {isSelected && (
-                            <ArrowRight className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        {/* Footer Hints */}
-        <div className="px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 flex items-center justify-between gap-3 text-[11px] text-slate-500 dark:text-slate-400">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1">
-              <kbd className="cafm-kbd">↑</kbd>
-              <kbd className="cafm-kbd">↓</kbd>
-              <span>Navigate</span>
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <kbd className="cafm-kbd">↵</kbd>
-              <span>Open</span>
-            </span>
+      {/* Drawer Header */}
+      <header className="px-5 py-3.5 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-blue-600/20 border border-blue-500/40 text-blue-300 flex items-center justify-center shrink-0">
+            <Search className="w-4 h-4" />
           </div>
-          <span className="font-mono tabular-nums">
-            {filteredItems.length} result{filteredItems.length === 1 ? '' : 's'}
+          <div className="min-w-0">
+            <div className="text-[10px] font-mono text-blue-300 font-semibold uppercase">
+              QUICK JUMP &amp; SEARCH
+            </div>
+            <h2 className="text-sm font-bold text-white tracking-tight truncate">
+              Command Palette
+            </h2>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+          aria-label="Close Quick Jump"
+          title="Close (Esc)"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </header>
+
+      {/* Search Input Header */}
+      <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 shrink-0 bg-white dark:bg-slate-900">
+        <Search className="w-4.5 h-4.5 text-slate-400 dark:text-slate-500 shrink-0" />
+        <input
+          ref={inputRef}
+          id="command-palette-input"
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Jump to any asset code, PPM regime, certificate, contractor, or view..."
+          className="w-full bg-transparent text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
+        />
+        {query && (
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            aria-label="Clear search"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+        <kbd className="cafm-kbd text-slate-500 dark:text-slate-400 hidden sm:inline-block shrink-0">
+          ESC
+        </kbd>
+      </div>
+
+      {/* Grouped Results */}
+      <div ref={listRef} className="overflow-y-auto flex-1 p-3 space-y-3">
+        {groupedSections.length === 0 ? (
+          <div className="py-12 text-center space-y-2">
+            <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 mx-auto flex items-center justify-center text-slate-400">
+              <CheckCircle2 className="w-5 h-5" />
+            </div>
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+              No matching records for &ldquo;{query}&rdquo;
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Try searching by asset code (e.g. BLR, FIR, WTR), building name, certificate type, or contractor.
+            </p>
+          </div>
+        ) : (
+          groupedSections.map((section) => (
+            <div key={section.group} className="space-y-1">
+              <div className="px-2.5 pt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                {section.group}
+              </div>
+              <div className="space-y-0.5">
+                {section.entries.map(({ item, flatIndex }) => {
+                  const isSelected = flatIndex === selectedIndex;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-cmd-index={flatIndex}
+                      onMouseEnter={() => setSelectedIndex(flatIndex)}
+                      onClick={item.onSelect}
+                      className={`w-full text-left flex items-center justify-between gap-3 px-2.5 py-2 rounded-xl transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-slate-100 dark:bg-slate-800/90 text-slate-950 dark:text-white'
+                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-7 h-7 rounded-lg bg-slate-100/80 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-center shrink-0">
+                          {item.icon}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold truncate">{item.title}</div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {item.subtitle}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {item.badge && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-md border text-[10px] font-semibold ${
+                              BADGE_TONE_CLASS[item.badgeTone || 'slate']
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                        {isSelected && (
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Footer Hints */}
+      <footer className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 flex items-center justify-between gap-3 text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex items-center gap-1">
+            <kbd className="cafm-kbd">↑</kbd>
+            <kbd className="cafm-kbd">↓</kbd>
+            <span>Navigate</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <kbd className="cafm-kbd">↵</kbd>
+            <span>Open</span>
           </span>
         </div>
-      </div>
-    </div>
+        <span className="font-mono tabular-nums">
+          {filteredItems.length} result{filteredItems.length === 1 ? '' : 's'}
+        </span>
+      </footer>
+    </SlideOverDrawer>
   );
 };

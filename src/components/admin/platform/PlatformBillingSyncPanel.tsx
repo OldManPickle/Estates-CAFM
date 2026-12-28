@@ -23,6 +23,7 @@ import {
   updateGraceCapacityAsSuperAdmin,
 } from '../../../services/superAdminService';
 import { SuperAdminPendingLeadsPanel } from '../SuperAdminPendingLeadsPanel';
+import { SlideOverDrawer } from '../../shared/SlideOverDrawer';
 
 interface PlatformBillingSyncPanelProps {
   companies: CompanyRecord[];
@@ -481,70 +482,89 @@ export const PlatformBillingSyncPanel: React.FC<PlatformBillingSyncPanelProps> =
         onSwitchCompany={onImpersonateTenant}
       />
 
-      {/* Grace Capacity Override Modal */}
-      {graceTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl max-w-md w-full p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Grace Capacity Override — {graceTarget.name}
-              </h3>
+      {/* Grace Capacity Override Drawer */}
+      <SlideOverDrawer
+        isOpen={Boolean(graceTarget)}
+        onClose={() => {
+          if (!savingGrace) setGraceTarget(null);
+        }}
+        closeOnBackdropClick={!savingGrace}
+        closeOnEscape={!savingGrace}
+        size="md"
+        ariaLabel="Grace Capacity Override"
+      >
+        {graceTarget && (
+          <>
+            <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <div className="text-[10px] font-mono uppercase tracking-widest text-blue-300">
+                  BILLING GRACE OVERRIDE
+                </div>
+                <h3 className="text-sm font-bold text-white truncate">
+                  Grace Capacity — {graceTarget.name}
+                </h3>
+              </div>
               <button
                 type="button"
+                disabled={savingGrace}
                 onClick={() => setGraceTarget(null)}
-                className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer disabled:opacity-50"
+                aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Temporarily grant extra seat capacity above billed Stripe seats (set to 0 or blank to remove override).
-            </p>
-            <form onSubmit={handleSaveGrace} className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Extra Grace Seats
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={500}
-                  value={graceSeats}
-                  onChange={(e) => setGraceSeats(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-                />
+            </header>
+            <form onSubmit={handleSaveGrace} className="flex-1 flex flex-col overflow-hidden">
+              <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Temporarily grant extra seat capacity above billed Stripe seats (set to 0 or blank to remove override).
+                </p>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Extra Grace Seats
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={500}
+                    value={graceSeats}
+                    onChange={(e) => setGraceSeats(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Optional Expiry Date
+                  </label>
+                  <input
+                    type="date"
+                    value={graceExpiry}
+                    onChange={(e) => setGraceExpiry(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Optional Expiry Date
-                </label>
-                <input
-                  type="date"
-                  value={graceExpiry}
-                  onChange={(e) => setGraceExpiry(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
-                />
-              </div>
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <footer className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-end gap-2 shrink-0">
                 <button
                   type="button"
+                  disabled={savingGrace}
                   onClick={() => setGraceTarget(null)}
-                  className="px-3 py-1.5 text-xs font-semibold text-slate-600 border border-slate-300 rounded-lg cursor-pointer"
+                  className="px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingGrace}
-                  className="px-4 py-1.5 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer disabled:opacity-60"
+                  className="px-4 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer disabled:opacity-60"
                 >
                   {savingGrace ? 'Saving…' : 'Save Override'}
                 </button>
-              </div>
+              </footer>
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </SlideOverDrawer>
     </div>
   );
 };

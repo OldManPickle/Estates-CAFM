@@ -42,6 +42,7 @@ import { RlsIsolationAuditPanel } from '../RlsIsolationAuditPanel';
 import { DEFAULT_COMPANY_ID } from '../../../utils/companyContext';
 import { APP_CHANGELOG } from '../../../data/appChanges';
 import { PlatformReleaseChangelogPanel } from '../../changelog/PlatformReleaseChangelogPanel';
+import { SlideOverDrawer } from '../../shared/SlideOverDrawer';
 
 interface PlatformHealthSupportPanelProps {
   companies: CompanyRecord[];
@@ -911,28 +912,34 @@ export const PlatformHealthSupportPanel: React.FC<PlatformHealthSupportPanelProp
         />
       )}
 
-      {/* Audit Log Before/After JSON Diff Detail Modal */}
-      {inspectingLog && (
-        <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <div>
-                <div className="font-mono text-[11px] font-bold text-blue-700 dark:text-blue-400">
+      {/* Audit Log Before/After JSON Diff Detail Drawer */}
+      <SlideOverDrawer
+        isOpen={Boolean(inspectingLog)}
+        onClose={() => setInspectingLog(null)}
+        size="2xl"
+        ariaLabel="Audit Event Diff Inspector"
+      >
+        {inspectingLog && (
+          <>
+            <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <div className="font-mono text-[11px] font-bold text-blue-300 truncate">
                   {inspectingLog.action}
                 </div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                <h3 className="text-sm font-bold text-white truncate">
                   Audit Event {inspectingLog.id}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setInspectingLog(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer shrink-0"
+                aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
-            </div>
-            <div className="p-5 overflow-y-auto space-y-4 text-xs">
+            </header>
+            <div className="flex-1 p-5 overflow-y-auto space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono text-[11px]">
                 <div>
                   <span className="text-slate-400 block">Actor ID</span>
@@ -978,9 +985,18 @@ export const PlatformHealthSupportPanel: React.FC<PlatformHealthSupportPanelProp
                 </div>
               )}
             </div>
-          </div>
-        </div>
-      )}
+            <footer className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex justify-end shrink-0">
+              <button
+                type="button"
+                onClick={() => setInspectingLog(null)}
+                className="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg cursor-pointer"
+              >
+                Close
+              </button>
+            </footer>
+          </>
+        )}
+      </SlideOverDrawer>
     </div>
   );
 };
