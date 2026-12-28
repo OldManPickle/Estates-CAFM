@@ -7,6 +7,55 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.4.3",
+    "date": "2026-12-28",
+    "title": "Hide Super User Sign-Ins from Company Change Logs & Harden Per-Company Isolation",
+    "badge": "Company Isolation · Audit Hygiene",
+    "type": "compliance",
+    "summary": "Prevented Platform Super User sign-ins, sign-outs, and Super Admin entries from ever being written to or shown in any company Change Log, and hardened strict per-company orgId isolation across localStorage, Firestore subscriptions, and Demo Mode.",
+    "phase": "Security & Governance",
+    "prNumber": 23,
+    "commitHash": "f70aeed",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "Super User Exclusion from Company Logs",
+        "items": [
+          "Stopped recording Super User Google Sign-In, Sign-Out, and Super Admin navigation layout updates into company change logs in App.tsx.",
+          "Added centralized write-time guards in recordSessionChange and saveChangeLogEntryToCloud so Super Admin entries can never be persisted into company changelog collections.",
+          "Added isSuperAdminChangeLogEntry filtering so historical Super User sign-in/sign-out and impersonation test entries already in storage or Firestore are never shown to companies."
+        ]
+      },
+      {
+        "category": "Strict Per-Company Change Log Isolation",
+        "items": [
+          "Hardened filterSessionChangesForCompany and Firestore change log reads (subscribeToChangeLogs, fetchChangeLogsFromCloud, seedChangeLogsToCloud) to stamp and enforce exact companyId matching so no company can ever view another company’s change logs.",
+          "Explicitly scoped company user PIN sign-ins and PIN setup writes to targetCompanyId and cleared in-memory sessionChanges immediately on sign-out."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "v2.4.2",
+    "date": "2026-12-28",
+    "title": "Route Parsing Utilities Extraction & Dead Code Cleanup",
+    "badge": "Refactor · Cleanup",
+    "type": "enhancement",
+    "summary": "Extracted dedicated public/portal route parsing utilities into src/utils/routeParsers.ts and removed legacy unused components, imports, and static images to keep the bundle lean.",
+    "phase": "Codebase Maintenance",
+    "commitHash": "8dfec25",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "Architecture & Bundle Hygiene",
+        "items": [
+          "Extracted reusable route parsing helpers into src/utils/routeParsers.ts.",
+          "Removed superseded legacy components (CalloutLogView, ModulesShowcase, NewReactiveJobModal, SuperAdminUsersPanel), unused imports, and unreferenced image assets."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.4.1",
     "date": "2026-12-28",
     "title": "Super User-Only Software Change Log & No-Impersonation Routing",
