@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue, Suspense, useCallback } from 'react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
-import { AssetAuditReviewStatus, AssetItem, AssetPpmRegime, BackupSectionKey, CalloutAssignmentType, CalloutPriority, ChecklistTemplate, CompanyBackupDataset, CompanyBackupRecord, CompanyFullBackupPayload, CompanyMemberRole, CompanyRecord, ComplianceDocument, ContractorMagicLink, ContractorPortalSubmission, CostCodeBudget, FilterState, PPMFrequency, PurchaseOrderRecord, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
+import { AssetAuditReviewStatus, AssetItem, AssetPpmRegime, BackupSectionKey, CalloutAssignmentType, CalloutPriority, ChecklistTemplate, CompanyBackupDataset, CompanyBackupRecord, CompanyFullBackupPayload, CompanyMemberRole, CompanyRecord, ComplianceDocument, ContractorMagicLink, ContractorPortalSubmission, CostCodeBudget, FilterState, PlatformAdminModuleId, PPMFrequency, PurchaseOrderRecord, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
 import {
   deleteComplianceDocument,
   fetchAllCompanyDocuments,
@@ -534,6 +534,7 @@ export default function App() {
     | 'companies'
     | 'customize-nav'
   >('home');
+  const [superAdminModule, setSuperAdminModule] = useState<PlatformAdminModuleId>('overview');
   const lastWorkspaceViewRef = useRef<Exclude<typeof activeView, 'customize-nav'>>('home');
   const [complianceDocuments, setComplianceDocuments] = useState<ComplianceDocument[]>(() =>
     loadLocalComplianceDocuments(activeCompanyId)
@@ -1334,6 +1335,7 @@ export default function App() {
       impersonatedUserName: prevMember?.name || null,
     }).catch(() => {});
     setImpersonatedMember(null);
+    setSuperAdminModule('overview');
     setActiveView('companies');
   }, [isRealSuperAdmin, companies, activeCompanyId, activeImpersonatedMember]);
 
@@ -8720,6 +8722,16 @@ export default function App() {
         onReturnToSuperAdminDashboard={
           isRealSuperAdmin && !isDemoMode ? handleExitCompanyToSuperAdminDashboard : undefined
         }
+        superAdminModule={superAdminModule}
+        onSelectSuperAdminModule={
+          isRealSuperAdmin && !isDemoMode
+            ? (mod) => {
+                setImpersonatedMember(null);
+                setSuperAdminModule(mod);
+                setActiveView('companies');
+              }
+            : undefined
+        }
         user={isDemoMode ? null : user}
         cloudSyncStatus={cloudSyncStatus}
         onOpenCloudSync={handleOpenCloudSyncModal}
@@ -9399,7 +9411,8 @@ export default function App() {
               companies={companies}
               activeCompanyId={activeCompanyId}
               onSwitchCompany={(companyId) => handleSwitchCompany(companyId, true)}
-              onOpenChangeLog={() => setActiveView('changelog')}
+              activeModule={superAdminModule}
+              onSelectModule={setSuperAdminModule}
               onCreateCompany={handleCreateCompany}
               onUpdateCompany={handleUpdateCompany}
               onDeleteCompany={handleDeleteCompany}

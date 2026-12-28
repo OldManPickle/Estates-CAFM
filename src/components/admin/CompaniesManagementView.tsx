@@ -16,7 +16,6 @@ import {
   UserPlus,
   Lock,
   RefreshCw,
-  History,
   GitCommit,
 } from 'lucide-react';
 import type {
@@ -84,7 +83,8 @@ interface CompaniesManagementViewProps {
   companies: CompanyRecord[];
   activeCompanyId: string;
   onSwitchCompany: (companyId: string) => void;
-  onOpenChangeLog?: () => void;
+  activeModule?: PlatformAdminModuleId;
+  onSelectModule?: (module: PlatformAdminModuleId) => void;
   onCreateCompany: (input: CreateCompanyInput) => Promise<CompanyRecord>;
   onUpdateCompany: (company: CompanyRecord, updates: UpdateCompanyInput) => Promise<void>;
   onDeleteCompany: (company: CompanyRecord) => Promise<void>;
@@ -142,13 +142,25 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
   isSuperAdmin,
   companies,
   onSwitchCompany,
-  onOpenChangeLog,
+  activeModule: controlledModule,
+  onSelectModule,
   onCreateCompany,
   onUpdateCompany,
   onProvisionPinUsers,
   provisionedPinUsers = [],
 }) => {
-  const [activeModule, setActiveModule] = useState<PlatformAdminModuleId>('overview');
+  const [internalModule, setInternalModule] = useState<PlatformAdminModuleId>('overview');
+  const activeModule = controlledModule ?? internalModule;
+  const setActiveModule = useCallback(
+    (next: PlatformAdminModuleId) => {
+      if (onSelectModule) {
+        onSelectModule(next);
+      } else {
+        setInternalModule(next);
+      }
+    },
+    [onSelectModule]
+  );
   const [snapshot, setSnapshot] = useState<PlatformSnapshotResponse | null>(null);
   const [isLoadingSnapshot, setIsLoadingSnapshot] = useState(false);
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
@@ -579,19 +591,6 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
             );
           })}
         </nav>
-
-        {onOpenChangeLog && (
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 hidden lg:block">
-            <button
-              type="button"
-              onClick={onOpenChangeLog}
-              className="w-full inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
-            >
-              <History className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-              <span>Multi-Company Change Log</span>
-            </button>
-          </div>
-        )}
       </aside>
 
       {/* Main Content Workspace */}
@@ -737,7 +736,9 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
           <PlatformBroadcastsControlsPanel companies={companies} />
         )}
 
-        {activeModule === 'software-changelog' && <PlatformReleaseChangelogPanel />}
+        {activeModule === 'software-changelog' && (
+          <PlatformReleaseChangelogPanel isSuperAdmin={isSuperAdmin} />
+        )}
       </div>
 
       {/* Manual Provisioning Modal (SlideOverDrawer) */}

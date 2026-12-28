@@ -45,6 +45,7 @@ import {
   Eye,
   Receipt,
   X,
+  GitCommit,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { PWAInstallButton } from './pwa/PWAInstallButton';
@@ -59,7 +60,7 @@ import {
   normalizeCompanyMemberRole,
 } from '../utils/userAuth';
 import { ThemeMode } from '../utils/theme';
-import { CompanyRecord, ManagedTeamMember } from '../types';
+import { CompanyRecord, ManagedTeamMember, PlatformAdminModuleId } from '../types';
 import {
   NAV_SECTION_MAP,
   NavigationLayoutConfig,
@@ -125,6 +126,8 @@ interface HeaderProps {
   companies?: CompanyRecord[];
   onSwitchCompany?: (companyId: string) => void;
   onReturnToSuperAdminDashboard?: () => void;
+  superAdminModule?: PlatformAdminModuleId;
+  onSelectSuperAdminModule?: (module: PlatformAdminModuleId) => void;
   user?: User | null;
   cloudSyncStatus?: 'connected' | 'syncing' | 'disconnected' | 'error' | 'quota_exceeded';
   onOpenCloudSync?: () => void;
@@ -201,6 +204,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   companies = [],
   onSwitchCompany,
   onReturnToSuperAdminDashboard,
+  superAdminModule = 'overview',
+  onSelectSuperAdminModule,
   user,
   cloudSyncStatus = 'disconnected',
   onOpenCloudSync,
@@ -752,22 +757,41 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             {isRealSuperAdmin && !isDemoMode && activeView === 'companies' ? (
               <div className="header-nav-buttons bg-slate-950/70 dark:bg-slate-900/90 p-0.5 rounded-lg flex items-center gap-0.5 border border-indigo-700/60 text-xs font-medium text-slate-300">
                 <button
+                  id="header-superadmin-platform-btn"
                   type="button"
-                  aria-current="page"
-                  onClick={() => setActiveView('companies')}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-indigo-600 text-white font-semibold shadow-2xs cursor-pointer whitespace-nowrap"
+                  aria-current={superAdminModule !== 'software-changelog' ? 'page' : undefined}
+                  onClick={() => {
+                    if (superAdminModule === 'software-changelog') {
+                      onSelectSuperAdminModule?.('overview');
+                    }
+                    setActiveView('companies');
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition cursor-pointer whitespace-nowrap ${
+                    superAdminModule !== 'software-changelog'
+                      ? 'bg-indigo-600 text-white font-semibold shadow-2xs'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
+                  }`}
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
                   <span>Platform Dashboard</span>
                 </button>
                 <button
+                  id="header-superadmin-software-changelog-btn"
                   type="button"
-                  onClick={() => setActiveView('changelog')}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer whitespace-nowrap"
-                  title="View Change Log across any company or All Companies combined"
+                  aria-current={superAdminModule === 'software-changelog' ? 'page' : undefined}
+                  onClick={() => {
+                    onSelectSuperAdminModule?.('software-changelog');
+                    setActiveView('companies');
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md transition cursor-pointer whitespace-nowrap ${
+                    superAdminModule === 'software-changelog'
+                      ? 'bg-indigo-600 text-white font-semibold shadow-2xs'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
+                  }`}
+                  title="View Estates CAFM Software Release Change Log (Super User Only)"
                 >
-                  <History className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                  <span>Change Log</span>
+                  <GitCommit className="w-3.5 h-3.5 text-blue-300 shrink-0" />
+                  <span>Software Change Log</span>
                 </button>
               </div>
             ) : (

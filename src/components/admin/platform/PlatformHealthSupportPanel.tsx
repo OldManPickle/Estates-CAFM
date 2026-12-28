@@ -367,7 +367,7 @@ export const PlatformHealthSupportPanel: React.FC<PlatformHealthSupportPanelProp
         })}
       </div>
 
-      {subTab === 'releases' && <PlatformReleaseChangelogPanel />}
+      {subTab === 'releases' && <PlatformReleaseChangelogPanel isSuperAdmin />}
 
       {notice && (
         <div
