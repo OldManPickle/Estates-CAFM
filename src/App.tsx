@@ -2711,17 +2711,19 @@ export default function App() {
       setUser(signedInUser);
       setIsSignInPromptOpen(false);
 
-      const now = new Date();
-      const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-      const timeStr = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      const identity = getFormattedUserIdentity(signedInUser);
-      const logged = recordSessionChange(
-        'update',
-        `Google Sign-In: ${identity}`,
-        `Authenticated via Google Account on ${dateStr} at ${timeStr}`,
-        { userName: identity }
-      );
-      setSessionChanges((prev) => [logged, ...prev]);
+      if (!isSuperAdminUser(signedInUser)) {
+        const now = new Date();
+        const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+        const timeStr = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const identity = getFormattedUserIdentity(signedInUser);
+        const logged = recordSessionChange(
+          'update',
+          `Google Sign-In: ${identity}`,
+          `Authenticated via Google Account on ${dateStr} at ${timeStr}`,
+          { userName: identity, companyId: activeCompanyId }
+        );
+        setSessionChanges((prev) => [logged, ...prev]);
+      }
       setLastCloudSyncTime(new Date());
     } catch (err) {
       console.error('Sign in failed:', err);
@@ -2776,7 +2778,7 @@ export default function App() {
         'update',
         `PIN Sign-In: ${identity}`,
         `User authenticated via Company Code & 6-digit PIN on ${dateStr} at ${timeStr}`,
-        { userName: identity }
+        { userName: identity, companyId: targetCompanyId }
       );
       setSessionChanges((prev) => [logged, ...prev]);
       setLastCloudSyncTime(new Date());
@@ -2836,7 +2838,7 @@ export default function App() {
         'create',
         `New PIN Created: ${identity}`,
         `User created initial 6-digit PIN and signed in on ${dateStr} at ${timeStr}`,
-        { userName: identity }
+        { userName: identity, companyId: targetCompanyId }
       );
       setSessionChanges((prev) => [logged, ...prev]);
       setLastCloudSyncTime(new Date());
@@ -3272,21 +3274,21 @@ export default function App() {
 
   const handleSignOutUser = async () => {
     try {
-      if (user) {
+      if (user && !isSuperAdminUser(user)) {
         const now = new Date();
         const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
         const timeStr = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         const identity = getFormattedUserIdentity(user, userMembership);
-        const logged = recordSessionChange(
+        recordSessionChange(
           'update',
           `Sign-Out: ${identity}`,
           `Signed out from CAFM portal on ${dateStr} at ${timeStr}`,
-          { userName: identity }
+          { userName: identity, companyId: activeCompanyId }
         );
-        setSessionChanges((prev) => [logged, ...prev]);
       }
       await logoutUser();
       setImpersonatedMember(null);
+      setSessionChanges([]);
       setUser(null);
       setUserMembership(null);
       setHasLoadedMembership(false);
@@ -8350,6 +8352,7 @@ export default function App() {
     (nextLayout: NavigationLayoutConfig) => {
       setNavigationLayout(nextLayout);
       saveNavigationLayout(navLayoutScopeKey, nextLayout);
+      if (isRealSuperAdmin) return;
       recordSessionChange(
         'update',
         'Navigation Bar Layout Updated',
@@ -8361,7 +8364,7 @@ export default function App() {
         }
       );
     },
-    [activeCompanyId, currentIdentity, isDemoMode, navLayoutScopeKey]
+    [activeCompanyId, currentIdentity, isDemoMode, isRealSuperAdmin, navLayoutScopeKey]
   );
 
   const handleCloseNavigationCustomizer = useCallback(() => {
@@ -9371,7 +9374,7 @@ export default function App() {
               currentUser={currentIdentity}
               teamMembers={teamMembers}
               isSuperAdmin={Boolean(!isDemoMode && user && isSuperAdmin)}
-              companies={companies}
+              companies={Boolean(!isDemoMode && user && isSuperAdmin) ? companies : EMPTY_COMPANIES}
               activeCompanyId={activeCompanyId}
               onSwitchCompany={(companyId) => {
                 void handleSwitchCompany(companyId, false);

@@ -38,6 +38,7 @@ import {
   normalizePersonalJobsList,
   normalizeReactiveJobsList,
 } from '../utils/jobCompletionRules';
+import { isSuperAdminChangeLogEntry } from '../utils/releaseChangelogHelpers';
 
 export const DEMO_USER_ID = 'demo-visitor-jam-college';
 export const DEMO_USER_DISPLAY_NAME = 'Estates Director (JAM College Tour)';
@@ -807,7 +808,9 @@ export function buildGoodenoughDemoBundle(
     localChangeLogs,
     fallbackLogs
   );
-  const changeLogs: SessionChangeLogEntry[] = chosenLogs.items.map((entry) => ({ ...entry }));
+  const changeLogs: SessionChangeLogEntry[] = chosenLogs.items
+    .filter((entry) => !isSuperAdminChangeLogEntry(entry))
+    .map((entry) => ({ ...entry, orgId: DEMO_COMPANY_RECORD.id }));
 
   // 5. Personal Jobs (curated demo tasks dynamically linked to the live JAM College assets;
   // private staff My Jobs are never exposed in public demo mode)

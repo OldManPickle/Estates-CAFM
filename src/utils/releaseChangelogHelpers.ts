@@ -2,10 +2,42 @@ import type { AppChangeLogEntry, SessionChangeLogEntry } from '../types';
 
 export type ReleaseTypeFilter = 'all' | AppChangeLogEntry['type'];
 
+const SUPER_ADMIN_MARKER_REGEX = /\(super\s+admin(?:\s+test)?\)|·\s*super\s+admin\s+test\b/i;
+const SUPER_ADMIN_AUTH_TITLE_REGEX =
+  /^(?:google\s+)?sign[- ]?(?:in|out)\s*:\s*.*(?:\(super\s+admin\)|cjvasta@gmail\.com)/i;
+
 /**
- * Strictly filters session change log entries so a company workspace can NEVER
- * display records stamped with another company's orgId.
- * Entries without an orgId (legacy local entries from the active company) are retained.
+ * Returns true if a change log entry represents Platform Super User sign-in,
+ * sign-out, impersonation testing, or platform-level Super Admin activity that
+ * must NEVER appear inside a company's operational Change Log.
+ */
+export function isSuperAdminChangeLogEntry(
+  entry: Pick<SessionChangeLogEntry, 'userName' | 'title' | 'details'> | null | undefined
+): boolean {
+  if (!entry) return false;
+  const userName = (entry.userName || '').trim();
+  const title = (entry.title || '').trim();
+  const details = (entry.details || '').trim();
+
+  if (SUPER_ADMIN_MARKER_REGEX.test(userName)) return true;
+  if (userName.toLowerCase() === 'cjvasta@gmail.com') return true;
+  if (SUPER_ADMIN_AUTH_TITLE_REGEX.test(title)) return true;
+  if (SUPER_ADMIN_MARKER_REGEX.test(title)) return true;
+  if (
+    /^(?:google\s+)?sign[- ]?(?:in|out)\b/i.test(title) &&
+    (/super\s+admin/i.test(details) || /cjvasta@gmail\.com/i.test(details))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Strictly filters session change log entries so:
+ * 1. A company workspace can NEVER display records stamped with another company's orgId
+ *    (missing orgId is only permitted for legacy entries on the primary 'goodenough' tenant).
+ * 2. Platform Super User sign-ins, sign-outs, and Super Admin entries NEVER appear in
+ *    any company's Change Log — only changes made by users of that company are shown.
  */
 export function filterSessionChangesForCompany(
   entries: SessionChangeLogEntry[],
@@ -13,10 +45,14 @@ export function filterSessionChangesForCompany(
 ): SessionChangeLogEntry[] {
   const normalizedCompanyId = (companyId || '').trim().toLowerCase();
   if (!normalizedCompanyId) return [];
+  const allowLegacyUnstamped = normalizedCompanyId === 'goodenough';
+
   return entries.filter((entry) => {
     if (!entry) return false;
+    if (isSuperAdminChangeLogEntry(entry)) return false;
     const entryOrg = (entry.orgId || '').trim().toLowerCase();
-    return !entryOrg || entryOrg === normalizedCompanyId;
+    if (!entryOrg) return allowLegacyUnstamped;
+    return entryOrg === normalizedCompanyId;
   });
 }
 

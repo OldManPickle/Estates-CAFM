@@ -1,9 +1,12 @@
 import { AppChangeLogEntry, SessionChangeLogEntry } from '../types';
-import { getFormattedUserIdentity } from '../utils/userAuth';
+import { getFormattedUserIdentity, isSuperAdminUser } from '../utils/userAuth';
 import { auth, saveChangeLogEntryToCloud } from '../firebase';
 import { getActiveCompanyId, scopedStorageKey } from '../utils/companyContext';
 import { GENERATED_RELEASE_CHANGELOG } from './generatedReleaseChangelog';
-import { filterSessionChangesForCompany } from '../utils/releaseChangelogHelpers';
+import {
+  filterSessionChangesForCompany,
+  isSuperAdminChangeLogEntry,
+} from '../utils/releaseChangelogHelpers';
 
 export const APP_CHANGELOG: AppChangeLogEntry[] = GENERATED_RELEASE_CHANGELOG;
 
@@ -31,7 +34,7 @@ export const mergeAndSortChangeLogs = (
   });
   const combined = companyId
     ? filterSessionChangesForCompany(Array.from(byId.values()), companyId)
-    : Array.from(byId.values());
+    : Array.from(byId.values()).filter((entry) => !isSuperAdminChangeLogEntry(entry));
   return combined.sort((a, b) => {
     const timeA = a.isoTimestamp ? Date.parse(a.isoTimestamp) : 0;
     const timeB = b.isoTimestamp ? Date.parse(b.isoTimestamp) : 0;
@@ -167,6 +170,15 @@ export const recordSessionChange = (
     count: meta?.count,
     orgId: activeCompanyId,
   };
+
+  // Never record Platform Super User sign-ins, sign-outs, or Super Admin entries into a company's Change Log
+  const isSuperAdminOrigin =
+    isSuperAdminChangeLogEntry(newEntry) ||
+    Boolean(auth?.currentUser && isSuperAdminUser(auth.currentUser) && !providedUser);
+
+  if (isSuperAdminOrigin) {
+    return newEntry;
+  }
 
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
     try {
