@@ -7,6 +7,41 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.7.0",
+    "date": "2026-12-28",
+    "title": "1-Click Monthly Governor / Board Compliance Pack — Live Presentation Mode & 16:9 Executive PDF",
+    "badge": "Governance · Board Compliance Pack",
+    "type": "feature",
+    "summary": "Added an Admin-only Monthly Governor / Board Compliance Pack builder with a built-in full-screen 7-slide Live Presentation Mode inside Estates CAFM and a matching multi-slide landscape PDF exporter for schools, colleges, MATs, and charities.",
+    "phase": "Executive Reporting",
+    "prNumber": 26,
+    "commitHash": "5b5d76d",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "Live Board Compliance Data Engine & RAG Scoring",
+        "items": [
+          "Built boardCompliancePack.ts to compile live overall & per-building RAG status (GREEN / AMBER / RED), statutory PPM compliance vs board SLA target, Certificate Vault health, monthly reactive demand, annual Cost Code budget utilisation, 3-way match variance, and auto-surfaced compliance risks.",
+          "Added 12-month reporting period selection, Entire Estate or single-building scoping, and automatic per-company/per-month draft persistence."
+        ]
+      },
+      {
+        "category": "Admin Slide-Over Studio & Full-Screen 7-Slide Presentation Mode",
+        "items": [
+          "Created BoardCompliancePackDrawer (strictly admin-gated in live workspaces via isAdmin || isDemoMode) accessible in 1 click from the Home header, Home quick-access strip, and Header Data menu.",
+          "Built BoardPackPresentationView with 7 high-contrast boardroom slides (Executive Summary, Building Health, Statutory PPM, Certificate Vault, Reactive & SLA, Financial Control, Risks & Decisions), keyboard navigation (←/→/Space/F/G/Esc), Slide Overview Grid, and browser fullscreen support."
+        ]
+      },
+      {
+        "category": "16:9 Landscape Board Pack PDF & Company Audit Logging",
+        "items": [
+          "Created boardPackPdfGenerator.ts to export all included slides as executive A4 landscape PDF pages with RAG banners, KPI cards, auto-formatted tables, and a Chair Governance Sign-Off block.",
+          "Logged Company Admin live presentation launches and PDF exports into the company’s isolated change log while preserving Super User log exclusion."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.6.0",
     "date": "2026-12-28",
     "title": "Visual UX Simplification Sprint — Asset Cards, PPM Action Board, Reactive Kanban & Homepage Refresh",
