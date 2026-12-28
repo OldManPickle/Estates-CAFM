@@ -115,8 +115,26 @@ export type ContractorTrade =
   | 'General Building Services'
   | string;
 
+export type ContractorContractStatus = 'Active' | 'Expiring Soon' | 'Expired' | 'Renewed';
+
+export interface ContractorContract {
+  contractId: string;
+  contractRef?: string;
+  title: string;
+  startDate: string; // YYYY-MM-DD
+  endDate?: string | null; // YYYY-MM-DD or null when open-ended / rolling
+  noticePeriodDays?: number;
+  status: ContractorContractStatus;
+  scopeSummary?: string;
+  documentRef?: string;
+  isPrimary?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface ContractorSupplier {
   id: string; // Unique ID, e.g. "CON-001"
+  orgId?: string;
   
   // Company Profile
   companyName: string;
@@ -135,7 +153,12 @@ export interface ContractorSupplier {
   notes?: string;
   slaLevel?: string; // e.g. "Gold - 2hr Emergency Callout"
   insuranceExpiry?: string; // YYYY-MM-DD
-  contractRenewalDate?: string; // YYYY-MM-DD
+  contractRenewalDate?: string; // YYYY-MM-DD (legacy primary end date compatibility)
+  contractStartDate?: string; // YYYY-MM-DD (denormalized primary contract start)
+  contractEndDate?: string; // YYYY-MM-DD (denormalized primary contract end)
+  contractNoticePeriodDays?: number;
+  contractExpiryThresholdDays?: number; // Default 30 (supports 30/60/90)
+  contracts?: ContractorContract[];
   createdAt?: string;
   updatedAt?: string;
 }

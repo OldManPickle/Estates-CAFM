@@ -22,17 +22,44 @@ import {
   ArrowRight,
   Hash,
   UploadCloud,
-  Info
+  Info,
+  Calendar,
+  AlertTriangle,
 } from 'lucide-react';
 import { SFG20_CODES, getSFG20Code } from '../../utils/sfg20Codes';
 import { doesAssetMatchContractor } from '../../utils/storage';
 import { isAssetPpmDueOrOverdue } from '../../utils/ppmCompletion';
+import {
+  CONTRACT_EXPIRY_THRESHOLD_OPTIONS,
+  DEFAULT_CONTRACT_EXPIRY_THRESHOLD_DAYS,
+  formatContractDateUk,
+  resolvePrimaryContractorContract,
+  type EvaluatedContractorContract,
+} from '../../utils/contractorContracts';
 
 const sanitizePhoneHref = (raw?: string): string =>
   `tel:${(raw || '').replace(/[^0-9+*#()-]/g, '')}`;
 
 const sanitizeMailtoHref = (raw?: string): string =>
   `mailto:${(raw || '').replace(/[\r\n\s<>"]/g, '')}`;
+
+type ContractExpiryFilter =
+  | 'all'
+  | 'expiring_or_expired'
+  | 'expiring_soon'
+  | 'expired'
+  | 'active';
+
+function renderContractPeriodLabel(evaluated: EvaluatedContractorContract | null): string {
+  if (!evaluated) return 'No contract set';
+  const start = evaluated.contract.startDate
+    ? formatContractDateUk(evaluated.contract.startDate)
+    : '—';
+  const end = evaluated.hasEndDate
+    ? formatContractDateUk(evaluated.contract.endDate)
+    : 'No end date set';
+  return `${start} → ${end}`;
+}
 
 // Direct mapping of approved contractor trades to standard SFG20 discipline codes
 const TRADE_TO_SFG20_CODES: Record<string, string[]> = {
@@ -117,6 +144,10 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
   const [selectedTrade, setSelectedTrade] = useState<string>('all');
   const [selectedSfg20Discipline, setSelectedSfg20Discipline] = useState<string>('all');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
+  const [contractExpiryFilter, setContractExpiryFilter] = useState<ContractExpiryFilter>('all');
+  const [expiryThresholdDays, setExpiryThresholdDays] = useState<number>(
+    DEFAULT_CONTRACT_EXPIRY_THRESHOLD_DAYS
+  );
   const [emergencyOnly, setEmergencyOnly] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -239,6 +270,34 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
     return Array.from(set).sort();
   }, [contractors]);
 
+  // Evaluate primary contract per contractor for table/grid columns and quick expiry filter
+  const {
+    primaryContractById,
+    expiringSoonContractsCount,
+    expiredContractsCount,
+    expiringOrExpiredCount,
+  } = useMemo(() => {
+    const map = new Map<string, EvaluatedContractorContract | null>();
+    let expiringSoon = 0;
+    let expired = 0;
+
+    for (const c of contractors) {
+      const evaluated = resolvePrimaryContractorContract(c, {
+        warningThresholdDays: expiryThresholdDays,
+      });
+      map.set(c.id, evaluated);
+      if (evaluated?.computedStatus === 'Expiring Soon') expiringSoon += 1;
+      else if (evaluated?.computedStatus === 'Expired') expired += 1;
+    }
+
+    return {
+      primaryContractById: map,
+      expiringSoonContractsCount: expiringSoon,
+      expiredContractsCount: expired,
+      expiringOrExpiredCount: expiringSoon + expired,
+    };
+  }, [contractors, expiryThresholdDays]);
+
   // Filtered list with early exit guards
   const filteredContractors = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
@@ -247,6 +306,21 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
     return contractors.filter((c) => {
       // 1. Status filter (O(1))
       if (selectedStatus !== 'all' && c.status !== selectedStatus) return false;
+
+      // 1b. Contract Expiry Status filter
+      if (contractExpiryFilter !== 'all') {
+        const primary = primaryContractById.get(c.id) || null;
+        const st = primary?.computedStatus;
+        if (contractExpiryFilter === 'expiring_or_expired') {
+          if (st !== 'Expiring Soon' && st !== 'Expired') return false;
+        } else if (contractExpiryFilter === 'expiring_soon') {
+          if (st !== 'Expiring Soon') return false;
+        } else if (contractExpiryFilter === 'expired') {
+          if (st !== 'Expired') return false;
+        } else if (contractExpiryFilter === 'active') {
+          if (st !== 'Active') return false;
+        }
+      }
 
       // 2. Emergency phone filter (O(1))
       if (emergencyOnly && (!c.emergencyPhone || !c.emergencyPhone.trim())) return false;
@@ -291,7 +365,17 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
 
       return true;
     });
-  }, [contractors, searchQuery, selectedTrade, selectedStatus, emergencyOnly, selectedSfg20Discipline, contractorSfg20CodesByKey]);
+  }, [
+    contractors,
+    searchQuery,
+    selectedTrade,
+    selectedStatus,
+    contractExpiryFilter,
+    primaryContractById,
+    emergencyOnly,
+    selectedSfg20Discipline,
+    contractorSfg20CodesByKey,
+  ]);
 
   const handleCopy = (id: string, text: string) => {
     navigator.clipboard.writeText(text);
@@ -301,22 +385,27 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
 
   // Export to Excel (dynamically loads spreadsheet engine on demand)
   const handleExportExcel = async () => {
-    const data = filteredContractors.map((c) => ({
-      'Account Number': c.accountNumber,
-      'Company Name': c.companyName,
-      'Trade / Category': c.tradeCategory,
-      'Status': c.status,
-      'Primary Contact': c.primaryContactName,
-      'Email': c.email,
-      'Office Phone': c.officePhone,
-      '24/7 Emergency Phone': c.emergencyPhone,
-      'SLA Level': c.slaLevel || 'Standard',
-      'Assigned Assets Count': getContractorAssetCount(c.companyName),
-      'Insurance Expiry': c.insuranceExpiry || 'N/A',
-      'Contract Renewal': c.contractRenewalDate || 'N/A',
-      'Address': c.address || 'N/A',
-      'Notes': c.notes || '',
-    }));
+    const data = filteredContractors.map((c) => {
+      const primary = primaryContractById.get(c.id) || null;
+      return {
+        'Account Number': c.accountNumber,
+        'Company Name': c.companyName,
+        'Trade / Category': c.tradeCategory,
+        'Status': c.status,
+        'Primary Contact': c.primaryContactName,
+        'Email': c.email,
+        'Office Phone': c.officePhone,
+        '24/7 Emergency Phone': c.emergencyPhone,
+        'SLA Level': c.slaLevel || 'Standard',
+        'Assigned Assets Count': getContractorAssetCount(c.companyName),
+        'Insurance Expiry': c.insuranceExpiry || 'N/A',
+        'Contract Start': primary?.contract.startDate || 'N/A',
+        'Contract End': primary?.hasEndDate ? primary.contract.endDate : 'No end date set',
+        'Contract Status': primary?.computedStatus || 'None',
+        'Address': c.address || 'N/A',
+        'Notes': c.notes || '',
+      };
+    });
 
     const XLSX = await import('xlsx');
     const ws = XLSX.utils.json_to_sheet(data);
@@ -337,21 +426,30 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
       'Office Phone',
       '24/7 Emergency Phone',
       'SLA Level',
+      'Contract Start',
+      'Contract End',
+      'Contract Status',
       'Assigned Assets Count',
     ];
 
-    const rows = filteredContractors.map((c) => [
-      `"${c.accountNumber}"`,
-      `"${c.companyName.replace(/"/g, '""')}"`,
-      `"${c.tradeCategory}"`,
-      `"${c.status}"`,
-      `"${c.primaryContactName}"`,
-      `"${c.email}"`,
-      `"${c.officePhone}"`,
-      `"${c.emergencyPhone}"`,
-      `"${c.slaLevel || 'Standard'}"`,
-      getContractorAssetCount(c.companyName),
-    ]);
+    const rows = filteredContractors.map((c) => {
+      const primary = primaryContractById.get(c.id) || null;
+      return [
+        `"${c.accountNumber}"`,
+        `"${c.companyName.replace(/"/g, '""')}"`,
+        `"${c.tradeCategory}"`,
+        `"${c.status}"`,
+        `"${c.primaryContactName}"`,
+        `"${c.email}"`,
+        `"${c.officePhone}"`,
+        `"${c.emergencyPhone}"`,
+        `"${c.slaLevel || 'Standard'}"`,
+        `"${primary?.contract.startDate || ''}"`,
+        `"${primary?.hasEndDate ? primary.contract.endDate : 'No end date set'}"`,
+        `"${primary?.computedStatus || 'None'}"`,
+        getContractorAssetCount(c.companyName),
+      ];
+    });
 
     const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -682,7 +780,65 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
             </button>
           ))}
 
-          {(searchQuery || selectedSfg20Discipline !== 'all' || selectedTrade !== 'all' || selectedStatus !== 'all' || emergencyOnly) && (
+          <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 mx-1 hidden sm:block" />
+
+          {/* Contract Expiry Quick Filter Pill + Configurable Threshold */}
+          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500 mr-1 flex items-center gap-1">
+            <Calendar className="w-3 h-3" />
+            Contracts:
+          </span>
+          <button
+            id="filter-contracts-expiring-expired-btn"
+            type="button"
+            onClick={() =>
+              setContractExpiryFilter((prev) =>
+                prev === 'expiring_or_expired' ? 'all' : 'expiring_or_expired'
+              )
+            }
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold transition cursor-pointer border ${
+              contractExpiryFilter === 'expiring_or_expired'
+                ? 'bg-amber-600 text-white border-amber-700 shadow-xs'
+                : expiringOrExpiredCount > 0
+                ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/60'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
+            }`}
+            title={`Show contractors with expired contracts (${expiredContractsCount}) or expiring within ${expiryThresholdDays} days (${expiringSoonContractsCount})`}
+          >
+            {expiringOrExpiredCount > 0 && (
+              <AlertTriangle
+                className={`w-3 h-3 ${
+                  contractExpiryFilter === 'expiring_or_expired'
+                    ? 'text-white'
+                    : expiredContractsCount > 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-amber-600 dark:text-amber-400'
+                }`}
+              />
+            )}
+            <span>Expiring / Expired ({expiringOrExpiredCount})</span>
+          </button>
+
+          <select
+            id="contract-expiry-threshold-select"
+            value={expiryThresholdDays}
+            onChange={(e) => setExpiryThresholdDays(Number(e.target.value))}
+            aria-label="Contract expiry warning window"
+            title="Warning threshold for Expiring Soon contracts"
+            className="px-2 py-1 rounded text-xs font-semibold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 outline-none cursor-pointer"
+          >
+            {CONTRACT_EXPIRY_THRESHOLD_OPTIONS.map((days) => (
+              <option key={days} value={days}>
+                Warn ≤ {days}d
+              </option>
+            ))}
+          </select>
+
+          {(searchQuery ||
+            selectedSfg20Discipline !== 'all' ||
+            selectedTrade !== 'all' ||
+            selectedStatus !== 'all' ||
+            contractExpiryFilter !== 'all' ||
+            emergencyOnly) && (
             <button
               type="button"
               onClick={() => {
@@ -690,6 +846,7 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
                 setSelectedSfg20Discipline('all');
                 setSelectedTrade('all');
                 setSelectedStatus('all');
+                setContractExpiryFilter('all');
                 setEmergencyOnly(false);
               }}
               className="ml-auto text-xs text-blue-700 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300 font-bold uppercase underline cursor-pointer"
@@ -897,21 +1054,53 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
                     </div>
                   </div>
 
-                  {/* Metadata: SLA & Notes */}
-                  <div className="space-y-1 text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                    {c.slaLevel && (
-                      <div className="flex items-center justify-between">
-                        <span>SLA Framework:</span>
-                        <span className="font-bold text-blue-900 dark:text-blue-300">{c.slaLevel}</span>
+                  {/* Metadata: Contract Period & Status, SLA, Insurance */}
+                  {(() => {
+                    const primaryContract = primaryContractById.get(c.id) || null;
+                    const cStatus = primaryContract?.computedStatus;
+                    const isExpired = cStatus === 'Expired';
+                    const isExpiringSoon = cStatus === 'Expiring Soon';
+                    return (
+                      <div className="space-y-1.5 text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                        <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                          <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 shrink-0">
+                            <Calendar className="w-3 h-3" />
+                            <span>Contract:</span>
+                          </span>
+                          <div className="flex items-center gap-1.5 min-w-0 justify-end">
+                            <span className="font-mono text-[11px] text-slate-700 dark:text-slate-300 truncate">
+                              {renderContractPeriodLabel(primaryContract)}
+                            </span>
+                            {primaryContract && (
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border shrink-0 ${
+                                  isExpired
+                                    ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                                    : isExpiringSoon
+                                    ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                                    : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                }`}
+                              >
+                                {cStatus}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {c.slaLevel && (
+                          <div className="flex items-center justify-between">
+                            <span>SLA Framework:</span>
+                            <span className="font-bold text-blue-900 dark:text-blue-300">{c.slaLevel}</span>
+                          </div>
+                        )}
+                        {c.insuranceExpiry && (
+                          <div className="flex items-center justify-between">
+                            <span>Public Liability Exp:</span>
+                            <span className="font-mono text-slate-700 dark:text-slate-300">{c.insuranceExpiry}</span>
+                          </div>
+                        )}
                       </div>
-                    )}
-                    {c.insuranceExpiry && (
-                      <div className="flex items-center justify-between">
-                        <span>Public Liability Exp:</span>
-                        <span className="font-mono text-slate-700 dark:text-slate-300">{c.insuranceExpiry}</span>
-                      </div>
-                    )}
-                  </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Footer Actions */}
@@ -991,20 +1180,21 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-100 dark:bg-slate-800/80 border-b-2 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-black uppercase text-[10px] tracking-wider">
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Company Name &amp; Trade</th>
-                  <th className="py-3 px-4">Account No.</th>
-                  <th className="py-3 px-4">Primary Contact</th>
-                  <th className="py-3 px-4">Office Phone</th>
-                  <th className="py-3 px-4">24/7 Emergency Line</th>
-                  <th className="py-3 px-4">Email</th>
-                  <th className="py-3 px-4 text-center">Assets</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-3">Status</th>
+                  <th className="py-3 px-3">Company Name &amp; Trade</th>
+                  <th className="py-3 px-3">Contract Period</th>
+                  <th className="py-3 px-3">Contract Status</th>
+                  <th className="py-3 px-3">Primary Contact</th>
+                  <th className="py-3 px-3">24/7 Emergency</th>
+                  <th className="py-3 px-2.5 text-center">Assets</th>
+                  <th className="py-3 px-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium text-slate-800 dark:text-slate-200">
                 {filteredContractors.map((c) => {
                   const assetCount = getContractorAssetCount(c.companyName);
+                  const primaryContract = primaryContractById.get(c.id) || null;
+                  const cStatus = primaryContract?.computedStatus;
 
                   return (
                     <tr
@@ -1012,7 +1202,7 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
                       className="hover:bg-slate-50/80 dark:hover:bg-slate-800/60 transition-colors duration-100"
                     >
                       {/* Status */}
-                      <td className="py-3 px-4 whitespace-nowrap">
+                      <td className="py-3 px-3 whitespace-nowrap">
                         <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${
                           c.status === 'Active'
                             ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
@@ -1025,19 +1215,22 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
                       </td>
 
                       {/* Company Name & Trade */}
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-3 max-w-[230px]">
                         <button
                           type="button"
                           onClick={() => onViewContractorDetails ? onViewContractorDetails(c) : onEditContractor(c)}
-                          className="font-black text-slate-900 dark:text-slate-100 uppercase text-left hover:text-blue-800 dark:hover:text-blue-400 transition cursor-pointer flex items-center gap-1.5 group"
+                          className="font-black text-slate-900 dark:text-slate-100 uppercase text-left hover:text-blue-800 dark:hover:text-blue-400 transition cursor-pointer flex items-center gap-1.5 group max-w-full"
                           title="Click to view full contractor information"
                         >
-                          <span>{c.companyName}</span>
-                          <Info className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 opacity-0 group-hover:opacity-100 transition" />
+                          <span className="truncate">{c.companyName}</span>
+                          <Info className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 opacity-0 group-hover:opacity-100 transition shrink-0" />
                         </button>
-                        <div className="flex items-center gap-1 mt-0.5 flex-wrap">
+                        <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                           <span className="text-[10px] font-bold text-blue-800 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.2 rounded border border-blue-200 dark:border-blue-800 inline-block">
                             {c.tradeCategory}
+                          </span>
+                          <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                            {c.accountNumber}
                           </span>
                           {selectedSfg20Discipline !== 'all' && (
                             <span className="text-[9px] font-black text-amber-950 dark:text-amber-200 bg-amber-100 dark:bg-amber-950/60 px-1.5 py-0.2 rounded border border-amber-300 dark:border-amber-800 inline-block">
@@ -1047,54 +1240,87 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
                         </div>
                       </td>
 
-                      {/* Account Number */}
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <span className="font-mono text-xs font-black text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
-                          {c.accountNumber}
-                        </span>
+                      {/* Contract Period */}
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <div className="font-mono text-[11px] text-slate-700 dark:text-slate-200">
+                          {renderContractPeriodLabel(primaryContract)}
+                        </div>
+                        {primaryContract?.hasEndDate && primaryContract.daysRemaining !== null && (
+                          <div
+                            className={`text-[10px] font-medium mt-0.5 ${
+                              cStatus === 'Expired'
+                                ? 'text-rose-700 dark:text-rose-400'
+                                : cStatus === 'Expiring Soon'
+                                ? 'text-amber-700 dark:text-amber-400'
+                                : 'text-slate-400 dark:text-slate-500'
+                            }`}
+                          >
+                            {primaryContract.daysRemaining < 0
+                              ? `${primaryContract.daysOverdue}d overdue`
+                              : primaryContract.daysRemaining === 0
+                              ? 'Expires today'
+                              : `${primaryContract.daysRemaining}d remaining`}
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Contract Status (Exception-Only Colour) */}
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        {primaryContract ? (
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                              cStatus === 'Expired'
+                                ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                                : cStatus === 'Expiring Soon'
+                                ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                cStatus === 'Expired'
+                                  ? 'bg-rose-600'
+                                  : cStatus === 'Expiring Soon'
+                                  ? 'bg-amber-500'
+                                  : 'bg-slate-400'
+                              }`}
+                            />
+                            <span>{cStatus}</span>
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                            Not set
+                          </span>
+                        )}
                       </td>
 
                       {/* Primary Contact */}
-                      <td className="py-3 px-4 whitespace-nowrap">
+                      <td className="py-3 px-3 whitespace-nowrap max-w-[175px]">
                         <div className="flex items-center gap-1.5">
-                          <User className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
-                          <span className="font-bold text-slate-900 dark:text-slate-100">{c.primaryContactName}</span>
+                          <User className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+                          <span className="font-bold text-slate-900 dark:text-slate-100 truncate">{c.primaryContactName}</span>
                         </div>
-                      </td>
-
-                      {/* Office Phone */}
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <a
-                          href={sanitizePhoneHref(c.officePhone)}
-                          className="font-mono text-xs font-bold text-slate-800 dark:text-slate-200 hover:text-blue-800 dark:hover:text-blue-400 hover:underline"
-                        >
-                          {c.officePhone}
-                        </a>
-                      </td>
-
-                      {/* 24/7 Emergency Line */}
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <a
-                          href={sanitizePhoneHref(c.emergencyPhone)}
-                          className="inline-flex items-center gap-1.5 font-mono text-xs font-black text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-900/50 px-2.5 py-1 rounded border border-red-200 dark:border-red-900/70 transition"
-                        >
-                          <PhoneCall className="w-3 h-3 text-red-600 dark:text-red-400" />
-                          <span>{c.emergencyPhone}</span>
-                        </a>
-                      </td>
-
-                      {/* Email */}
-                      <td className="py-3 px-4">
                         <a
                           href={sanitizeMailtoHref(c.email)}
-                          className="text-xs text-blue-700 dark:text-blue-400 hover:underline font-medium truncate block max-w-44"
+                          className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-400 hover:underline truncate block max-w-40"
                         >
                           {c.email}
                         </a>
                       </td>
 
+                      {/* 24/7 Emergency Line */}
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <a
+                          href={sanitizePhoneHref(c.emergencyPhone)}
+                          className="inline-flex items-center gap-1 font-mono text-[11px] font-black text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-900/50 px-2 py-1 rounded border border-red-200 dark:border-red-900/70 transition"
+                        >
+                          <PhoneCall className="w-3 h-3 text-red-600 dark:text-red-400 shrink-0" />
+                          <span>{c.emergencyPhone}</span>
+                        </a>
+                      </td>
+
                       {/* Assets Count */}
-                      <td className="py-3 px-4 text-center whitespace-nowrap">
+                      <td className="py-3 px-2.5 text-center whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => onViewContractorAssets(c.companyName)}
@@ -1110,7 +1336,7 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
                       </td>
 
                       {/* Actions */}
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <td className="py-3 px-3 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
                           {onCompleteContractorPpms && assetCount > 0 && (() => {
                             const cKey = c.companyName.trim().toLowerCase();

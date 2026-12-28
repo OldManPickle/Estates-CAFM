@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue, Suspense, useCallback } from 'react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
-import { AssetAuditReviewStatus, AssetItem, AssetPpmRegime, BackupSectionKey, CalloutAssignmentType, CalloutPriority, ChecklistTemplate, CompanyBackupDataset, CompanyBackupRecord, CompanyFullBackupPayload, CompanyMemberRole, CompanyRecord, ComplianceDocument, ContractorMagicLink, ContractorPortalSubmission, CostCodeBudget, FilterState, PlatformAdminModuleId, PPMFrequency, PurchaseOrderRecord, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
+import { AssetAuditReviewStatus, AssetItem, AssetPpmRegime, BackupSectionKey, CalloutAssignmentType, CalloutPriority, ChecklistTemplate, CompanyBackupDataset, CompanyBackupRecord, CompanyFullBackupPayload, CompanyMemberRole, CompanyRecord, ComplianceDocument, ContractorContract, ContractorMagicLink, ContractorPortalSubmission, CostCodeBudget, FilterState, PlatformAdminModuleId, PPMFrequency, PurchaseOrderRecord, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
+import { syncContractorWithContracts } from './utils/contractorContracts';
 import {
   deleteComplianceDocument,
   fetchAllCompanyDocuments,
@@ -6085,19 +6086,27 @@ export default function App() {
   // Contractor Management Handlers
   const handleSaveContractor = (contractor: ContractorSupplier) => {
     if (!requireAuthOrDemo('save contractor details')) return;
+    const scopedContractor: ContractorSupplier = {
+      ...contractor,
+      orgId: contractor.orgId || activeCompanyId,
+    };
     setContractors((prev) => {
-      const exists = prev.some((c) => c.id === contractor.id);
+      const exists = prev.some((c) => c.id === scopedContractor.id);
       const updated = exists
-        ? prev.map((c) => (c.id === contractor.id ? contractor : c))
-        : [contractor, ...prev];
+        ? prev.map((c) => (c.id === scopedContractor.id ? scopedContractor : c))
+        : [scopedContractor, ...prev];
       if (!isDemoMode) {
         saveContractorsToStorage(updated);
       }
       return updated;
     });
 
+    setViewingContractorPassport((prev) =>
+      prev && prev.id === scopedContractor.id ? scopedContractor : prev
+    );
+
     if (!isDemoMode && user) {
-      saveContractorToCloud(contractor, currentIdentity).catch((err) =>
+      saveContractorToCloud(scopedContractor, currentIdentity).catch((err) =>
         console.error('Cloud save contractor error:', err)
       );
     }
@@ -6107,8 +6116,57 @@ export default function App() {
 
     const logged = recordSessionChange(
       'update',
-      `Contractor Saved: ${contractor.companyName}`,
-      `Trade: ${contractor.tradeCategory} • Status: ${contractor.status} • Emergency: ${contractor.emergencyPhone}`,
+      `Contractor Saved: ${scopedContractor.companyName}`,
+      `Trade: ${scopedContractor.tradeCategory} • Status: ${scopedContractor.status} • Emergency: ${scopedContractor.emergencyPhone}`,
+      { userName: currentIdentity, skipPersistence: isDemoMode }
+    );
+    setSessionChanges((prev) => [logged, ...prev]);
+  };
+
+  const handleSaveContractorContracts = (
+    contractor: ContractorSupplier,
+    nextContracts: ContractorContract[],
+    auditAction: 'create' | 'edit' | 'renew' | 'delete',
+    contractTitle: string
+  ) => {
+    if (!requireAuthOrDemo('manage contractor contracts')) return;
+
+    const synced = syncContractorWithContracts(
+      { ...contractor, orgId: contractor.orgId || activeCompanyId },
+      nextContracts
+    );
+
+    setContractors((prev) => {
+      const updated = prev.map((c) => (c.id === synced.id ? synced : c));
+      if (!isDemoMode) {
+        saveContractorsToStorage(updated);
+      }
+      return updated;
+    });
+
+    setViewingContractorPassport((prev) => (prev && prev.id === synced.id ? synced : prev));
+
+    if (!isDemoMode && user) {
+      saveContractorToCloud(synced, currentIdentity).catch((err) =>
+        console.error('Cloud save contractor contracts error:', err)
+      );
+    }
+
+    const changeType =
+      auditAction === 'create' ? 'create' : auditAction === 'delete' ? 'delete' : 'update';
+    const actionLabel =
+      auditAction === 'create'
+        ? 'Contract Added'
+        : auditAction === 'renew'
+        ? 'Contract Renewed'
+        : auditAction === 'delete'
+        ? 'Contract Deleted'
+        : 'Contract Updated';
+
+    const logged = recordSessionChange(
+      changeType,
+      `${actionLabel}: ${synced.companyName}`,
+      `Agreement "${contractTitle}" • Active term: ${synced.contractStartDate || '—'} → ${synced.contractEndDate || 'No end date set'}`,
       { userName: currentIdentity, skipPersistence: isDemoMode }
     );
     setSessionChanges((prev) => [logged, ...prev]);
@@ -9920,7 +9978,11 @@ export default function App() {
           <ContractorPassportModal
             isOpen={Boolean(viewingContractorPassport)}
             contractor={viewingContractorPassport}
+            tenantId={activeCompanyId}
             assets={assets}
+            ppmRegimes={ppmRegimes}
+            callouts={linkedCallouts}
+            reactiveJobs={effectiveReactiveJobs}
             documents={complianceDocuments}
             purchaseOrders={purchaseOrders}
             canDeleteDocuments={isDemoMode || canManageJobs || isAdmin}
@@ -9931,6 +9993,26 @@ export default function App() {
             onEditPurchaseOrder={handleOpenEditPo}
             onDownloadPurchaseOrderPdf={handleDownloadPurchaseOrderPdf}
             onApprovePurchaseOrder={handleApprovePurchaseOrder}
+            onSaveContractorContracts={handleSaveContractorContracts}
+            onOpenAssetPassport={(asset) => {
+              setViewingContractorPassport(null);
+              handleOpenAssetPassport(asset);
+            }}
+            onOpenCalloutDetail={(callout) => {
+              setViewingContractorPassport(null);
+              setViewingCalloutDetail(callout);
+            }}
+            onOpenReactiveJob={(job) => {
+              setViewingContractorPassport(null);
+              if (job.assetId) {
+                const matchedAsset = assets.find((a) => a.id === job.assetId);
+                if (matchedAsset) {
+                  handleOpenAssetPassport(matchedAsset);
+                  return;
+                }
+              }
+              setActiveView('reactive');
+            }}
             onClose={() => setViewingContractorPassport(null)}
             onEdit={(contractor) => {
               setViewingContractorPassport(null);
