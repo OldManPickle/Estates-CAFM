@@ -1,0 +1,156 @@
+import React from 'react';
+import {
+  ArrowRight,
+  Box,
+  Building2,
+  CalendarClock,
+  PhoneCall,
+  Plus,
+  Receipt,
+  Wrench,
+} from 'lucide-react';
+import type { RelationalEntityType } from '../../utils/relationalGraph';
+
+export interface TraceabilityNode {
+  slot: 'asset' | 'work' | 'contractor' | 'po';
+  title: string;
+  entityType: RelationalEntityType;
+  entityId?: string;
+  label?: string;
+  sublabel?: string;
+  isCurrent?: boolean;
+  missingLabel?: string;
+  onLinkMissing?: () => void;
+}
+
+interface LifecycleTraceabilityStripProps {
+  nodes: TraceabilityNode[];
+  onNavigate?: (type: RelationalEntityType, id: string, label: string) => void;
+}
+
+function getSlotIcon(type: RelationalEntityType) {
+  switch (type) {
+    case 'asset':
+      return Box;
+    case 'contractor':
+      return Building2;
+    case 'ppm':
+      return CalendarClock;
+    case 'callout':
+      return PhoneCall;
+    case 'reactive':
+      return Wrench;
+    case 'po':
+      return Receipt;
+  }
+}
+
+/**
+ * Compact horizontal lifecycle traceability strip for Jobs, PPMs, and POs:
+ * Asset -> PPM / Breakdown -> Contractor -> PO (£amount)
+ * Every linked node pivots the drawer stack; missing relationships show a calm "+ Link" trigger.
+ */
+export const LifecycleTraceabilityStrip: React.FC<LifecycleTraceabilityStripProps> = ({
+  nodes,
+  onNavigate,
+}) => {
+  return (
+    <div
+      id="lifecycle-traceability-strip"
+      className="p-3 rounded-xl bg-[#F8F9FA] dark:bg-slate-800/40 border border-[#E5E7EB] dark:border-slate-700/80"
+    >
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-[11px] font-semibold text-[#6B7280] dark:text-slate-400">
+          Lifecycle Traceability
+        </span>
+        <span className="text-[10px] text-[#6B7280] dark:text-slate-500">
+          Click any linked node to inspect
+        </span>
+      </div>
+
+      <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
+        {nodes.map((node, idx) => {
+          const Icon = getSlotIcon(node.entityType);
+          const isLinked = Boolean(node.entityId && node.label);
+
+          return (
+            <React.Fragment key={`${node.slot}-${idx}`}>
+              {idx > 0 && (
+                <ArrowRight className="w-3 h-3 text-[#9CA3AF] dark:text-slate-600 shrink-0" />
+              )}
+
+              {isLinked ? (
+                <button
+                  type="button"
+                  disabled={node.isCurrent || !onNavigate}
+                  onClick={() => {
+                    if (!node.isCurrent && node.entityId && node.label && onNavigate) {
+                      onNavigate(node.entityType, node.entityId, node.label);
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-left transition-colors shrink-0 max-w-[168px] ${
+                    node.isCurrent
+                      ? 'bg-[#111827] dark:bg-slate-100 text-white dark:text-slate-900 border-[#111827] dark:border-slate-100 cursor-default'
+                      : 'bg-white dark:bg-slate-900 text-[#111827] dark:text-slate-100 border-[#E5E7EB] dark:border-slate-700 hover:bg-[#F3F4F6] dark:hover:bg-slate-800 cursor-pointer'
+                  }`}
+                  title={
+                    node.isCurrent
+                      ? `Viewing ${node.title}: ${node.label}`
+                      : `Open ${node.title}: ${node.label}`
+                  }
+                >
+                  <Icon
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      node.isCurrent
+                        ? 'text-slate-300 dark:text-slate-600'
+                        : 'text-[#6B7280] dark:text-slate-400'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <div
+                      className={`text-[10px] leading-none ${
+                        node.isCurrent
+                          ? 'text-slate-300 dark:text-slate-600'
+                          : 'text-[#6B7280] dark:text-slate-400'
+                      }`}
+                    >
+                      {node.title}
+                    </div>
+                    <div className="text-[11px] font-semibold truncate mt-0.5">
+                      {node.label}
+                      {node.sublabel ? (
+                        <span
+                          className={`font-mono font-normal ml-1 ${
+                            node.isCurrent
+                              ? 'text-slate-200 dark:text-slate-700'
+                              : 'text-[#6B7280] dark:text-slate-400'
+                          }`}
+                        >
+                          ({node.sublabel})
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                </button>
+              ) : node.onLinkMissing ? (
+                <button
+                  type="button"
+                  onClick={node.onLinkMissing}
+                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 bg-white/70 dark:bg-slate-900/50 text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-slate-100 hover:border-slate-400 text-[11px] font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  <Plus className="w-3 h-3 shrink-0" />
+                  <span>{node.missingLabel || `Link ${node.title}`}</span>
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-dashed border-[#E5E7EB] dark:border-slate-700 text-[#9CA3AF] dark:text-slate-500 text-[11px] shrink-0 whitespace-nowrap">
+                  <Icon className="w-3 h-3 shrink-0" />
+                  <span>No {node.title}</span>
+                </span>
+              )}
+            </React.Fragment>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

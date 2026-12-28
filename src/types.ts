@@ -65,6 +65,7 @@ export interface AssetItem {
   lastCompletedDate?: string; // YYYY-MM-DD
   nextDueDate?: string; // YYYY-MM-DD
   assignedTo?: string; // e.g. "In-House Estates", "PTS Lifts Ltd", "Aqua Legionella UK"
+  contractorId?: string; // Explicit foreign key to ContractorSupplier.id
   permitRequired?: string; // e.g. "Roof Permit (WAH)", "Hot Work", "Confined Space", "None"
   estimatedHours?: number;
   maintenanceNotes?: string;
@@ -79,6 +80,7 @@ export interface AssetItem {
   auditReviewedAt?: string;
   auditReviewedBy?: string;
   
+  orgId?: string;
   updatedAt?: string;
 }
 
@@ -398,6 +400,8 @@ export interface CalloutRecord {
   resolvedDateTime?: string;
   resolutionNotes?: string;
   signedOffBy?: string;
+  ppmRegimeId?: string;
+  ppmRegimeName?: string;
   loggedBy: string;
   updatedAt: string;
   updatedBy: string;
@@ -625,6 +629,7 @@ export interface AssetPpmRegime {
   nextDueDate: string; // YYYY-MM-DD
   lastCompletedDate?: string; // YYYY-MM-DD
   assignedTo: string;
+  contractorId?: string; // Explicit foreign key to ContractorSupplier.id
   checklistTemplateId?: string;
   requiresCertificate: boolean;
   estimatedHours: number;
@@ -684,8 +689,11 @@ export interface PurchaseOrderRecord {
   calloutRef?: string;
   reactiveJobId?: string;
   reactiveJobRef?: string;
+  ppmRegimeId?: string;
+  ppmRegimeName?: string;
   assetId?: string;
   assetCode?: string;
+  additionalAssetIds?: string[];
   building?: string;
   contractorId?: string;
   contractorName: string;

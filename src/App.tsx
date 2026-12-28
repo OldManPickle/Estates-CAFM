@@ -3,6 +3,19 @@ import { lazyWithRetry } from './utils/lazyWithRetry';
 import { AssetAuditReviewStatus, AssetItem, AssetPpmRegime, BackupSectionKey, CalloutAssignmentType, CalloutPriority, ChecklistTemplate, CompanyBackupDataset, CompanyBackupRecord, CompanyFullBackupPayload, CompanyMemberRole, CompanyRecord, ComplianceDocument, ContractorContract, ContractorMagicLink, ContractorPortalSubmission, CostCodeBudget, FilterState, PlatformAdminModuleId, PPMFrequency, PurchaseOrderRecord, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
 import { syncContractorWithContracts } from './utils/contractorContracts';
 import {
+  resolveAssetFromFields,
+  resolveContractorFromFields,
+  resolvePpmRegimeById,
+  type RelationalDataset,
+  type RelationalEntityType,
+} from './utils/relationalGraph';
+import {
+  parseDrawerEntryFromSearch,
+  useDrawerStack,
+  type DrawerStackEntry,
+} from './hooks/useDrawerStack';
+import type { EntityLinkActionPayload } from './components/shared/ConnectedRecordsPanel';
+import {
   deleteComplianceDocument,
   fetchAllCompanyDocuments,
   loadLocalComplianceDocuments,
@@ -412,6 +425,8 @@ const FileUploadModal = lazyWithRetry(() => import('./components/FileUploadModal
 const ImportPpmScheduleModal = lazyWithRetry(() => import('./components/ImportPpmScheduleModal').then((m) => ({ default: m.ImportPpmScheduleModal })));
 const DeletePpmScheduleModal = lazyWithRetry(() => import('./components/DeletePpmScheduleModal').then((m) => ({ default: m.DeletePpmScheduleModal })));
 const CompletePpmModal = lazyWithRetry(() => import('./components/ppm/CompletePpmModal').then((m) => ({ default: m.CompletePpmModal })));
+const PpmScheduleDetailDrawer = lazyWithRetry(() => import('./components/ppm/PpmScheduleDetailDrawer').then((m) => ({ default: m.PpmScheduleDetailDrawer })));
+const ReactiveJobDetailModal = lazyWithRetry(() => import('./components/reactive/ReactiveJobDetailModal').then((m) => ({ default: m.ReactiveJobDetailModal })));
 const FrameworkGuideModal = lazyWithRetry(() => import('./components/FrameworkGuideModal').then((m) => ({ default: m.FrameworkGuideModal })));
 const UserGuideModal = lazyWithRetry(() => import('./components/UserGuideModal').then((m) => ({ default: m.UserGuideModal })));
 const AssetPassportModal = lazyWithRetry(() => import('./components/AssetPassportModal').then((m) => ({ default: m.AssetPassportModal })));
@@ -8509,30 +8524,672 @@ export default function App() {
 
   const handleOpenSingleQrSticker = useCallback((asset: AssetItem) => setQrStickerAssets([asset]), []);
   const handleOpenBatchQrStickers = useCallback((batch: AssetItem[]) => setQrStickerAssets(batch), []);
+  // Unified Relational Drawer Stack & Bidirectional Linking State
+  const drawerStackCtrl = useDrawerStack({ syncUrl: true });
+  const [viewingPpmSchedule, setViewingPpmSchedule] = useState<AssetPpmRegime | null>(null);
+  const [viewingStackReactiveJob, setViewingStackReactiveJob] =
+    useState<ReactiveBreakdownJob | null>(null);
+  const deepLinkCompletedRef = useRef<boolean>(false);
+
+  const relationalTenantId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+
+  const relationalDataset = useMemo<RelationalDataset>(
+    () => ({
+      assets,
+      contractors,
+      ppmRegimes,
+      callouts: linkedCallouts,
+      reactiveJobs: effectiveReactiveJobs,
+      purchaseOrders,
+    }),
+    [assets, contractors, ppmRegimes, linkedCallouts, effectiveReactiveJobs, purchaseOrders]
+  );
+
+  const clearAllEntityDrawers = useCallback(() => {
+    setViewingPassportAsset(null);
+    setViewingContractorPassport(null);
+    setViewingCalloutDetail(null);
+    setViewingPpmSchedule(null);
+    setViewingStackReactiveJob(null);
+    setIsPurchaseOrderModalOpen(false);
+    setEditingPurchaseOrder(null);
+    setPurchaseOrderPrefill(null);
+  }, []);
+
+  const applyDrawerEntry = useCallback(
+    (entry: DrawerStackEntry | null) => {
+      clearAllEntityDrawers();
+      if (!entry) return;
+
+      if (entry.type === 'asset') {
+        const found = resolveAssetFromFields(assets, entry.id, entry.id);
+        if (found) {
+          setPassportInitialTab(
+            (entry.initialTab as
+              | 'overview'
+              | 'ppm'
+              | 'compliance'
+              | 'documents'
+              | 'costing'
+              | 'ownership'
+              | 'logs') || 'overview'
+          );
+          setViewingPassportAsset(found);
+        }
+      } else if (entry.type === 'contractor') {
+        const found = resolveContractorFromFields(contractors, entry.id, entry.label);
+        if (found) setViewingContractorPassport(found);
+      } else if (entry.type === 'ppm') {
+        const found = resolvePpmRegimeById(entry.id, ppmRegimes, assets, relationalTenantId);
+        if (found) setViewingPpmSchedule(found);
+      } else if (entry.type === 'callout') {
+        const found = linkedCallouts.find((c) => c.id === entry.id);
+        if (found) setViewingCalloutDetail(found);
+      } else if (entry.type === 'reactive') {
+        const found = effectiveReactiveJobs.find((j) => j.id === entry.id);
+        if (found) setViewingStackReactiveJob(found);
+      } else if (entry.type === 'po') {
+        const found = purchaseOrders.find((p) => p.id === entry.id);
+        if (found) {
+          setEditingPurchaseOrder(found);
+          setPurchaseOrderPrefill(null);
+          setIsPurchaseOrderModalOpen(true);
+        }
+      }
+    },
+    [
+      clearAllEntityDrawers,
+      assets,
+      contractors,
+      ppmRegimes,
+      linkedCallouts,
+      effectiveReactiveJobs,
+      purchaseOrders,
+      relationalTenantId,
+    ]
+  );
+
+  const getCurrentOpenDrawerEntry = useCallback((): DrawerStackEntry | null => {
+    if (isPurchaseOrderModalOpen && editingPurchaseOrder) {
+      return {
+        type: 'po',
+        id: editingPurchaseOrder.id,
+        label: editingPurchaseOrder.poNumber,
+      };
+    }
+    if (viewingPpmSchedule) {
+      return {
+        type: 'ppm',
+        id: viewingPpmSchedule.id,
+        label: viewingPpmSchedule.regimeName,
+      };
+    }
+    if (viewingStackReactiveJob) {
+      return {
+        type: 'reactive',
+        id: viewingStackReactiveJob.id,
+        label: viewingStackReactiveJob.referenceNumber,
+      };
+    }
+    if (viewingCalloutDetail) {
+      return {
+        type: 'callout',
+        id: viewingCalloutDetail.id,
+        label: viewingCalloutDetail.referenceNumber,
+      };
+    }
+    if (viewingContractorPassport) {
+      return {
+        type: 'contractor',
+        id: viewingContractorPassport.id,
+        label: viewingContractorPassport.companyName,
+      };
+    }
+    if (viewingPassportAsset) {
+      return {
+        type: 'asset',
+        id: viewingPassportAsset.id,
+        label: viewingPassportAsset.assetCode,
+      };
+    }
+    return null;
+  }, [
+    isPurchaseOrderModalOpen,
+    editingPurchaseOrder,
+    viewingPpmSchedule,
+    viewingStackReactiveJob,
+    viewingCalloutDetail,
+    viewingContractorPassport,
+    viewingPassportAsset,
+  ]);
+
+  const handleNavigateRelationalEntity = useCallback(
+    (type: RelationalEntityType, id: string, label: string) => {
+      // Once user starts navigating drawers in-app, never allow initial URL deep-link hydration to overwrite the stack
+      deepLinkCompletedRef.current = true;
+      const nextEntry: DrawerStackEntry = { type, id, label };
+      if (drawerStackCtrl.stack.length === 0) {
+        const current = getCurrentOpenDrawerEntry();
+        if (current && !(current.type === type && current.id === id)) {
+          drawerStackCtrl.openAndPush(current, nextEntry);
+        } else {
+          drawerStackCtrl.openRoot(nextEntry);
+        }
+      } else {
+        drawerStackCtrl.push(nextEntry);
+      }
+      applyDrawerEntry(nextEntry);
+    },
+    [drawerStackCtrl, getCurrentOpenDrawerEntry, applyDrawerEntry]
+  );
+
+  const handleDrawerStackBack = useCallback(() => {
+    if (drawerStackCtrl.stack.length <= 1) {
+      drawerStackCtrl.closeAll();
+      clearAllEntityDrawers();
+      return;
+    }
+    const parent = drawerStackCtrl.stack[drawerStackCtrl.stack.length - 2];
+    drawerStackCtrl.pop();
+    applyDrawerEntry(parent);
+  }, [drawerStackCtrl, clearAllEntityDrawers, applyDrawerEntry]);
+
+  const handleDrawerStackJumpTo = useCallback(
+    (index: number) => {
+      const target = drawerStackCtrl.stack[index];
+      if (!target) return;
+      drawerStackCtrl.jumpTo(index);
+      applyDrawerEntry(target);
+    },
+    [drawerStackCtrl, applyDrawerEntry]
+  );
+
+  const handleDrawerStackCloseAll = useCallback(() => {
+    drawerStackCtrl.closeAll();
+    clearAllEntityDrawers();
+    setEditingAsset(null);
+  }, [drawerStackCtrl, clearAllEntityDrawers]);
+
+  // Optional non-breaking URL deep-link hydration (?record=asset:AST-001) — runs at most once on initial load
+  useEffect(() => {
+    if (deepLinkCompletedRef.current || typeof window === 'undefined') return;
+    const parsed = parseDrawerEntryFromSearch(window.location.search);
+    if (!parsed) {
+      deepLinkCompletedRef.current = true;
+      return;
+    }
+    if (assets.length === 0 && contractors.length === 0 && purchaseOrders.length === 0) return;
+    deepLinkCompletedRef.current = true;
+
+    let resolvedLabel = parsed.label;
+    if (parsed.type === 'asset') {
+      const a = resolveAssetFromFields(assets, parsed.id, parsed.id);
+      if (a) resolvedLabel = a.assetCode;
+    } else if (parsed.type === 'contractor') {
+      const c = resolveContractorFromFields(contractors, parsed.id, parsed.label);
+      if (c) resolvedLabel = c.companyName;
+    } else if (parsed.type === 'ppm') {
+      const p = resolvePpmRegimeById(parsed.id, ppmRegimes, assets, relationalTenantId);
+      if (p) resolvedLabel = p.regimeName;
+    } else if (parsed.type === 'po') {
+      const po = purchaseOrders.find((item) => item.id === parsed.id);
+      if (po) resolvedLabel = po.poNumber;
+    } else if (parsed.type === 'callout') {
+      const c = linkedCallouts.find((item) => item.id === parsed.id);
+      if (c) resolvedLabel = c.referenceNumber;
+    } else if (parsed.type === 'reactive') {
+      const r = effectiveReactiveJobs.find((item) => item.id === parsed.id);
+      if (r) resolvedLabel = r.referenceNumber;
+    }
+
+    const hydratedEntry: DrawerStackEntry = { ...parsed, label: resolvedLabel };
+    drawerStackCtrl.openRoot(hydratedEntry);
+    applyDrawerEntry(hydratedEntry);
+  }, [
+    assets,
+    contractors,
+    ppmRegimes,
+    purchaseOrders,
+    linkedCallouts,
+    effectiveReactiveJobs,
+    relationalTenantId,
+    drawerStackCtrl.openRoot,
+    applyDrawerEntry,
+  ]);
+
+  // Bidirectional Link / Unlink Record mutation handler with audit trail logging
+  const handleLinkEntityRelation = useCallback(
+    async (payload: EntityLinkActionPayload) => {
+      if (!requireAuthOrDemo('link records')) return;
+      const { sourceType, sourceId, targetType, targetId } = payload;
+
+      const updateAssetRecord = (updatedAsset: AssetItem) => {
+        setAssets((prev) => {
+          const next = prev.map((a) => (a.id === updatedAsset.id ? updatedAsset : a));
+          if (!isDemoMode) saveAssetsToStorage(next);
+          return next;
+        });
+        setViewingPassportAsset((prev) => (prev?.id === updatedAsset.id ? updatedAsset : prev));
+        if (!isDemoMode && user) {
+          saveAssetToCloud(updatedAsset, currentIdentity).catch((err) =>
+            console.error('Cloud save linked asset error:', err)
+          );
+        }
+      };
+
+      const logLinkAudit = (title: string, details: string) => {
+        const logged = recordSessionChange('update', title, details, {
+          userName: currentIdentity,
+          skipPersistence: isDemoMode,
+        });
+        setSessionChanges((prev) => [logged, ...prev]);
+      };
+
+      // Normalize pair operations regardless of link direction
+      const pair = [
+        { type: sourceType, id: sourceId },
+        { type: targetType, id: targetId },
+      ];
+      const findSide = (t: RelationalEntityType) => pair.find((p) => p.type === t);
+
+      const assetSide = findSide('asset');
+      const contractorSide = findSide('contractor');
+      const ppmSide = findSide('ppm');
+      const calloutSide = findSide('callout');
+      const reactiveSide = findSide('reactive');
+      const poSide = findSide('po');
+
+      // PO linking to Contractor / Asset / Callout / Reactive / PPM
+      if (poSide) {
+        const po = purchaseOrders.find((p) => p.id === poSide.id);
+        if (!po) return;
+        const updatedPo: PurchaseOrderRecord = { ...po, updatedAt: new Date().toISOString() };
+        let detail = '';
+
+        if (contractorSide) {
+          const c = contractors.find((x) => x.id === contractorSide.id);
+          if (!c) return;
+          updatedPo.contractorId = c.id;
+          updatedPo.contractorName = c.companyName;
+          detail = `Linked contractor ${c.companyName} to ${po.poNumber}`;
+        } else if (assetSide) {
+          const a = assets.find((x) => x.id === assetSide.id);
+          if (!a) return;
+          if (!updatedPo.assetId) {
+            updatedPo.assetId = a.id;
+            updatedPo.assetCode = a.assetCode;
+            updatedPo.building = updatedPo.building || a.building;
+          } else if (updatedPo.assetId !== a.id) {
+            const extra = new Set(updatedPo.additionalAssetIds || []);
+            extra.add(a.id);
+            updatedPo.additionalAssetIds = Array.from(extra);
+          }
+          detail = `Linked asset ${a.assetCode} to ${po.poNumber}`;
+        } else if (calloutSide) {
+          const co = linkedCallouts.find((x) => x.id === calloutSide.id);
+          if (!co) return;
+          updatedPo.calloutId = co.id;
+          updatedPo.calloutRef = co.referenceNumber;
+          detail = `Linked call-out ${co.referenceNumber} to ${po.poNumber}`;
+        } else if (reactiveSide) {
+          const rj = effectiveReactiveJobs.find((x) => x.id === reactiveSide.id);
+          if (!rj) return;
+          updatedPo.reactiveJobId = rj.id;
+          updatedPo.reactiveJobRef = rj.referenceNumber;
+          detail = `Linked breakdown ${rj.referenceNumber} to ${po.poNumber}`;
+        } else if (ppmSide) {
+          const ppm = resolvePpmRegimeById(ppmSide.id, ppmRegimes, assets, relationalTenantId);
+          if (!ppm) return;
+          updatedPo.ppmRegimeId = ppm.id;
+          updatedPo.ppmRegimeName = ppm.regimeName;
+          detail = `Linked PPM "${ppm.regimeName}" to ${po.poNumber}`;
+        }
+
+        if (detail) {
+          await handleSavePurchaseOrder(updatedPo);
+          setEditingPurchaseOrder((prev) => (prev?.id === updatedPo.id ? updatedPo : prev));
+          logLinkAudit(`Linked Record: ${po.poNumber}`, detail);
+        }
+        return;
+      }
+
+      // Call-Out linking to Asset / Contractor / PPM
+      if (calloutSide) {
+        const co = linkedCallouts.find((x) => x.id === calloutSide.id);
+        if (!co) return;
+        const updatedCo: CalloutRecord = { ...co, updatedAt: new Date().toISOString(), updatedBy: currentIdentity };
+        let detail = '';
+
+        if (assetSide) {
+          const a = assets.find((x) => x.id === assetSide.id);
+          if (!a) return;
+          updatedCo.assetId = a.id;
+          updatedCo.assetCode = a.assetCode;
+          updatedCo.assetDescription = a.assetDescription;
+          updatedCo.building = a.building;
+          updatedCo.location = a.location;
+          detail = `Linked asset ${a.assetCode} to ${co.referenceNumber}`;
+        } else if (contractorSide) {
+          const c = contractors.find((x) => x.id === contractorSide.id);
+          if (!c) return;
+          updatedCo.assignmentType = 'contractor';
+          updatedCo.contractorId = c.id;
+          updatedCo.contractorName = c.companyName;
+          updatedCo.contractorPhone = c.emergencyPhone || c.officePhone;
+          updatedCo.tradeCategory = c.tradeCategory;
+          detail = `Linked contractor ${c.companyName} to ${co.referenceNumber}`;
+        } else if (ppmSide) {
+          const ppm = resolvePpmRegimeById(ppmSide.id, ppmRegimes, assets, relationalTenantId);
+          if (!ppm) return;
+          updatedCo.ppmRegimeId = ppm.id;
+          updatedCo.ppmRegimeName = ppm.regimeName;
+          detail = `Linked source PPM "${ppm.regimeName}" to ${co.referenceNumber}`;
+        }
+
+        if (detail) {
+          handleSaveCallout(updatedCo);
+          setViewingCalloutDetail((prev) => (prev?.id === updatedCo.id ? updatedCo : prev));
+          logLinkAudit(`Linked Record: ${co.referenceNumber}`, detail);
+        }
+        return;
+      }
+
+      // Reactive Job linking to Asset / Contractor / PPM
+      if (reactiveSide) {
+        const rj = effectiveReactiveJobs.find((x) => x.id === reactiveSide.id);
+        if (!rj) return;
+        const updatedRj: ReactiveBreakdownJob = {
+          ...rj,
+          updatedAt: new Date().toISOString(),
+          updatedBy: currentIdentity,
+        };
+        let detail = '';
+
+        if (assetSide) {
+          const a = assets.find((x) => x.id === assetSide.id);
+          if (!a) return;
+          updatedRj.assetId = a.id;
+          updatedRj.assetCode = a.assetCode;
+          updatedRj.assetDescription = a.assetDescription;
+          detail = `Linked asset ${a.assetCode} to ${rj.referenceNumber}`;
+        } else if (contractorSide) {
+          const c = contractors.find((x) => x.id === contractorSide.id);
+          if (!c) return;
+          updatedRj.contractorId = c.id;
+          updatedRj.contractorName = c.companyName;
+          detail = `Linked contractor ${c.companyName} to ${rj.referenceNumber}`;
+        } else if (ppmSide) {
+          const ppm = resolvePpmRegimeById(ppmSide.id, ppmRegimes, assets, relationalTenantId);
+          if (!ppm) return;
+          updatedRj.ppmRegimeId = ppm.id;
+          updatedRj.ppmRegimeName = ppm.regimeName;
+          detail = `Linked source PPM "${ppm.regimeName}" to ${rj.referenceNumber}`;
+        }
+
+        if (detail) {
+          setReactiveJobs((prev) =>
+            prev.some((x) => x.id === updatedRj.id)
+              ? prev.map((x) => (x.id === updatedRj.id ? updatedRj : x))
+              : [updatedRj, ...prev]
+          );
+          setViewingStackReactiveJob((prev) => (prev?.id === updatedRj.id ? updatedRj : prev));
+          logLinkAudit(`Linked Record: ${rj.referenceNumber}`, detail);
+        }
+        return;
+      }
+
+      // PPM Schedule linking to Contractor
+      if (ppmSide && contractorSide) {
+        const ppm = ppmRegimes.find((r) => r.id === ppmSide.id);
+        const c = contractors.find((x) => x.id === contractorSide.id);
+        if (!ppm || !c) return;
+        const updatedPpm: AssetPpmRegime = {
+          ...ppm,
+          contractorId: c.id,
+          assignedTo: c.companyName,
+          updatedAt: new Date().toISOString(),
+        };
+        await handleSavePpmRegime(updatedPpm);
+        setViewingPpmSchedule((prev) => (prev?.id === updatedPpm.id ? updatedPpm : prev));
+        logLinkAudit(`Linked Contractor to PPM`, `Assigned ${c.companyName} to "${ppm.regimeName}"`);
+        return;
+      }
+
+      // Asset linking to Contractor
+      if (assetSide && contractorSide) {
+        const a = assets.find((x) => x.id === assetSide.id);
+        const c = contractors.find((x) => x.id === contractorSide.id);
+        if (!a || !c) return;
+        const updatedAsset: AssetItem = {
+          ...a,
+          contractorId: c.id,
+          assignedTo: c.companyName,
+          updatedAt: new Date().toISOString(),
+        };
+        updateAssetRecord(updatedAsset);
+        logLinkAudit(
+          `Linked Contractor to Asset: ${a.assetCode}`,
+          `Assigned ${c.companyName} (${c.id}) to ${a.assetCode}`
+        );
+      }
+    },
+    [
+      requireAuthOrDemo,
+      isDemoMode,
+      user,
+      currentIdentity,
+      assets,
+      contractors,
+      ppmRegimes,
+      linkedCallouts,
+      effectiveReactiveJobs,
+      purchaseOrders,
+      relationalTenantId,
+      handleSavePurchaseOrder,
+      handleSaveCallout,
+      handleSavePpmRegime,
+    ]
+  );
+
+  const handleUnlinkEntityRelation = useCallback(
+    async (payload: EntityLinkActionPayload) => {
+      if (!requireAuthOrDemo('unlink records')) return;
+      const { sourceType, sourceId, targetType, targetId } = payload;
+
+      const pair = [
+        { type: sourceType, id: sourceId },
+        { type: targetType, id: targetId },
+      ];
+      const findSide = (t: RelationalEntityType) => pair.find((p) => p.type === t);
+
+      const assetSide = findSide('asset');
+      const contractorSide = findSide('contractor');
+      const ppmSide = findSide('ppm');
+      const calloutSide = findSide('callout');
+      const reactiveSide = findSide('reactive');
+      const poSide = findSide('po');
+
+      const logUnlinkAudit = (title: string, details: string) => {
+        const logged = recordSessionChange('update', title, details, {
+          userName: currentIdentity,
+          skipPersistence: isDemoMode,
+        });
+        setSessionChanges((prev) => [logged, ...prev]);
+      };
+
+      if (poSide) {
+        const po = purchaseOrders.find((p) => p.id === poSide.id);
+        if (!po) return;
+        const updatedPo: PurchaseOrderRecord = { ...po, updatedAt: new Date().toISOString() };
+        let detail = '';
+
+        if (assetSide) {
+          if (updatedPo.assetId === assetSide.id) {
+            updatedPo.assetId = undefined;
+            updatedPo.assetCode = undefined;
+          } else if (Array.isArray(updatedPo.additionalAssetIds)) {
+            updatedPo.additionalAssetIds = updatedPo.additionalAssetIds.filter(
+              (id) => id !== assetSide.id
+            );
+          }
+          detail = `Unlinked asset from ${po.poNumber}`;
+        } else if (calloutSide) {
+          updatedPo.calloutId = undefined;
+          updatedPo.calloutRef = undefined;
+          detail = `Unlinked call-out from ${po.poNumber}`;
+        } else if (reactiveSide) {
+          updatedPo.reactiveJobId = undefined;
+          updatedPo.reactiveJobRef = undefined;
+          detail = `Unlinked breakdown from ${po.poNumber}`;
+        } else if (ppmSide) {
+          updatedPo.ppmRegimeId = undefined;
+          updatedPo.ppmRegimeName = undefined;
+          detail = `Unlinked PPM schedule from ${po.poNumber}`;
+        } else if (contractorSide) {
+          updatedPo.contractorId = undefined;
+          detail = `Cleared contractor link on ${po.poNumber}`;
+        }
+
+        if (detail) {
+          await handleSavePurchaseOrder(updatedPo);
+          setEditingPurchaseOrder((prev) => (prev?.id === updatedPo.id ? updatedPo : prev));
+          logUnlinkAudit(`Unlinked Record: ${po.poNumber}`, detail);
+        }
+        return;
+      }
+
+      if (calloutSide) {
+        const co = linkedCallouts.find((x) => x.id === calloutSide.id);
+        if (!co) return;
+        const updatedCo: CalloutRecord = { ...co, updatedAt: new Date().toISOString(), updatedBy: currentIdentity };
+        let detail = '';
+        if (ppmSide) {
+          updatedCo.ppmRegimeId = undefined;
+          updatedCo.ppmRegimeName = undefined;
+          detail = `Unlinked source PPM from ${co.referenceNumber}`;
+        } else if (assetSide) {
+          updatedCo.assetId = '';
+          updatedCo.assetCode = 'SITE-GEN';
+          detail = `Unlinked asset from ${co.referenceNumber}`;
+        }
+        if (detail) {
+          handleSaveCallout(updatedCo);
+          setViewingCalloutDetail((prev) => (prev?.id === updatedCo.id ? updatedCo : prev));
+          logUnlinkAudit(`Unlinked Record: ${co.referenceNumber}`, detail);
+        }
+        return;
+      }
+
+      if (ppmSide && contractorSide) {
+        const ppm = ppmRegimes.find((r) => r.id === ppmSide.id);
+        if (!ppm) return;
+        const updatedPpm: AssetPpmRegime = {
+          ...ppm,
+          contractorId: undefined,
+          assignedTo: 'Unassigned',
+          updatedAt: new Date().toISOString(),
+        };
+        await handleSavePpmRegime(updatedPpm);
+        setViewingPpmSchedule((prev) => (prev?.id === updatedPpm.id ? updatedPpm : prev));
+        logUnlinkAudit(`Unlinked Contractor from PPM`, `Cleared contractor assignment on "${ppm.regimeName}"`);
+        return;
+      }
+
+      if (assetSide && contractorSide) {
+        const a = assets.find((x) => x.id === assetSide.id);
+        if (!a) return;
+        const updatedAsset: AssetItem = {
+          ...a,
+          contractorId: undefined,
+          assignedTo: 'Unassigned',
+          updatedAt: new Date().toISOString(),
+        };
+        setAssets((prev) => {
+          const next = prev.map((x) => (x.id === updatedAsset.id ? updatedAsset : x));
+          if (!isDemoMode) saveAssetsToStorage(next);
+          return next;
+        });
+        setViewingPassportAsset((prev) => (prev?.id === updatedAsset.id ? updatedAsset : prev));
+        if (!isDemoMode && user) {
+          saveAssetToCloud(updatedAsset, currentIdentity).catch(() => {});
+        }
+        logUnlinkAudit(
+          `Unlinked Contractor from Asset: ${a.assetCode}`,
+          `Cleared contractor assignment on ${a.assetCode}`
+        );
+      }
+    },
+    [
+      requireAuthOrDemo,
+      isDemoMode,
+      user,
+      currentIdentity,
+      assets,
+      ppmRegimes,
+      linkedCallouts,
+      purchaseOrders,
+      handleSavePurchaseOrder,
+      handleSaveCallout,
+      handleSavePpmRegime,
+    ]
+  );
+
   const handleOpenAssetPassport = useCallback(
     (
       asset: AssetItem,
       tab: 'overview' | 'ppm' | 'compliance' | 'documents' | 'costing' | 'ownership' | 'logs' = 'overview'
     ) => {
+      drawerStackCtrl.openRoot({
+        type: 'asset',
+        id: asset.id,
+        label: asset.assetCode,
+        initialTab: tab,
+      });
       setPassportInitialTab(tab);
       setPassportHighlightCalloutId(null);
       setPassportHighlightReactiveJobId(null);
       setViewingPassportAsset(asset);
     },
-    []
+    [drawerStackCtrl]
   );
 
   const handleOpenCloneAssets = useCallback((batch: AssetItem[]) => {
     setAssetsToClone(batch);
   }, []);
 
-  const handleOpenCalloutDetail = useCallback((callout: CalloutRecord) => {
-    setViewingCalloutDetail(callout);
-  }, []);
+  const handleOpenCalloutDetail = useCallback(
+    (callout: CalloutRecord) => {
+      drawerStackCtrl.openRoot({
+        type: 'callout',
+        id: callout.id,
+        label: callout.referenceNumber,
+      });
+      setViewingCalloutDetail(callout);
+    },
+    [drawerStackCtrl]
+  );
 
-  const handleOpenContractorPassport = useCallback((contractor: ContractorSupplier) => {
-    setViewingContractorPassport(contractor);
-  }, []);
+  const handleOpenContractorPassport = useCallback(
+    (contractor: ContractorSupplier) => {
+      drawerStackCtrl.openRoot({
+        type: 'contractor',
+        id: contractor.id,
+        label: contractor.companyName,
+      });
+      setViewingContractorPassport(contractor);
+    },
+    [drawerStackCtrl]
+  );
+
+  const handleOpenContractorByName = useCallback(
+    (contractorName: string, contractorId?: string) => {
+      const matched = resolveContractorFromFields(contractors, contractorId, contractorName);
+      if (matched) {
+        handleOpenContractorPassport(matched);
+      }
+    },
+    [contractors, handleOpenContractorPassport]
+  );
 
   const handleOpenNewContractorModal = useCallback(() => {
     setContractorToEdit(null);
@@ -9190,6 +9847,11 @@ export default function App() {
               callouts={linkedCallouts}
               contractors={contractors}
               assets={assets}
+              relationalDataset={relationalDataset}
+              onNavigateEntity={handleNavigateRelationalEntity}
+              canLinkRecords={isDemoMode || canManageJobs || isAdmin}
+              onLinkRecord={handleLinkEntityRelation}
+              onUnlinkRecord={handleUnlinkEntityRelation}
               teamMembers={teamMembers}
               currentActor={currentEngineerActor}
               isAdmin={isAdmin || isDemoMode}
@@ -9299,6 +9961,7 @@ export default function App() {
               pendingContractorSubmissionsCount={pendingContractorSubmissionsCount}
               onOpenContractorInbox={() => setIsContractorReviewQueueOpen(true)}
               onShareContractorLinkForPo={handleOpenShareLinkForPo}
+              onNavigateEntity={handleNavigateRelationalEntity}
               onInspectAssetByCode={(code) => {
                 const found = assets.find(
                   (a) => a.assetCode.trim().toLowerCase() === code.trim().toLowerCase()
@@ -9706,6 +10369,7 @@ export default function App() {
                 newlyCreatedAssetId={newlyCreatedAssetId}
                 callouts={linkedCallouts}
                 onOpenCalloutModal={handleOpenCalloutDetail}
+                onOpenContractorByName={handleOpenContractorByName}
                 onOpenAssetMaintenanceLog={handleOpenAssetMaintenanceLog}
                 onCompletePpm={handleOpenSinglePpmComplete}
                 onCompleteSelectedPpms={handleCompleteTableSelectedPpms}
@@ -9799,18 +10463,32 @@ export default function App() {
           <AssetPassportModal
             asset={viewingPassportAsset}
             isOpen={Boolean(viewingPassportAsset)}
-            onClose={handleClosePassport}
+            onClose={() => {
+              drawerStackCtrl.closeAll();
+              handleClosePassport();
+            }}
             contractors={contractors}
             callouts={linkedCallouts}
             reactiveJobs={effectiveReactiveJobs}
             documents={complianceDocuments}
             purchaseOrders={purchaseOrders}
+            relationalDataset={relationalDataset}
+            drawerStack={drawerStackCtrl.stack}
+            onStackBack={handleDrawerStackBack}
+            onStackJumpTo={handleDrawerStackJumpTo}
+            onStackCloseAll={handleDrawerStackCloseAll}
+            onNavigateEntity={handleNavigateRelationalEntity}
+            canLinkRecords={isDemoMode || canManageJobs || isAdmin}
+            onLinkRecord={handleLinkEntityRelation}
+            onUnlinkRecord={handleUnlinkEntityRelation}
             canDeleteDocuments={isDemoMode || canManageJobs || isAdmin}
             canApprovePurchaseOrders={isDemoMode || canManageJobs || isAdmin}
             onUploadDocument={handleUploadComplianceDocument}
             onDeleteDocument={handleDeleteComplianceDocument}
             onCreatePurchaseOrder={handleOpenCreatePo}
-            onEditPurchaseOrder={handleOpenEditPo}
+            onEditPurchaseOrder={(po) =>
+              handleNavigateRelationalEntity('po', po.id, po.poNumber)
+            }
             onDownloadPurchaseOrderPdf={handleDownloadPurchaseOrderPdf}
             onApprovePurchaseOrder={handleApprovePurchaseOrder}
             ppmRegimes={ppmRegimes}
@@ -9831,7 +10509,12 @@ export default function App() {
             initialTab={passportInitialTab}
             highlightedCalloutId={passportHighlightCalloutId}
             highlightedReactiveJobId={passportHighlightReactiveJobId}
-            onOpenCalloutModal={(callout) => setViewingCalloutDetail(callout)}
+            onOpenCalloutModal={(callout) =>
+              handleNavigateRelationalEntity('callout', callout.id, callout.referenceNumber)
+            }
+            onOpenContractorPassport={(contractor) =>
+              handleNavigateRelationalEntity('contractor', contractor.id, contractor.companyName)
+            }
             onLogNewCallout={(asset) => handleOpenNewCalloutForAsset(asset.id)}
             onOpenMaintenanceLog={handleOpenAssetMaintenanceLog}
             onOpenFullEditor={(asset) => {
@@ -9843,9 +10526,6 @@ export default function App() {
             }}
             onOpenStickerPrint={(asset) => {
               setQrStickerAssets([asset]);
-            }}
-            onOpenContractorPassport={(contractor) => {
-              setViewingContractorPassport(contractor);
             }}
             onCompletePpm={(asset) => handleOpenSinglePpmComplete(asset)}
           />
@@ -9978,42 +10658,46 @@ export default function App() {
           <ContractorPassportModal
             isOpen={Boolean(viewingContractorPassport)}
             contractor={viewingContractorPassport}
-            tenantId={activeCompanyId}
+            tenantId={relationalTenantId}
             assets={assets}
             ppmRegimes={ppmRegimes}
             callouts={linkedCallouts}
             reactiveJobs={effectiveReactiveJobs}
             documents={complianceDocuments}
             purchaseOrders={purchaseOrders}
+            relationalDataset={relationalDataset}
+            drawerStack={drawerStackCtrl.stack}
+            onStackBack={handleDrawerStackBack}
+            onStackJumpTo={handleDrawerStackJumpTo}
+            onStackCloseAll={handleDrawerStackCloseAll}
+            onNavigateEntity={handleNavigateRelationalEntity}
+            canLinkRecords={isDemoMode || canManageJobs || isAdmin}
+            onLinkRecord={handleLinkEntityRelation}
+            onUnlinkRecord={handleUnlinkEntityRelation}
             canDeleteDocuments={isDemoMode || canManageJobs || isAdmin}
             canApprovePurchaseOrders={isDemoMode || canManageJobs || isAdmin}
             onUploadDocument={handleUploadComplianceDocument}
             onDeleteDocument={handleDeleteComplianceDocument}
             onCreatePurchaseOrder={handleOpenCreatePo}
-            onEditPurchaseOrder={handleOpenEditPo}
+            onEditPurchaseOrder={(po) =>
+              handleNavigateRelationalEntity('po', po.id, po.poNumber)
+            }
             onDownloadPurchaseOrderPdf={handleDownloadPurchaseOrderPdf}
             onApprovePurchaseOrder={handleApprovePurchaseOrder}
             onSaveContractorContracts={handleSaveContractorContracts}
-            onOpenAssetPassport={(asset) => {
+            onOpenAssetPassport={(asset) =>
+              handleNavigateRelationalEntity('asset', asset.id, asset.assetCode)
+            }
+            onOpenCalloutDetail={(callout) =>
+              handleNavigateRelationalEntity('callout', callout.id, callout.referenceNumber)
+            }
+            onOpenReactiveJob={(job) =>
+              handleNavigateRelationalEntity('reactive', job.id, job.referenceNumber)
+            }
+            onClose={() => {
+              drawerStackCtrl.closeAll();
               setViewingContractorPassport(null);
-              handleOpenAssetPassport(asset);
             }}
-            onOpenCalloutDetail={(callout) => {
-              setViewingContractorPassport(null);
-              setViewingCalloutDetail(callout);
-            }}
-            onOpenReactiveJob={(job) => {
-              setViewingContractorPassport(null);
-              if (job.assetId) {
-                const matchedAsset = assets.find((a) => a.id === job.assetId);
-                if (matchedAsset) {
-                  handleOpenAssetPassport(matchedAsset);
-                  return;
-                }
-              }
-              setActiveView('reactive');
-            }}
-            onClose={() => setViewingContractorPassport(null)}
             onEdit={(contractor) => {
               setViewingContractorPassport(null);
               setContractorToEdit(contractor);
@@ -10202,13 +10886,15 @@ export default function App() {
         {viewingCalloutDetail && (
           <CalloutDetailModal
             isOpen={Boolean(viewingCalloutDetail)}
-            onClose={() => setViewingCalloutDetail(null)}
+            onClose={() => {
+              drawerStackCtrl.closeAll();
+              setViewingCalloutDetail(null);
+            }}
             callout={viewingCalloutDetail}
             linkedAsset={findAssetForCallout(viewingCalloutDetail, assets, { allowFallback: true })}
-            onOpenAssetCard={(asset) => {
-              setViewingCalloutDetail(null);
-              setViewingPassportAsset(asset);
-            }}
+            onOpenAssetCard={(asset) =>
+              handleNavigateRelationalEntity('asset', asset.id, asset.assetCode)
+            }
             onOpenAssetMaintenanceLog={handleOpenAssetMaintenanceLog}
             onOpenUpdateModal={(c) => {
               setViewingCalloutDetail(null);
@@ -10216,13 +10902,114 @@ export default function App() {
             }}
             purchaseOrders={purchaseOrders}
             documents={complianceDocuments}
+            relationalDataset={relationalDataset}
+            tenantId={relationalTenantId}
+            drawerStack={drawerStackCtrl.stack}
+            onStackBack={handleDrawerStackBack}
+            onStackJumpTo={handleDrawerStackJumpTo}
+            onStackCloseAll={handleDrawerStackCloseAll}
+            onNavigateEntity={handleNavigateRelationalEntity}
+            canLinkRecords={isDemoMode || canManageJobs || isAdmin}
+            onLinkRecord={handleLinkEntityRelation}
+            onUnlinkRecord={handleUnlinkEntityRelation}
             canEditPurchaseOrders={isDemoMode || Boolean(user)}
             canApprovePurchaseOrders={isDemoMode || canManageJobs || isAdmin}
             onCreatePurchaseOrder={handleOpenCreatePo}
-            onEditPurchaseOrder={handleOpenEditPo}
+            onEditPurchaseOrder={(po) =>
+              handleNavigateRelationalEntity('po', po.id, po.poNumber)
+            }
             onDownloadPurchaseOrderPdf={handleDownloadPurchaseOrderPdf}
             onApprovePurchaseOrder={handleApprovePurchaseOrder}
             onShareContractorLink={handleOpenShareLinkForCallout}
+          />
+        )}
+
+        {/* PPM Schedule Detail Drawer (first-class relational entity drawer) */}
+        {viewingPpmSchedule && (
+          <PpmScheduleDetailDrawer
+            isOpen={Boolean(viewingPpmSchedule)}
+            ppm={viewingPpmSchedule}
+            dataset={relationalDataset}
+            tenantId={relationalTenantId}
+            drawerStack={drawerStackCtrl.stack}
+            onStackBack={handleDrawerStackBack}
+            onStackJumpTo={handleDrawerStackJumpTo}
+            onStackCloseAll={handleDrawerStackCloseAll}
+            onClose={() => {
+              drawerStackCtrl.closeAll();
+              setViewingPpmSchedule(null);
+            }}
+            onNavigateEntity={handleNavigateRelationalEntity}
+            canLinkRecords={isDemoMode || canManageJobs || isAdmin}
+            onLinkRecord={handleLinkEntityRelation}
+            onUnlinkRecord={handleUnlinkEntityRelation}
+            onCompletePpm={(asset, ppm) =>
+              handleOpenSinglePpmComplete(asset, ppm.assignedTo || asset.assignedTo, undefined, undefined, ppm)
+            }
+            onLogCalloutForPpm={(asset) => handleOpenNewCalloutForAsset(asset.id)}
+            onCreatePoForPpm={handleOpenCreatePo}
+          />
+        )}
+
+        {/* Stacked Reactive Breakdown Detail Drawer (when pivoted from Connected Records / Traceability Strip) */}
+        {viewingStackReactiveJob && (
+          <ReactiveJobDetailModal
+            job={viewingStackReactiveJob}
+            onClose={() => {
+              drawerStackCtrl.closeAll();
+              setViewingStackReactiveJob(null);
+            }}
+            teamMembers={teamMembers}
+            assets={assets}
+            documents={complianceDocuments}
+            purchaseOrders={purchaseOrders}
+            relationalDataset={relationalDataset}
+            tenantId={relationalTenantId}
+            drawerStack={drawerStackCtrl.stack}
+            onStackBack={handleDrawerStackBack}
+            onStackJumpTo={handleDrawerStackJumpTo}
+            onStackCloseAll={handleDrawerStackCloseAll}
+            onNavigateEntity={handleNavigateRelationalEntity}
+            canLinkRecords={isDemoMode || canManageJobs || isAdmin}
+            onLinkRecord={handleLinkEntityRelation}
+            onUnlinkRecord={handleUnlinkEntityRelation}
+            onUploadDocument={handleUploadComplianceDocument}
+            onDeleteDocument={handleDeleteComplianceDocument}
+            onCreatePurchaseOrder={handleOpenCreatePo}
+            onEditPurchaseOrder={(po) =>
+              handleNavigateRelationalEntity('po', po.id, po.poNumber)
+            }
+            onDownloadPurchaseOrderPdf={handleDownloadPurchaseOrderPdf}
+            onApprovePurchaseOrder={handleApprovePurchaseOrder}
+            currentActor={{
+              uid: user?.uid || 'demo-user',
+              name: currentIdentity || currentUserDisplayName || 'Estates Team',
+            }}
+            isAdmin={isDemoMode || isAdmin}
+            canManageJobs={isDemoMode || canManageJobs || isAdmin}
+            isDemoMode={isDemoMode}
+            onAssign={async () => {}}
+            onClaimAndStart={async () => {}}
+            onStart={async () => {}}
+            onPause={async () => {}}
+            onResume={async () => {}}
+            onAddNote={async () => {}}
+            onComplete={async () => {}}
+            onReopen={async () => {}}
+            onLinkAsset={async (job, asset) => {
+              await handleLinkEntityRelation({
+                sourceType: 'reactive',
+                sourceId: job.id,
+                targetType: 'asset',
+                targetId: asset.id,
+              });
+            }}
+            onOpenAsset={(assetCodeOrId) => {
+              const found = resolveAssetFromFields(assets, assetCodeOrId, assetCodeOrId);
+              if (found) {
+                handleNavigateRelationalEntity('asset', found.id, found.assetCode);
+              }
+            }}
           />
         )}
 
@@ -10231,6 +11018,7 @@ export default function App() {
           <PurchaseOrderModal
             isOpen={isPurchaseOrderModalOpen}
             onClose={() => {
+              drawerStackCtrl.closeAll();
               setIsPurchaseOrderModalOpen(false);
               setEditingPurchaseOrder(null);
               setPurchaseOrderPrefill(null);
@@ -10243,6 +11031,15 @@ export default function App() {
             contractors={contractors}
             buildings={buildings}
             documents={complianceDocuments}
+            relationalDataset={relationalDataset}
+            drawerStack={drawerStackCtrl.stack}
+            onStackBack={handleDrawerStackBack}
+            onStackJumpTo={handleDrawerStackJumpTo}
+            onStackCloseAll={handleDrawerStackCloseAll}
+            onNavigateEntity={handleNavigateRelationalEntity}
+            canLinkRecords={isDemoMode || canManageJobs || isAdmin}
+            onLinkRecord={handleLinkEntityRelation}
+            onUnlinkRecord={handleUnlinkEntityRelation}
             approvalThresholdGbp={poApprovalThresholdGbp}
             currentUserName={currentIdentity || currentUserDisplayName || 'Estates Team'}
             isAdminOrManager={isDemoMode || canManageJobs || isAdmin}

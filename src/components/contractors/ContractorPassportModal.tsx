@@ -50,6 +50,16 @@ import type { DocumentUploadPayload } from '../documents/DocumentUploadModal';
 import { EntityCostingPanel } from '../finance/EntityCostingPanel';
 import type { PurchaseOrderPrefillContext } from '../finance/PurchaseOrderModal';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
+import { DrawerBreadcrumbBar } from '../shared/DrawerBreadcrumbBar';
+import {
+  ConnectedRecordsPanel,
+  type EntityLinkActionPayload,
+} from '../shared/ConnectedRecordsPanel';
+import type { DrawerStackEntry } from '../../hooks/useDrawerStack';
+import type {
+  RelationalDataset,
+  RelationalEntityType,
+} from '../../utils/relationalGraph';
 import { ContractorContractModal, type ContractModalMode } from './ContractorContractModal';
 import { ContractorCalloutHistoryPanel } from './ContractorCalloutHistoryPanel';
 
@@ -64,6 +74,15 @@ interface ContractorPassportModalProps {
   warningThresholdDays?: number;
   documents?: ComplianceDocument[];
   purchaseOrders?: PurchaseOrderRecord[];
+  relationalDataset?: RelationalDataset;
+  drawerStack?: DrawerStackEntry[];
+  onStackBack?: () => void;
+  onStackJumpTo?: (index: number) => void;
+  onStackCloseAll?: () => void;
+  onNavigateEntity?: (type: RelationalEntityType, id: string, label: string) => void;
+  canLinkRecords?: boolean;
+  onLinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
+  onUnlinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
   canDeleteDocuments?: boolean;
   canApprovePurchaseOrders?: boolean;
   onUploadDocument?: (payload: DocumentUploadPayload) => Promise<ComplianceDocument>;
@@ -133,6 +152,15 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
   warningThresholdDays = DEFAULT_CONTRACT_EXPIRY_THRESHOLD_DAYS,
   documents = [],
   purchaseOrders = [],
+  relationalDataset,
+  drawerStack = [],
+  onStackBack,
+  onStackJumpTo,
+  onStackCloseAll,
+  onNavigateEntity,
+  canLinkRecords = false,
+  onLinkRecord,
+  onUnlinkRecord,
   canDeleteDocuments = false,
   canApprovePurchaseOrders = false,
   onUploadDocument,
@@ -215,6 +243,15 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
       ariaLabelledBy="contractor-passport-title"
       onClose={onClose}
     >
+      {/* Breadcrumb Stack Bar */}
+      {drawerStack.length > 1 && onStackBack && onStackJumpTo && onStackCloseAll && (
+        <DrawerBreadcrumbBar
+          stack={drawerStack}
+          onBack={onStackBack}
+          onJumpTo={onStackJumpTo}
+          onCloseAll={onStackCloseAll}
+        />
+      )}
       {/* Unified Dark Drawer Header */}
       <header className="shrink-0 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 px-5 sm:px-6 py-4">
         <div className="flex items-start justify-between gap-4">
@@ -882,6 +919,20 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
             </div>
           )}
         </div>
+
+        {/* Standardised Connected Records Panel */}
+        {relationalDataset && (
+          <ConnectedRecordsPanel
+            entityType="contractor"
+            entityId={contractor.id}
+            dataset={relationalDataset}
+            tenantId={tenantId}
+            canLinkRecords={canLinkRecords}
+            onNavigate={onNavigateEntity}
+            onLinkRecord={onLinkRecord}
+            onUnlinkRecord={onUnlinkRecord}
+          />
+        )}
 
         {/* Unified Call-Out History across Breakdowns, PPMs & Assets */}
         <ContractorCalloutHistoryPanel

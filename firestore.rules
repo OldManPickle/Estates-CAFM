@@ -229,7 +229,7 @@ service cloud.firestore {
           'id', 'assetCode', 'assetDescription', 'building', 'assetSystem', 'assetStatus',
           'location', 'assetGroup', 'isVirtualParent', 'assetQuantity',
           'sfg20Tier', 'sfg20Code', 'bsriaRisk', 'bsriaScore', 'ppmFrequency',
-          'lastCompletedDate', 'nextDueDate', 'assignedTo', 'assignedContractor',
+          'lastCompletedDate', 'nextDueDate', 'assignedTo', 'assignedContractor', 'contractorId',
           'nextServiceDate', 'permitRequired', 'estimatedHours', 'maintenanceNotes',
           'clocOwner', 'maintenanceLogs', 'auditReviewStatus', 'auditReviewNote',
           'auditReviewedAt', 'auditReviewedBy', 'manufacturer', 'modelNumber',
@@ -256,6 +256,7 @@ service cloud.firestore {
         && (!('nextServiceDate' in data) || (data.nextServiceDate is string && data.nextServiceDate.size() <= 32))
         && (!('assignedTo' in data) || (data.assignedTo is string && data.assignedTo.size() <= 128))
         && (!('assignedContractor' in data) || (data.assignedContractor is string && data.assignedContractor.size() <= 128))
+        && (!('contractorId' in data) || (data.contractorId is string && data.contractorId.size() <= 128))
         && (!('permitRequired' in data) || (data.permitRequired is string && data.permitRequired.size() <= 128))
         && (!('estimatedHours' in data) || data.estimatedHours is number)
         && (!('maintenanceNotes' in data) || (data.maintenanceNotes is string && data.maintenanceNotes.size() <= 2000))
@@ -454,7 +455,7 @@ service cloud.firestore {
           'assetSystem', 'defectDescription', 'priority', 'contractorAttended', 'attendedDateTime',
           'attendingEngineerName', 'engineerNotes', 'isResolved', 'status', 'unresolvedReason',
           'partsRequired', 'temporaryMitigations', 'nextScheduledVisit', 'resolvedDateTime',
-          'resolutionNotes', 'signedOffBy', 'loggedBy', 'updatedAt', 'updatedBy', 'orgId'
+          'resolutionNotes', 'signedOffBy', 'ppmRegimeId', 'ppmRegimeName', 'loggedBy', 'updatedAt', 'updatedBy', 'orgId'
         ])
         && data.id is string && data.id.size() <= 128
         && data.referenceNumber is string && data.referenceNumber.size() <= 64
@@ -487,6 +488,8 @@ service cloud.firestore {
         && (!('resolvedDateTime' in data) || (data.resolvedDateTime is string && data.resolvedDateTime.size() <= 64))
         && (!('resolutionNotes' in data) || (data.resolutionNotes is string && data.resolutionNotes.size() <= 3000))
         && (!('signedOffBy' in data) || (data.signedOffBy is string && data.signedOffBy.size() <= 128))
+        && (!('ppmRegimeId' in data) || (data.ppmRegimeId is string && data.ppmRegimeId.size() <= 128))
+        && (!('ppmRegimeName' in data) || (data.ppmRegimeName is string && data.ppmRegimeName.size() <= 160))
         && (!('loggedBy' in data) || (data.loggedBy is string && data.loggedBy.size() <= 128))
         && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
         && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
@@ -593,8 +596,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'orgId', 'assetId', 'regimeName', 'sfg20ScheduleCode', 'sfg20Tier',
           'frequency', 'anchorMode', 'nextDueDate', 'lastCompletedDate', 'assignedTo',
-          'checklistTemplateId', 'requiresCertificate', 'estimatedHours', 'active',
-          'notes', 'updatedAt'
+          'contractorId', 'checklistTemplateId', 'requiresCertificate', 'estimatedHours',
+          'active', 'notes', 'updatedAt'
         ])
         && isValidId(data.id)
         && isValidCompanyId(data.orgId)
@@ -609,6 +612,7 @@ service cloud.firestore {
         && data.estimatedHours is number && data.estimatedHours >= 0 && data.estimatedHours <= 1000
         && data.active is bool
         && data.updatedAt is string && data.updatedAt.size() <= 64
+        && (!('contractorId' in data) || (data.contractorId is string && data.contractorId.size() <= 128))
         && (!('sfg20ScheduleCode' in data) || (data.sfg20ScheduleCode is string && data.sfg20ScheduleCode.size() <= 32))
         && (!('lastCompletedDate' in data) || (data.lastCompletedDate is string && data.lastCompletedDate.size() <= 32))
         && (!('checklistTemplateId' in data) || (data.checklistTemplateId is string && data.checklistTemplateId.size() <= 128))
@@ -639,11 +643,13 @@ service cloud.firestore {
           'requestedBy', 'requestedAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'orgId', 'poNumber', 'externalPoReference', 'title', 'description',
-          'status', 'sourceType', 'assetId', 'assetCode', 'building',
-          'calloutId', 'reactiveJobId', 'ppmRegimeId', 'contractorId', 'contractorName',
+          'id', 'orgId', 'poNumber', 'isExternalPo', 'externalPoReference', 'title', 'description',
+          'status', 'sourceType', 'assetId', 'assetCode', 'additionalAssetIds', 'building',
+          'calloutId', 'calloutRef', 'reactiveJobId', 'reactiveJobRef', 'ppmRegimeId', 'ppmRegimeName',
+          'contractorId', 'contractorName',
           'costCodeId', 'costCodeLabel', 'lineItems', 'netAmount', 'vatAmount', 'grossAmount',
-          'quotedAmount', 'invoicedGrossAmount', 'invoiceNumber', 'invoiceDate', 'paidDate',
+          'quotedAmount', 'invoicedNetAmount', 'invoicedGrossAmount', 'invoiceNumber', 'invoiceDate',
+          'paidDate', 'paidAt', 'issuedAt', 'approvalThresholdExceeded',
           'poDocumentId', 'quoteDocumentId', 'invoiceDocumentId',
           'requestedBy', 'requestedAt', 'approvedBy', 'approvedAt', 'rejectedReason',
           'notes', 'updatedAt'
@@ -662,22 +668,31 @@ service cloud.firestore {
         && data.requestedBy is string && data.requestedBy.size() >= 1 && data.requestedBy.size() <= 128
         && data.requestedAt is string && data.requestedAt.size() >= 1 && data.requestedAt.size() <= 64
         && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+        && (!('isExternalPo' in data) || data.isExternalPo is bool)
+        && (!('approvalThresholdExceeded' in data) || data.approvalThresholdExceeded is bool)
         && (!('externalPoReference' in data) || (data.externalPoReference is string && data.externalPoReference.size() <= 128))
         && (!('description' in data) || (data.description is string && data.description.size() <= 3000))
         && (!('assetId' in data) || (data.assetId is string && data.assetId.size() <= 128))
         && (!('assetCode' in data) || (data.assetCode is string && data.assetCode.size() <= 64))
+        && (!('additionalAssetIds' in data) || (data.additionalAssetIds is list && data.additionalAssetIds.size() <= 50))
         && (!('building' in data) || (data.building is string && data.building.size() <= 128))
         && (!('calloutId' in data) || (data.calloutId is string && data.calloutId.size() <= 128))
+        && (!('calloutRef' in data) || (data.calloutRef is string && data.calloutRef.size() <= 64))
         && (!('reactiveJobId' in data) || (data.reactiveJobId is string && data.reactiveJobId.size() <= 128))
+        && (!('reactiveJobRef' in data) || (data.reactiveJobRef is string && data.reactiveJobRef.size() <= 64))
         && (!('ppmRegimeId' in data) || (data.ppmRegimeId is string && data.ppmRegimeId.size() <= 128))
+        && (!('ppmRegimeName' in data) || (data.ppmRegimeName is string && data.ppmRegimeName.size() <= 160))
         && (!('contractorId' in data) || (data.contractorId is string && data.contractorId.size() <= 128))
         && (!('costCodeId' in data) || (data.costCodeId is string && data.costCodeId.size() <= 128))
         && (!('costCodeLabel' in data) || (data.costCodeLabel is string && data.costCodeLabel.size() <= 160))
         && (!('quotedAmount' in data) || (data.quotedAmount is number && data.quotedAmount >= 0))
+        && (!('invoicedNetAmount' in data) || (data.invoicedNetAmount is number && data.invoicedNetAmount >= 0))
         && (!('invoicedGrossAmount' in data) || (data.invoicedGrossAmount is number && data.invoicedGrossAmount >= 0))
         && (!('invoiceNumber' in data) || (data.invoiceNumber is string && data.invoiceNumber.size() <= 128))
         && (!('invoiceDate' in data) || (data.invoiceDate is string && data.invoiceDate.size() <= 32))
         && (!('paidDate' in data) || (data.paidDate is string && data.paidDate.size() <= 32))
+        && (!('paidAt' in data) || (data.paidAt is string && data.paidAt.size() <= 64))
+        && (!('issuedAt' in data) || (data.issuedAt is string && data.issuedAt.size() <= 64))
         && (!('poDocumentId' in data) || (data.poDocumentId is string && data.poDocumentId.size() <= 128))
         && (!('quoteDocumentId' in data) || (data.quoteDocumentId is string && data.quoteDocumentId.size() <= 128))
         && (!('invoiceDocumentId' in data) || (data.invoiceDocumentId is string && data.invoiceDocumentId.size() <= 128))
@@ -1049,7 +1064,8 @@ service cloud.firestore {
           'assignedEngineerId', 'assignedEngineerUsername', 'assignedEngineerName',
           'assignedAt', 'assignedBy', 'isPaused', 'pauseReason',
           'accumulatedWorkSeconds', 'activeTimerStartedAt', 'startedAt', 'pausedAt',
-          'completedAt', 'completionSummary', 'escalatedCalloutId', 'notes',
+          'completedAt', 'completionSummary', 'escalatedCalloutId',
+          'contractorId', 'contractorName', 'ppmRegimeId', 'ppmRegimeName', 'notes',
           'createdAt', 'updatedAt', 'updatedBy'
         ])
         && isValidId(data.id)
@@ -1087,6 +1103,10 @@ service cloud.firestore {
         && (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() <= 64))
         && (!('completionSummary' in data) || (data.completionSummary is string && data.completionSummary.size() <= 1500))
         && (!('escalatedCalloutId' in data) || (data.escalatedCalloutId is string && data.escalatedCalloutId.size() <= 128))
+        && (!('contractorId' in data) || (data.contractorId is string && data.contractorId.size() <= 128))
+        && (!('contractorName' in data) || (data.contractorName is string && data.contractorName.size() <= 200))
+        && (!('ppmRegimeId' in data) || (data.ppmRegimeId is string && data.ppmRegimeId.size() <= 128))
+        && (!('ppmRegimeName' in data) || (data.ppmRegimeName is string && data.ppmRegimeName.size() <= 160))
         && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128));
     }
 

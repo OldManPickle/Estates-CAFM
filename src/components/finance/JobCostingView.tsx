@@ -38,6 +38,11 @@ import {
   summarizeEstateFinance,
 } from '../../services/jobCostingService';
 import type { PurchaseOrderPrefillContext } from './PurchaseOrderModal';
+import { EntityChip } from '../shared/EntityChip';
+import {
+  resolveContractorFromFields,
+  type RelationalEntityType,
+} from '../../utils/relationalGraph';
 
 interface JobCostingViewProps {
   purchaseOrders: PurchaseOrderRecord[];
@@ -60,6 +65,7 @@ interface JobCostingViewProps {
   onSaveCostCode: (costCode: CostCodeBudget) => void;
   onDeleteCostCode: (costCodeId: string) => void;
   onInspectAssetByCode?: (assetCode: string) => void;
+  onNavigateEntity?: (type: RelationalEntityType, id: string, label: string) => void;
   pendingContractorSubmissionsCount?: number;
   onOpenContractorInbox?: () => void;
   onShareContractorLinkForPo?: (po: PurchaseOrderRecord) => void;
@@ -108,6 +114,7 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
   onSaveCostCode,
   onDeleteCostCode,
   onInspectAssetByCode,
+  onNavigateEntity,
   pendingContractorSubmissionsCount = 0,
   onOpenContractorInbox,
   onShareContractorLinkForPo,
@@ -818,8 +825,96 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
 
                       <h3 className="text-sm font-bold text-slate-900">{po.title}</h3>
 
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                        <span className="font-semibold text-slate-700">{po.contractorName}</span>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        {(() => {
+                          const matchedContractor = resolveContractorFromFields(
+                            contractors,
+                            po.contractorId,
+                            po.contractorName
+                          );
+                          return (
+                            <EntityChip
+                              type="contractor"
+                              id={matchedContractor?.id || po.contractorId || po.contractorName}
+                              label={po.contractorName}
+                              size="xs"
+                              onClick={
+                                matchedContractor && onNavigateEntity
+                                  ? () =>
+                                      onNavigateEntity(
+                                        'contractor',
+                                        matchedContractor.id,
+                                        matchedContractor.companyName
+                                      )
+                                  : undefined
+                              }
+                            />
+                          );
+                        })()}
+                        {po.assetCode && (
+                          <EntityChip
+                            type="asset"
+                            id={po.assetId || po.assetCode}
+                            label={po.assetCode}
+                            size="xs"
+                            onClick={() => {
+                              if (po.assetId && onNavigateEntity) {
+                                onNavigateEntity('asset', po.assetId, po.assetCode!);
+                              } else {
+                                onInspectAssetByCode?.(po.assetCode!);
+                              }
+                            }}
+                          />
+                        )}
+                        {po.calloutRef && (
+                          <EntityChip
+                            type="callout"
+                            id={po.calloutId || po.calloutRef}
+                            label={po.calloutRef}
+                            size="xs"
+                            onClick={
+                              po.calloutId && onNavigateEntity
+                                ? () => onNavigateEntity('callout', po.calloutId!, po.calloutRef!)
+                                : undefined
+                            }
+                          />
+                        )}
+                        {po.reactiveJobRef && (
+                          <EntityChip
+                            type="reactive"
+                            id={po.reactiveJobId || po.reactiveJobRef}
+                            label={po.reactiveJobRef}
+                            size="xs"
+                            onClick={
+                              po.reactiveJobId && onNavigateEntity
+                                ? () =>
+                                    onNavigateEntity(
+                                      'reactive',
+                                      po.reactiveJobId!,
+                                      po.reactiveJobRef!
+                                    )
+                                : undefined
+                            }
+                          />
+                        )}
+                        {po.ppmRegimeId && (
+                          <EntityChip
+                            type="ppm"
+                            id={po.ppmRegimeId}
+                            label={po.ppmRegimeName || 'PPM Schedule'}
+                            size="xs"
+                            onClick={
+                              onNavigateEntity
+                                ? () =>
+                                    onNavigateEntity(
+                                      'ppm',
+                                      po.ppmRegimeId!,
+                                      po.ppmRegimeName || 'PPM Schedule'
+                                    )
+                                : undefined
+                            }
+                          />
+                        )}
                         {po.costCodeLabel && (
                           <span className="inline-flex items-center gap-1 text-slate-600">
                             <Filter className="w-3 h-3 text-slate-400" />
@@ -830,25 +925,6 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
                           <span className="inline-flex items-center gap-1">
                             <Building2 className="w-3 h-3 text-slate-400" />
                             {po.building}
-                          </span>
-                        )}
-                        {po.assetCode && (
-                          <button
-                            type="button"
-                            onClick={() => onInspectAssetByCode?.(po.assetCode!)}
-                            className="font-mono font-bold text-teal-700 hover:underline"
-                          >
-                            Asset: {po.assetCode}
-                          </button>
-                        )}
-                        {po.calloutRef && (
-                          <span className="font-mono text-amber-700 font-semibold">
-                            Callout: {po.calloutRef}
-                          </span>
-                        )}
-                        {po.reactiveJobRef && (
-                          <span className="font-mono text-indigo-700 font-semibold">
-                            Reactive: {po.reactiveJobRef}
                           </span>
                         )}
                         <span>Requested {(po.requestedAt || '').slice(0, 10)} by {po.requestedBy}</span>

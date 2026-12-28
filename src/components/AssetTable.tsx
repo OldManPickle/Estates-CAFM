@@ -6,6 +6,7 @@ import { getSFG20Meaning, getSFG20Code, inferSFG20Frequency, getSFG20FrequencyEx
 import { buildAssetLookupIndex, findAssetForCallout } from '../utils/calloutAssetLink';
 import { SystemIconAvatar, getSystemVisualMeta } from '../utils/visualSystemIcons';
 import { AssetVisualCardGrid } from './AssetVisualCardGrid';
+import { EntityChip } from './shared/EntityChip';
 import { 
   ArrowUpDown, 
   ArrowUp, 
@@ -48,6 +49,7 @@ interface AssetTableProps {
   selectedIds: string[];
   callouts?: CalloutRecord[];
   onOpenCalloutModal?: (callout: CalloutRecord) => void;
+  onOpenContractorByName?: (contractorName: string, contractorId?: string) => void;
   onOpenAssetMaintenanceLog?: (asset: AssetItem, callout?: CalloutRecord) => void;
   onToggleSelect: (id: string) => void;
   onToggleSelectAll: () => void;
@@ -83,6 +85,7 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
   selectedIds,
   callouts,
   onOpenCalloutModal,
+  onOpenContractorByName,
   onOpenAssetMaintenanceLog,
   onToggleSelect,
   onToggleSelectAll,
@@ -1268,17 +1271,28 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
                     {/* Assigned Contractor */}
                     <td className={`px-3 ${cellPyClass} whitespace-nowrap min-w-[160px]`}>
                       {asset.assignedTo && asset.assignedTo.trim() !== '' && asset.assignedTo.toLowerCase() !== 'unassigned' ? (
-                        <div 
-                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium max-w-[210px] truncate border ${
-                            asset.assignedTo.toLowerCase() === 'in-house estates'
-                              ? 'bg-slate-100/90 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200/90 dark:border-slate-700'
-                              : 'bg-slate-50 dark:bg-slate-800/60 text-slate-800 dark:text-slate-200 border-slate-200/80 dark:border-slate-700/80'
-                          }`}
-                          title={`Assigned Contractor: ${asset.assignedTo}`}
-                        >
-                          <Briefcase className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
-                          <span className="truncate">{asset.assignedTo}</span>
-                        </div>
+                        asset.assignedTo.toLowerCase() === 'in-house estates' ? (
+                          <div
+                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium max-w-[210px] truncate border bg-slate-100/90 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200/90 dark:border-slate-700"
+                            title={`Assigned Team: ${asset.assignedTo}`}
+                          >
+                            <Briefcase className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
+                            <span className="truncate">{asset.assignedTo}</span>
+                          </div>
+                        ) : (
+                          <EntityChip
+                            type="contractor"
+                            id={asset.contractorId || asset.assignedTo}
+                            label={asset.assignedTo}
+                            size="xs"
+                            maxWidthClass="max-w-[210px]"
+                            onClick={
+                              onOpenContractorByName
+                                ? () => onOpenContractorByName(asset.assignedTo!, asset.contractorId)
+                                : undefined
+                            }
+                          />
+                        )
                       ) : (
                         <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 italic">
                           Unassigned

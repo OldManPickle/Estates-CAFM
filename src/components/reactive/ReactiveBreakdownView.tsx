@@ -177,6 +177,20 @@ interface ReactiveBreakdownViewProps {
   onEditPurchaseOrder?: (po: import('../../types').PurchaseOrderRecord) => void;
   onDownloadPurchaseOrderPdf?: (po: import('../../types').PurchaseOrderRecord) => void;
   onApprovePurchaseOrder?: (po: import('../../types').PurchaseOrderRecord) => void;
+  /** Bidirectional relational navigation & linking */
+  relationalDataset?: import('../../utils/relationalGraph').RelationalDataset;
+  onNavigateEntity?: (
+    type: import('../../utils/relationalGraph').RelationalEntityType,
+    id: string,
+    label: string
+  ) => void;
+  canLinkRecords?: boolean;
+  onLinkRecord?: (
+    payload: import('../shared/ConnectedRecordsPanel').EntityLinkActionPayload
+  ) => void | Promise<void>;
+  onUnlinkRecord?: (
+    payload: import('../shared/ConnectedRecordsPanel').EntityLinkActionPayload
+  ) => void | Promise<void>;
 }
 
 const MONTH_NAMES = [
@@ -213,6 +227,11 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   onDeleteDocument,
   purchaseOrders = [],
   onCreatePurchaseOrder,
+  relationalDataset,
+  onNavigateEntity,
+  canLinkRecords = false,
+  onLinkRecord,
+  onUnlinkRecord,
   onEditPurchaseOrder,
   onDownloadPurchaseOrderPdf,
   onApprovePurchaseOrder,
@@ -2226,6 +2245,15 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
         assets={assets}
         documents={documents}
         purchaseOrders={purchaseOrders}
+        relationalDataset={relationalDataset}
+        tenantId={activeCompany.id}
+        onNavigateEntity={(type, id, label) => {
+          setSelectedJobId(null);
+          onNavigateEntity?.(type, id, label);
+        }}
+        canLinkRecords={canLinkRecords}
+        onLinkRecord={onLinkRecord}
+        onUnlinkRecord={onUnlinkRecord}
         onUploadDocument={onUploadDocument}
         onDeleteDocument={onDeleteDocument}
         onCreatePurchaseOrder={onCreatePurchaseOrder}
