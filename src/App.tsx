@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue, Suspense, useCallback } from 'react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
-import { AssetAuditReviewStatus, AssetItem, AssetPpmRegime, BackupSectionKey, CalloutAssignmentType, CalloutPriority, ChecklistTemplate, CompanyMemberRole, CompanyRecord, ComplianceDocument, ContractorMagicLink, ContractorPortalSubmission, CostCodeBudget, FilterState, PPMFrequency, PurchaseOrderRecord, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
+import { AssetAuditReviewStatus, AssetItem, AssetPpmRegime, BackupSectionKey, CalloutAssignmentType, CalloutPriority, ChecklistTemplate, CompanyBackupDataset, CompanyBackupRecord, CompanyFullBackupPayload, CompanyMemberRole, CompanyRecord, ComplianceDocument, ContractorMagicLink, ContractorPortalSubmission, CostCodeBudget, FilterState, PPMFrequency, PurchaseOrderRecord, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
 import {
   deleteComplianceDocument,
   fetchAllCompanyDocuments,
@@ -8,13 +8,23 @@ import {
   saveLocalComplianceDocuments,
   uploadComplianceDocument,
 } from './services/documentVaultService';
-import { saveComplianceDocumentToCloud } from './firebase';
+import {
+  saveChecklistTemplateToCloud,
+  saveComplianceDocumentToCloud,
+  saveContractorLinkToCloud,
+  saveContractorSubmissionReviewToCloud,
+  saveCostCodeToCloud,
+  savePpmRegimeToCloud,
+  savePurchaseOrderToCloud,
+} from './firebase';
 import {
   fetchAllCompanyChecklistTemplates,
   fetchAllCompanyPpmRegimes,
   loadLocalChecklistTemplates,
   loadLocalPpmRegimes,
   removeCompanyPpmRegime,
+  saveLocalChecklistTemplates,
+  saveLocalPpmRegimes,
   syncAssetSummaryFromRegimes,
   upsertCompanyPpmRegime,
 } from './services/ppmRegimeService';
@@ -27,6 +37,8 @@ import {
   removeCompanyCostCode,
   removeCompanyPurchaseOrder,
   saveApprovalThresholdGbp,
+  saveLocalCostCodes,
+  saveLocalPurchaseOrders,
   upsertCompanyCostCode,
   upsertCompanyPurchaseOrder,
 } from './services/jobCostingService';
@@ -38,8 +50,21 @@ import {
   registerPublicContractorLinksInLocalCache,
   registerPublicSubmissionsInLocalCache,
   saveCompanyContractorSubmissionReview,
+  saveLocalContractorLinks,
+  saveLocalContractorSubmissions,
   upsertCompanyContractorLink,
 } from './services/contractorPortalService';
+import {
+  createCompanyBackup,
+  listCompanyBackups,
+  loadCompanyBackupPayload,
+  triggerBackupJsonDownload,
+} from './services/companyBackupService';
+import {
+  buildCompanyBackupCounts,
+  shouldRunAutoDailyCompanyBackup,
+} from './utils/companyBackupHelpers';
+import type { CompanyRollbackOptions } from './components/admin/CompanyBackupsCard';
 import { generatePurchaseOrderPdf } from './utils/purchaseOrderPdf';
 import type { DocumentUploadPayload } from './components/documents/DocumentUploadModal';
 import type { PurchaseOrderPrefillContext } from './components/finance/PurchaseOrderModal';
@@ -4046,6 +4071,441 @@ export default function App() {
       contractorsCount: restoredContractorsCount,
     });
   };
+
+  // ============================================================================
+  // Company Admin 3-Slot Full Database Backups & Safe Rollback (Phase 1–4)
+  // ============================================================================
+  const [companyBackups, setCompanyBackups] = useState<CompanyBackupRecord[]>([]);
+  const [isLoadingCompanyBackups, setIsLoadingCompanyBackups] = useState(false);
+  const [isCreatingCompanyBackup, setIsCreatingCompanyBackup] = useState(false);
+  const autoDailyBackupCheckedRef = useRef<Set<string>>(new Set());
+
+  const effectiveBackupCompanyId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+  const effectiveBackupCompanyName = activeCompany?.name || effectiveBackupCompanyId;
+
+  const buildCurrentCompanyBackupDataset = useCallback((): CompanyBackupDataset => {
+    return {
+      assets,
+      ppmRegimes,
+      checklistTemplates: customChecklistTemplates,
+      documents: complianceDocuments,
+      contractors,
+      callouts,
+      reactiveJobs,
+      purchaseOrders,
+      costCodes,
+      contractorLinks,
+      contractorSubmissions,
+      teamMembers,
+      changeLogs: sessionChanges,
+    };
+  }, [
+    assets,
+    ppmRegimes,
+    customChecklistTemplates,
+    complianceDocuments,
+    contractors,
+    callouts,
+    reactiveJobs,
+    purchaseOrders,
+    costCodes,
+    contractorLinks,
+    contractorSubmissions,
+    teamMembers,
+    sessionChanges,
+  ]);
+
+  const currentCompanyBackupCounts = useMemo(
+    () => buildCompanyBackupCounts(buildCurrentCompanyBackupDataset()),
+    [buildCurrentCompanyBackupDataset]
+  );
+
+  const refreshCompanyBackups = useCallback(async () => {
+    if (!isAdmin && !isDemoMode) return;
+    setIsLoadingCompanyBackups(true);
+    try {
+      const list = await listCompanyBackups(effectiveBackupCompanyId, { isDemoMode });
+      setCompanyBackups(list);
+    } catch (err) {
+      console.warn('Could not load company backups:', err);
+    } finally {
+      setIsLoadingCompanyBackups(false);
+    }
+  }, [effectiveBackupCompanyId, isAdmin, isDemoMode]);
+
+  useEffect(() => {
+    if ((!isAdmin && !isDemoMode) || (!isDemoMode && !isCompanyScopeReady)) {
+      setCompanyBackups([]);
+      return;
+    }
+    void refreshCompanyBackups();
+  }, [isAdmin, isDemoMode, isCompanyScopeReady, refreshCompanyBackups]);
+
+  // Silent daily auto-backup once per day per company when a Company Admin opens the app
+  useEffect(() => {
+    if (
+      isDemoMode ||
+      !user ||
+      !isAdmin ||
+      !isCompanyScopeReady ||
+      isImpersonating ||
+      isLoadingCompanyBackups ||
+      isCreatingCompanyBackup ||
+      cloudSyncStatus === 'quota_exceeded'
+    ) {
+      return;
+    }
+    const hasAnyData =
+      assets.length > 0 ||
+      contractors.length > 0 ||
+      callouts.length > 0 ||
+      teamMembers.length > 0;
+    if (!hasAnyData) return;
+
+    const now = new Date();
+    const todayKey = `${effectiveBackupCompanyId}::${now.getFullYear()}-${String(
+      now.getMonth() + 1
+    ).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    if (autoDailyBackupCheckedRef.current.has(todayKey)) return;
+
+    if (!shouldRunAutoDailyCompanyBackup(companyBackups, now)) {
+      autoDailyBackupCheckedRef.current.add(todayKey);
+      return;
+    }
+
+    autoDailyBackupCheckedRef.current.add(todayKey);
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const res = await createCompanyBackup({
+            companyId: effectiveBackupCompanyId,
+            companyName: effectiveBackupCompanyName,
+            companyCode: activeCompany?.code,
+            createdBy: `Auto Daily (${currentIdentity})`,
+            trigger: 'auto_daily',
+            data: buildCurrentCompanyBackupDataset(),
+            isDemoMode: false,
+          });
+          setCompanyBackups(res.backups);
+        } catch (err) {
+          console.warn('Silent daily auto-backup skipped:', err);
+        }
+      })();
+    }, 4000);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    isDemoMode,
+    user,
+    isAdmin,
+    isCompanyScopeReady,
+    isImpersonating,
+    isLoadingCompanyBackups,
+    isCreatingCompanyBackup,
+    cloudSyncStatus,
+    assets.length,
+    contractors.length,
+    callouts.length,
+    teamMembers.length,
+    companyBackups,
+    effectiveBackupCompanyId,
+    effectiveBackupCompanyName,
+    activeCompany?.code,
+    currentIdentity,
+    buildCurrentCompanyBackupDataset,
+  ]);
+
+  const handleCreateCompanyBackupNow = useCallback(async () => {
+    if (!isAdmin && !isDemoMode) {
+      throw new Error('Only a Company Administrator can create database backups.');
+    }
+    setIsCreatingCompanyBackup(true);
+    try {
+      const res = await createCompanyBackup({
+        companyId: effectiveBackupCompanyId,
+        companyName: effectiveBackupCompanyName,
+        companyCode: activeCompany?.code,
+        createdBy: currentIdentity || currentUserDisplayName || 'Company Admin',
+        trigger: 'manual',
+        data: buildCurrentCompanyBackupDataset(),
+        isDemoMode,
+      });
+      setCompanyBackups(res.backups);
+      recordSessionChange(
+        'create',
+        'Company Database Backup Created',
+        `Saved full backup "${res.created.fileName}" (${res.created.counts.assets} assets, ${res.created.counts.ppmRegimes} PPM regimes, ${res.created.counts.contractors} contractors, ${res.created.counts.purchaseOrders} POs, ${res.created.counts.documents} docs).${res.prunedCount > 0 ? ` Rotated out ${res.prunedCount} older slot(s) to keep latest 3.` : ''}`,
+        {
+          userName: currentIdentity,
+          companyId: effectiveBackupCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
+    } finally {
+      setIsCreatingCompanyBackup(false);
+    }
+  }, [
+    isAdmin,
+    isDemoMode,
+    effectiveBackupCompanyId,
+    effectiveBackupCompanyName,
+    activeCompany?.code,
+    currentIdentity,
+    currentUserDisplayName,
+    buildCurrentCompanyBackupDataset,
+  ]);
+
+  const handleDownloadCompanyBackup = useCallback(
+    async (record: CompanyBackupRecord) => {
+      const payload = await loadCompanyBackupPayload(record);
+      triggerBackupJsonDownload(payload);
+      recordSessionChange(
+        'export',
+        `Company Backup Downloaded: ${record.fileName}`,
+        `Downloaded full database backup from ${new Date(record.createdAt).toLocaleString('en-GB')}.`,
+        {
+          userName: currentIdentity,
+          companyId: effectiveBackupCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
+    },
+    [currentIdentity, effectiveBackupCompanyId, isDemoMode]
+  );
+
+  const handleExecuteCompanyRollback = useCallback(
+    async (payload: CompanyFullBackupPayload, options: CompanyRollbackOptions) => {
+      if (!isAdmin && !isDemoMode) {
+        throw new Error('Only a Company Administrator can roll back the company database.');
+      }
+      const targetCompanyId = effectiveBackupCompanyId;
+      const shouldSyncCloud = !isDemoMode && Boolean(user) && cloudSyncStatus !== 'quota_exceeded';
+
+      // 1. Optional pre-rollback safety backup so even the rollback itself can be reversed
+      if (options.saveSafetyBackupFirst) {
+        const safety = await createCompanyBackup({
+          companyId: targetCompanyId,
+          companyName: effectiveBackupCompanyName,
+          companyCode: activeCompany?.code,
+          createdBy: currentIdentity || 'Company Admin',
+          trigger: 'pre_rollback',
+          note: `Auto safety snapshot before rolling back to ${payload.meta.fileName}`,
+          data: buildCurrentCompanyBackupDataset(),
+          isDemoMode,
+        });
+        setCompanyBackups(safety.backups);
+      }
+
+      const modules = new Set(options.modules);
+      const data = payload.data;
+      const restoredSummary: string[] = [];
+
+      if (modules.has('assets_ppm')) {
+        const nextAssets = Array.isArray(data.assets) ? data.assets : [];
+        const nextRegimes = Array.isArray(data.ppmRegimes) ? data.ppmRegimes : [];
+        lastPersistedAssetsRef.current = nextAssets;
+        setAssets(nextAssets);
+        setPpmRegimes(nextRegimes);
+        if (!isDemoMode) {
+          clearPurgedSentinel(targetCompanyId);
+          saveAssetsToStorage(nextAssets, targetCompanyId);
+          saveLocalPpmRegimes(nextRegimes, targetCompanyId);
+        }
+        if (shouldSyncCloud) {
+          await seedAssetsToCloud(nextAssets, currentIdentity, targetCompanyId);
+          await seedPpmSchedulesToCloud(
+            extractPpmScheduleItems(nextAssets),
+            targetCompanyId
+          );
+          await Promise.all(
+            nextRegimes.map((r) =>
+              savePpmRegimeToCloud({ ...r, orgId: targetCompanyId }, targetCompanyId).catch(() => {})
+            )
+          );
+        }
+        restoredSummary.push(`Assets (${nextAssets.length}) & PPM Regimes (${nextRegimes.length})`);
+      }
+
+      if (modules.has('contractors')) {
+        const nextContractors = Array.isArray(data.contractors) ? data.contractors : [];
+        setContractors(nextContractors);
+        if (!isDemoMode) {
+          saveContractorsToStorage(nextContractors, targetCompanyId);
+        }
+        if (shouldSyncCloud) {
+          await seedContractorsToCloud(nextContractors, targetCompanyId);
+        }
+        restoredSummary.push(`Contractors (${nextContractors.length})`);
+      }
+
+      if (modules.has('callouts_reactive')) {
+        const nextCallouts = Array.isArray(data.callouts) ? data.callouts : [];
+        const nextReactive = (Array.isArray(data.reactiveJobs)
+          ? data.reactiveJobs
+          : []) as ReactiveBreakdownJob[];
+        setCallouts(nextCallouts);
+        setReactiveJobs(nextReactive);
+        if (!isDemoMode) {
+          saveCalloutsToStorage(nextCallouts, targetCompanyId);
+          saveLocalReactiveJobs(targetCompanyId, nextReactive);
+        }
+        if (shouldSyncCloud) {
+          await seedCalloutsToCloud(nextCallouts, targetCompanyId);
+          if (nextReactive.length > 0) {
+            await seedReactiveJobsBatchToCloud(targetCompanyId, nextReactive).catch(() => {});
+          }
+        }
+        restoredSummary.push(
+          `Callouts (${nextCallouts.length}) & Reactive Jobs (${nextReactive.length})`
+        );
+      }
+
+      if (modules.has('finance')) {
+        const nextPos = Array.isArray(data.purchaseOrders) ? data.purchaseOrders : [];
+        const nextCodes = Array.isArray(data.costCodes) ? data.costCodes : [];
+        setPurchaseOrders(nextPos);
+        setCostCodes(nextCodes);
+        if (!isDemoMode) {
+          saveLocalPurchaseOrders(nextPos, targetCompanyId);
+          saveLocalCostCodes(nextCodes, targetCompanyId);
+        }
+        if (shouldSyncCloud) {
+          await Promise.all([
+            ...nextPos.map((po) =>
+              savePurchaseOrderToCloud({ ...po, orgId: targetCompanyId }, targetCompanyId).catch(
+                () => {}
+              )
+            ),
+            ...nextCodes.map((cc) =>
+              saveCostCodeToCloud({ ...cc, orgId: targetCompanyId }, targetCompanyId).catch(() => {})
+            ),
+          ]);
+        }
+        restoredSummary.push(`POs (${nextPos.length}) & Budgets (${nextCodes.length})`);
+      }
+
+      if (modules.has('documents_checklists')) {
+        const nextDocs = Array.isArray(data.documents) ? data.documents : [];
+        const nextChecklists = Array.isArray(data.checklistTemplates)
+          ? data.checklistTemplates
+          : [];
+        setComplianceDocuments(nextDocs);
+        setCustomChecklistTemplates(nextChecklists);
+        if (!isDemoMode) {
+          saveLocalComplianceDocuments(nextDocs, targetCompanyId);
+          saveLocalChecklistTemplates(nextChecklists, targetCompanyId);
+        }
+        if (shouldSyncCloud) {
+          await Promise.all([
+            ...nextDocs.map((docItem) =>
+              saveComplianceDocumentToCloud(
+                { ...docItem, orgId: targetCompanyId },
+                targetCompanyId
+              ).catch(() => {})
+            ),
+            ...nextChecklists.map((tpl) =>
+              saveChecklistTemplateToCloud(
+                { ...tpl, orgId: targetCompanyId },
+                targetCompanyId
+              ).catch(() => {})
+            ),
+          ]);
+        }
+        restoredSummary.push(
+          `Documents (${nextDocs.length}) & Checklists (${nextChecklists.length})`
+        );
+      }
+
+      if (modules.has('contractor_portal')) {
+        const nextLinks = Array.isArray(data.contractorLinks) ? data.contractorLinks : [];
+        const nextSubs = Array.isArray(data.contractorSubmissions)
+          ? data.contractorSubmissions
+          : [];
+        setContractorLinks(nextLinks);
+        setContractorSubmissions(nextSubs);
+        if (!isDemoMode) {
+          saveLocalContractorLinks(nextLinks, targetCompanyId);
+          saveLocalContractorSubmissions(nextSubs, targetCompanyId);
+        }
+        if (shouldSyncCloud) {
+          await Promise.all([
+            ...nextLinks.map((lnk) =>
+              saveContractorLinkToCloud({ ...lnk, orgId: targetCompanyId }, targetCompanyId).catch(
+                () => {}
+              )
+            ),
+            ...nextSubs.map((sub) =>
+              saveContractorSubmissionReviewToCloud(
+                { ...sub, orgId: targetCompanyId },
+                targetCompanyId
+              ).catch(() => {})
+            ),
+          ]);
+        }
+        restoredSummary.push(
+          `Contractor Links (${nextLinks.length}) & Submissions (${nextSubs.length})`
+        );
+      }
+
+      if (modules.has('team_users')) {
+        const nextMembers = Array.isArray(data.teamMembers) ? data.teamMembers : [];
+        setTeamMembers(nextMembers);
+        if (!isDemoMode) {
+          saveTeamMembersToStorage(nextMembers, targetCompanyId);
+        }
+        if (shouldSyncCloud) {
+          await seedTeamMembersToCloud(nextMembers, targetCompanyId);
+        }
+        restoredSummary.push(`Team Members (${nextMembers.length})`);
+      }
+
+      if (modules.has('changelog')) {
+        const nextLogs = Array.isArray(data.changeLogs) ? data.changeLogs : [];
+        setSessionChanges(nextLogs);
+        if (!isDemoMode) {
+          saveSessionChanges(nextLogs, targetCompanyId);
+        }
+        if (shouldSyncCloud && nextLogs.length > 0) {
+          await seedChangeLogsToCloud(nextLogs, targetCompanyId);
+        }
+        restoredSummary.push(`Change Log (${nextLogs.length})`);
+      }
+
+      setSelectedIds([]);
+      setFilters(INITIAL_FILTERS);
+      setLastSaved(new Date());
+
+      recordSessionChange(
+        'reset',
+        `Database Rolled Back from ${payload.meta.fileName}`,
+        `Restored ${restoredSummary.join(', ')} from backup created ${new Date(
+          payload.meta.createdAt
+        ).toLocaleString('en-GB')}.${
+          options.saveSafetyBackupFirst ? ' Pre-rollback safety backup saved first.' : ''
+        }`,
+        {
+          count: restoredSummary.length,
+          userName: currentIdentity,
+          companyId: targetCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
+
+      await refreshCompanyBackups();
+    },
+    [
+      isAdmin,
+      isDemoMode,
+      effectiveBackupCompanyId,
+      effectiveBackupCompanyName,
+      user,
+      cloudSyncStatus,
+      activeCompany?.code,
+      currentIdentity,
+      buildCurrentCompanyBackupDataset,
+      refreshCompanyBackups,
+    ]
+  );
 
   const handleRestoreLiveCloud = async () => {
     clearPurgedSentinel();
@@ -8911,6 +9371,15 @@ export default function App() {
               onRestoreDefaults={
                 activeCompanyId === DEFAULT_COMPANY_ID ? handleRestoreDefaultTeamMembers : undefined
               }
+              companyBackups={companyBackups}
+              currentBackupCounts={currentCompanyBackupCounts}
+              isLoadingBackups={isLoadingCompanyBackups}
+              isCreatingBackup={isCreatingCompanyBackup}
+              onRefreshBackups={refreshCompanyBackups}
+              onCreateBackupNow={handleCreateCompanyBackupNow}
+              onDownloadBackup={handleDownloadCompanyBackup}
+              onLoadBackupPayload={loadCompanyBackupPayload}
+              onExecuteRollback={handleExecuteCompanyRollback}
             />
           ) : activeView === 'companies' ? (
             <CompaniesManagementView

@@ -969,5 +969,79 @@ export interface PlatformGlobalSettings {
   updatedBy?: string;
 }
 
+// ============================================================================
+// Company Admin 3-Slot Full Database Backup & Safe Rollback Types
+// ============================================================================
+
+export type CompanyBackupTrigger = 'manual' | 'auto_daily' | 'pre_rollback';
+
+export type CompanyBackupModuleKey =
+  | 'assets_ppm'
+  | 'contractors'
+  | 'callouts_reactive'
+  | 'finance'
+  | 'documents_checklists'
+  | 'contractor_portal'
+  | 'team_users'
+  | 'changelog';
+
+export interface CompanyBackupCounts {
+  assets: number;
+  ppmRegimes: number;
+  checklistTemplates: number;
+  documents: number;
+  contractors: number;
+  callouts: number;
+  reactiveJobs: number;
+  purchaseOrders: number;
+  costCodes: number;
+  contractorLinks: number;
+  contractorSubmissions: number;
+  teamMembers: number;
+  changeLogs: number;
+}
+
+export interface CompanyBackupRecord {
+  id: string;
+  companyId: string;
+  companyName: string;
+  companyCode?: string;
+  createdAt: string;
+  createdBy: string;
+  trigger: CompanyBackupTrigger;
+  fileName: string;
+  fileSizeBytes: number;
+  storagePath?: string;
+  downloadUrl?: string;
+  counts: CompanyBackupCounts;
+  schemaVersion: number;
+  note?: string;
+  isLocalFallback?: boolean;
+}
+
+export interface CompanyBackupDataset {
+  assets: AssetItem[];
+  ppmRegimes: AssetPpmRegime[];
+  checklistTemplates: ChecklistTemplate[];
+  documents: ComplianceDocument[];
+  contractors: ContractorSupplier[];
+  callouts: CalloutRecord[];
+  reactiveJobs: unknown[];
+  purchaseOrders: PurchaseOrderRecord[];
+  costCodes: CostCodeBudget[];
+  contractorLinks: ContractorMagicLink[];
+  contractorSubmissions: ContractorPortalSubmission[];
+  teamMembers: ManagedTeamMember[];
+  changeLogs: SessionChangeLogEntry[];
+}
+
+export interface CompanyFullBackupPayload {
+  schemaVersion: number;
+  exportedAt: string;
+  meta: CompanyBackupRecord;
+  data: CompanyBackupDataset;
+}
+
+
 
 

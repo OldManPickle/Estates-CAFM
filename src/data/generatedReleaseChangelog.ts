@@ -7,6 +7,32 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.3.0",
+    "date": "2026-12-27",
+    "title": "Add Software Change Log (Phase 1+) directly to Super User left sidebar",
+    "badge": "Phase 1 · PR #19",
+    "type": "feature",
+    "summary": "Add Software Change Log (Phase 1+) directly to Super User left sidebar (automatically captured from repository history).",
+    "phase": "Phase 1",
+    "prNumber": 19,
+    "commitHash": "dab7dfa",
+    "source": "git_auto",
+    "keyChanges": [
+      {
+        "category": "Automated Release Notes",
+        "items": [
+          "Add Software Change Log (Phase 1+) directly to Super User left sidebar"
+        ]
+      },
+      {
+        "category": "Modified Files",
+        "items": [
+          "Updated 2 files: src/components/admin/CompaniesManagementView.tsx, src/types.ts."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.2.0",
     "date": "2026-12-27",
     "title": "Enforce company-isolated user change logging and automatic Phase 1+ Super User release log",
