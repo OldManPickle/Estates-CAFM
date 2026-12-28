@@ -56,6 +56,7 @@ import {
 } from './services/contractorPortalService';
 import {
   createCompanyBackup,
+  ensureDemoCompanyBackups,
   listCompanyBackups,
   loadCompanyBackupPayload,
   triggerBackupJsonDownload,
@@ -2134,7 +2135,7 @@ export default function App() {
     if ((!user || !isSuperAdmin) && activeView === 'companies') {
       setActiveView('table');
     }
-    if ((!user || !isAdmin) && activeView === 'users') {
+    if (!isDemoMode && (!user || !isAdmin) && activeView === 'users') {
       setActiveView('table');
     }
 
@@ -4124,14 +4125,24 @@ export default function App() {
     if (!isAdmin && !isDemoMode) return;
     setIsLoadingCompanyBackups(true);
     try {
-      const list = await listCompanyBackups(effectiveBackupCompanyId, { isDemoMode });
-      setCompanyBackups(list);
+      if (isDemoMode) {
+        const seeded = await ensureDemoCompanyBackups({
+          companyId: effectiveBackupCompanyId,
+          companyName: DEMO_COMPANY_RECORD.name,
+          companyCode: DEMO_COMPANY_RECORD.code,
+          data: buildCurrentCompanyBackupDataset(),
+        });
+        setCompanyBackups(seeded);
+      } else {
+        const list = await listCompanyBackups(effectiveBackupCompanyId, { isDemoMode: false });
+        setCompanyBackups(list);
+      }
     } catch (err) {
       console.warn('Could not load company backups:', err);
     } finally {
       setIsLoadingCompanyBackups(false);
     }
-  }, [effectiveBackupCompanyId, isAdmin, isDemoMode]);
+  }, [effectiveBackupCompanyId, isAdmin, isDemoMode, buildCurrentCompanyBackupDataset]);
 
   useEffect(() => {
     if ((!isAdmin && !isDemoMode) || (!isDemoMode && !isCompanyScopeReady)) {
@@ -8298,12 +8309,12 @@ export default function App() {
   const handleHeaderSetActiveView = useCallback(
     (rawNextView: typeof activeView) => {
       const nextView: typeof activeView = rawNextView === 'callouts' ? 'reactive' : rawNextView;
-      if (isDemoMode && (nextView === 'companies' || nextView === 'users')) return;
+      if (isDemoMode && nextView === 'companies') return;
       if (nextView === 'companies') {
         if (!user || !isRealSuperAdmin) return;
         setImpersonatedMember(null);
       }
-      if (nextView === 'users' && (!user || !isAdmin)) return;
+      if (!isDemoMode && nextView === 'users' && (!user || !isAdmin)) return;
       if (nextView !== 'customize-nav') {
         lastWorkspaceViewRef.current = nextView;
       }

@@ -440,3 +440,108 @@ export function triggerBackupJsonDownload(payload: CompanyFullBackupPayload): vo
   document.body.removeChild(link);
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
+
+/**
+ * Seeds 3 realistic rolling backup slots strictly inside Demo Mode so visitors
+ * exploring the Interactive Guided Tour can inspect all 3 slots, download JSON,
+ * and preview the Before -> After Safe Rollback comparison modal immediately.
+ */
+export async function ensureDemoCompanyBackups(params: {
+  companyId: string;
+  companyName: string;
+  companyCode?: string;
+  data: CompanyBackupDataset;
+}): Promise<CompanyBackupRecord[]> {
+  const existing = await listLocalMetadataFromIdb(params.companyId);
+  if (existing.length >= MAX_COMPANY_BACKUP_SLOTS) {
+    return enforceRollingBackupSlots(existing, MAX_COMPANY_BACKUP_SLOTS).kept;
+  }
+
+  const now = new Date();
+  const makeDate = (daysAgo: number, hour: number, minute: number) =>
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, hour, minute, 0);
+
+  const slotDefs: Array<{
+    id: string;
+    date: Date;
+    trigger: CompanyBackupTrigger;
+    createdBy: string;
+    sliceAssets: number;
+    slicePos: number;
+    sliceContractors: number;
+  }> = [
+    {
+      id: `demo-bak-${params.companyId}-slot-1`,
+      date: makeDate(0, 8, 15),
+      trigger: 'auto_daily',
+      createdBy: 'Auto Daily (Estates Cloud)',
+      sliceAssets: 0,
+      slicePos: 0,
+      sliceContractors: 0,
+    },
+    {
+      id: `demo-bak-${params.companyId}-slot-2`,
+      date: makeDate(1, 16, 40),
+      trigger: 'manual',
+      createdBy: 'Chris Vasta (Admin)',
+      sliceAssets: 2,
+      slicePos: 1,
+      sliceContractors: 0,
+    },
+    {
+      id: `demo-bak-${params.companyId}-slot-3`,
+      date: makeDate(2, 8, 15),
+      trigger: 'auto_daily',
+      createdBy: 'Auto Daily (Estates Cloud)',
+      sliceAssets: 4,
+      slicePos: 2,
+      sliceContractors: 1,
+    },
+  ];
+
+  const createdRecords: CompanyBackupRecord[] = [];
+  for (const def of slotDefs) {
+    const slotData: CompanyBackupDataset = {
+      ...params.data,
+      assets:
+        def.sliceAssets > 0 && params.data.assets.length > def.sliceAssets + 5
+          ? params.data.assets.slice(0, params.data.assets.length - def.sliceAssets)
+          : params.data.assets,
+      purchaseOrders:
+        def.slicePos > 0 && params.data.purchaseOrders.length > def.slicePos
+          ? params.data.purchaseOrders.slice(0, params.data.purchaseOrders.length - def.slicePos)
+          : params.data.purchaseOrders,
+      contractors:
+        def.sliceContractors > 0 && params.data.contractors.length > def.sliceContractors + 2
+          ? params.data.contractors.slice(0, params.data.contractors.length - def.sliceContractors)
+          : params.data.contractors,
+    };
+
+    const createdAt = def.date.toISOString();
+    const meta: CompanyBackupRecord = {
+      id: def.id,
+      companyId: params.companyId,
+      companyName: params.companyName,
+      companyCode: params.companyCode,
+      createdAt,
+      createdBy: def.createdBy,
+      trigger: def.trigger,
+      fileName: buildCompanyBackupFileName(params.companyCode || params.companyId, def.date),
+      fileSizeBytes: 0,
+      counts: buildCompanyBackupCounts(slotData),
+      schemaVersion: COMPANY_BACKUP_SCHEMA_VERSION,
+      isLocalFallback: false,
+    };
+    const payload: CompanyFullBackupPayload = {
+      schemaVersion: COMPANY_BACKUP_SCHEMA_VERSION,
+      exportedAt: createdAt,
+      meta,
+      data: slotData,
+    };
+    meta.fileSizeBytes = new Blob([JSON.stringify(payload)]).size;
+    await putPayloadInIdb(payload);
+    createdRecords.push(meta);
+  }
+
+  return enforceRollingBackupSlots([...existing, ...createdRecords], MAX_COMPANY_BACKUP_SLOTS).kept;
+}

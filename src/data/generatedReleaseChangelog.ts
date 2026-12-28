@@ -7,6 +7,31 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.1.3",
+    "date": "2026-12-28",
+    "title": "Add 3-slot Company Admin full database backups, download & safe rollback",
+    "badge": "Backups · Auto-Logged",
+    "type": "feature",
+    "summary": "Add 3-slot Company Admin full database backups, download & safe rollback (automatically captured from repository history).",
+    "phase": "Backups",
+    "commitHash": "350de88",
+    "source": "git_auto",
+    "keyChanges": [
+      {
+        "category": "Automated Release Notes",
+        "items": [
+          "Add 3-slot Company Admin full database backups, download & safe rollback"
+        ]
+      },
+      {
+        "category": "Modified Files",
+        "items": [
+          "Updated 9 files: firestore.rules, src/App.tsx, src/components/admin/CompanyBackupsCard.tsx, src/components/admin/UserManagementView.tsx, src/services/companyBackupService.ts, src/types.ts (+3 more files)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.3.0",
     "date": "2026-12-27",
     "title": "Add Software Change Log (Phase 1+) directly to Super User left sidebar",
