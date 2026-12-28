@@ -17,6 +17,7 @@ import {
   Menu,
   Moon,
   Play,
+  Presentation,
   QrCode,
   RotateCcw,
   School,
@@ -111,6 +112,14 @@ const HERO_PREVIEW_TABS = [
     route: { kind: 'module-detail', slug: 'reactive-qr' } as MarketingRoute,
   },
   {
+    id: 'board-pack',
+    label: 'Board Pack',
+    src: '/screenshots/board-pack-presentation.png',
+    url: 'estatescafm.com/app — Live Boardroom Presentation',
+    caption: '1-click Monthly Governor & Board Compliance Pack with full-screen 7-slide live presentation & 16:9 PDF export',
+    route: { kind: 'compliance' } as MarketingRoute,
+  },
+  {
     id: 'contractor-portal',
     label: 'Contractor Portal',
     src: '/screenshots/contractor-portal-public.png',
@@ -133,6 +142,57 @@ const HERO_PREVIEW_TABS = [
     url: 'estatescafm.com/app/users — Company Backups',
     caption: '3 rolling full-database cloud backups with 1-click JSON download & Safe Rollback',
     route: { kind: 'compliance' } as MarketingRoute,
+  },
+] as const;
+
+const BOARD_PACK_SCREENSHOTS = [
+  {
+    id: 'presentation',
+    label: 'Live Boardroom Deck (Slide 1)',
+    badge: 'Full-Screen Presenter',
+    src: '/screenshots/board-pack-presentation.png',
+    url: 'estatescafm.com/app — Live Boardroom Presentation (1 / 7)',
+    alt: 'Estates CAFM full-screen Boardroom Presentation Mode showing Slide 1 Executive Summary & Board Assurance with live RAG status, 100% PPM compliance ring, Certificate Vault health, Open Faults, YTD Spend, and Director Commentary',
+    headline: 'Present live to Governors & Trustees directly inside Estates CAFM',
+    caption:
+      'Skip hours of copy-pasting spreadsheets into PowerPoint before committee meetings. Company Admins click Board Pack to compile 7 crisp executive slides from live estate data and present full-screen with keyboard shortcuts (← / → / F / G).',
+    points: [
+      'Automatic GREEN / AMBER / RED Board Assurance status with instant executive summary',
+      'Covers PPM Statutory SLA, Certificate Vault, Reactive Demand, Cost Code Budgets & Risks',
+      'Built-in 7-slide presenter dock, Slide Overview Grid, fullscreen mode & 1-click 16:9 PDF export',
+    ],
+  },
+  {
+    id: 'buildings',
+    label: 'Building Health Scorecard (Slide 2)',
+    badge: 'Multi-Building RAG',
+    src: '/screenshots/board-pack-buildings.png',
+    url: 'estatescafm.com/app — Estate Compliance & Building Health (2 / 7)',
+    alt: 'Board Compliance Pack Slide 2 showing per-building compliance rings, RED/AMBER/GREEN RAG badges, asset counts, overdue PPMs, open faults, and certificate alerts across every campus building',
+    headline: 'Instant per-building compliance rings and RAG assurance across your campus',
+    caption:
+      'Every building on your estate gets its own executive scorecard showing live PPM compliance percentage, overdue statutory counts, active reactive faults, and expiring compliance certificates.',
+    points: [
+      'Spot exactly which building needs attention in under 5 seconds during a Governor review',
+      'Filter the entire 7-slide pack to a single building or present the whole multi-site portfolio',
+      'Every number updates live from your Assets, SFG20 PPM schedules, Vault & POs',
+    ],
+  },
+  {
+    id: 'studio',
+    label: '1-Click Admin Pack Studio',
+    badge: 'Admin Only',
+    src: '/screenshots/board-pack-studio.png',
+    url: 'estatescafm.com/app — Monthly Governor / Board Compliance Pack Studio',
+    alt: 'Slide-over Admin Board Compliance Pack Studio drawer showing live Board Assurance preview, 12-month reporting selector, estate scope, committee presets, slide toggles, and Present Live Deck / Download PDF buttons',
+    headline: 'Tailor committee commentary, decisions & slides in under 60 seconds',
+    caption:
+      'Restricted strictly to Company Admins in live workspaces. Pick any of the last 12 months, select committee presets (Board of Governors, Resources & Estates, Trustees), customise your narrative and CapEx requests, then Present Live or Download PDF.',
+    points: [
+      'Auto-generates your Director’s Commentary and Governor Decisions from live metrics',
+      'Drafts save automatically per company & reporting month—zero lost prep work',
+      'Exports a matching multi-slide 16:9 landscape PDF with a formal Chair Sign-Off block',
+    ],
   },
 ] as const;
 
@@ -205,6 +265,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [modulesDropdownOpen, setModulesDropdownOpen] = useState(false);
   const [activeHeroPreviewId, setActiveHeroPreviewId] = useState<string>('home');
+  const [activeBoardPackShotId, setActiveBoardPackShotId] = useState<string>('presentation');
   const [activeSecurityShotId, setActiveSecurityShotId] = useState<string>('slots');
   const modulesDropdownRef = useRef<HTMLDivElement | null>(null);
 
@@ -1255,6 +1316,151 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   </div>
                 </div>
               </div>
+            </section>
+
+            {/* 5A. MONTHLY GOVERNOR / BOARD COMPLIANCE PACK — Interactive Live Deck Showcase */}
+            <section
+              id="board-compliance-pack"
+              className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+            >
+              {(() => {
+                const activeShot =
+                  BOARD_PACK_SCREENSHOTS.find((s) => s.id === activeBoardPackShotId) ||
+                  BOARD_PACK_SCREENSHOTS[0];
+                return (
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+                    {/* Header */}
+                    <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+                      <div className="max-w-3xl space-y-3">
+                        <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
+                          <Presentation className="w-4 h-4" />
+                          <span>Built for Schools, Colleges, MATs &amp; Charities · Admin Reporting</span>
+                        </p>
+                        <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
+                          1-Click Monthly Governor &amp; Board Compliance Pack—presented live inside the software.
+                        </h2>
+                        <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                          Stop spending half a day assembling committee slide decks before board meetings. Company Admins generate a live <strong className="text-slate-900 dark:text-white">7-slide Executive Assurance Presentation &amp; 16:9 PDF</strong> straight from your Assets, SFG20 PPMs, Certificate Vault, Reactive Dispatch, and Cost Code Budgets.
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 shrink-0">
+                        <button
+                          id="landing-try-board-pack-live-btn"
+                          type="button"
+                          onClick={() => handleLaunchTour('home')}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors cursor-pointer"
+                        >
+                          <Presentation className="w-4 h-4" />
+                          <span>Try Board Pack Live</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Interactive Screenshot Tabs */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {BOARD_PACK_SCREENSHOTS.map((shot, idx) => {
+                        const isSelected = shot.id === activeShot.id;
+                        return (
+                          <button
+                            key={shot.id}
+                            id={`board-pack-shot-tab-${shot.id}`}
+                            type="button"
+                            onClick={() => setActiveBoardPackShotId(shot.id)}
+                            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-slate-900 dark:bg-orange-600 text-white border-slate-900 dark:border-orange-600 shadow-xs'
+                                : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <span className="font-mono text-[11px] opacity-75">0{idx + 1}</span>
+                            <span>{shot.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Interactive Screenshot Frame + Highlights */}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                      <div className="lg:col-span-8">
+                        <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 shadow-xl">
+                          <div className="h-9 px-3.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
+                            </div>
+                            <span className="text-[11px] font-mono text-slate-400 truncate">
+                              {activeShot.url}
+                            </span>
+                            <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/30 shrink-0">
+                              {activeShot.badge}
+                            </span>
+                          </div>
+                          <img
+                            src={activeShot.src}
+                            alt={activeShot.alt}
+                            loading="lazy"
+                            className="w-full h-auto block bg-slate-950"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="lg:col-span-4 space-y-5">
+                        <div className="space-y-2.5">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-orange-50 dark:bg-orange-950/60 text-orange-800 dark:text-orange-300 border border-orange-200 dark:border-orange-800/70">
+                            {activeShot.badge}
+                          </span>
+                          <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-950 dark:text-white leading-snug">
+                            {activeShot.headline}
+                          </h3>
+                          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {activeShot.caption}
+                          </p>
+                        </div>
+
+                        <ul className="space-y-2.5">
+                          {activeShot.points.map((pt) => (
+                            <li
+                              key={pt}
+                              className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-200"
+                            >
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                              <span>{pt}</span>
+                            </li>
+                          ))}
+                        </ul>
+
+                        <div className="pt-2 grid grid-cols-3 gap-2">
+                          {BOARD_PACK_SCREENSHOTS.map((thumb) => {
+                            const selected = thumb.id === activeShot.id;
+                            return (
+                              <button
+                                key={thumb.id}
+                                type="button"
+                                onClick={() => setActiveBoardPackShotId(thumb.id)}
+                                className={`rounded-lg overflow-hidden border transition cursor-pointer ${
+                                  selected
+                                    ? 'border-[#EA580C] ring-2 ring-[#EA580C]/25'
+                                    : 'border-slate-200 dark:border-slate-700 opacity-70 hover:opacity-100'
+                                }`}
+                                title={thumb.label}
+                              >
+                                <img
+                                  src={thumb.src}
+                                  alt={thumb.label}
+                                  loading="lazy"
+                                  className="w-full aspect-video object-cover object-top"
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </section>
 
             {/* 5B. DATA SECURITY, ISOLATION & 3-SLOT COMPANY BACKUPS — Dedicated Screenshot Showcase */}
