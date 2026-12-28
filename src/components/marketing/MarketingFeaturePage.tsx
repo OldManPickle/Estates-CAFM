@@ -50,14 +50,14 @@ const LIVE_SPEED_SCREENSHOTS: MarketingScreenshotSpec[] = [
   },
   {
     src: '/screenshots/asset-register.png',
-    alt: 'Estates CAFM Asset Register with BSRIA Risk Triage, density switcher, and instant sorting',
-    caption: 'High-density Asset Register with 1-click BSRIA triage pills and Comfortable/Compact toggle.',
+    alt: 'Estates CAFM Visual Asset Register displaying spacious plant cards with pastel system icons, system category filter pills, traffic-light status badges, and Cards/Table switcher',
+    caption: 'Visual Asset Register with spacious plant cards, category filter pills, and 1-click switch to the full BSRIA compliance table.',
     urlLabel: 'estatescafm.com/app/assets',
     device: 'desktop',
     highlights: [
-      'Sub-millisecond filtering across 6 compliance & operational dimensions simultaneously',
-      'Slide-over Asset Passports open instantly without losing your scroll or filter state',
-      'Built for daily estates teams tired of 5-second legacy CAFM page reloads',
+      'Calm visual plant cards with pastel UK building-services icons and single traffic-light compliance pills',
+      'Instant 1-click toggle between Visual Cards and high-density BSRIA Compliance Table',
+      'Slide-over Asset Passports open from any card without losing your scroll or filter state',
     ],
   },
 ];
@@ -77,14 +77,14 @@ const FIELD_PROOF_SCREENSHOTS: MarketingScreenshotSpec[] = [
   },
   {
     src: '/screenshots/reactive-dispatch.png',
-    alt: 'Reactive Breakdowns & QR Portal Studio 3-stage Kanban dispatch board',
-    caption: 'Occupant QR fault reports land directly on the live Reported → Ongoing → Completed dispatch board.',
+    alt: 'Reactive Breakdowns visual 3-column Kanban board with Emergency/Urgent/Routine priority pills, left colour stripes, and assignee avatars',
+    caption: 'Visual 3-column Kanban Dispatch Board (New & Reported → In Progress → Completed) with priority stripes, fault photos, and live timers.',
     urlLabel: 'estatescafm.com/app/reactive',
     device: 'desktop',
     highlights: [
-      'Zero-login branded QR posters let staff & residents report breakdowns in 20 seconds',
-      'Managers assign to any in-house technician or let duty engineers self-claim in 1 tap',
-      'Escalate specialist faults directly into linked Contractor Callouts carrying all notes & photos',
+      'Default 3-column Kanban board with Emergency/Urgent/Routine filter pills and 4px priority stripes',
+      'Inline fault photo thumbnails, SLA warning pills, and circular engineer/contractor initials avatars',
+      'Switch to dense Table View or generate branded QR fault posters in one click',
     ],
   },
   {

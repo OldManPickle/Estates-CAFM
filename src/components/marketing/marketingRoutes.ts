@@ -87,14 +87,14 @@ export const MARKETING_MODULE_PAGES: MarketingModulePageData[] = [
     screenshots: [
       {
         src: '/screenshots/home-overview.png',
-        alt: 'Estates CAFM Home Overview showing Estate Building Health cards with live compliance rings, Certificate Vault expiry alert, and PPM On-Time SLA bar',
-        caption: 'Home Overview with interactive Estate Building Health Cards, Certificate Vault alerts, and SLA progress bar.',
+        alt: 'Estates CAFM Visual Home Overview showing 4 visual KPI tiles, Campus Building Health cards with circular compliance rings, and Needs Attention Today feed',
+        caption: 'Redesigned Visual Home Overview with 4 KPI tiles, 2-column Campus Building Health cards, and a calm Needs Attention Today feed.',
         urlLabel: 'estatescafm.com/app/home',
         device: 'desktop',
         highlights: [
-          'Click any Building Health Card to scope the entire dashboard to that building',
-          'Live Certificate Vault expiry banner surfaces expired & 30-day renewals immediately',
-          'Configurable PPM SLA target bar (90% / 95% / 98% / 100%) with overdue count',
+          'Scannable 4-tile KPI strip (Compliance Score, Due This Week, Overdue, Open Faults) with 1-click drilldown',
+          '2-column Campus Building Health cards with circular compliance rings and clean overdue/fault indicators',
+          'Prioritized Needs Attention Today feed with 1-click Overview | Work Queue | Insights toggle',
         ],
       },
       {
@@ -166,24 +166,24 @@ export const MARKETING_MODULE_PAGES: MarketingModulePageData[] = [
     slug: 'asset-register',
     number: '02',
     shortLabel: 'Asset Register & Passports',
-    navDescription: 'Sub-millisecond filtering, system icons, density toggle & QR passports',
+    navDescription: 'Visual plant cards, category filter pills, Table toggle & QR passports',
     demoView: 'table',
     eyebrow: 'Module 02 · Multi-Building Plant Register',
-    headline: 'Every plant asset, SFG20 code, and QR passport—filtered in under a millisecond.',
+    headline: 'Every plant asset, SFG20 code, and QR passport—cleanly visualised or in full table mode.',
     subheadline:
-      'Replace fragile spreadsheets with a scannable, high-density plant register featuring UK building-services icons, left-edge status strips, bulk tools, and universal slide-over passports.',
+      'Browse plant in a calm Visual Card Grid with pastel building-services icons and traffic-light compliance pills, or switch in one click to the high-density BSRIA compliance table.',
     audiences: ['Compliance Managers', 'Estates Administrators', 'Maintenance Engineers'],
     screenshots: [
       {
         src: '/screenshots/asset-register.png',
-        alt: 'Estates CAFM Asset Register showing BSRIA Risk Triage pills, Comfortable/Compact row density toggle, UK system category icons, and status accent rows',
-        caption: 'Polished Asset Register with BSRIA Risk Triage, Comfortable/Compact density toggle, and building-system icons.',
+        alt: 'Estates CAFM Visual Asset Register displaying spacious plant cards with pastel system icons, system category filter pills, traffic-light status badges, and Cards/Table switcher',
+        caption: 'Visual Asset Register with spacious plant cards, system category filter pills, and 1-click switch to Table mode.',
         urlLabel: 'estatescafm.com/app/assets',
         device: 'desktop',
         highlights: [
-          'Instant BSRIA Risk Triage pills and 1-click "Sort: Critical First" prioritisation',
-          'UK building-services icon avatars (Fire, Water/L8, Heating, HVAC, Electrical, Lifts)',
-          'Subtle 3px left status accent edges flag overdue and due-soon assets without clutter',
+          'Spacious visual plant cards with pastel UK system icons (Heating, Fire, Water/L8, HVAC, Electrical, Lifts)',
+          'One-click system category pills plus a single clear traffic-light status badge per card',
+          'Instant Cards | Table toggle preserves full BSRIA risk triage and Comfortable/Compact table rows',
         ],
       },
       {
@@ -201,19 +201,19 @@ export const MARKETING_MODULE_PAGES: MarketingModulePageData[] = [
     ],
     features: [
       {
-        title: '6-Facet Instant Filtering',
+        title: 'Visual Plant Cards & Table Toggle',
         description:
-          'Combine Building, System, SFG20 Tier, BSRIA Risk, Contractor, and Due Status filters with zero page reloads.',
+          'Browse spacious asset cards filtered by system category, or switch in one click to the high-density compliance table.',
       },
       {
         title: 'Comfortable & Compact Density',
         description:
-          'Switch between generous reading rows and high-density scanning rows—saved automatically per user.',
+          'In Table view, switch between generous reading rows and high-density scanning rows—saved automatically per user.',
       },
       {
         title: 'Slide-Over Asset Passports',
         description:
-          'Inspect specs, SFG20 scope, certificates, multi-frequency regimes, and full audit history without losing your table position.',
+          'Inspect specs, SFG20 scope, certificates, multi-frequency regimes, and full audit history without losing your register position.',
       },
       {
         title: 'Cohesive Bulk Action Toolbar',
@@ -234,8 +234,8 @@ export const MARKETING_MODULE_PAGES: MarketingModulePageData[] = [
     workflow: [
       {
         step: '01',
-        title: 'Filter or Triage by Risk',
-        detail: 'Use BSRIA quick pills or search by asset code, room, or contractor to isolate target equipment.',
+        title: 'Filter by System or Risk',
+        detail: 'Tap a system category pill in Cards view or use BSRIA triage in Table view to isolate target equipment.',
       },
       {
         step: '02',
@@ -245,7 +245,7 @@ export const MARKETING_MODULE_PAGES: MarketingModulePageData[] = [
       {
         step: '03',
         title: 'Act Individually or in Bulk',
-        detail: 'Sign off PPMs, log a callout, export a Compliance PDF Passport, or print QR labels straight from the row.',
+        detail: 'Sign off PPMs, log a callout, export a Compliance PDF Passport, or print QR labels straight from the card or row.',
       },
     ],
     complianceNote:
@@ -255,25 +255,25 @@ export const MARKETING_MODULE_PAGES: MarketingModulePageData[] = [
     slug: 'ppm-schedule',
     number: '03',
     shortLabel: 'Multi-Frequency PPM & SFG20',
-    navDescription: 'Overlapping regimes per asset, 14 UK SFG20 checklists & 12-month views',
+    navDescription: '3-column Action Board, overlapping regimes & 14 UK SFG20 checklists',
     badge: 'Phase 2',
     demoView: 'ppm-schedule',
     eyebrow: 'Module 03 · Multi-Frequency PPMs & SFG20 Checklists',
-    headline: 'Run Weekly, Monthly, 6-Monthly, and Annual regimes on the same asset—with live SFG20 checklists.',
+    headline: 'Triage Overdue, Due This Week, and Upcoming PPMs in one calm 3-column Action Board.',
     subheadline:
-      'Real plant rarely has just one service interval. Schedule overlapping In-House and Specialist Contractor regimes per asset, capture numeric test readings with live breach alerts, and auto-escalate failures.',
+      'Real plant rarely has just one service interval. Schedule overlapping In-House and Specialist Contractor regimes per asset, sign off in one click from the visual Action Board, or switch to Contractor Board, Calendar, and 12-Month Matrix views.',
     audiences: ['Compliance Leads', 'In-House Engineers', 'Contract Managers'],
     screenshots: [
       {
         src: '/screenshots/ppm-schedule.png',
-        alt: 'Rolling 12-Month PPM Schedule showing stacked compliance workload bar chart and servicing groups with Multi-Frequency Regime badges',
-        caption: 'Rolling 12-Month PPM Schedule routing In-House and Specialist Contractor regimes into dedicated servicing groups.',
+        alt: 'Visual 3-column PPM Action Board showing monthly compliance progress bar and Overdue, Due This Week, and Upcoming This Month columns with 1-click Sign Off buttons',
+        caption: 'Calm 3-column PPM Action Board (Overdue → Due This Week → Upcoming This Month) with monthly compliance progress bar and 1-click Sign Off.',
         urlLabel: 'estatescafm.com/app/ppm-schedule',
         device: 'desktop',
         highlights: [
-          'Concurrent regimes on the same asset route independently (e.g. Weekly In-House vs 6M BAFE Contractor)',
-          'Switch seamlessly between Contractor Board, Monthly Calendar Grid, and 12-Month Matrix',
-          'Stacked 12-month workload chart breaks down Overdue, Statutory, Mandatory, and Discretionary visits',
+          'Visual 3-column Action Board surfaces Overdue, Due This Week, and Upcoming tasks at a glance',
+          'Monthly compliance progress bar tracks completed vs remaining scheduled visits live',
+          'Switch in one click to Contractor Board, Monthly Calendar Grid, or 12-Month Matrix views',
         ],
       },
       {
@@ -457,13 +457,13 @@ export const MARKETING_MODULE_PAGES: MarketingModulePageData[] = [
     screenshots: [
       {
         src: '/screenshots/reactive-dispatch.png',
-        alt: 'Reactive Breakdowns & QR Portal Studio showing Reported, Ongoing, and Completed dispatch board columns',
-        caption: 'Live 3-stage Reported → Ongoing → Completed Reactive Dispatch Board with SLA timers and engineer assignment.',
+        alt: 'Visual 3-column Reactive Kanban Dispatch Board showing New & Reported, In Progress / Dispatched, and Completed / Closed columns with priority pills and stripes',
+        caption: 'Visual 3-column Kanban Dispatch Board (New & Reported → In Progress → Completed) with priority stripes, fault photos, and live timers.',
         urlLabel: 'estatescafm.com/app/reactive',
         device: 'desktop',
         highlights: [
-          'Instant visual Kanban columns (Reported, Ongoing, Completed) plus filterable table mode',
-          'Manager assignment to any in-house engineer or 1-tap engineer self-claim',
+          'Default 3-column visual Kanban board with Emergency/Urgent/Routine filter pills and 4px priority stripes',
+          'Inline fault photo thumbnails, SLA warning pills, circular assignee avatars, and 1-click Table toggle',
           'Built-in QR Portal Studio generates branded company & room fault-reporting posters',
         ],
       },
