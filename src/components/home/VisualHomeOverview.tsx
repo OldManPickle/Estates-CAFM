@@ -9,6 +9,7 @@ import {
   FileText,
   Layers,
   Plus,
+  Presentation,
   Receipt,
   ShieldAlert,
   TrendingUp,
@@ -64,6 +65,7 @@ export interface VisualHomeOverviewProps {
   onOpenNewCallout: () => void;
   onOpenEmergencyDirectory: () => void;
   onExportPdf: () => void;
+  onOpenBoardPack?: () => void;
   onOpenUserGuide: () => void;
 }
 
@@ -105,6 +107,7 @@ export const VisualHomeOverview: React.FC<VisualHomeOverviewProps> = ({
   onOpenNewCallout,
   onOpenEmergencyDirectory,
   onExportPdf,
+  onOpenBoardPack,
   onOpenUserGuide,
 }) => {
   const [showAllBuildings, setShowAllBuildings] = useState(false);
@@ -769,6 +772,19 @@ export const VisualHomeOverview: React.FC<VisualHomeOverviewProps> = ({
             <ClipboardCheck className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
             <span>Audit Trail</span>
           </button>
+
+          {onOpenBoardPack && (
+            <button
+              id="home-board-pack-quick-btn"
+              type="button"
+              onClick={onOpenBoardPack}
+              className="inline-flex h-8 items-center gap-1.5 px-3 rounded-lg text-xs font-semibold text-orange-800 dark:text-orange-200 bg-orange-50/90 dark:bg-orange-950/50 hover:bg-orange-100 dark:hover:bg-orange-900/60 border border-orange-200 dark:border-orange-800/80 transition-colors cursor-pointer whitespace-nowrap"
+              title="Create or present Monthly Governor / Board Compliance Pack (Admins)"
+            >
+              <Presentation className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400 shrink-0" />
+              <span>Board Pack</span>
+            </button>
+          )}
 
           <button
             type="button"

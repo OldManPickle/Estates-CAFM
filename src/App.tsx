@@ -403,6 +403,7 @@ const ChangeLogView = lazyWithRetry(() => import('./components/changelog/ChangeL
 const DataHubView = lazyWithRetry(() => import('./components/DataHubView').then((m) => ({ default: m.DataHubView })));
 const UserManagementView = lazyWithRetry(() => import('./components/admin/UserManagementView').then((m) => ({ default: m.UserManagementView })));
 const CompaniesManagementView = lazyWithRetry(() => import('./components/admin/CompaniesManagementView').then((m) => ({ default: m.CompaniesManagementView })));
+const BoardCompliancePackDrawer = lazyWithRetry(() => import('./components/reports/BoardCompliancePackDrawer').then((m) => ({ default: m.BoardCompliancePackDrawer })));
 
 const AssetEditWindowModal = lazyWithRetry(() => import('./components/AssetEditWindowModal').then((m) => ({ default: m.AssetEditWindowModal })));
 const BatchEditModal = lazyWithRetry(() => import('./components/BatchEditModal').then((m) => ({ default: m.BatchEditModal })));
@@ -860,6 +861,8 @@ export default function App() {
     : getPortalAccessRole(user, userMembership);
   const isSuperAdmin = isRealSuperAdmin && !activeImpersonatedMember;
   const isAdmin = !isDemoMode && (portalRole === 'super_admin' || portalRole === 'company_admin');
+  const canAccessBoardPack = isAdmin || isDemoMode;
+  const [isBoardPackOpen, setIsBoardPackOpen] = useState(false);
   const canManageJobs =
     isDemoMode ||
     (activeImpersonatedMember
@@ -5944,6 +5947,28 @@ export default function App() {
     await handleExportAssetsScoped(scope, 'pdf');
   };
 
+  // Monthly Governor / Board Compliance Pack (Admin-only in live workspaces; enabled in Demo Sandbox)
+  const handleOpenBoardPack = useCallback(() => {
+    if (!canAccessBoardPack) return;
+    setIsBoardPackOpen(true);
+  }, [canAccessBoardPack]);
+
+  const handleLogBoardPackActivity = useCallback(
+    (action: 'presented' | 'exported_pdf', summary: string) => {
+      if (isDemoMode || isRealSuperAdmin) return;
+      const logged = recordSessionChange(
+        action === 'exported_pdf' ? 'export' : 'update',
+        action === 'exported_pdf'
+          ? 'Exported Monthly Board Compliance Pack (PDF)'
+          : 'Presented Live Monthly Board Compliance Pack',
+        summary,
+        { userName: currentIdentity, companyId: activeCompanyId }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [isDemoMode, isRealSuperAdmin, currentIdentity, activeCompanyId]
+  );
+
   const handleExportCompliancePack = async (
     packType: CompliancePackType,
     format: 'xlsx' | 'csv' | 'pdf' = 'xlsx'
@@ -8664,6 +8689,7 @@ export default function App() {
         onExport={handleExport}
         onExportCsv={handleExportCsv}
         onExportPdf={handleExportPdf}
+        onOpenBoardPack={canAccessBoardPack ? handleOpenBoardPack : undefined}
         onExportPpmSchedule={handleExportPpmSchedule}
         onExportStatutoryPack={() => handleExportCompliancePack('statutory', 'xlsx')}
         onExportOverduePack={() => handleExportCompliancePack('overdue-30d', 'xlsx')}
@@ -9043,6 +9069,7 @@ export default function App() {
               }
               onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
               onExportPdf={handleExportPdf}
+              onOpenBoardPack={canAccessBoardPack ? handleOpenBoardPack : undefined}
               onOpenFrameworkGuide={handleOpenFrameworkGuideModal}
               onOpenUserGuide={handleOpenUserGuideModal}
             />
@@ -10352,6 +10379,29 @@ export default function App() {
           <RequestAccessModal
             isOpen={isRequestAccessOpen}
             onClose={() => setIsRequestAccessOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {/* Admin-Only Monthly Governor / Board Compliance Pack Studio & Live Presentation */}
+      {canAccessBoardPack && isBoardPackOpen && (
+        <Suspense fallback={null}>
+          <BoardCompliancePackDrawer
+            isOpen={isBoardPackOpen}
+            onClose={() => setIsBoardPackOpen(false)}
+            companyId={activeCompanyId}
+            companyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
+            userDisplayName={currentUserDisplayName}
+            buildings={buildings}
+            assets={assets}
+            ppmRegimes={ppmRegimes}
+            callouts={linkedCallouts}
+            reactiveJobs={effectiveReactiveJobs}
+            documents={complianceDocuments}
+            contractors={contractors}
+            purchaseOrders={purchaseOrders}
+            costCodes={costCodes}
+            onLogReportActivity={handleLogBoardPackActivity}
           />
         </Suspense>
       )}
