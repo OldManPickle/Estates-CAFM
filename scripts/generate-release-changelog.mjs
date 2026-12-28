@@ -683,6 +683,26 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  db34838: {
+    version: 'v2.7.1',
+    phase: 'Marketing',
+    prNumber: 27,
+    badge: 'Marketing · Board Pack Showcase',
+    type: 'enhancement',
+    title: 'Homepage Showcase — Monthly Governor & Board Compliance Pack Live Deck & Screenshots',
+    summary:
+      'Added a Board Pack preview tab to the homepage hero gallery plus a dedicated 3-tab Monthly Governor & Board Compliance Pack showcase section featuring 3 verified 1440×900 live screenshots.',
+    keyChanges: [
+      {
+        category: 'Public Marketing Homepage Showcase',
+        items: [
+          'Added a Board Pack tab directly inside the interactive hero screenshot switcher on EstatesLandingPage.',
+          'Created the dedicated #board-compliance-pack interactive 3-tab showcase section (Live Boardroom Deck Slide 1, Building Health Scorecard Slide 2, and 1-Click Admin Pack Studio) with a Try Board Pack Live CTA.',
+          'Published 3 real 1440×900 Light Mode screenshots (board-pack-presentation.png, board-pack-buildings.png, board-pack-studio.png) to public/screenshots/.',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {

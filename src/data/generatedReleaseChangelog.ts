@@ -7,6 +7,28 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.7.1",
+    "date": "2026-12-28",
+    "title": "Homepage Showcase — Monthly Governor & Board Compliance Pack Live Deck & Screenshots",
+    "badge": "Marketing · Board Pack Showcase",
+    "type": "enhancement",
+    "summary": "Added a Board Pack preview tab to the homepage hero gallery plus a dedicated 3-tab Monthly Governor & Board Compliance Pack showcase section featuring 3 verified 1440×900 live screenshots.",
+    "phase": "Marketing",
+    "prNumber": 27,
+    "commitHash": "db34838",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "Public Marketing Homepage Showcase",
+        "items": [
+          "Added a Board Pack tab directly inside the interactive hero screenshot switcher on EstatesLandingPage.",
+          "Created the dedicated #board-compliance-pack interactive 3-tab showcase section (Live Boardroom Deck Slide 1, Building Health Scorecard Slide 2, and 1-Click Admin Pack Studio) with a Try Board Pack Live CTA.",
+          "Published 3 real 1440×900 Light Mode screenshots (board-pack-presentation.png, board-pack-buildings.png, board-pack-studio.png) to public/screenshots/."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.7.0",
     "date": "2026-12-28",
     "title": "1-Click Monthly Governor / Board Compliance Pack — Live Presentation Mode & 16:9 Executive PDF",
