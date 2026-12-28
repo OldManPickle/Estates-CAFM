@@ -7,6 +7,47 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.6.0",
+    "date": "2026-12-28",
+    "title": "Visual UX Simplification Sprint — Asset Cards, PPM Action Board, Reactive Kanban & Homepage Refresh",
+    "badge": "UX Redesign · Visual Workspace Sprint",
+    "type": "enhancement",
+    "summary": "Extended the calm, visual UX redesign across the Asset Register, Monthly PPM Schedule, and Reactive Breakdowns Dispatch Board—preserving 1-click access to all power-user tables, calendars, and matrices—and refreshed the public marketing homepage with 4 live 1440×900 screenshots.",
+    "phase": "UI Polish",
+    "prNumber": 25,
+    "commitHash": "d1d6740",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "Asset Register — Visual Plant Cards (Cards | Table Toggle)",
+        "items": [
+          "Added AssetVisualCardGrid as the default Cards view inside AssetTable with pastel UK building-services system icons, quiet building/location subtitles, single traffic-light compliance pills (Compliant, Due in Xd, Overdue), open fault chips, and next service dates.",
+          "Introduced one-click System Category filter pills (All Assets, Heating & Boilers, Fire & Life Safety, Water & L8, Electrical, Lifts & LOLER) plus a persisted Cards | Table switcher retaining full BSRIA Risk triage and Comfortable/Compact table rows."
+        ]
+      },
+      {
+        "category": "PPM Schedule — Calm 3-Column Visual Action Board",
+        "items": [
+          "Built PpmActionBoardView and made Action Board the default view in MonthlyPpmScheduleView with a monthly compliance progress bar above three clear columns: Overdue, Due This Week, and Upcoming This Month.",
+          "Equipped each task card with pastel system icon badges, frequency pills, target schedule dates, assignee initials, and 1-click Sign Off buttons while keeping Contractor Board, Calendar Grid, and 12-Month Matrix 1 click away."
+        ]
+      },
+      {
+        "category": "Reactive Faults — Visual 3-Column Kanban Default",
+        "items": [
+          "Set the 3-column Dispatch Board (New & Reported → In Progress / Dispatched → Completed / Closed) as the default view in ReactiveBreakdownView with 1-click Table View switching.",
+          "Added Priority Filter Pills (All Faults, Emergency, Urgent, Routine), 4px left priority stripes, inline fault photo thumbnails when attached, SLA indicators, and circular assignee initials avatars."
+        ]
+      },
+      {
+        "category": "Marketing Homepage & Module Screenshots",
+        "items": [
+          "Captured 4 new 1440×900 live Light Mode screenshots (Home Overview, Asset Cards, PPM Action Board, Reactive Kanban) and updated the hero interactive preview switcher and module pages across EstatesLandingPage, MarketingFeaturePage, and marketingRoutes."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.5.0",
     "date": "2026-12-28",
     "title": "Visual User Home Page Redesign — Calm Action-First Estates Overview",
