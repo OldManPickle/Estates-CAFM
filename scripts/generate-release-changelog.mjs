@@ -703,6 +703,40 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  '4d89a27': {
+    version: 'v2.8.0',
+    phase: 'Contractors & SLAs',
+    prNumber: 28,
+    badge: 'Contractors · Contracts & Call-Out History',
+    type: 'feature',
+    title: 'Contractor Contracts, Expiry Warnings & Unified Call-Out History',
+    summary:
+      'Extended the Contractors register and Contractor Passport with multi-contract lifecycle tracking, dynamic expiry warnings (30/60/90-day windows), historical renewal archiving, tenant-scoped Firestore validation, and a unified Call-Out History across Breakdowns, PPMs, and Asset service logs.',
+    keyChanges: [
+      {
+        category: 'Contract Lifecycle Model, Validation & Security Rules',
+        items: [
+          'Extended ContractorSupplier with structured multi-contract records (contractId, contractRef, title, startDate, endDate, noticePeriodDays, status, scopeSummary, documentRef, isPrimary) plus backwards-compatible fallback for legacy contractRenewalDate fields.',
+          'Built contractorContracts.ts with dynamic Expired / Expiring Soon / Active / Renewed status evaluation, graceful "No end date set" rolling agreements, and inline validation blocking endDate < startDate or overlapping active contract ranges.',
+          'Updated firestore.rules (isValidContractor) to validate tenant-scoped contract fields and array bounds.',
+        ],
+      },
+      {
+        category: 'Contractor Directory, Passport Card & Renewal Drawer',
+        items: [
+          'Added Contract Period (Start → End) and exception-styled Contract Status columns/indicators across both Table and Grid views in ContractorsView, plus an Expiring / Expired quick filter pill, 30/60/90-day threshold selector, and Excel/CSV export columns.',
+          'Added a Service Contract & Term summary card to ContractorPassportModal with Days Remaining / Overdue countdowns, expandable historical contracts list, and ContractorContractModal slide-over drawer for adding, editing, renewing, and deleting contracts with company audit trail logging.',
+        ],
+      },
+      {
+        category: 'Unified Contractor Call-Out History',
+        items: [
+          'Built ContractorCalloutHistoryPanel aggregating and deduplicating contractor-linked Breakdowns, PPM schedules/completions, and Asset service logs with tenant isolation.',
+          'Added 4 summary counters (Total Call-Outs, Breakdowns, PPMs, Assets Affected), Type/Date Range/Search filters, and click-to-open navigation straight into underlying Asset Passports and Call-Out Detail drawers.',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
