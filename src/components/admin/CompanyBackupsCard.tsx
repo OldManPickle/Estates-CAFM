@@ -33,7 +33,7 @@ import {
   MAX_COMPANY_BACKUP_SLOTS,
   validateImportedBackupJson,
 } from '../../utils/companyBackupHelpers';
-import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 
 export interface CompanyRollbackOptions {
   modules: CompanyBackupModuleKey[];
@@ -131,8 +131,6 @@ export const CompanyBackupsCard: React.FC<CompanyBackupsCardProps> = ({
   const [confirmWord, setConfirmWord] = useState('');
   const [isRollingBack, setIsRollingBack] = useState(false);
   const [rollbackError, setRollbackError] = useState<string | null>(null);
-
-  useBodyScrollLock(Boolean(rollbackTarget));
 
   const slots: Array<CompanyBackupRecord | null> = useMemo(() => {
     const out: Array<CompanyBackupRecord | null> = [];
@@ -584,11 +582,20 @@ export const CompanyBackupsCard: React.FC<CompanyBackupsCardProps> = ({
         </div>
       </div>
 
-      {/* Guarded Safe Rollback Confirmation Modal */}
-      {rollbackTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
-            {/* Modal Header */}
+      {/* Guarded Safe Rollback Confirmation Drawer */}
+      <SlideOverDrawer
+        isOpen={Boolean(rollbackTarget)}
+        onClose={() => {
+          if (!isRollingBack) setRollbackTarget(null);
+        }}
+        closeOnBackdropClick={!isRollingBack}
+        closeOnEscape={!isRollingBack}
+        size="2xl"
+        ariaLabel="Safe Company Rollback"
+      >
+        {rollbackTarget && (
+          <>
+            {/* Drawer Header */}
             <header className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center shrink-0">
@@ -614,8 +621,8 @@ export const CompanyBackupsCard: React.FC<CompanyBackupsCardProps> = ({
               </button>
             </header>
 
-            {/* Modal Body */}
-            <div className="p-5 overflow-y-auto space-y-4">
+            {/* Drawer Body */}
+            <div className="flex-1 p-5 overflow-y-auto space-y-4">
               <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="text-slate-500 dark:text-slate-400">Restoring from: </span>
@@ -831,9 +838,9 @@ export const CompanyBackupsCard: React.FC<CompanyBackupsCardProps> = ({
                 <span>{isRollingBack ? 'Rolling Back Database…' : 'Confirm Rollback'}</span>
               </button>
             </footer>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </SlideOverDrawer>
     </section>
   );
 };

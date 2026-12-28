@@ -183,6 +183,7 @@ import type { AddTeamMemberInput } from './components/admin/UserManagementView';
 import type { CreateCompanyInput, UpdateCompanyInput } from './components/admin/CompaniesManagementView';
 import { OverdueAlertBanner } from './components/OverdueAlertBanner';
 import { useBodyScrollLock } from './hooks/useBodyScrollLock';
+import { SlideOverDrawer } from './components/shared/SlideOverDrawer';
 import { useTheme } from './hooks/useTheme';
 import {
   NavigationLayoutConfig,
@@ -10217,66 +10218,67 @@ export default function App() {
         )}
       </Suspense>
 
-      {/* Batch Delete Confirmation Modal */}
-      {isBatchDeleteConfirmOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn overscroll-contain">
-          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md overflow-hidden animate-scaleUp">
-            <header className="bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 px-5 py-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-lg bg-rose-600/20 border border-rose-500/40 text-rose-300 flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[11px] font-mono font-semibold text-rose-400">
-                    PERMANENT REMOVAL · {selectedIds.length} SELECTED
-                  </div>
-                  <h3 className="text-base font-bold text-white tracking-tight leading-snug">
-                    Batch Delete Confirmation
-                  </h3>
-                </div>
+      {/* Batch Delete Confirmation Drawer */}
+      <SlideOverDrawer
+        isOpen={isBatchDeleteConfirmOpen}
+        onClose={() => setIsBatchDeleteConfirmOpen(false)}
+        size="md"
+        ariaLabel="Batch Delete Confirmation"
+      >
+        <header className="bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 px-5 py-4 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-rose-600/20 border border-rose-500/40 text-rose-300 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] font-mono font-semibold text-rose-400">
+                PERMANENT REMOVAL · {selectedIds.length} SELECTED
               </div>
-              <button
-                type="button"
-                onClick={() => setIsBatchDeleteConfirmOpen(false)}
-                className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-                aria-label="Close"
-                title="Close"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </header>
-
-            <div className="p-5 space-y-4">
-              <p className="text-xs text-slate-800 dark:text-slate-200 font-bold leading-relaxed">
-                Are you sure you want to permanently delete <strong className="text-red-700 dark:text-rose-400">{selectedIds.length} selected assets</strong>?
-              </p>
-
-              <div className="bg-red-50 dark:bg-rose-950/50 border-2 border-red-200 dark:border-rose-800 rounded-lg p-3 text-xs text-red-900 dark:text-rose-200 font-medium">
-                This will permanently remove all selected assets and their logged maintenance history from the CAFM register.
-              </div>
-
-              <div className="pt-3 border-t-2 border-slate-200 dark:border-slate-700 flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setIsBatchDeleteConfirmOpen(false)}
-                  className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 hover:border-slate-300 rounded-lg transition-colors uppercase cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  id="btn-confirm-batch-delete"
-                  onClick={handleConfirmBatchDelete}
-                  className="px-4 py-2 text-xs font-black text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors shadow-xs flex items-center gap-1.5 uppercase tracking-wider cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  <span>Delete {selectedIds.length} Assets</span>
-                </button>
-              </div>
+              <h3 className="text-base font-bold text-white tracking-tight leading-snug">
+                Batch Delete Confirmation
+              </h3>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setIsBatchDeleteConfirmOpen(false)}
+            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+            aria-label="Close"
+            title="Close"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </header>
+
+        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          <p className="text-xs text-slate-800 dark:text-slate-200 font-bold leading-relaxed">
+            Are you sure you want to permanently delete <strong className="text-red-700 dark:text-rose-400">{selectedIds.length} selected assets</strong>?
+          </p>
+
+          <div className="bg-red-50 dark:bg-rose-950/50 border-2 border-red-200 dark:border-rose-800 rounded-lg p-3 text-xs text-red-900 dark:text-rose-200 font-medium">
+            This will permanently remove all selected assets and their logged maintenance history from the CAFM register.
+          </div>
         </div>
-      )}
+
+        <footer className="px-5 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex items-center justify-end gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsBatchDeleteConfirmOpen(false)}
+            className="px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 hover:border-slate-300 rounded-lg transition-colors uppercase cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            id="btn-confirm-batch-delete"
+            onClick={handleConfirmBatchDelete}
+            className="px-4 py-2 text-xs font-black text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors shadow-xs flex items-center gap-1.5 uppercase tracking-wider cursor-pointer"
+          >
+            <Trash2 className="w-4 h-4" />
+            <span>Delete {selectedIds.length} Assets</span>
+          </button>
+        </footer>
+      </SlideOverDrawer>
 
       {/* Dual Sign-In Prompt Modal when attempting edits or clicking sign-in */}
       {isSignInPromptOpen && (

@@ -1456,15 +1456,17 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
           </div>
         )}
 
-        {/* Selective Restore Confirmation Sub-Modal */}
-        {restoreConfirmSnapshot && (
-          <div
-            className="fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
-            role="dialog"
-            aria-modal="true"
-          >
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl max-w-lg w-full overflow-hidden">
-              <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-3">
+        {/* Selective Restore Confirmation Sub-Drawer */}
+        <SlideOverDrawer
+          isOpen={Boolean(restoreConfirmSnapshot)}
+          onClose={() => setRestoreConfirmSnapshot(null)}
+          size="lg"
+          zIndexClass="z-[60]"
+          ariaLabel="Confirm Backup Restore"
+        >
+          {restoreConfirmSnapshot && (
+            <>
+              <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-9 h-9 rounded-lg bg-blue-600/20 border border-blue-500/40 text-blue-300 flex items-center justify-center shrink-0">
                     <RotateCcw className="w-4 h-4" />
@@ -1488,7 +1490,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 </button>
               </header>
 
-              <div className="p-5 space-y-4">
+              <div className="flex-1 overflow-y-auto p-5 space-y-4">
                 {restoreAvailableSections.length === 1 ? (
                   <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 space-y-1">
                     <p className="font-semibold text-slate-900 dark:text-white">
@@ -1524,7 +1526,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                       </div>
                     </div>
 
-                    <div className="border border-slate-200 dark:border-slate-800 rounded-lg divide-y divide-slate-200 dark:divide-slate-800 max-h-60 overflow-y-auto">
+                    <div className="border border-slate-200 dark:border-slate-800 rounded-lg divide-y divide-slate-200 dark:divide-slate-800">
                       {restoreAvailableSections.map((secKey) => {
                         const meta = BACKUP_SECTION_MAP[secKey];
                         const checked = restoreSelectedSections.includes(secKey);
@@ -1587,7 +1589,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 )}
               </div>
 
-              <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex items-center justify-end gap-2">
+              <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex items-center justify-end gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setRestoreConfirmSnapshot(null)}
@@ -1611,64 +1613,77 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                   </span>
                 </button>
               </div>
-            </div>
-          </div>
-        )}
+            </>
+          )}
+        </SlideOverDrawer>
 
-        {/* Complete System Purge Confirmation Modal */}
-        {isPurgeModalOpen && (
-          <div
-            className="fixed inset-0 z-[60] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
-            role="dialog"
-            aria-modal="true"
-          >
-            <div className="bg-white dark:bg-slate-900 border border-red-300 dark:border-red-900 rounded-xl shadow-2xl max-w-md w-full overflow-hidden">
-              <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-rose-600/20 border border-rose-500/40 text-rose-300 flex items-center justify-center shrink-0">
-                  <AlertOctagon className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="text-[11px] font-mono font-semibold text-rose-400">
-                    PERMANENT WIPE
-                  </div>
-                  <h4 className="text-base font-bold text-white tracking-tight leading-snug">
-                    Confirm Complete System Purge
-                  </h4>
-                </div>
-              </header>
-              <div className="p-5 space-y-3">
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Type <strong className="font-mono text-red-700 dark:text-red-400">PURGE</strong> below to confirm permanently wiping Estates CAFM data.
-                </p>
-                <input
-                  type="text"
-                  value={purgeConfirmInput}
-                  onChange={(e) => setPurgeConfirmInput(e.target.value)}
-                  placeholder="Type PURGE"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono text-slate-900 dark:text-white focus:outline-hidden focus:border-red-600"
-                />
+        {/* Complete System Purge Confirmation Sub-Drawer */}
+        <SlideOverDrawer
+          isOpen={isPurgeModalOpen}
+          onClose={() => {
+            if (!isPurging) setIsPurgeModalOpen(false);
+          }}
+          closeOnBackdropClick={!isPurging}
+          closeOnEscape={!isPurging}
+          size="md"
+          zIndexClass="z-[60]"
+          ariaLabel="Confirm Complete System Purge"
+        >
+          <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-rose-600/20 border border-rose-500/40 text-rose-300 flex items-center justify-center shrink-0">
+                <AlertOctagon className="w-4 h-4" />
               </div>
-              <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsPurgeModalOpen(false)}
-                  disabled={isPurging}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={purgeConfirmInput.trim() !== 'PURGE' || isPurging}
-                  onClick={handleExecutePurge}
-                  className="px-3.5 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-medium cursor-pointer disabled:opacity-50"
-                >
-                  {isPurging ? 'Purging...' : 'Confirm Purge'}
-                </button>
+              <div>
+                <div className="text-[11px] font-mono font-semibold text-rose-400">
+                  PERMANENT WIPE
+                </div>
+                <h4 className="text-base font-bold text-white tracking-tight leading-snug">
+                  Confirm Complete System Purge
+                </h4>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={() => setIsPurgeModalOpen(false)}
+              disabled={isPurging}
+              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+              aria-label="Close"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </header>
+          <div className="flex-1 overflow-y-auto p-5 space-y-3">
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Type <strong className="font-mono text-red-700 dark:text-red-400">PURGE</strong> below to confirm permanently wiping Estates CAFM data.
+            </p>
+            <input
+              type="text"
+              value={purgeConfirmInput}
+              onChange={(e) => setPurgeConfirmInput(e.target.value)}
+              placeholder="Type PURGE"
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono text-slate-900 dark:text-white focus:outline-hidden focus:border-red-600"
+            />
           </div>
-        )}
+          <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-end gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsPurgeModalOpen(false)}
+              disabled={isPurging}
+              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={purgeConfirmInput.trim() !== 'PURGE' || isPurging}
+              onClick={handleExecutePurge}
+              className="px-3.5 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-medium cursor-pointer disabled:opacity-50"
+            >
+              {isPurging ? 'Purging...' : 'Confirm Purge'}
+            </button>
+          </div>
+        </SlideOverDrawer>
     </SlideOverDrawer>
   );
 };

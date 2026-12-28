@@ -17,6 +17,7 @@ import {
 } from '../../utils/companyOnboarding';
 import { getOnboardingStatusApi } from '../../services/companyOnboardingService';
 import { formatEstimatedMonthlyTotalGbp } from '../../utils/stripePaymentLinks';
+import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 
 interface OnboardingWelcomeModalProps {
   isOpen: boolean;
@@ -122,47 +123,45 @@ export const OnboardingWelcomeModal: React.FC<OnboardingWelcomeModalProps> = ({
   };
 
   return (
-    <div
+    <SlideOverDrawer
       id="onboarding-welcome-modal"
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs"
-      onClick={loading ? undefined : onClose}
+      isOpen={isOpen}
+      onClose={loading ? () => {} : onClose}
+      closeOnBackdropClick={!loading}
+      closeOnEscape={!loading}
+      size="lg"
+      ariaLabel="Workspace Ready"
     >
-      <div
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <header className="px-5 py-4 bg-slate-900 text-white border-b border-slate-800 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            {status === 'canceled' ? (
-              <AlertCircle className="w-5 h-5 text-amber-400 shrink-0" />
-            ) : loading ? (
-              <Loader2 className="w-5 h-5 text-blue-400 animate-spin shrink-0" />
-            ) : (
-              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-            )}
-            <h2 className="text-base font-bold tracking-tight">
-              {status === 'canceled'
-                ? 'Stripe Checkout Canceled'
-                : loading
-                  ? 'Activating Your Private Workspace...'
-                  : 'Your Estates CAFM Workspace Is Ready!'}
-            </h2>
-          </div>
-          {!loading && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1 text-slate-400 hover:text-white rounded-lg cursor-pointer"
-              aria-label="Close"
-            >
-              <X className="w-4 h-4" />
-            </button>
+      <header className="px-5 py-4 bg-slate-900 dark:bg-slate-950 text-white border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-2.5">
+          {status === 'canceled' ? (
+            <AlertCircle className="w-5 h-5 text-amber-400 shrink-0" />
+          ) : loading ? (
+            <Loader2 className="w-5 h-5 text-blue-400 animate-spin shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
           )}
-        </header>
+          <h2 className="text-base font-bold tracking-tight">
+            {status === 'canceled'
+              ? 'Stripe Checkout Canceled'
+              : loading
+                ? 'Activating Your Private Workspace...'
+                : 'Your Estates CAFM Workspace Is Ready!'}
+          </h2>
+        </div>
+        {!loading && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg cursor-pointer"
+            aria-label="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
+      </header>
 
-        <div className="p-5 space-y-4">
+      <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {status === 'canceled' ? (
             <div className="space-y-4">
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -304,8 +303,7 @@ export const OnboardingWelcomeModal: React.FC<OnboardingWelcomeModalProps> = ({
               </div>
             </div>
           ) : null}
-        </div>
       </div>
-    </div>
+    </SlideOverDrawer>
   );
 };

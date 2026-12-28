@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { 
   AlertCircle, 
   ArrowRight, 
@@ -7,6 +7,7 @@ import {
   ShieldAlert, 
   Sparkles, 
 } from 'lucide-react';
+import { SlideOverDrawer } from './shared/SlideOverDrawer';
 
 export interface FieldChangeDiff {
   fieldName: string;
@@ -132,18 +133,6 @@ export function ConfirmationDialog<T extends Record<string, any>>({
 }: ConfirmationDialogProps<T>) {
   const handleClose = onCancel || onClose || (() => {});
 
-  // Handle keyboard escape
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isOpen || isSaving) return;
-      if (e.key === 'Escape') {
-        handleClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isSaving, handleClose]);
-
   // Determine if this is a creation (no prior original state)
   const isCreateMode = originalData === null || originalData === undefined;
 
@@ -256,17 +245,17 @@ export function ConfirmationDialog<T extends Record<string, any>>({
   ) || 'Estate Record';
 
   return (
-    <div
+    <SlideOverDrawer
       id="confirmation-dialog-backdrop"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 dark:bg-slate-950/90 backdrop-blur-xs overflow-y-auto animate-fadeIn"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="confirmation-dialog-title"
+      panelId="confirmation-dialog-container"
+      isOpen={isOpen}
+      onClose={isSaving ? () => {} : handleClose}
+      closeOnBackdropClick={!isSaving}
+      closeOnEscape={!isSaving}
+      size="3xl"
+      zIndexClass="z-[60]"
+      ariaLabelledBy="confirmation-dialog-title"
     >
-      <div
-        id="confirmation-dialog-container"
-        className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border-2 border-slate-300 dark:border-slate-700 w-full max-w-3xl overflow-hidden my-4 flex flex-col max-h-[90vh] animate-scaleUp text-slate-900 dark:text-slate-100"
-      >
         {/* Header */}
         <header className="bg-slate-900 dark:bg-slate-950 text-white px-5 py-4 flex items-center justify-between gap-3 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -519,8 +508,7 @@ export function ConfirmationDialog<T extends Record<string, any>>({
             )}
           </button>
         </div>
-      </div>
-    </div>
+    </SlideOverDrawer>
   );
 }
 
