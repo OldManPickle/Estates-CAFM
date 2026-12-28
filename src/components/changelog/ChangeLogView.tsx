@@ -117,7 +117,10 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
         const groups = await Promise.all(
           companies.map(async (c) => {
             try {
-              const entries = await fetchChangeLogsFromCloud(c.id);
+              const entries = filterSessionChangesForCompany(
+                await fetchChangeLogsFromCloud(c.id),
+                c.id
+              );
               return {
                 companyId: c.id,
                 companyName: c.name,
@@ -137,7 +140,10 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
         setRemoteEntries(mergeCrossCompanyChangeLogs(groups));
       } else {
         const target = companies.find((c) => c.id === selectedScope);
-        const entries = await fetchChangeLogsFromCloud(selectedScope);
+        const entries = filterSessionChangesForCompany(
+          await fetchChangeLogsFromCloud(selectedScope),
+          selectedScope
+        );
         setRemoteEntries(
           mergeCrossCompanyChangeLogs([
             {

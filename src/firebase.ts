@@ -54,6 +54,10 @@ import {
 import { sanitizeDocId } from './utils/storage';
 import { normalizeCompanyMemberRole } from './utils/userAuth';
 import {
+  filterSessionChangesForCompany,
+  isSuperAdminChangeLogEntry,
+} from './utils/releaseChangelogHelpers';
+import {
   DEFAULT_COMPANY_CODE,
   DEFAULT_COMPANY_ID,
   DEFAULT_COMPANY_NAME,
@@ -2358,9 +2362,10 @@ export function subscribeToChangeLogs(
       if (isCloudPurgeInProgress(cid)) return;
       const items: SessionChangeLogEntry[] = [];
       snapshot.forEach((docSnap) => {
-        items.push(docSnap.data() as SessionChangeLogEntry);
+        const raw = docSnap.data() as SessionChangeLogEntry;
+        items.push({ ...raw, orgId: raw.orgId || cid });
       });
-      onData(sortChangeLogsDesc(items));
+      onData(sortChangeLogsDesc(filterSessionChangesForCompany(items, cid)));
     },
     (error) => {
       try {
@@ -2379,6 +2384,7 @@ export async function saveChangeLogEntryToCloud(
   companyId?: string
 ): Promise<void> {
   const cid = resolveCompanyId(companyId || entry.orgId);
+  if (isSuperAdminChangeLogEntry(entry)) return;
   const payload = buildChangeLogPayload(entry, cid);
   const safeId = payload.id as string;
   const docRef = companyDocRef(CHANGELOG_PATH, safeId, cid);
@@ -2394,9 +2400,10 @@ export async function seedChangeLogsToCloud(
   companyId?: string
 ): Promise<void> {
   const cid = resolveCompanyId(companyId);
+  const safeEntries = filterSessionChangesForCompany(entries, cid);
   const batchSize = 400;
-  for (let i = 0; i < entries.length; i += batchSize) {
-    const chunk = entries.slice(i, i + batchSize);
+  for (let i = 0; i < safeEntries.length; i += batchSize) {
+    const chunk = safeEntries.slice(i, i + batchSize);
     const batch = writeBatch(db);
     for (const entry of chunk) {
       const payload = buildChangeLogPayload(entry, cid);
@@ -2420,9 +2427,10 @@ export async function fetchChangeLogsFromCloud(companyId?: string): Promise<Sess
     );
     const items: SessionChangeLogEntry[] = [];
     snapshot.forEach((docSnap) => {
-      items.push(docSnap.data() as SessionChangeLogEntry);
+      const raw = docSnap.data() as SessionChangeLogEntry;
+      items.push({ ...raw, orgId: raw.orgId || cid });
     });
-    return sortChangeLogsDesc(items);
+    return sortChangeLogsDesc(filterSessionChangesForCompany(items, cid));
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, companyPathLabel(CHANGELOG_PATH, cid));
   }

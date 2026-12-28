@@ -8,13 +8,15 @@ import {
   filterSessionChangesForCompany,
   formatReleaseChangelogCsv,
   formatReleaseChangelogTxt,
+  isSuperAdminChangeLogEntry,
 } from './releaseChangelogHelpers';
 
-test('filterSessionChangesForCompany strictly isolates entries per company', () => {
+test('filterSessionChangesForCompany strictly isolates entries per company and hides Super Admin sign-ins', () => {
   const entries: SessionChangeLogEntry[] = [
     {
       id: 'chg-1',
       timestamp: '27 Dec 2026, 09:00:00',
+      userName: 'Alice Smith (Company Admin)',
       action: 'create',
       title: 'Boiler Added',
       details: 'Company A boiler',
@@ -23,6 +25,7 @@ test('filterSessionChangesForCompany strictly isolates entries per company', () 
     {
       id: 'chg-2',
       timestamp: '27 Dec 2026, 09:05:00',
+      userName: 'Bob Jones (Engineer)',
       action: 'update',
       title: 'PO Approved',
       details: 'Company B PO',
@@ -31,23 +34,63 @@ test('filterSessionChangesForCompany strictly isolates entries per company', () 
     {
       id: 'chg-3',
       timestamp: '27 Dec 2026, 09:10:00',
+      userName: 'Marcus Bennett (Manager)',
       action: 'delete',
       title: 'Legacy Local Change',
       details: 'No orgId field',
+    },
+    {
+      id: 'chg-4',
+      timestamp: '28 Dec 2026, 10:00:00',
+      userName: 'Chris Vasta (Super Admin)',
+      action: 'update',
+      title: 'Google Sign-In: Chris Vasta (Super Admin)',
+      details: 'Authenticated via Google Account on 28 Dec 2026 at 10:00:00',
+      orgId: 'company-a',
+    },
+    {
+      id: 'chg-5',
+      timestamp: '28 Dec 2026, 10:05:00',
+      userName: 'Chris Vasta (Super Admin)',
+      action: 'update',
+      title: 'Sign-Out: Chris Vasta (Super Admin)',
+      details: 'Signed out from CAFM portal on 28 Dec 2026 at 10:05:00',
+      orgId: 'goodenough',
+    },
+    {
+      id: 'chg-6',
+      timestamp: '28 Dec 2026, 10:10:00',
+      userName: 'Alice Smith (Company Admin · Super Admin Test)',
+      action: 'update',
+      title: 'Asset Edited in Test Mode',
+      details: 'Impersonation test edit',
+      orgId: 'company-a',
     },
   ];
 
   const companyAResults = filterSessionChangesForCompany(entries, 'company-a');
   assert.deepEqual(
     companyAResults.map((e) => e.id),
-    ['chg-1', 'chg-3']
+    ['chg-1']
   );
 
   const companyBResults = filterSessionChangesForCompany(entries, 'COMPANY-B');
   assert.deepEqual(
     companyBResults.map((e) => e.id),
-    ['chg-2', 'chg-3']
+    ['chg-2']
   );
+
+  // Legacy primary tenant ('goodenough') still retains unstamped legacy company-user entries, but excludes Super Admin sign-out
+  const legacyResults = filterSessionChangesForCompany(entries, 'goodenough');
+  assert.deepEqual(
+    legacyResults.map((e) => e.id),
+    ['chg-3']
+  );
+
+  assert.equal(isSuperAdminChangeLogEntry(entries[3]), true);
+  assert.equal(isSuperAdminChangeLogEntry(entries[4]), true);
+  assert.equal(isSuperAdminChangeLogEntry(entries[5]), true);
+  assert.equal(isSuperAdminChangeLogEntry(entries[0]), false);
 
   assert.deepEqual(filterSessionChangesForCompany(entries, ''), []);
 });
