@@ -584,6 +584,33 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  '502bd1a': {
+    version: 'v2.5.0',
+    phase: 'UI Polish',
+    prNumber: 24,
+    badge: 'UX Redesign · Visual Home Overview',
+    type: 'enhancement',
+    title: 'Visual User Home Page Redesign — Calm Action-First Estates Overview',
+    summary:
+      'Redesigned the user Home Overview into a calmer, more visual, less data-dense command centre with 4 spacious KPI tiles, 2-column Campus Building Health cards with compliance rings, and a prioritized Needs Attention Today action feed—while keeping Work Queue and Insights 1 click away.',
+    keyChanges: [
+      {
+        category: 'Visual Home Overview Layout',
+        items: [
+          'Created VisualHomeOverview with 4 spacious KPI tiles (Compliance Health circular ring, Overdue PPMs, Open Faults, and Expiring Certs) that drill directly into each module.',
+          'Built a clean 2-column Campus Building Health card grid with architectural icons, live colour-coded compliance rings, asset/open-job pills, and click-to-scope filtering.',
+          'Added a prioritized Needs Attention Today visual action feed with colour-coded priority stripes, pastel UK building-services system icons, and 1-click Sign Off, Open Job, Log Test, and Renew actions.',
+        ],
+      },
+      {
+        category: 'Seamless Navigation & Progressive Disclosure',
+        items: [
+          'Replaced the dense multi-row Home header with an airy Welcome back / Estates Overview bar, today’s date pill, building switcher, Cmd+K Quick Jump, and a 3-mode switcher (Overview default | Work Queue | Insights).',
+          'Moved secondary shortcuts (Certificate Vault, Job Costing & POs, Audit Trail, PDF Export, Quick Guide, 24/7 Emergency) into a quiet bottom strip so the primary workspace stays calm and clutter-free.',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
