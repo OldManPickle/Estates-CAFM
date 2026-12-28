@@ -513,6 +513,32 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  '6531f67': {
+    version: 'v2.4.1',
+    phase: 'Security & Governance',
+    prNumber: 22,
+    badge: 'Super User · Access & Routing Fix',
+    type: 'fix',
+    title: 'Super User-Only Software Change Log & No-Impersonation Routing',
+    summary:
+      'Locked the Software Change Log strictly to the Super User Console so regular users and Company Admins only ever see their own company operational audit trail, and fixed Super User header navigation so clicking Software Change Log stays in Platform Dashboard without entering IMPERSONATING mode.',
+    keyChanges: [
+      {
+        category: 'Strict Super User Isolation',
+        items: [
+          'Removed the Software Releases tab and PlatformReleaseChangelogPanel completely from the tenant ChangeLogView so company users can never view software release notes.',
+          'Added an explicit isSuperAdmin guard inside PlatformReleaseChangelogPanel as defense-in-depth.',
+        ],
+      },
+      {
+        category: 'Super User Navigation Fix',
+        items: [
+          'Lifted superAdminModule state to App.tsx and wired the Super User top-bar Software Change Log button directly to the software-changelog module inside Platform Dashboard (never triggering the yellow IMPERSONATING banner or company workspace view).',
+          'Removed the old sidebar Multi-Company Change Log link that unexpectedly shifted Super Users into company impersonation mode.',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
