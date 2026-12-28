@@ -7,6 +7,38 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.4.0",
+    "date": "2026-12-28",
+    "title": "Universal Slide-Over Sidebar Drawers Across All Modules",
+    "badge": "UI Polish · Universal Drawers",
+    "type": "enhancement",
+    "summary": "Converted all remaining centered pop-out modal windows across the entire application to the shared SlideOverDrawer shell so every module window, wizard, confirmation dialog, and inspector opens consistently just like clicking an asset.",
+    "phase": "UI Polish",
+    "prNumber": 21,
+    "commitHash": "405e61d",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "Admin, Backups & Platform Governance Drawers",
+        "items": [
+          "Converted Company Admin Safe Rollback modal, Super User Grace Capacity Override modal, Audit Event Before/After JSON Diff inspector, and Cloud Sync nested restore/purge confirmation dialogs to SlideOverDrawer panels."
+        ]
+      },
+      {
+        "category": "Onboarding, Auth, Demo & PWA Drawers",
+        "items": [
+          "Converted the 4-step Self-Serve Company Onboarding Wizard, Post-Checkout Workspace Ready handover modal, modal Sign-In prompt (preserving the full-page login gate), Private Workspace Inquiry form, Demo Read-Only notice, and iOS PWA install guide into slide-over drawers."
+        ]
+      },
+      {
+        "category": "Operational, Confirmation & Quick Jump Drawers",
+        "items": [
+          "Converted global ConfirmationDialog (stacked at z-[60] above module drawers), single & batch Asset delete confirmations, Contractor & Callout delete confirmations, Reporter Fault Photo inspector, Clear Change Log confirmation, and the Cmd+K / Ctrl+K Quick Jump Command Palette into slide-over drawers."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.3.0",
     "date": "2026-12-28",
     "title": "Company Admin 3-Slot Full Database Backups, Safe Rollback & Homepage Security Showcase",
