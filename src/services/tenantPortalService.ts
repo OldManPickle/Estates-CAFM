@@ -98,20 +98,7 @@ export function hexToRgba(hexColor: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-export function parsePortalRouteFromLocation(): PortalRouteParams | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const portal = (params.get('portal') || '').trim();
-    if (!portal) return null;
-    const site = (params.get('site') || '').trim() || undefined;
-    const loc = (params.get('loc') || '').trim() || undefined;
-    const asset = (params.get('asset') || '').trim() || undefined;
-    return { portal, site, loc, asset };
-  } catch {
-    return null;
-  }
-}
+export { parsePortalRouteFromLocation } from '../utils/routeParsers';
 
 export function buildCompanyPortalUrl(tenantSlug: string): string {
   const slug = normalizePortalSlug(tenantSlug) || 'estates-portal';

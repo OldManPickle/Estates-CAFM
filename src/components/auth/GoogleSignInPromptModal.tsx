@@ -10,7 +10,6 @@ import {
   ArrowRight,
   ArrowLeft,
   CheckCircle2,
-  Users,
   Eye,
   FileCheck2,
   ShieldCheck,

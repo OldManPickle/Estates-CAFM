@@ -3,17 +3,15 @@ import { createRoot } from 'react-dom/client';
 import { migrateLegacyLocalStorageToJamCollege } from './utils/storageMigration';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
-import { parsePortalRouteFromLocation } from './services/tenantPortalService.ts';
 import {
-  parseContractorPortalRouteFromLocation,
-  type ContractorPortalRouteParams,
-} from './services/contractorPortalService.ts';
-import {
-  EngineerRouteParams,
   getEngineerLaunchPreference,
   isRunningAsStandalonePwa,
+  parseContractorPortalRouteFromLocation,
   parseEngineerRouteFromLocation,
-} from './services/reactiveJobsService.ts';
+  parsePortalRouteFromLocation,
+  type ContractorPortalRouteParams,
+  type EngineerRouteParams,
+} from './utils/routeParsers.ts';
 import type { PortalRouteParams } from './types/tenantPortal.ts';
 import './index.css';
 

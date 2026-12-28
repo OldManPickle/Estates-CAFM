@@ -21,7 +21,6 @@ import {
   LayoutPanelTop,
   Lock,
   Menu,
-  PhoneCall,
   Receipt,
   SlidersHorizontal,
   Smartphone,

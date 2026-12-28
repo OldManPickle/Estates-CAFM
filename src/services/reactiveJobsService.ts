@@ -40,37 +40,18 @@ import {
 } from '../utils/jobCompletionRules';
 
 const REACTIVE_JOBS_STORAGE_BASE = 'estates_cafm_reactive_breakdown_jobs_v1';
-const ENGINEER_LAUNCH_PREF_KEY = 'estates_cafm_prefer_engineer_mobile_v1';
 
 // =============================================================================
 // Route Parsing & Mobile Launch Preferences
 // =============================================================================
 
-export interface EngineerRouteParams {
-  enabled: boolean;
-  companyCode?: string;
-}
-
-export function parseEngineerRouteFromLocation(): EngineerRouteParams | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const raw = params.get('engineer');
-    if (raw === null) return null;
-    const trimmed = raw.trim();
-    if (trimmed === '0' || trimmed.toLowerCase() === 'false') return null;
-    const companyCode =
-      trimmed && trimmed !== '1' && trimmed.toLowerCase() !== 'true'
-        ? normalizeCompanyCode(trimmed)
-        : undefined;
-    return {
-      enabled: true,
-      ...(companyCode ? { companyCode } : {}),
-    };
-  } catch {
-    return null;
-  }
-}
+export {
+  getEngineerLaunchPreference,
+  isRunningAsStandalonePwa,
+  parseEngineerRouteFromLocation,
+  setEngineerLaunchPreference,
+  type EngineerRouteParams,
+} from '../utils/routeParsers';
 
 export function buildEngineerMobileUrl(companyCode?: string): string {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -79,36 +60,6 @@ export function buildEngineerMobileUrl(companyCode?: string): string {
     return `${origin}/?engineer=${encodeURIComponent(code)}`;
   }
   return `${origin}/?engineer=1`;
-}
-
-export function getEngineerLaunchPreference(): boolean {
-  try {
-    if (typeof localStorage === 'undefined') return false;
-    return localStorage.getItem(ENGINEER_LAUNCH_PREF_KEY) === 'true';
-  } catch {
-    return false;
-  }
-}
-
-export function setEngineerLaunchPreference(enabled: boolean): void {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    if (enabled) {
-      localStorage.setItem(ENGINEER_LAUNCH_PREF_KEY, 'true');
-    } else {
-      localStorage.removeItem(ENGINEER_LAUNCH_PREF_KEY);
-    }
-  } catch {
-    // ignore storage errors
-  }
-}
-
-export function isRunningAsStandalonePwa(): boolean {
-  if (typeof window === 'undefined') return false;
-  return (
-    window.matchMedia?.('(display-mode: standalone)').matches ||
-    (window.navigator as unknown as { standalone?: boolean }).standalone === true
-  );
 }
 
 // =============================================================================

@@ -66,7 +66,6 @@ import {
   shouldRunAutoDailyCompanyBackup,
 } from './utils/companyBackupHelpers';
 import type { CompanyRollbackOptions } from './components/admin/CompanyBackupsCard';
-import { generatePurchaseOrderPdf } from './utils/purchaseOrderPdf';
 import type { DocumentUploadPayload } from './components/documents/DocumentUploadModal';
 import type { PurchaseOrderPrefillContext } from './components/finance/PurchaseOrderModal';
 import type { ShareContractorLinkTarget } from './components/contractor-portal/ShareContractorLinkModal';
@@ -123,7 +122,7 @@ import type {
   SeedDemoCompaniesResult,
 } from './data/demoCompaniesSeeder';
 import type { AllCompaniesCompletionSyncResult } from './utils/companyJobsCompletionSync';
-import { INITIAL_GOODENOUGH_CALLOUTS, generate75GoodenoughCallouts } from './data/defaultCallouts';
+import { INITIAL_GOODENOUGH_CALLOUTS } from './data/defaultCallouts';
 import {
   checkAndTriggerDailyAutoSnapshot,
   clearAllStoredSnapshots,
@@ -156,7 +155,6 @@ import {
   CloudDownload,
   Eye,
   ArrowLeftRight,
-  Building2,
   ShieldCheck,
   LogOut,
   History,
@@ -174,7 +172,6 @@ import {
 } from './utils/platformAdminHelpers';
 import { Header } from './components/Header';
 import { FooterClock } from './components/FooterClock';
-import { CommandPaletteModal } from './components/shared/CommandPaletteModal';
 import type { ImportPpmSummary } from './components/ImportPpmScheduleModal';
 import type { AssetImportCommitMeta } from './components/FileUploadModal';
 import type { DataHubTab } from './components/DataHubView';
@@ -292,7 +289,6 @@ import {
   waitForPendingSessionClaim,
   ensureDefaultCompanyBootstrapped,
   migrateLegacyCompanyNamesInCloud,
-  fetchCompanyById,
   subscribeToCompanyById,
   fetchCompaniesOnce,
   subscribeToCompanies,
@@ -431,6 +427,7 @@ const CalloutDetailModal = lazyWithRetry(() => import('./components/callouts/Cal
 const PersonalJobModal = lazyWithRetry(() => import('./components/personal-jobs/PersonalJobModal').then((m) => ({ default: m.PersonalJobModal })));
 const CloudSyncModal = lazyWithRetry(() => import('./components/CloudSyncModal').then((m) => ({ default: m.CloudSyncModal })));
 const RestoreBackupModal = lazyWithRetry(() => import('./components/RestoreBackupModal').then((m) => ({ default: m.RestoreBackupModal })));
+const CommandPaletteModal = lazyWithRetry(() => import('./components/shared/CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal })));
 
 const hasLocalFlag = (key: string): boolean => {
   try {
@@ -1048,12 +1045,14 @@ export default function App() {
   }, [user, isRealSuperAdmin, activeCompanyId, hasLoadedMembership, userMembership]);
 
   // Live JAM College Interactive Demo bundle & real-time showcase metrics
+  // Skipped for authenticated non-demo users to avoid startup CPU work
+  const needsLiveDemoPreview = !user && !isDemoMode;
   const liveDemoBundle = useMemo(
-    () => buildGoodenoughDemoBundle(jamDemoShowcase),
-    [jamDemoShowcase, demoShowcaseRefreshTick]
+    () => (needsLiveDemoPreview ? buildGoodenoughDemoBundle(jamDemoShowcase) : null),
+    [needsLiveDemoPreview, jamDemoShowcase, demoShowcaseRefreshTick]
   );
   const liveDemoPreviewCounts = useMemo(
-    () => computeDemoPreviewCounts(liveDemoBundle),
+    () => (liveDemoBundle ? computeDemoPreviewCounts(liveDemoBundle) : null),
     [liveDemoBundle]
   );
 
@@ -1073,7 +1072,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [user, cloudSyncStatus]);
+  }, [Boolean(user), cloudSyncStatus === 'quota_exceeded']);
 
   // If a visitor launches the Interactive Live Demo before the cloud showcase finishes loading,
   // seamlessly upgrade the sandbox once the full JAM College dataset arrives.
@@ -1225,12 +1224,12 @@ export default function App() {
     }, 2200);
     return () => clearTimeout(timer);
   }, [
-    user,
+    user?.uid,
     isAdmin,
     isDemoMode,
     isCompanyScopeReady,
     activeCompanyId,
-    cloudSyncStatus,
+    cloudSyncStatus === 'quota_exceeded',
     assets,
     contractors,
     linkedCallouts,
@@ -2074,12 +2073,12 @@ export default function App() {
       console.warn('Could not auto-provision company engineers to Firestore:', err);
     });
   }, [
-    user,
+    user?.uid,
     isAdmin,
     isCompanyScopeReady,
     hasLoadedTeamMembersFromCloud,
     isDemoMode,
-    cloudSyncStatus,
+    cloudSyncStatus === 'quota_exceeded',
     activeCompanyId,
     teamMembers,
     currentIdentity,
@@ -2127,7 +2126,7 @@ export default function App() {
     user?.email,
     isDemoMode,
     hasLoadedTeamMembersFromCloud,
-    cloudSyncStatus,
+    cloudSyncStatus === 'quota_exceeded',
     activeCompanyId,
     teamMembers,
     currentUserDisplayName,
@@ -4710,12 +4709,16 @@ export default function App() {
   }, [
     activeCompanyId,
     activeCompany?.name,
-    buildings,
+    buildings.join('|'),
     isDemoMode,
-    user,
+    isAdmin,
+    user?.uid,
     isCompanyScopeReady,
-    cloudSyncStatus,
+    cloudSyncStatus === 'quota_exceeded',
   ]);
+
+  const isPublicReportsViewActive =
+    activeView === 'reactive' || activeView === 'callouts' || activeView === 'home';
 
   // Subscribe to company-scoped public QR fault reports (strictly isolated to activeCompanyId)
   useEffect(() => {
@@ -4725,7 +4728,7 @@ export default function App() {
     }
     setTenantPublicReports(loadLocalTenantPublicReports(activeCompanyId));
     if (!user || !isCompanyScopeReady || cloudSyncStatus === 'quota_exceeded') return;
-    if (activeView !== 'reactive' && activeView !== 'callouts' && activeView !== 'home') return;
+    if (!isPublicReportsViewActive) return;
 
     const unsubscribe = subscribeTenantPublicReports(
       activeCompanyId,
@@ -4738,7 +4741,14 @@ export default function App() {
     );
 
     return () => unsubscribe();
-  }, [activeCompanyId, isDemoMode, user, isCompanyScopeReady, activeView, cloudSyncStatus]);
+  }, [
+    activeCompanyId,
+    isDemoMode,
+    user?.uid,
+    isCompanyScopeReady,
+    isPublicReportsViewActive,
+    cloudSyncStatus === 'quota_exceeded',
+  ]);
 
   // Count of unassigned assets awaiting building/site allocation
   const unassignedCount = useMemo(() => {
@@ -6892,28 +6902,6 @@ export default function App() {
     }
   };
 
-  const handleResetCalloutsToSample = () => {
-    if (!requireAuth('reset reactive callouts')) return;
-    // Strictly prevent JAM College sample callouts from ever being injected into other companies
-    if (activeCompanyId !== DEFAULT_COMPANY_ID) return;
-    clearPurgedSentinel(activeCompanyId);
-    const freshSampleCallouts = generate75GoodenoughCallouts(assets);
-    setCallouts(freshSampleCallouts);
-    saveCalloutsToStorage(freshSampleCallouts, activeCompanyId);
-    if (user) {
-      seedCalloutsToCloud(freshSampleCallouts, currentIdentity, activeCompanyId).catch((err) => {
-        console.warn('Reset callouts to cloud error:', err);
-      });
-    }
-    const logged = recordSessionChange(
-      'reset',
-      `Restored 75 Sample Callouts`,
-      `Reset callouts log to standard 75 reactive maintenance records across all 12 months of 2026`,
-      { count: 75, userName: currentIdentity }
-    );
-    setSessionChanges((prev) => [logged, ...prev]);
-  };
-
   const handleOpenNewCalloutForAsset = (assetId: string) => {
     setPreselectedAssetIdForCallout(assetId);
     setIsNewCalloutOpen(true);
@@ -7554,13 +7542,14 @@ export default function App() {
   );
 
   const handleDownloadPurchaseOrderPdf = useCallback(
-    (po: PurchaseOrderRecord) => {
+    async (po: PurchaseOrderRecord) => {
       const matchedContractor =
         contractors.find((c) => c.id === po.contractorId) ||
         contractors.find(
           (c) => c.companyName.trim().toLowerCase() === (po.contractorName || '').trim().toLowerCase()
         ) ||
         null;
+      const { generatePurchaseOrderPdf } = await import('./utils/purchaseOrderPdf');
       generatePurchaseOrderPdf(po, {
         companyName: activeCompanyDisplayName,
         contractor: matchedContractor,
@@ -8554,8 +8543,8 @@ export default function App() {
             onOpenOnboardingWizard={() => setIsOnboardingWizardOpen(true)}
             isDarkMode={isDark}
             onToggleTheme={() => setTheme(isDark ? 'light' : 'dark')}
-            demoBundle={liveDemoBundle}
-            demoPreviewCounts={liveDemoPreviewCounts}
+            demoBundle={liveDemoBundle ?? undefined}
+            demoPreviewCounts={liveDemoPreviewCounts ?? undefined}
           />
           {isRequestAccessOpen && (
             <Suspense fallback={null}>
@@ -8621,7 +8610,7 @@ export default function App() {
               window.scrollTo({ top: 0, behavior: 'auto' });
             }
           }}
-          demoPreviewCounts={liveDemoPreviewCounts}
+          demoPreviewCounts={liveDemoPreviewCounts ?? undefined}
         />
         {onboardingReturn && (
           <Suspense fallback={null}>
@@ -9948,42 +9937,44 @@ export default function App() {
           />
         )}
 
-        <CommandPaletteModal
-          isOpen={isCommandPaletteOpen}
-          onClose={() => setIsCommandPaletteOpen(false)}
-          assets={assets}
-          ppmRegimes={ppmRegimes}
-          documents={complianceDocuments}
-          contractors={contractors}
-          callouts={linkedCallouts}
-          reactiveJobs={effectiveReactiveJobs}
-          purchaseOrders={purchaseOrders}
-          isDarkTheme={isDark}
-          onToggleTheme={() => setTheme(isDark ? 'light' : 'dark')}
-          onNavigateView={(view) => handleHeaderSetActiveView(view)}
-          onOpenAssetPassport={handleOpenAssetPassport}
-          onCompleteRegime={(asset, regime) =>
-            handleOpenSinglePpmComplete(
-              asset,
-              regime.assignedTo || asset.assignedTo,
-              undefined,
-              undefined,
-              regime
-            )
-          }
-          onOpenContractorPassport={(contractor) => setViewingContractorPassport(contractor)}
-          onOpenCalloutDetail={handleOpenCalloutDetail}
-          onOpenNewAsset={handleOpenNewAssetModal}
-          onOpenNewCallout={() => {
-            setPreselectedAssetIdForCallout(undefined);
-            setNewJobDefaultType(undefined);
-            setNewJobInitialContext(null);
-            setIsNewCalloutOpen(true);
-          }}
-          onOpenNewPo={() => handleOpenCreatePo()}
-          onEditPo={handleOpenEditPo}
-          onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
-        />
+        {isCommandPaletteOpen && (
+          <CommandPaletteModal
+            isOpen={isCommandPaletteOpen}
+            onClose={() => setIsCommandPaletteOpen(false)}
+            assets={assets}
+            ppmRegimes={ppmRegimes}
+            documents={complianceDocuments}
+            contractors={contractors}
+            callouts={linkedCallouts}
+            reactiveJobs={effectiveReactiveJobs}
+            purchaseOrders={purchaseOrders}
+            isDarkTheme={isDark}
+            onToggleTheme={() => setTheme(isDark ? 'light' : 'dark')}
+            onNavigateView={(view) => handleHeaderSetActiveView(view)}
+            onOpenAssetPassport={handleOpenAssetPassport}
+            onCompleteRegime={(asset, regime) =>
+              handleOpenSinglePpmComplete(
+                asset,
+                regime.assignedTo || asset.assignedTo,
+                undefined,
+                undefined,
+                regime
+              )
+            }
+            onOpenContractorPassport={(contractor) => setViewingContractorPassport(contractor)}
+            onOpenCalloutDetail={handleOpenCalloutDetail}
+            onOpenNewAsset={handleOpenNewAssetModal}
+            onOpenNewCallout={() => {
+              setPreselectedAssetIdForCallout(undefined);
+              setNewJobDefaultType(undefined);
+              setNewJobInitialContext(null);
+              setIsNewCalloutOpen(true);
+            }}
+            onOpenNewPo={() => handleOpenCreatePo()}
+            onEditPo={handleOpenEditPo}
+            onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
+          />
+        )}
 
         {deletingContractor && (
           <ContractorDeleteConfirmModal

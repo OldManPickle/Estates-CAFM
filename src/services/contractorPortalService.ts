@@ -28,14 +28,25 @@ import {
   validateDocumentFile,
 } from './documentVaultService';
 import { formatGbp } from './jobCostingService';
+import {
+  CONTRACTOR_TOKEN_REGEX,
+  isValidContractorTokenFormat,
+  parseContractorPortalRouteFromLocation,
+  type ContractorPortalRouteParams,
+} from '../utils/routeParsers';
+
+export {
+  CONTRACTOR_TOKEN_REGEX,
+  isValidContractorTokenFormat,
+  parseContractorPortalRouteFromLocation,
+  type ContractorPortalRouteParams,
+};
 
 export const CONTRACTOR_LINKS_STORAGE_KEY_BASE = 'estates_cafm_contractor_links_v1';
 export const CONTRACTOR_SUBMISSIONS_STORAGE_KEY_BASE = 'estates_cafm_contractor_submissions_v1';
 // Shared local lookup cache so public magic links opened in a new tab work seamlessly in Demo / local preview mode
 export const PUBLIC_CONTRACTOR_LINK_CACHE_KEY = 'estates_cafm_public_contractor_links_cache_v1';
 export const PUBLIC_CONTRACTOR_SUBS_CACHE_KEY = 'estates_cafm_public_contractor_subs_cache_v1';
-
-export const CONTRACTOR_TOKEN_REGEX = /^c_[a-zA-Z0-9]{16,48}$/;
 
 export const LINK_EXPIRY_PRESET_DAYS = [7, 14, 30, 60] as const;
 
@@ -51,14 +62,6 @@ export const SUBMISSION_TYPE_LABELS: Record<ContractorSubmissionType, string> = 
   certificate: 'Certificate / RAMS / Service Sheet',
   invoice: 'Final Invoice / Account',
 };
-
-export interface ContractorPortalRouteParams {
-  token: string;
-}
-
-export function isValidContractorTokenFormat(token: string): boolean {
-  return CONTRACTOR_TOKEN_REGEX.test((token || '').trim());
-}
 
 export function generateContractorMagicToken(): string {
   const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -96,31 +99,6 @@ export function buildContractorPortalUrl(token: string, origin?: string): string
   return `${baseOrigin.replace(/\/+$/, '')}/?contractor=${encodeURIComponent(token)}`;
 }
 
-export function parseContractorPortalRouteFromLocation(
-  locationLike?: { pathname: string; search: string; hash?: string }
-): ContractorPortalRouteParams | null {
-  const loc =
-    locationLike ||
-    (typeof window !== 'undefined' ? window.location : null);
-  if (!loc) return null;
-
-  try {
-    const params = new URLSearchParams(loc.search || '');
-    const queryToken = (params.get('contractor') || '').trim();
-    if (queryToken && isValidContractorTokenFormat(queryToken)) {
-      return { token: queryToken };
-    }
-  } catch {
-    // ignore malformed query strings
-  }
-
-  const pathMatch = (loc.pathname || '').match(/^\/contractor\/(c_[a-zA-Z0-9]{16,48})\/?$/);
-  if (pathMatch?.[1]) {
-    return { token: pathMatch[1] };
-  }
-
-  return null;
-}
 
 export interface ContractorLinkStatusInfo {
   effectiveStatus: 'active' | 'expired' | 'revoked';

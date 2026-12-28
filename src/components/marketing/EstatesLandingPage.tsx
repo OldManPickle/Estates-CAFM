@@ -8,7 +8,6 @@ import {
   CreditCard,
   Database,
   Download,
-  ExternalLink,
   GraduationCap,
   HeartHandshake,
   History,
