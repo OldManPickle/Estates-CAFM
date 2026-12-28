@@ -15,7 +15,6 @@ import {
   RefreshCw,
   ArrowUpRight,
   Loader2,
-  GitCommit,
   ShieldCheck,
 } from 'lucide-react';
 import {
@@ -25,7 +24,7 @@ import {
   SessionChangeLogEntry,
 } from '../../types';
 import { getUserInitials, parseUserAttribution } from '../../utils/userAuth';
-import { APP_CHANGELOG, formatChangeLogDateTime } from '../../data/appChanges';
+import { formatChangeLogDateTime } from '../../data/appChanges';
 import { generateChangeLogTxt, openAndSaveChangeLogTxt } from '../../utils/changeLogTxt';
 import { formatShortUkDate } from '../../utils/ppmCompletion';
 import { fetchChangeLogsFromCloud } from '../../firebase';
@@ -34,7 +33,6 @@ import {
   type TaggedChangeLogEntry,
 } from '../../utils/superAdminHelpers';
 import { filterSessionChangesForCompany } from '../../utils/releaseChangelogHelpers';
-import { PlatformReleaseChangelogPanel } from './PlatformReleaseChangelogPanel';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 
 interface ChangeLogViewProps {
@@ -78,14 +76,6 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
   const [selectedActionFilter, setSelectedActionFilter] = useState<string>('all');
   const [selectedDateFilter, setSelectedDateFilter] = useState<'all' | 'today' | '7days' | '30days'>('all');
   const [showClearConfirm, setShowClearConfirm] = useState<boolean>(false);
-  const [activeLogTab, setActiveLogTab] = useState<'company_audit' | 'platform_releases'>('company_audit');
-
-  // Ensure non-super-admins can never stay on the Super User software release tab
-  useEffect(() => {
-    if (!isSuperAdmin && activeLogTab !== 'company_audit') {
-      setActiveLogTab('company_audit');
-    }
-  }, [isSuperAdmin, activeLogTab]);
 
   // Super Admin multi-company Change Log scope ('all' or a specific companyId)
   const canSwitchCompanies = Boolean(isSuperAdmin && companies.length > 0 && activeCompanyId);
@@ -568,56 +558,6 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
 
   return (
     <div className="space-y-5 animate-fadeIn">
-      {/* Super Admin Only: Switch between Company User Audit Trail and Platform Software Releases (Phase 1+) */}
-      {isSuperAdmin && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 shadow-xs flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              id="changelog-tab-company-audit"
-              type="button"
-              onClick={() => setActiveLogTab('company_audit')}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
-                activeLogTab === 'company_audit'
-                  ? 'bg-slate-900 dark:bg-blue-700 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <History className="w-3.5 h-3.5" />
-              <span>Company User Change Log</span>
-            </button>
-            <button
-              id="changelog-tab-platform-releases"
-              type="button"
-              onClick={() => setActiveLogTab('platform_releases')}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition cursor-pointer ${
-                activeLogTab === 'platform_releases'
-                  ? 'bg-slate-900 dark:bg-blue-700 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <GitCommit className="w-3.5 h-3.5" />
-              <span>Software Releases (Phase 1+)</span>
-              <span
-                className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
-                  activeLogTab === 'platform_releases'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
-                }`}
-              >
-                {APP_CHANGELOG.length}
-              </span>
-            </button>
-          </div>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400 px-2 hidden sm:inline">
-            Super User View · Release log is hidden from tenant users
-          </span>
-        </div>
-      )}
-
-      {isSuperAdmin && activeLogTab === 'platform_releases' ? (
-        <PlatformReleaseChangelogPanel />
-      ) : (
-      <>
       {/* Top Banner & Audit Overview */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 shadow-xs">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
@@ -1189,8 +1129,6 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
           </button>
         </footer>
       </SlideOverDrawer>
-      </>
-      )}
     </div>
   );
 };

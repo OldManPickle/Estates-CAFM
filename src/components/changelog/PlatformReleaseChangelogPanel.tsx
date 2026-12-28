@@ -26,6 +26,7 @@ import {
 
 interface PlatformReleaseChangelogPanelProps {
   entries?: AppChangeLogEntry[];
+  isSuperAdmin?: boolean;
 }
 
 function getTypeStyle(type: AppChangeLogEntry['type']): {
@@ -67,6 +68,7 @@ function getTypeStyle(type: AppChangeLogEntry['type']): {
 
 export const PlatformReleaseChangelogPanel: React.FC<PlatformReleaseChangelogPanelProps> = ({
   entries = APP_CHANGELOG,
+  isSuperAdmin = false,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<ReleaseTypeFilter>('all');
@@ -120,6 +122,10 @@ export const PlatformReleaseChangelogPanel: React.FC<PlatformReleaseChangelogPan
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  if (!isSuperAdmin) {
+    return null;
+  }
 
   return (
     <div className="space-y-5">
