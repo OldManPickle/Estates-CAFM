@@ -39,6 +39,7 @@ import {
 } from '../../types';
 import type { ReactiveBreakdownJob } from '../../types/reactiveJob';
 import {
+  buildCalendarYearPpmSchedule,
   buildMonthlyContractorBriefText,
   buildMonthlyContractorMailto,
   buildRolling12MonthPpmSchedule,
@@ -345,13 +346,23 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
     return map;
   }, [callouts, reactiveJobs]);
 
-  // Rolling 12-month schedule anchored to today's calendar month
-  const rollingSchedule = useMemo(
-    () => buildRolling12MonthPpmSchedule(assets, contractors, new Date(), ppmRegimes),
-    [assets, contractors, ppmRegimes]
+  const currentYear = useMemo(() => new Date().getFullYear(), []);
+  const [scheduleHorizon, setScheduleHorizon] = useState<'calendar_year' | 'rolling_12m'>(
+    'calendar_year'
   );
 
-  const currentMonthId = rollingSchedule[0]?.id || '';
+  // Full current calendar year (Jan–Dec) by default so users & prospects see the entire working year,
+  // with instant switch to Rolling 12 Months ahead.
+  const rollingSchedule = useMemo(
+    () =>
+      scheduleHorizon === 'calendar_year'
+        ? buildCalendarYearPpmSchedule(assets, contractors, currentYear, new Date(), ppmRegimes)
+        : buildRolling12MonthPpmSchedule(assets, contractors, new Date(), ppmRegimes),
+    [assets, contractors, ppmRegimes, scheduleHorizon, currentYear]
+  );
+
+  const currentMonthId =
+    rollingSchedule.find((m) => m.isCurrentMonth)?.id || rollingSchedule[0]?.id || '';
   const [selectedMonthId, setSelectedMonthId] = useState<string>(currentMonthId);
 
   // Switchable planning view mode (persisted locally)
@@ -820,6 +831,40 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {/* Calendar Year (Jan–Dec) vs Rolling 12 Months Switcher */}
+          <div
+            role="group"
+            aria-label="PPM schedule year horizon"
+            className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
+          >
+            <button
+              id="ppm-horizon-calendar-year"
+              type="button"
+              onClick={() => setScheduleHorizon('calendar_year')}
+              className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                scheduleHorizon === 'calendar_year'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title={`Show full ${currentYear} calendar year (Jan–Dec)`}
+            >
+              {currentYear} (Jan–Dec)
+            </button>
+            <button
+              id="ppm-horizon-rolling-12m"
+              type="button"
+              onClick={() => setScheduleHorizon('rolling_12m')}
+              className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                scheduleHorizon === 'rolling_12m'
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Show rolling 12 months ahead from today"
+            >
+              Rolling 12M
+            </button>
+          </div>
+
           {/* Quick Servicing Company Filter Dropdown */}
           <div className="relative" ref={companyDropdownRef}>
             <div className="flex items-center">

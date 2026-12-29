@@ -73,6 +73,23 @@ import {
   normalizeCalloutsList,
   normalizePersonalJobsList,
 } from '../utils/jobCompletionRules';
+import { buildWorkingYearEnrichmentForCompany } from '../utils/workingCompanyYearData';
+import {
+  saveLocalReactiveJobs,
+  seedReactiveJobsBatchToCloud,
+} from '../services/reactiveJobsService';
+import {
+  saveLocalPpmRegimes,
+  upsertCompanyPpmRegime,
+} from '../services/ppmRegimeService';
+import {
+  saveLocalCostCodes,
+  saveLocalPurchaseOrders,
+  upsertCompanyCostCode,
+  upsertCompanyPurchaseOrder,
+} from '../services/jobCostingService';
+import { saveLocalComplianceDocuments } from '../services/documentVaultService';
+import { saveComplianceDocumentToCloud } from '../firebase';
 
 const DEMO_COMPANIES_SEEDED_KEY = 'estates_cafm_demo_3_companies_seeded_v1';
 const PIN_USERS_SEEDED_KEY = 'estates_cafm_pin123456_users_seeded_v1';
@@ -1627,21 +1644,54 @@ export async function seedThreeDemoCompanies(params: {
 
     seededCompanies.push(companyRecord);
 
-    // Build randomized domain-authentic dataset for this company
-    const dataset = buildRandomizedCompanyDataset(bp, currentUser, createdByIdentity);
-    const ppmSchedules = extractPpmScheduleItems(dataset.assets).map((item) => ({
+    // Build randomized domain-authentic dataset & enrich with full-year working operations
+    const baseDataset = buildRandomizedCompanyDataset(bp, currentUser, createdByIdentity);
+    const enriched = buildWorkingYearEnrichmentForCompany({
+      company: companyRecord,
+      existingUsers: baseDataset.teamMembers,
+      existingContractors: baseDataset.contractors,
+      existingAssets: baseDataset.assets,
+      existingCallouts: baseDataset.callouts,
+      existingReactiveJobs: [],
+      existingPpmRegimes: [],
+      existingPurchaseOrders: [],
+      existingCostCodes: [],
+      existingDocuments: [],
+      existingChangeLogs: baseDataset.changeLogs,
+    });
+
+    const ppmSchedules = extractPpmScheduleItems(enriched.assets).map((item) => ({
       ...item,
       orgId: bp.id,
     }));
 
     // Write operational subcollections in parallel
     await Promise.all([
-      seedAssetsToCloud(dataset.assets, createdByIdentity, bp.id),
+      seedAssetsToCloud(enriched.assets, createdByIdentity, bp.id),
       seedPpmSchedulesToCloud(ppmSchedules, bp.id),
-      seedContractorsToCloud(dataset.contractors, createdByIdentity, bp.id),
-      seedCalloutsToCloud(dataset.callouts, createdByIdentity, bp.id),
-      seedChangeLogsToCloud(dataset.changeLogs, bp.id),
-      replacePersonalJobsInCloud(dataset.personalJobs, currentUser.uid, bp.id),
+      seedContractorsToCloud(enriched.contractors, createdByIdentity, bp.id),
+      seedCalloutsToCloud(enriched.callouts, createdByIdentity, bp.id),
+      seedReactiveJobsBatchToCloud(bp.id, enriched.reactiveJobs),
+      seedChangeLogsToCloud(enriched.changeLogs, bp.id),
+      replacePersonalJobsInCloud(baseDataset.personalJobs, currentUser.uid, bp.id),
+      Promise.all(
+        enriched.ppmRegimes.map((reg) =>
+          upsertCompanyPpmRegime(reg, { companyId: bp.id }).catch(() => {})
+        )
+      ),
+      Promise.all(
+        enriched.costCodes.map((cc) =>
+          upsertCompanyCostCode(cc, { companyId: bp.id }).catch(() => {})
+        )
+      ),
+      Promise.all(
+        enriched.purchaseOrders.map((po) =>
+          upsertCompanyPurchaseOrder(po, { companyId: bp.id }).catch(() => {})
+        )
+      ),
+      Promise.all(
+        enriched.documents.map((d) => saveComplianceDocumentToCloud(d, bp.id).catch(() => {}))
+      ),
     ]);
 
     // Seed team members without overwriting existing accounts (preserves createdAt & configured PINs)
@@ -1649,7 +1699,7 @@ export async function seedThreeDemoCompanies(params: {
       ? await fetchTeamMembersFromCloud(bp.id).catch(() => [])
       : [];
     const existingMemberIds = new Set(existingMembers.map((m) => m.id));
-    const missingMembers = dataset.teamMembers.filter((m) => !existingMemberIds.has(m.id));
+    const missingMembers = enriched.users.filter((m) => !existingMemberIds.has(m.id));
     if (missingMembers.length > 0) {
       await seedTeamMembersToCloud(missingMembers, bp.id);
     }
@@ -1657,12 +1707,17 @@ export async function seedThreeDemoCompanies(params: {
     // Prime scoped localStorage caches so switching to any of these companies renders immediately
     clearPurgedSentinel(bp.id);
     setTeamMembersRosterCleared(false, bp.id);
-    saveAssetsToStorage(dataset.assets, bp.id);
-    saveContractorsToStorage(dataset.contractors, bp.id);
-    saveCalloutsToStorage(dataset.callouts, bp.id);
-    savePersonalJobsForUser(currentUser.uid, dataset.personalJobs, bp.id);
+    saveAssetsToStorage(enriched.assets, bp.id);
+    saveContractorsToStorage(enriched.contractors, bp.id);
+    saveCalloutsToStorage(enriched.callouts, bp.id);
+    saveLocalReactiveJobs(bp.id, enriched.reactiveJobs);
+    saveLocalPpmRegimes(enriched.ppmRegimes, bp.id);
+    saveLocalCostCodes(enriched.costCodes, bp.id);
+    saveLocalPurchaseOrders(enriched.purchaseOrders, bp.id);
+    saveLocalComplianceDocuments(enriched.documents, bp.id);
+    savePersonalJobsForUser(currentUser.uid, baseDataset.personalJobs, bp.id);
     markPersonalJobExamplesSeeded(currentUser.uid, bp.id);
-    saveSessionChanges(dataset.changeLogs, bp.id);
+    saveSessionChanges(enriched.changeLogs, bp.id);
   }
 
   markAutoSeededThreeDemoCompanies();
