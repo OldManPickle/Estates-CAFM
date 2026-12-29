@@ -28,7 +28,7 @@ import {
   summarizeDocumentCompliance,
 } from '../../services/documentVaultService';
 import { computeBuildingHealthSummaries } from './BuildingHealthGrid';
-import { ComplianceRing } from './HomeDashboardCharts';
+import { ComplianceRing } from './ComplianceRing';
 import { getSystemVisualMeta } from '../../utils/visualSystemIcons';
 import { formatDateUk } from '../ppm/ppmScheduleTypes';
 import type { WorkspaceViewId } from './HomeOverviewView';

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { Suspense, useState, useMemo, useEffect, useCallback } from 'react';
 import {
   LayoutDashboard,
   Building2,
@@ -24,6 +24,8 @@ import type {
   PlatformAdminModuleId,
 } from '../../types';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
+import { ModuleSkeletonFallback } from '../shared/LoadMoreBar';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import type {
   ExpandNonJamAssetsResult,
   ProvisionedCompanyPinUser,
@@ -41,21 +43,49 @@ import {
   formatEstimatedMonthlyTotalGbp,
 } from '../../utils/stripePaymentLinks';
 import { syncCompanySeatsWithStripe } from '../../services/stripeBillingService';
-import { fetchSuperAdminPlatformSnapshot } from '../../services/superAdminService';
+import {
+  fetchSuperAdminPlatformSnapshot,
+  getCachedSuperAdminPlatformSnapshot,
+} from '../../services/superAdminService';
 import { logAdminAction } from '../../services/platformAdminService';
 import {
   computePlatformKpis,
   type PlatformSnapshotResponse,
 } from '../../utils/superAdminHelpers';
 import { APP_CHANGELOG } from '../../data/appChanges';
-import { PlatformOverviewPanel } from './platform/PlatformOverviewPanel';
-import { PlatformTenantsPanel } from './platform/PlatformTenantsPanel';
-import { PlatformUsersRolesPanel } from './platform/PlatformUsersRolesPanel';
-import { PlatformBillingSyncPanel } from './platform/PlatformBillingSyncPanel';
-import { PlatformMasterLibrariesPanel } from './platform/PlatformMasterLibrariesPanel';
-import { PlatformHealthSupportPanel } from './platform/PlatformHealthSupportPanel';
-import { PlatformBroadcastsControlsPanel } from './platform/PlatformBroadcastsControlsPanel';
-import { PlatformReleaseChangelogPanel } from '../changelog/PlatformReleaseChangelogPanel';
+
+const PlatformOverviewPanel = lazyWithRetry(() =>
+  import('./platform/PlatformOverviewPanel').then((m) => ({ default: m.PlatformOverviewPanel }))
+);
+const PlatformTenantsPanel = lazyWithRetry(() =>
+  import('./platform/PlatformTenantsPanel').then((m) => ({ default: m.PlatformTenantsPanel }))
+);
+const PlatformUsersRolesPanel = lazyWithRetry(() =>
+  import('./platform/PlatformUsersRolesPanel').then((m) => ({ default: m.PlatformUsersRolesPanel }))
+);
+const PlatformBillingSyncPanel = lazyWithRetry(() =>
+  import('./platform/PlatformBillingSyncPanel').then((m) => ({ default: m.PlatformBillingSyncPanel }))
+);
+const PlatformMasterLibrariesPanel = lazyWithRetry(() =>
+  import('./platform/PlatformMasterLibrariesPanel').then((m) => ({
+    default: m.PlatformMasterLibrariesPanel,
+  }))
+);
+const PlatformHealthSupportPanel = lazyWithRetry(() =>
+  import('./platform/PlatformHealthSupportPanel').then((m) => ({
+    default: m.PlatformHealthSupportPanel,
+  }))
+);
+const PlatformBroadcastsControlsPanel = lazyWithRetry(() =>
+  import('./platform/PlatformBroadcastsControlsPanel').then((m) => ({
+    default: m.PlatformBroadcastsControlsPanel,
+  }))
+);
+const PlatformReleaseChangelogPanel = lazyWithRetry(() =>
+  import('../changelog/PlatformReleaseChangelogPanel').then((m) => ({
+    default: m.PlatformReleaseChangelogPanel,
+  }))
+);
 
 export interface CreateCompanyInput {
   name: string;
@@ -161,7 +191,9 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
     },
     [onSelectModule]
   );
-  const [snapshot, setSnapshot] = useState<PlatformSnapshotResponse | null>(null);
+  const [snapshot, setSnapshot] = useState<PlatformSnapshotResponse | null>(() =>
+    getCachedSuperAdminPlatformSnapshot()
+  );
   const [isLoadingSnapshot, setIsLoadingSnapshot] = useState(false);
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
   const [syncingSeatsCompanyId, setSyncingSeatsCompanyId] = useState<string | null>(null);
@@ -196,25 +228,32 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
 
   useBodyScrollLock(isCreateOpen || Boolean(editingCompany));
 
-  const loadPlatformSnapshot = useCallback(async () => {
-    if (!isSuperAdmin) return;
-    setIsLoadingSnapshot(true);
-    setSnapshotError(null);
-    try {
-      const data = await fetchSuperAdminPlatformSnapshot();
-      setSnapshot(data);
-    } catch (err: unknown) {
-      setSnapshotError(
-        err instanceof Error ? err.message : 'Unable to load live platform telemetry right now.'
-      );
-    } finally {
-      setIsLoadingSnapshot(false);
-    }
-  }, [isSuperAdmin]);
+  const loadPlatformSnapshot = useCallback(
+    async (forceRefresh = false) => {
+      if (!isSuperAdmin) return;
+      if (!forceRefresh && !getCachedSuperAdminPlatformSnapshot()) {
+        setIsLoadingSnapshot(true);
+      } else if (forceRefresh) {
+        setIsLoadingSnapshot(true);
+      }
+      setSnapshotError(null);
+      try {
+        const data = await fetchSuperAdminPlatformSnapshot({ forceRefresh });
+        setSnapshot(data);
+      } catch (err: unknown) {
+        setSnapshotError(
+          err instanceof Error ? err.message : 'Unable to load live platform telemetry right now.'
+        );
+      } finally {
+        setIsLoadingSnapshot(false);
+      }
+    },
+    [isSuperAdmin]
+  );
 
   useEffect(() => {
     if (isSuperAdmin) {
-      void loadPlatformSnapshot();
+      void loadPlatformSnapshot(false);
     }
   }, [isSuperAdmin, loadPlatformSnapshot]);
 
@@ -660,85 +699,87 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
           </div>
         )}
 
-        {/* Active Module Content */}
-        {activeModule === 'overview' && (
-          <PlatformOverviewPanel
-            companies={companies}
-            snapshot={snapshot}
-            kpis={kpis}
-            isLoading={isLoadingSnapshot}
-            error={snapshotError}
-            syncingSeatsCompanyId={syncingSeatsCompanyId}
-            onSyncSeats={(c) => void handleSyncCompanySeats(c)}
-            onNavigateModule={setActiveModule}
-            onRefresh={() => void loadPlatformSnapshot()}
-          />
-        )}
+        {/* Active Module Content (code-split per Super Admin sidebar module) */}
+        <Suspense fallback={<ModuleSkeletonFallback />}>
+          {activeModule === 'overview' && (
+            <PlatformOverviewPanel
+              companies={companies}
+              snapshot={snapshot}
+              kpis={kpis}
+              isLoading={isLoadingSnapshot}
+              error={snapshotError}
+              syncingSeatsCompanyId={syncingSeatsCompanyId}
+              onSyncSeats={(c) => void handleSyncCompanySeats(c)}
+              onNavigateModule={setActiveModule}
+              onRefresh={() => void loadPlatformSnapshot(true)}
+            />
+          )}
 
-        {activeModule === 'tenants' && (
-          <PlatformTenantsPanel
-            companies={companies}
-            snapshot={snapshot}
-            isLoading={isLoadingSnapshot}
-            error={snapshotError}
-            onImpersonateTenant={onSwitchCompany}
-            onOpenCreateTenant={() => {
-              resetCreateForm();
-              setIsCreateOpen(true);
-            }}
-            onOpenEditTenant={openEditModal}
-            onCopyBillingLink={(c) => void handleCopyBillingLink(c)}
-            onRefresh={() => void loadPlatformSnapshot()}
-          />
-        )}
+          {activeModule === 'tenants' && (
+            <PlatformTenantsPanel
+              companies={companies}
+              snapshot={snapshot}
+              isLoading={isLoadingSnapshot}
+              error={snapshotError}
+              onImpersonateTenant={onSwitchCompany}
+              onOpenCreateTenant={() => {
+                resetCreateForm();
+                setIsCreateOpen(true);
+              }}
+              onOpenEditTenant={openEditModal}
+              onCopyBillingLink={(c) => void handleCopyBillingLink(c)}
+              onRefresh={() => void loadPlatformSnapshot(true)}
+            />
+          )}
 
-        {activeModule === 'users-roles' && (
-          <PlatformUsersRolesPanel
-            companies={companies}
-            users={snapshot?.users || []}
-            isLoading={isLoadingSnapshot}
-            error={snapshotError}
-            onRefresh={() => void loadPlatformSnapshot()}
-          />
-        )}
+          {activeModule === 'users-roles' && (
+            <PlatformUsersRolesPanel
+              companies={companies}
+              users={snapshot?.users || []}
+              isLoading={isLoadingSnapshot}
+              error={snapshotError}
+              onRefresh={() => void loadPlatformSnapshot(true)}
+            />
+          )}
 
-        {activeModule === 'billing-sync' && (
-          <PlatformBillingSyncPanel
-            companies={companies}
-            snapshot={snapshot}
-            isLoading={isLoadingSnapshot}
-            error={snapshotError}
-            syncingSeatsCompanyId={syncingSeatsCompanyId}
-            onSyncSeats={(c) => void handleSyncCompanySeats(c)}
-            onImpersonateTenant={onSwitchCompany}
-            onRefresh={() => void loadPlatformSnapshot()}
-          />
-        )}
+          {activeModule === 'billing-sync' && (
+            <PlatformBillingSyncPanel
+              companies={companies}
+              snapshot={snapshot}
+              isLoading={isLoadingSnapshot}
+              error={snapshotError}
+              syncingSeatsCompanyId={syncingSeatsCompanyId}
+              onSyncSeats={(c) => void handleSyncCompanySeats(c)}
+              onImpersonateTenant={onSwitchCompany}
+              onRefresh={() => void loadPlatformSnapshot(true)}
+            />
+          )}
 
-        {activeModule === 'master-libraries' && <PlatformMasterLibrariesPanel />}
+          {activeModule === 'master-libraries' && <PlatformMasterLibrariesPanel />}
 
-        {activeModule === 'health-support' && (
-          <PlatformHealthSupportPanel
-            companies={companies}
-            provisionedPinUsers={provisionedPinUsers}
-            onEnsurePinUsers={
-              onProvisionPinUsers
-                ? async () => {
-                    await onProvisionPinUsers(false);
-                  }
-                : undefined
-            }
-            onRefresh={() => void loadPlatformSnapshot()}
-          />
-        )}
+          {activeModule === 'health-support' && (
+            <PlatformHealthSupportPanel
+              companies={companies}
+              provisionedPinUsers={provisionedPinUsers}
+              onEnsurePinUsers={
+                onProvisionPinUsers
+                  ? async () => {
+                      await onProvisionPinUsers(false);
+                    }
+                  : undefined
+              }
+              onRefresh={() => void loadPlatformSnapshot(true)}
+            />
+          )}
 
-        {activeModule === 'broadcasts-controls' && (
-          <PlatformBroadcastsControlsPanel companies={companies} />
-        )}
+          {activeModule === 'broadcasts-controls' && (
+            <PlatformBroadcastsControlsPanel companies={companies} />
+          )}
 
-        {activeModule === 'software-changelog' && (
-          <PlatformReleaseChangelogPanel isSuperAdmin={isSuperAdmin} />
-        )}
+          {activeModule === 'software-changelog' && (
+            <PlatformReleaseChangelogPanel isSuperAdmin={isSuperAdmin} />
+          )}
+        </Suspense>
       </div>
 
       {/* Manual Provisioning Modal (SlideOverDrawer) */}

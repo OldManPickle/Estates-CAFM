@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -26,16 +26,34 @@ import {
   summarizeDocumentCompliance,
 } from '../services/documentVaultService';
 import {
-  CompliancePackType,
-  downloadAssetRegisterTemplate,
-  downloadContractorsTemplate,
-  downloadPpmScheduleTemplate,
-  ExportScope,
+  type CompliancePackType,
+  type ExportScope,
   getOverdueAndDueSoonAssets,
   getStatutoryAssets,
   resolveAssetsByScope,
-} from '../utils/cafmDataEngine';
-import { MonthlyFailureRiskTrendChart } from './data-hub/MonthlyFailureRiskTrendChart';
+} from '../utils/assetExportScopes';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
+
+const MonthlyFailureRiskTrendChart = lazyWithRetry(() =>
+  import('./data-hub/MonthlyFailureRiskTrendChart').then((m) => ({
+    default: m.MonthlyFailureRiskTrendChart,
+  }))
+);
+
+const downloadAssetRegisterTemplate = async (format: 'xlsx' | 'csv', companyName?: string) => {
+  const mod = await import('../utils/cafmDataEngine');
+  return mod.downloadAssetRegisterTemplate(format, companyName);
+};
+
+const downloadPpmScheduleTemplate = async (format: 'xlsx' | 'csv') => {
+  const mod = await import('../utils/cafmDataEngine');
+  return mod.downloadPpmScheduleTemplate(format);
+};
+
+const downloadContractorsTemplate = async (format: 'xlsx' | 'csv') => {
+  const mod = await import('../utils/cafmDataEngine');
+  return mod.downloadContractorsTemplate(format);
+};
 
 export type DataHubTab = 'ingestion' | 'exports' | 'templates';
 
@@ -362,18 +380,26 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
         </div>
       </div>
 
-      {/* 12-Month Asset Failure & BSRIA Risk Score Trend (Recharts Line Chart) */}
-      <MonthlyFailureRiskTrendChart
-        activeCompanyName={activeCompanyName}
-        assets={assets}
-        callouts={callouts}
-        reactiveJobs={reactiveJobs}
-        startDate={trendStartDate}
-        endDate={trendEndDate}
-        dateRangeLabel={activeDateRangeLabel}
-        isDateRangeNarrowed={isDateRangeNarrowed}
-        onResetDateRange={handleResetDateRange}
-      />
+      {/* 12-Month Asset Failure & BSRIA Risk Score Trend (lazy-loaded Recharts Line Chart) */}
+      <Suspense
+        fallback={
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 h-64 animate-pulse flex items-center justify-center text-xs text-slate-400">
+            Loading 12-month risk trend chart...
+          </div>
+        }
+      >
+        <MonthlyFailureRiskTrendChart
+          activeCompanyName={activeCompanyName}
+          assets={assets}
+          callouts={callouts}
+          reactiveJobs={reactiveJobs}
+          startDate={trendStartDate}
+          endDate={trendEndDate}
+          dateRangeLabel={activeDateRangeLabel}
+          isDateRangeNarrowed={isDateRangeNarrowed}
+          onResetDateRange={handleResetDateRange}
+        />
+      </Suspense>
 
       {/* Workspace Tabs */}
       <div className="flex items-center gap-1 border-b border-slate-200 dark:border-slate-800 overflow-x-auto">

@@ -1,6 +1,15 @@
 import { auth } from '../firebase';
 import type { TenantFeatureFlags, TenantPlanTier } from '../types';
 import type { PlatformSnapshotResponse } from '../utils/superAdminHelpers';
+import {
+  fetchWithCache,
+  getCachedData,
+  invalidateCacheKey,
+  makePlatformCacheKey,
+  PLATFORM_SNAPSHOT_TTL_MS,
+} from '../utils/clientDataCache';
+
+const PLATFORM_SNAPSHOT_CACHE_KEY = makePlatformCacheKey('snapshot');
 
 const DEFAULT_SUPER_ADMIN_ENDPOINTS = {
   getPlatformSnapshot: 'https://superadmingetplatformsnapshot-dyqmh5r3oa-nw.a.run.app',
@@ -56,9 +65,22 @@ async function postSuperAdminEndpoint<T>(
   return data;
 }
 
-export async function fetchSuperAdminPlatformSnapshot(): Promise<PlatformSnapshotResponse> {
+export function getCachedSuperAdminPlatformSnapshot(): PlatformSnapshotResponse | null {
+  return getCachedData<PlatformSnapshotResponse>(PLATFORM_SNAPSHOT_CACHE_KEY)?.data ?? null;
+}
+
+export async function fetchSuperAdminPlatformSnapshot(options?: {
+  forceRefresh?: boolean;
+}): Promise<PlatformSnapshotResponse> {
   const { getPlatformSnapshot } = getSuperAdminEndpoints();
-  return postSuperAdminEndpoint<PlatformSnapshotResponse>(getPlatformSnapshot, {});
+  return fetchWithCache(
+    PLATFORM_SNAPSHOT_CACHE_KEY,
+    () => postSuperAdminEndpoint<PlatformSnapshotResponse>(getPlatformSnapshot, {}),
+    {
+      ttlMs: PLATFORM_SNAPSHOT_TTL_MS,
+      forceRefresh: options?.forceRefresh,
+    }
+  );
 }
 
 export interface ResetUserPinResponse {
@@ -79,7 +101,9 @@ export async function resetUserPinAsSuperAdmin(params: {
   newPin: string;
 }): Promise<ResetUserPinResponse> {
   const { resetUserPin } = getSuperAdminEndpoints();
-  return postSuperAdminEndpoint<ResetUserPinResponse>(resetUserPin, params);
+  const res = await postSuperAdminEndpoint<ResetUserPinResponse>(resetUserPin, params);
+  invalidateCacheKey(PLATFORM_SNAPSHOT_CACHE_KEY);
+  return res;
 }
 
 export async function forceSignOutUserAsSuperAdmin(params: {
@@ -89,7 +113,9 @@ export async function forceSignOutUserAsSuperAdmin(params: {
   username?: string;
 }): Promise<{ ok: boolean; uid: string }> {
   const { forceSignOutUser } = getSuperAdminEndpoints();
-  return postSuperAdminEndpoint<{ ok: boolean; uid: string }>(forceSignOutUser, params);
+  const res = await postSuperAdminEndpoint<{ ok: boolean; uid: string }>(forceSignOutUser, params);
+  invalidateCacheKey(PLATFORM_SNAPSHOT_CACHE_KEY);
+  return res;
 }
 
 export async function invokeSuperAdminPlatformAction<T = Record<string, unknown>>(
@@ -97,7 +123,9 @@ export async function invokeSuperAdminPlatformAction<T = Record<string, unknown>
   payload: Record<string, unknown> = {}
 ): Promise<T> {
   const { platformAction } = getSuperAdminEndpoints();
-  return postSuperAdminEndpoint<T>(platformAction, { action, ...payload });
+  const res = await postSuperAdminEndpoint<T>(platformAction, { action, ...payload });
+  invalidateCacheKey(PLATFORM_SNAPSHOT_CACHE_KEY);
+  return res;
 }
 
 export async function updateTenantStatusAsSuperAdmin(params: {

@@ -321,9 +321,7 @@ import {
   revokeUserMembership,
   ensurePinUserMembership,
   subscribeToAssets,
-  subscribeToContractors,
   subscribeToCallouts,
-  subscribeToChangeLogs,
   subscribeToPersonalJobs,
   subscribeToAssignedPersonalJobs,
   subscribeToTeamMembers,
@@ -377,6 +375,15 @@ import {
   probeFirestoreReadQuota,
   withTimeout,
 } from './firebase';
+import {
+  clearAllClientDataCache,
+  DEFAULT_COLLECTION_TTL_MS,
+  fetchWithCache,
+  makeTenantCacheKey,
+  REFERENCE_COLLECTION_TTL_MS,
+  setCachedData,
+} from './utils/clientDataCache';
+import { ModuleSkeletonFallback } from './components/shared/LoadMoreBar';
 import {
   buildSessionDisplacedMessage,
   evaluateSessionSnapshot,
@@ -481,12 +488,7 @@ const FullPageLoadingFallback: React.FC = () => (
   </div>
 );
 
-const ViewLoadingFallback: React.FC = () => (
-  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 flex items-center justify-center gap-3 text-sm font-medium text-slate-600 dark:text-slate-300 shadow-2xs">
-    <span className="w-4 h-4 border-2 border-blue-200 dark:border-blue-900 border-t-blue-700 dark:border-t-blue-400 rounded-full animate-spin" />
-    <span>Loading module...</span>
-  </div>
-);
+const ViewLoadingFallback: React.FC = () => <ModuleSkeletonFallback />;
 
 const INITIAL_FILTERS: FilterState = {
   searchQuery: '',
@@ -1125,98 +1127,20 @@ export default function App() {
     registerPublicSubmissionsInLocalCache(bundle.contractorSubmissions);
   }, [isDemoMode, jamDemoShowcase]);
 
-  // Load tenant Compliance Documents from Firestore (falling back to scoped localStorage cache)
+  // Hydrate secondary tenant collections immediately from scoped localStorage cache on company switch.
+  // Cloud Firestore fetches are demand-gated by active module/drawer and cached via clientDataCache below
+  // to avoid firing 7+ parallel Firestore reads on initial login or unrelated module loads.
   useEffect(() => {
     if (isDemoMode) return;
     setComplianceDocuments(loadLocalComplianceDocuments(activeCompanyId));
-    if (!user || !isCompanyScopeReady || cloudSyncStatus === 'quota_exceeded') return;
-    let cancelled = false;
-    fetchAllCompanyDocuments(activeCompanyId)
-      .then((docs) => {
-        if (!cancelled) {
-          setComplianceDocuments(docs);
-        }
-      })
-      .catch((err) => {
-        console.warn('Could not fetch compliance documents:', err);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeCompanyId, isDemoMode, isCompanyScopeReady, user?.uid, cloudSyncStatus === 'quota_exceeded']);
-
-  // Load tenant Multi-Frequency PPM Regimes & Custom Checklist Templates from Firestore
-  useEffect(() => {
-    if (isDemoMode) return;
     setPpmRegimes(loadLocalPpmRegimes(activeCompanyId));
     setCustomChecklistTemplates(loadLocalChecklistTemplates(activeCompanyId));
-    if (!user || !isCompanyScopeReady || cloudSyncStatus === 'quota_exceeded') return;
-    let cancelled = false;
-    Promise.all([
-      fetchAllCompanyPpmRegimes(activeCompanyId),
-      fetchAllCompanyChecklistTemplates(activeCompanyId),
-    ])
-      .then(([regimes, templates]) => {
-        if (!cancelled) {
-          setPpmRegimes(regimes);
-          setCustomChecklistTemplates(templates);
-        }
-      })
-      .catch((err) => {
-        console.warn('Could not fetch PPM regimes / checklist templates:', err);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeCompanyId, isDemoMode, isCompanyScopeReady, user?.uid, cloudSyncStatus === 'quota_exceeded']);
-
-  // Load tenant Purchase Orders, Cost Codes & Delegated Approval Threshold from Firestore
-  useEffect(() => {
-    if (isDemoMode) return;
     setPurchaseOrders(loadLocalPurchaseOrders(activeCompanyId));
     setCostCodes(loadLocalCostCodes(activeCompanyId));
     setPoApprovalThresholdGbp(loadApprovalThresholdGbp(activeCompanyId));
-    if (!user || !isCompanyScopeReady || cloudSyncStatus === 'quota_exceeded') return;
-    let cancelled = false;
-    Promise.all([
-      fetchAllCompanyPurchaseOrders(activeCompanyId),
-      fetchAllCompanyCostCodes(activeCompanyId),
-    ])
-      .then(([pos, codes]) => {
-        if (!cancelled) {
-          setPurchaseOrders(pos);
-          setCostCodes(codes);
-        }
-      })
-      .catch((err) => {
-        console.warn('Could not fetch purchase orders / cost codes:', err);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeCompanyId, isDemoMode, isCompanyScopeReady, user?.uid, cloudSyncStatus === 'quota_exceeded']);
-
-  // Load tenant Magic-Link Contractor Portal links & submissions from Firestore
-  useEffect(() => {
-    if (isDemoMode) return;
     setContractorLinks(loadLocalContractorLinks(activeCompanyId));
     setContractorSubmissions(loadLocalContractorSubmissions(activeCompanyId));
-    if (!user || !isCompanyScopeReady || cloudSyncStatus === 'quota_exceeded') return;
-    let cancelled = false;
-    fetchAllCompanyContractorLinksAndSubmissions(activeCompanyId)
-      .then(({ links, submissions }) => {
-        if (!cancelled) {
-          setContractorLinks(links);
-          setContractorSubmissions(submissions);
-        }
-      })
-      .catch((err) => {
-        console.warn('Could not fetch contractor magic links / submissions:', err);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeCompanyId, isDemoMode, isCompanyScopeReady, user?.uid, cloudSyncStatus === 'quota_exceeded']);
+  }, [activeCompanyId, isDemoMode]);
 
   // Mirror JAM College's complete live dataset to /public_demo_showcase/{shardId} when a JAM College admin is active
   useEffect(() => {
@@ -1603,6 +1527,10 @@ export default function App() {
     reactiveJobs: boolean;
     changeLogs: boolean;
     personalJobs: boolean;
+    documents: boolean;
+    ppmRegimes: boolean;
+    purchaseOrders: boolean;
+    contractorPortal: boolean;
   }>({
     scopeKey: '',
     companies: false,
@@ -1612,6 +1540,10 @@ export default function App() {
     reactiveJobs: false,
     changeLogs: false,
     personalJobs: false,
+    documents: false,
+    ppmRegimes: false,
+    purchaseOrders: false,
+    contractorPortal: false,
   });
 
   const activeLatch =
@@ -1626,6 +1558,10 @@ export default function App() {
           reactiveJobs: false,
           changeLogs: false,
           personalJobs: false,
+          documents: false,
+          ppmRegimes: false,
+          purchaseOrders: false,
+          contractorPortal: false,
         };
 
   const wantCompaniesLive = Boolean(user?.uid && isRealSuperAdmin && activeView === 'companies');
@@ -1697,6 +1633,62 @@ export default function App() {
       isCompanyScopeReady &&
       (activeView === 'home' || activeView === 'my-jobs' || isPersonalJobModalOpen)
   );
+  const wantDocumentsNow = Boolean(
+    user?.uid &&
+      !isDemoMode &&
+      isCompanyScopeReady &&
+      (activeView === 'documents' ||
+        activeView === 'asset-360' ||
+        activeView === 'home' ||
+        activeView === 'data-hub' ||
+        isBoardPackOpen ||
+        Boolean(viewingPassportAsset) ||
+        Boolean(editingAsset))
+  );
+  const wantPpmRegimesNow = Boolean(
+    user?.uid &&
+      !isDemoMode &&
+      isCompanyScopeReady &&
+      (activeView === 'ppm-schedule' ||
+        activeView === 'asset-360' ||
+        activeView === 'home' ||
+        activeView === 'table' ||
+        activeView === 'audit-trail' ||
+        activeView === 'data-hub' ||
+        isBoardPackOpen ||
+        Boolean(viewingPassportAsset) ||
+        Boolean(editingAsset))
+  );
+  const wantPurchaseOrdersNow = Boolean(
+    user?.uid &&
+      !isDemoMode &&
+      isCompanyScopeReady &&
+      (activeView === 'finance' ||
+        activeView === 'asset-360' ||
+        activeView === 'contractors' ||
+        activeView === 'reactive' ||
+        activeView === 'ppm-schedule' ||
+        activeView === 'data-hub' ||
+        isBoardPackOpen ||
+        isPurchaseOrderModalOpen ||
+        Boolean(editingPurchaseOrder) ||
+        isContractorReviewQueueOpen ||
+        Boolean(viewingPassportAsset) ||
+        Boolean(viewingContractorPassport) ||
+        Boolean(viewingCalloutDetail))
+  );
+  const wantContractorPortalNow = Boolean(
+    user?.uid &&
+      !isDemoMode &&
+      isCompanyScopeReady &&
+      (activeView === 'contractors' ||
+        activeView === 'reactive' ||
+        activeView === 'ppm-schedule' ||
+        activeView === 'finance' ||
+        isContractorReviewQueueOpen ||
+        Boolean(shareContractorTarget) ||
+        Boolean(previewContractorLink))
+  );
 
   useEffect(() => {
     setLatchedSyncCollections((prev) => {
@@ -1712,6 +1704,10 @@ export default function App() {
               reactiveJobs: false,
               changeLogs: false,
               personalJobs: false,
+              documents: false,
+              ppmRegimes: false,
+              purchaseOrders: false,
+              contractorPortal: false,
             };
       const next = {
         scopeKey: syncLatchScopeKey,
@@ -1722,6 +1718,10 @@ export default function App() {
         reactiveJobs: base.reactiveJobs || wantReactiveJobsNow,
         changeLogs: base.changeLogs || wantChangeLogsNow,
         personalJobs: base.personalJobs || wantPersonalJobsNow,
+        documents: base.documents || wantDocumentsNow,
+        ppmRegimes: base.ppmRegimes || wantPpmRegimesNow,
+        purchaseOrders: base.purchaseOrders || wantPurchaseOrdersNow,
+        contractorPortal: base.contractorPortal || wantContractorPortalNow,
       };
       if (
         prev.scopeKey === next.scopeKey &&
@@ -1731,7 +1731,11 @@ export default function App() {
         prev.callouts === next.callouts &&
         prev.reactiveJobs === next.reactiveJobs &&
         prev.changeLogs === next.changeLogs &&
-        prev.personalJobs === next.personalJobs
+        prev.personalJobs === next.personalJobs &&
+        prev.documents === next.documents &&
+        prev.ppmRegimes === next.ppmRegimes &&
+        prev.purchaseOrders === next.purchaseOrders &&
+        prev.contractorPortal === next.contractorPortal
       ) {
         return prev;
       }
@@ -1746,7 +1750,148 @@ export default function App() {
     wantReactiveJobsNow,
     wantChangeLogsNow,
     wantPersonalJobsNow,
+    wantDocumentsNow,
+    wantPpmRegimesNow,
+    wantPurchaseOrdersNow,
+    wantContractorPortalNow,
   ]);
+
+  // Demand-gated, SWR-cached Compliance Documents cloud fetch
+  const shouldFetchDocuments = Boolean(
+    !isDemoMode &&
+      user?.uid &&
+      isCompanyScopeReady &&
+      cloudSyncStatus !== 'quota_exceeded' &&
+      (activeLatch.documents || wantDocumentsNow)
+  );
+  useEffect(() => {
+    if (!shouldFetchDocuments) return;
+    let cancelled = false;
+    const targetCompanyId = activeCompanyId;
+    fetchWithCache(
+      makeTenantCacheKey(targetCompanyId, 'compliance_documents'),
+      () => fetchAllCompanyDocuments(targetCompanyId),
+      { ttlMs: DEFAULT_COLLECTION_TTL_MS }
+    )
+      .then((docs) => {
+        if (!cancelled) {
+          setComplianceDocuments(docs);
+        }
+      })
+      .catch((err) => {
+        console.warn('Could not fetch compliance documents:', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldFetchDocuments, activeCompanyId]);
+
+  // Demand-gated, SWR-cached Multi-Frequency PPM Regimes & Checklist Templates cloud fetch
+  const shouldFetchPpmRegimes = Boolean(
+    !isDemoMode &&
+      user?.uid &&
+      isCompanyScopeReady &&
+      cloudSyncStatus !== 'quota_exceeded' &&
+      (activeLatch.ppmRegimes || wantPpmRegimesNow)
+  );
+  useEffect(() => {
+    if (!shouldFetchPpmRegimes) return;
+    let cancelled = false;
+    const targetCompanyId = activeCompanyId;
+    Promise.all([
+      fetchWithCache(
+        makeTenantCacheKey(targetCompanyId, 'ppm_regimes'),
+        () => fetchAllCompanyPpmRegimes(targetCompanyId),
+        { ttlMs: DEFAULT_COLLECTION_TTL_MS }
+      ),
+      fetchWithCache(
+        makeTenantCacheKey(targetCompanyId, 'checklist_templates'),
+        () => fetchAllCompanyChecklistTemplates(targetCompanyId),
+        { ttlMs: REFERENCE_COLLECTION_TTL_MS }
+      ),
+    ])
+      .then(([regimes, templates]) => {
+        if (!cancelled) {
+          setPpmRegimes(regimes);
+          setCustomChecklistTemplates(templates);
+        }
+      })
+      .catch((err) => {
+        console.warn('Could not fetch PPM regimes / checklist templates:', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldFetchPpmRegimes, activeCompanyId]);
+
+  // Demand-gated, SWR-cached Purchase Orders & Cost Codes cloud fetch
+  const shouldFetchPurchaseOrders = Boolean(
+    !isDemoMode &&
+      user?.uid &&
+      isCompanyScopeReady &&
+      cloudSyncStatus !== 'quota_exceeded' &&
+      (activeLatch.purchaseOrders || wantPurchaseOrdersNow)
+  );
+  useEffect(() => {
+    if (!shouldFetchPurchaseOrders) return;
+    let cancelled = false;
+    const targetCompanyId = activeCompanyId;
+    Promise.all([
+      fetchWithCache(
+        makeTenantCacheKey(targetCompanyId, 'purchase_orders'),
+        () => fetchAllCompanyPurchaseOrders(targetCompanyId),
+        { ttlMs: DEFAULT_COLLECTION_TTL_MS }
+      ),
+      fetchWithCache(
+        makeTenantCacheKey(targetCompanyId, 'cost_codes'),
+        () => fetchAllCompanyCostCodes(targetCompanyId),
+        { ttlMs: REFERENCE_COLLECTION_TTL_MS }
+      ),
+    ])
+      .then(([pos, codes]) => {
+        if (!cancelled) {
+          setPurchaseOrders(pos);
+          setCostCodes(codes);
+        }
+      })
+      .catch((err) => {
+        console.warn('Could not fetch purchase orders / cost codes:', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldFetchPurchaseOrders, activeCompanyId]);
+
+  // Demand-gated, SWR-cached Magic-Link Contractor Portal links & submissions cloud fetch
+  const shouldFetchContractorPortal = Boolean(
+    !isDemoMode &&
+      user?.uid &&
+      isCompanyScopeReady &&
+      cloudSyncStatus !== 'quota_exceeded' &&
+      (activeLatch.contractorPortal || wantContractorPortalNow)
+  );
+  useEffect(() => {
+    if (!shouldFetchContractorPortal) return;
+    let cancelled = false;
+    const targetCompanyId = activeCompanyId;
+    fetchWithCache(
+      makeTenantCacheKey(targetCompanyId, 'contractor_portal_links_submissions'),
+      () => fetchAllCompanyContractorLinksAndSubmissions(targetCompanyId),
+      { ttlMs: DEFAULT_COLLECTION_TTL_MS }
+    )
+      .then(({ links, submissions }) => {
+        if (!cancelled) {
+          setContractorLinks(links);
+          setContractorSubmissions(submissions);
+        }
+      })
+      .catch((err) => {
+        console.warn('Could not fetch contractor magic links / submissions:', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldFetchContractorPortal, activeCompanyId]);
 
   // Super Admin live /companies listener (latched once Companies tab is visited so tab-switching never re-reads)
   const shouldSyncCompaniesLive = Boolean(
@@ -2277,7 +2422,7 @@ export default function App() {
     };
   }, [user?.uid, isCompanyScopeReady, activeCompanyId, cloudSyncStatus === 'quota_exceeded']);
 
-  // 2. On-demand Contractors listener (latched per company session to avoid tab-switch re-reads)
+  // 2. On-demand Contractors one-off read (SWR-cached 2m per tenant; reference directory doesn't require a live onSnapshot listener)
   const shouldSyncContractors = Boolean(
     user?.uid &&
       isCompanyScopeReady &&
@@ -2287,12 +2432,16 @@ export default function App() {
 
   useEffect(() => {
     if (!shouldSyncContractors) return;
-    let isUnsubscribed = false;
+    let isCancelled = false;
     const targetCompanyId = activeCompanyId;
 
-    const unsubContractors = subscribeToContractors(
-      (cloudContractors) => {
-        if (isUnsubscribed) return;
+    fetchWithCache(
+      makeTenantCacheKey(targetCompanyId, 'contractors'),
+      () => fetchContractorsFromCloud(targetCompanyId),
+      { ttlMs: REFERENCE_COLLECTION_TTL_MS }
+    )
+      .then((cloudContractors) => {
+        if (isCancelled) return;
         setCloudContractorsCount(cloudContractors.length);
 
         if (isCloudPurgeInProgress()) {
@@ -2307,9 +2456,9 @@ export default function App() {
           setContractors([]);
           saveContractorsToStorage([], targetCompanyId);
         }
-      },
-      (err) => {
-        if (isUnsubscribed) return;
+      })
+      .catch((err) => {
+        if (isCancelled) return;
         if (isFirestoreQuotaError(err)) {
           setCloudSyncStatus('quota_exceeded');
           setCloudErrorMessage(
@@ -2317,14 +2466,11 @@ export default function App() {
           );
           return;
         }
-        console.error('Firestore contractors subscription error:', err);
-      },
-      targetCompanyId
-    );
+        console.error('Firestore contractors fetch error:', err);
+      });
 
     return () => {
-      isUnsubscribed = true;
-      unsubContractors();
+      isCancelled = true;
     };
   }, [shouldSyncContractors, activeCompanyId]);
 
@@ -2487,7 +2633,8 @@ export default function App() {
     cloudSyncStatus,
   ]);
 
-  // 4. On-demand Change Log listener (latched per company session to avoid tab-switch re-reads)
+  // 4. On-demand Change Log one-off read (bounded to 150 most recent records, SWR-cached 60s per tenant;
+  // live local writes are immediately ingested via the session-change custom event listener below)
   const shouldSyncChangeLogs = Boolean(
     user?.uid &&
       isCompanyScopeReady &&
@@ -2497,12 +2644,16 @@ export default function App() {
 
   useEffect(() => {
     if (!shouldSyncChangeLogs) return;
-    let isUnsubscribed = false;
+    let isCancelled = false;
     const targetCompanyId = activeCompanyId;
 
-    const unsubChangeLogs = subscribeToChangeLogs(
-      (cloudLogs) => {
-        if (isUnsubscribed) return;
+    fetchWithCache(
+      makeTenantCacheKey(targetCompanyId, 'change_logs:150'),
+      () => fetchChangeLogsFromCloud(targetCompanyId, 150),
+      { ttlMs: DEFAULT_COLLECTION_TTL_MS }
+    )
+      .then((cloudLogs) => {
+        if (isCancelled) return;
         setCloudChangeLogsCount(cloudLogs.length);
 
         if (isCloudPurgeInProgress()) {
@@ -2516,9 +2667,9 @@ export default function App() {
         const merged = mergeAndSortChangeLogs(cloudLogs, localLogs, targetCompanyId);
         setSessionChanges(merged);
         saveSessionChanges(merged, targetCompanyId);
-      },
-      (err) => {
-        if (isUnsubscribed) return;
+      })
+      .catch((err) => {
+        if (isCancelled) return;
         if (isFirestoreQuotaError(err)) {
           setCloudSyncStatus('quota_exceeded');
           setCloudErrorMessage(
@@ -2526,14 +2677,11 @@ export default function App() {
           );
           return;
         }
-        console.error('Firestore change log subscription error:', err);
-      },
-      targetCompanyId
-    );
+        console.error('Firestore change log fetch error:', err);
+      });
 
     return () => {
-      isUnsubscribed = true;
-      unsubChangeLogs();
+      isCancelled = true;
     };
   }, [shouldSyncChangeLogs, activeCompanyId]);
 
@@ -3320,6 +3468,7 @@ export default function App() {
         );
       }
       await logoutUser();
+      clearAllClientDataCache();
       setImpersonatedMember(null);
       setSessionChanges([]);
       setUser(null);
@@ -6127,6 +6276,11 @@ export default function App() {
         : [scopedContractor, ...prev];
       if (!isDemoMode) {
         saveContractorsToStorage(updated);
+        setCachedData(
+          makeTenantCacheKey(activeCompanyId, 'contractors'),
+          updated,
+          REFERENCE_COLLECTION_TTL_MS
+        );
       }
       return updated;
     });
@@ -6170,6 +6324,11 @@ export default function App() {
       const updated = prev.map((c) => (c.id === synced.id ? synced : c));
       if (!isDemoMode) {
         saveContractorsToStorage(updated);
+        setCachedData(
+          makeTenantCacheKey(activeCompanyId, 'contractors'),
+          updated,
+          REFERENCE_COLLECTION_TTL_MS
+        );
       }
       return updated;
     });
@@ -6208,6 +6367,11 @@ export default function App() {
       const updated = prev.map((c) => (c.id === id ? { ...c, status: newStatus, updatedAt: new Date().toISOString() } : c));
       if (!isDemoMode) {
         saveContractorsToStorage(updated);
+        setCachedData(
+          makeTenantCacheKey(activeCompanyId, 'contractors'),
+          updated,
+          REFERENCE_COLLECTION_TTL_MS
+        );
       }
       return updated;
     });
@@ -6236,6 +6400,11 @@ export default function App() {
       const updated = prev.filter((c) => c.id !== target.id);
       if (!isDemoMode) {
         saveContractorsToStorage(updated);
+        setCachedData(
+          makeTenantCacheKey(activeCompanyId, 'contractors'),
+          updated,
+          REFERENCE_COLLECTION_TTL_MS
+        );
       }
       return updated;
     });

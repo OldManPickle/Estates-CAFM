@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
@@ -33,6 +33,7 @@ import {
 } from '../../services/documentVaultService';
 import { renderExpiryBadge } from './EntityDocumentsPanel';
 import { DocumentUploadModal, DocumentUploadPayload } from './DocumentUploadModal';
+import { LoadMoreBar } from '../shared/LoadMoreBar';
 
 interface DocumentVaultViewProps {
   documents: ComplianceDocument[];
@@ -66,8 +67,31 @@ export const DocumentVaultView: React.FC<DocumentVaultViewProps> = ({
   const [buildingFilter, setBuildingFilter] = useState<string>('all');
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [visibleLimit, setVisibleLimit] = useState<number>(30);
 
   const summary = useMemo(() => summarizeDocumentCompliance(documents), [documents]);
+
+  // O(1) indexed maps avoid linear `.find()` scans per document row on every render
+  const { assetById, assetByCode, contractorById, contractorByLowerName } = useMemo(() => {
+    const aById = new Map<string, AssetItem>();
+    const aByCode = new Map<string, AssetItem>();
+    for (const a of assets) {
+      aById.set(a.id, a);
+      if (a.assetCode) aByCode.set(a.assetCode, a);
+    }
+    const cById = new Map<string, ContractorSupplier>();
+    const cByName = new Map<string, ContractorSupplier>();
+    for (const c of contractors) {
+      cById.set(c.id, c);
+      if (c.companyName) cByName.set(c.companyName.toLowerCase(), c);
+    }
+    return {
+      assetById: aById,
+      assetByCode: aByCode,
+      contractorById: cById,
+      contractorByLowerName: cByName,
+    };
+  }, [assets, contractors]);
 
   const buildings = useMemo(() => {
     const set = new Set<string>();
@@ -105,6 +129,15 @@ export const DocumentVaultView: React.FC<DocumentVaultViewProps> = ({
       return true;
     });
   }, [documents, searchQuery, categoryFilter, expiryFilter, buildingFilter]);
+
+  useEffect(() => {
+    setVisibleLimit(30);
+  }, [searchQuery, categoryFilter, expiryFilter, buildingFilter]);
+
+  const visibleDocuments = useMemo(
+    () => filteredDocuments.slice(0, visibleLimit),
+    [filteredDocuments, visibleLimit]
+  );
 
   const handleDelete = async (docItem: ComplianceDocument) => {
     setDeletingId(docItem.id);
@@ -358,20 +391,16 @@ export const DocumentVaultView: React.FC<DocumentVaultViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredDocuments.map((docItem) => {
+                {visibleDocuments.map((docItem) => {
                   const linkedAsset = docItem.assetId
-                    ? assets.find((a) => a.id === docItem.assetId)
+                    ? assetById.get(docItem.assetId)
                     : docItem.assetCode
-                    ? assets.find((a) => a.assetCode === docItem.assetCode)
+                    ? assetByCode.get(docItem.assetCode)
                     : undefined;
                   const linkedContractor = docItem.contractorId
-                    ? contractors.find((c) => c.id === docItem.contractorId)
+                    ? contractorById.get(docItem.contractorId)
                     : docItem.contractorName
-                    ? contractors.find(
-                        (c) =>
-                          c.companyName.toLowerCase() ===
-                          (docItem.contractorName || '').toLowerCase()
-                      )
+                    ? contractorByLowerName.get(docItem.contractorName.toLowerCase())
                     : undefined;
 
                   return (
@@ -505,6 +534,16 @@ export const DocumentVaultView: React.FC<DocumentVaultViewProps> = ({
               </tbody>
             </table>
           </div>
+        )}
+        {filteredDocuments.length > 0 && (
+          <LoadMoreBar
+            shownCount={visibleDocuments.length}
+            totalCount={filteredDocuments.length}
+            itemLabel="documents"
+            stepSize={30}
+            onLoadMore={() => setVisibleLimit((prev) => prev + 30)}
+            onShowAll={() => setVisibleLimit(filteredDocuments.length)}
+          />
         )}
       </div>
 

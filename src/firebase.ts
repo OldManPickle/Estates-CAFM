@@ -2419,11 +2419,15 @@ export async function seedChangeLogsToCloud(
   }
 }
 
-export async function fetchChangeLogsFromCloud(companyId?: string): Promise<SessionChangeLogEntry[]> {
+export async function fetchChangeLogsFromCloud(
+  companyId?: string,
+  maxCount = 150
+): Promise<SessionChangeLogEntry[]> {
   const cid = resolveCompanyId(companyId);
+  const safeLimit = Math.max(25, Math.min(300, maxCount));
   try {
     const snapshot = await getDocs(
-      query(companyCollectionRef(CHANGELOG_PATH, cid), limit(300))
+      query(companyCollectionRef(CHANGELOG_PATH, cid), limit(safeLimit))
     );
     const items: SessionChangeLogEntry[] = [];
     snapshot.forEach((docSnap) => {
@@ -3454,16 +3458,22 @@ export async function fetchContractorSubmissionsFromCloud(
       if (data && data.id) byId.set(data.id, { ...data, orgId: data.orgId || cid });
     });
 
-    // Also pull latest submissions from up to 40 active/recent tokens so contractor uploads surface immediately
-    const recentTokens = links.slice(0, 40).map((l) => l.token);
-    const tokenResults = await Promise.all(
-      recentTokens.map((t) => fetchPublicContractorSubmissionsForToken(t))
-    );
-    for (const list of tokenResults) {
-      for (const sub of list) {
-        const existing = byId.get(sub.id);
-        if (!existing || (sub.updatedAt || '') > (existing.updatedAt || '')) {
-          byId.set(sub.id, sub);
+    // Only poll submissions from active, unexpired magic links (capped at 10) to avoid N+1 fan-out
+    const nowIso = new Date().toISOString();
+    const activeRecentTokens = links
+      .filter((l) => l.status === 'active' && (!l.expiresAt || l.expiresAt >= nowIso))
+      .slice(0, 10)
+      .map((l) => l.token);
+    if (activeRecentTokens.length > 0) {
+      const tokenResults = await Promise.all(
+        activeRecentTokens.map((t) => fetchPublicContractorSubmissionsForToken(t))
+      );
+      for (const list of tokenResults) {
+        for (const sub of list) {
+          const existing = byId.get(sub.id);
+          if (!existing || (sub.updatedAt || '') > (existing.updatedAt || '')) {
+            byId.set(sub.id, sub);
+          }
         }
       }
     }

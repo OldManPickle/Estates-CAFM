@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { ContractorSupplier, ContractorStatus, AssetItem } from '../../types';
 import { 
   Building2, 
@@ -36,6 +36,7 @@ import {
   resolvePrimaryContractorContract,
   type EvaluatedContractorContract,
 } from '../../utils/contractorContracts';
+import { LoadMoreBar } from '../shared/LoadMoreBar';
 
 const sanitizePhoneHref = (raw?: string): string =>
   `tel:${(raw || '').replace(/[^0-9+*#()-]/g, '')}`;
@@ -376,6 +377,24 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
     selectedSfg20Discipline,
     contractorSfg20CodesByKey,
   ]);
+
+  const [visibleLimit, setVisibleLimit] = useState<number>(30);
+
+  useEffect(() => {
+    setVisibleLimit(30);
+  }, [
+    searchQuery,
+    selectedTrade,
+    selectedStatus,
+    contractExpiryFilter,
+    emergencyOnly,
+    selectedSfg20Discipline,
+  ]);
+
+  const visibleContractors = useMemo(
+    () => filteredContractors.slice(0, visibleLimit),
+    [filteredContractors, visibleLimit]
+  );
 
   const handleCopy = (id: string, text: string) => {
     navigator.clipboard.writeText(text);
@@ -890,7 +909,7 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
       ) : viewMode === 'grid' ? (
         /* CARD GRID VIEW */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredContractors.map((c) => {
+          {visibleContractors.map((c) => {
             const assetCount = getContractorAssetCount(c.companyName);
             const isSuspended = c.status === 'Suspended';
             const isInactive = c.status === 'Inactive';
@@ -1191,7 +1210,7 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium text-slate-800 dark:text-slate-200">
-                {filteredContractors.map((c) => {
+                {visibleContractors.map((c) => {
                   const assetCount = getContractorAssetCount(c.companyName);
                   const primaryContract = primaryContractById.get(c.id) || null;
                   const cStatus = primaryContract?.computedStatus;
@@ -1386,6 +1405,18 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+      {filteredContractors.length > 0 && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <LoadMoreBar
+            shownCount={visibleContractors.length}
+            totalCount={filteredContractors.length}
+            itemLabel="contractors"
+            stepSize={30}
+            onLoadMore={() => setVisibleLimit((prev) => prev + 30)}
+            onShowAll={() => setVisibleLimit(filteredContractors.length)}
+          />
         </div>
       )}
     </div>
