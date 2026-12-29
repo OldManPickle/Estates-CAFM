@@ -41,7 +41,6 @@ import {
   type Asset360ViewMode,
   type AssetGroupSummary,
 } from '../../utils/asset360';
-import { exportAsset360AuditBundlePdf } from '../../utils/asset360AuditBundlePdf';
 import {
   DOCUMENT_CATEGORY_LABELS,
   DOCUMENT_CATEGORY_OPTIONS,
@@ -49,6 +48,7 @@ import {
   formatFileSize,
 } from '../../services/documentVaultService';
 import { EntityChip } from '../shared/EntityChip';
+import { LoadMoreBar } from '../shared/LoadMoreBar';
 import { DocumentUploadModal, type DocumentUploadPayload } from '../documents/DocumentUploadModal';
 import {
   AssetGroupEditorDrawer,
@@ -132,6 +132,7 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
   onAuditBundleExported,
 }) => {
   const [timelineFilter, setTimelineFilter] = useState<Asset360TimelineFilter>('all');
+  const [timelineLimit, setTimelineLimit] = useState<number>(30);
   const [isGroupEditorOpen, setIsGroupEditorOpen] = useState(false);
   const [groupEditorMode, setGroupEditorMode] = useState<'create' | 'edit'>('edit');
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
@@ -223,12 +224,18 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
     return data.timeline.filter((ev) => ev.category === timelineFilter);
   }, [data.timeline, timelineFilter]);
 
+  const visibleTimeline = useMemo(
+    () => filteredTimeline.slice(0, timelineLimit),
+    [filteredTimeline, timelineLimit]
+  );
+
   const canToggleMode = Boolean(
     resolvedSelection.activeGroup &&
       (resolvedSelection.activeGroup.memberAssets.length > 0 || resolvedSelection.activeAsset)
   );
 
   const handleModeSwitch = (nextMode: Asset360ViewMode) => {
+    setTimelineLimit(30);
     if (nextMode === 'group' && resolvedSelection.activeGroup) {
       onChangeTarget({
         mode: 'group',
@@ -250,18 +257,26 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
     }
   };
 
-  const handleExportAuditBundle = () => {
-    const fileName = exportAsset360AuditBundlePdf(data, {
-      companyName,
-      exportedBy: currentIdentity,
-    });
-    setExportStatusNotice(`Audit bundle downloaded (${fileName})`);
-    onAuditBundleExported?.(
-      data.mode === 'group' ? `Group: ${data.title}` : `Asset: ${data.code}`,
-      fileName,
-      data.code
-    );
-    window.setTimeout(() => setExportStatusNotice(null), 4500);
+  const handleExportAuditBundle = async () => {
+    setExportStatusNotice('Preparing PDF audit bundle...');
+    try {
+      const { exportAsset360AuditBundlePdf } = await import('../../utils/asset360AuditBundlePdf');
+      const fileName = exportAsset360AuditBundlePdf(data, {
+        companyName,
+        exportedBy: currentIdentity,
+      });
+      setExportStatusNotice(`Audit bundle downloaded (${fileName})`);
+      onAuditBundleExported?.(
+        data.mode === 'group' ? `Group: ${data.title}` : `Asset: ${data.code}`,
+        fileName,
+        data.code
+      );
+      window.setTimeout(() => setExportStatusNotice(null), 4500);
+    } catch (err) {
+      console.error('Failed to export Asset 360 PDF audit bundle:', err);
+      setExportStatusNotice('Could not generate PDF audit bundle right now — please retry.');
+      window.setTimeout(() => setExportStatusNotice(null), 4500);
+    }
   };
 
   const handleOpenEditGroup = () => {
@@ -1156,7 +1171,10 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
                     role="tab"
                     aria-selected={active}
                     data-timeline-tab={tab.id}
-                    onClick={() => setTimelineFilter(tab.id)}
+                    onClick={() => {
+                      setTimelineFilter(tab.id);
+                      setTimelineLimit(30);
+                    }}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#111827] dark:bg-white text-white dark:text-slate-900 border-[#111827] dark:border-white'
@@ -1191,7 +1209,7 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
                 </p>
               </div>
             ) : (
-              filteredTimeline.map((ev) => {
+              visibleTimeline.map((ev) => {
                 const CategoryIcon =
                   ev.category === 'ppm'
                     ? CalendarClock
@@ -1293,6 +1311,14 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
               })
             )}
           </div>
+          <LoadMoreBar
+            shownCount={visibleTimeline.length}
+            totalCount={filteredTimeline.length}
+            itemLabel="events"
+            stepSize={30}
+            onLoadMore={() => setTimelineLimit((prev) => prev + 30)}
+            onShowAll={() => setTimelineLimit(filteredTimeline.length)}
+          />
         </section>
 
         {/* Right Column: Paperwork & Compliance Vault (4) + Cost Breakdown & POs (5) */}

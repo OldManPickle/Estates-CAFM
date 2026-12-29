@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
@@ -39,6 +39,7 @@ import {
 } from '../../services/jobCostingService';
 import type { PurchaseOrderPrefillContext } from './PurchaseOrderModal';
 import { EntityChip } from '../shared/EntityChip';
+import { LoadMoreBar } from '../shared/LoadMoreBar';
 import {
   resolveContractorFromFields,
   type RelationalEntityType,
@@ -196,6 +197,17 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
     varianceOnly,
     externalOnly,
   ]);
+
+  const [visibleLimit, setVisibleLimit] = useState<number>(30);
+
+  useEffect(() => {
+    setVisibleLimit(30);
+  }, [searchQuery, statusFilter, costCodeFilter, buildingFilter, varianceOnly, externalOnly]);
+
+  const visiblePos = useMemo(
+    () => filteredPos.slice(0, visibleLimit),
+    [filteredPos, visibleLimit]
+  );
 
   const totalExposure = financeSummary.totalCommittedGross + financeSummary.totalActualGross;
   const estateBudgetPct =
@@ -762,7 +774,7 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
-            {filteredPos.map((po) => {
+            {visiblePos.map((po) => {
               const meta = PURCHASE_ORDER_STATUS_META[po.status];
               const variance = computeInvoiceVariance(po);
               const poDoc = po.poDocumentId ? docById.get(po.poDocumentId) : undefined;
@@ -1097,6 +1109,16 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
               );
             })}
           </div>
+        )}
+        {filteredPos.length > 0 && (
+          <LoadMoreBar
+            shownCount={visiblePos.length}
+            totalCount={filteredPos.length}
+            itemLabel="purchase orders"
+            stepSize={30}
+            onLoadMore={() => setVisibleLimit((prev) => prev + 30)}
+            onShowAll={() => setVisibleLimit(filteredPos.length)}
+          />
         )}
       </div>
     </div>

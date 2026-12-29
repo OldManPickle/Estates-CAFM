@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -44,19 +44,35 @@ import { isAssetInactiveForPpm } from '../../utils/ppmCompletion';
 import { toNaturalLanguageSystem } from '../../utils/assetSystems';
 import { buildAssetLookupIndex, findAssetForCallout } from '../../utils/calloutAssetLink';
 import { formatDateUk } from '../ppm/ppmScheduleTypes';
-import {
-  ComplianceRing,
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+import { ComplianceRing } from './ComplianceRing';
+import type {
   DistributionSlice,
   MonthlyWorkloadDatum,
-  RiskBreakdownDonut,
   SystemDistributionDatum,
-  TopSystemsBarChart,
-  TwelveMonthPpmChart,
 } from './HomeDashboardCharts';
 import { BuildingHealthGrid } from './BuildingHealthGrid';
 import { DailyWorkHub } from './DailyWorkHub';
 import { FirstRunSetupChecklist } from './FirstRunSetupChecklist';
 import { VisualHomeOverview } from './VisualHomeOverview';
+
+const TwelveMonthPpmChart = lazyWithRetry(() =>
+  import('./HomeDashboardCharts').then((m) => ({ default: m.TwelveMonthPpmChart }))
+);
+const RiskBreakdownDonut = lazyWithRetry(() =>
+  import('./HomeDashboardCharts').then((m) => ({ default: m.RiskBreakdownDonut }))
+);
+const TopSystemsBarChart = lazyWithRetry(() =>
+  import('./HomeDashboardCharts').then((m) => ({ default: m.TopSystemsBarChart }))
+);
+
+const ChartSkeleton: React.FC<{ heightClass?: string }> = ({ heightClass = 'h-56' }) => (
+  <div
+    className={`w-full ${heightClass} rounded-lg bg-slate-100 dark:bg-slate-800/70 animate-pulse flex items-center justify-center text-xs text-slate-400`}
+  >
+    Loading chart...
+  </div>
+);
 import type { ReactiveBreakdownJob } from '../../types/reactiveJob';
 import {
   JobStatusStepper,
@@ -1405,10 +1421,12 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
             </div>
           </div>
 
-          <TwelveMonthPpmChart
-            data={monthlyWorkloadData}
-            onSelectMonth={() => onNavigateView('ppm-schedule')}
-          />
+          <Suspense fallback={<ChartSkeleton heightClass="h-60" />}>
+            <TwelveMonthPpmChart
+              data={monthlyWorkloadData}
+              onSelectMonth={() => onNavigateView('ppm-schedule')}
+            />
+          </Suspense>
 
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="text-slate-500 dark:text-slate-400">
@@ -1466,12 +1484,14 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
             </div>
           </div>
 
-          <RiskBreakdownDonut
-            slices={distributionSlices}
-            totalCount={physicalAssets.length}
-            centerLabel={breakdownMode === 'bsria' ? 'Active Assets' : 'SFG20 Total'}
-            onSelectSlice={handleDonutDrilldown}
-          />
+          <Suspense fallback={<ChartSkeleton heightClass="h-52" />}>
+            <RiskBreakdownDonut
+              slices={distributionSlices}
+              totalCount={physicalAssets.length}
+              centerLabel={breakdownMode === 'bsria' ? 'Active Assets' : 'SFG20 Total'}
+              onSelectSlice={handleDonutDrilldown}
+            />
+          </Suspense>
 
           <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800">
             {distributionSlices.map((slice) => (
@@ -1615,16 +1635,18 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
             </button>
           </div>
 
-          <TopSystemsBarChart
-            data={topSystemsData}
-            onSelectSystem={(system) => {
-              if (onFilterSystemInRegister) {
-                onFilterSystemInRegister(system);
-              } else {
-                onNavigateView('table');
-              }
-            }}
-          />
+          <Suspense fallback={<ChartSkeleton heightClass="h-56" />}>
+            <TopSystemsBarChart
+              data={topSystemsData}
+              onSelectSystem={(system) => {
+                if (onFilterSystemInRegister) {
+                  onFilterSystemInRegister(system);
+                } else {
+                  onNavigateView('table');
+                }
+              }}
+            />
+          </Suspense>
 
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <div className="flex items-center gap-4">

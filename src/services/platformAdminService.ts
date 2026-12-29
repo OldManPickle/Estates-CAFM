@@ -6,6 +6,8 @@ import {
   getDocs,
   limit,
   onSnapshot,
+  orderBy,
+  query,
   setDoc,
   writeBatch,
   type Unsubscribe,
@@ -28,6 +30,13 @@ import {
   DEFAULT_ROLE_TEMPLATES,
   type StagedImportRow,
 } from '../utils/platformAdminHelpers';
+import {
+  DEFAULT_COLLECTION_TTL_MS,
+  fetchWithCache,
+  invalidateCacheKey,
+  makePlatformCacheKey,
+  REFERENCE_COLLECTION_TTL_MS,
+} from '../utils/clientDataCache';
 
 function makeSafeId(prefix: string): string {
   const rand =
@@ -85,6 +94,7 @@ export async function logAdminAction(
 
   try {
     await setDoc(doc(db, 'platform_audit_logs', id), entry);
+    invalidateCacheKey(makePlatformCacheKey('audit_logs'));
     return entry;
   } catch (err) {
     console.warn('[logAdminAction] Could not persist audit log entry:', err);
@@ -92,31 +102,56 @@ export async function logAdminAction(
   }
 }
 
-export async function fetchPlatformAuditLogs(maxCount = 200): Promise<PlatformAuditLogEntry[]> {
-  const snap = await getDocs(collection(db, 'platform_audit_logs'));
-  return snap.docs
-    .map((d) => d.data() as PlatformAuditLogEntry)
-    .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''))
-    .slice(0, maxCount);
+export async function fetchPlatformAuditLogs(
+  maxCount = 100,
+  options?: { forceRefresh?: boolean }
+): Promise<PlatformAuditLogEntry[]> {
+  const safeLimit = Math.max(25, Math.min(250, maxCount));
+  return fetchWithCache(
+    `${makePlatformCacheKey('audit_logs')}:${safeLimit}`,
+    async () => {
+      try {
+        const snap = await getDocs(
+          query(collection(db, 'platform_audit_logs'), orderBy('timestamp', 'desc'), limit(safeLimit))
+        );
+        return snap.docs.map((d) => d.data() as PlatformAuditLogEntry);
+      } catch {
+        const snap = await getDocs(query(collection(db, 'platform_audit_logs'), limit(safeLimit)));
+        return snap.docs
+          .map((d) => d.data() as PlatformAuditLogEntry)
+          .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''))
+          .slice(0, safeLimit);
+      }
+    },
+    { ttlMs: DEFAULT_COLLECTION_TTL_MS, forceRefresh: options?.forceRefresh }
+  );
 }
 
 // ============================================================================
 // Module 2: Global Role Permission Templates
 // ============================================================================
-export async function fetchPlatformRoleTemplates(): Promise<PlatformRoleTemplate[]> {
-  const snap = await getDocs(collection(db, 'platform_role_templates'));
-  if (snap.empty) {
-    return DEFAULT_ROLE_TEMPLATES;
-  }
-  const byId = new Map<string, PlatformRoleTemplate>();
-  DEFAULT_ROLE_TEMPLATES.forEach((tpl) => byId.set(tpl.id, tpl));
-  snap.docs.forEach((d) => {
-    const data = d.data() as PlatformRoleTemplate;
-    if (data?.id) byId.set(data.id, data);
-  });
-  return ['company_admin', 'manager', 'engineer', 'standard']
-    .map((id) => byId.get(id))
-    .filter((v): v is PlatformRoleTemplate => Boolean(v));
+export async function fetchPlatformRoleTemplates(options?: {
+  forceRefresh?: boolean;
+}): Promise<PlatformRoleTemplate[]> {
+  return fetchWithCache(
+    makePlatformCacheKey('role_templates'),
+    async () => {
+      const snap = await getDocs(query(collection(db, 'platform_role_templates'), limit(25)));
+      if (snap.empty) {
+        return DEFAULT_ROLE_TEMPLATES;
+      }
+      const byId = new Map<string, PlatformRoleTemplate>();
+      DEFAULT_ROLE_TEMPLATES.forEach((tpl) => byId.set(tpl.id, tpl));
+      snap.docs.forEach((d) => {
+        const data = d.data() as PlatformRoleTemplate;
+        if (data?.id) byId.set(data.id, data);
+      });
+      return ['company_admin', 'manager', 'engineer', 'standard']
+        .map((id) => byId.get(id))
+        .filter((v): v is PlatformRoleTemplate => Boolean(v));
+    },
+    { ttlMs: REFERENCE_COLLECTION_TTL_MS, forceRefresh: options?.forceRefresh }
+  );
 }
 
 export async function savePlatformRoleTemplate(
@@ -129,6 +164,7 @@ export async function savePlatformRoleTemplate(
     updatedBy: auth.currentUser?.email || 'Platform Super Admin',
   };
   await setDoc(doc(db, 'platform_role_templates', updated.id), updated);
+  invalidateCacheKey(makePlatformCacheKey('role_templates'));
   await logAdminAction({
     action: 'UPDATE_ROLE_TEMPLATE',
     targetType: 'role_template',
@@ -144,14 +180,22 @@ export async function savePlatformRoleTemplate(
 // ============================================================================
 // Module 4: Master PPM & Compliance Libraries + Asset Category Blueprints
 // ============================================================================
-export async function fetchMasterPpmTemplates(): Promise<PlatformPpmTemplate[]> {
-  const snap = await getDocs(collection(db, 'platform_ppm_templates'));
-  if (snap.empty) {
-    return DEFAULT_MASTER_PPM_TEMPLATES;
-  }
-  return snap.docs
-    .map((d) => d.data() as PlatformPpmTemplate)
-    .sort((a, b) => a.code.localeCompare(b.code));
+export async function fetchMasterPpmTemplates(options?: {
+  forceRefresh?: boolean;
+}): Promise<PlatformPpmTemplate[]> {
+  return fetchWithCache(
+    makePlatformCacheKey('ppm_templates'),
+    async () => {
+      const snap = await getDocs(query(collection(db, 'platform_ppm_templates'), limit(150)));
+      if (snap.empty) {
+        return DEFAULT_MASTER_PPM_TEMPLATES;
+      }
+      return snap.docs
+        .map((d) => d.data() as PlatformPpmTemplate)
+        .sort((a, b) => a.code.localeCompare(b.code));
+    },
+    { ttlMs: REFERENCE_COLLECTION_TTL_MS, forceRefresh: options?.forceRefresh }
+  );
 }
 
 export async function saveMasterPpmTemplate(
@@ -202,14 +246,22 @@ export async function deleteMasterPpmTemplate(template: PlatformPpmTemplate): Pr
   });
 }
 
-export async function fetchAssetBlueprints(): Promise<PlatformAssetBlueprint[]> {
-  const snap = await getDocs(collection(db, 'platform_asset_blueprints'));
-  if (snap.empty) {
-    return DEFAULT_ASSET_BLUEPRINTS;
-  }
-  return snap.docs
-    .map((d) => d.data() as PlatformAssetBlueprint)
-    .sort((a, b) => a.categoryCode.localeCompare(b.categoryCode));
+export async function fetchAssetBlueprints(options?: {
+  forceRefresh?: boolean;
+}): Promise<PlatformAssetBlueprint[]> {
+  return fetchWithCache(
+    makePlatformCacheKey('asset_blueprints'),
+    async () => {
+      const snap = await getDocs(query(collection(db, 'platform_asset_blueprints'), limit(150)));
+      if (snap.empty) {
+        return DEFAULT_ASSET_BLUEPRINTS;
+      }
+      return snap.docs
+        .map((d) => d.data() as PlatformAssetBlueprint)
+        .sort((a, b) => a.categoryCode.localeCompare(b.categoryCode));
+    },
+    { ttlMs: REFERENCE_COLLECTION_TTL_MS, forceRefresh: options?.forceRefresh }
+  );
 }
 
 export async function saveAssetBlueprint(
@@ -225,6 +277,7 @@ export async function saveAssetBlueprint(
     updatedBy: auth.currentUser?.email || 'Platform Super Admin',
   };
   await setDoc(doc(db, 'platform_asset_blueprints', id), next);
+  invalidateCacheKey(makePlatformCacheKey('asset_blueprints'));
   await logAdminAction({
     action: previous ? 'UPDATE_ASSET_BLUEPRINT' : 'CREATE_ASSET_BLUEPRINT',
     targetType: 'asset_blueprint',
@@ -244,6 +297,7 @@ export async function saveAssetBlueprint(
 
 export async function deleteAssetBlueprint(blueprint: PlatformAssetBlueprint): Promise<void> {
   await deleteDoc(doc(db, 'platform_asset_blueprints', blueprint.id));
+  invalidateCacheKey(makePlatformCacheKey('asset_blueprints'));
   await logAdminAction({
     action: 'DELETE_ASSET_BLUEPRINT',
     targetType: 'asset_blueprint',
@@ -312,21 +366,37 @@ export async function commitStagedImportToTenant(params: {
   return { committedCount: validRows.length };
 }
 
-export async function fetchBackgroundJobs(): Promise<PlatformBackgroundJob[]> {
-  const snap = await getDocs(collection(db, 'platform_background_jobs'));
-  return snap.docs
-    .map((d) => d.data() as PlatformBackgroundJob)
-    .sort((a, b) => (b.lastAttemptAt || b.createdAt || '').localeCompare(a.lastAttemptAt || a.createdAt || ''));
+export async function fetchBackgroundJobs(options?: {
+  forceRefresh?: boolean;
+}): Promise<PlatformBackgroundJob[]> {
+  return fetchWithCache(
+    makePlatformCacheKey('background_jobs'),
+    async () => {
+      const snap = await getDocs(query(collection(db, 'platform_background_jobs'), limit(100)));
+      return snap.docs
+        .map((d) => d.data() as PlatformBackgroundJob)
+        .sort((a, b) => (b.lastAttemptAt || b.createdAt || '').localeCompare(a.lastAttemptAt || a.createdAt || ''));
+    },
+    { ttlMs: DEFAULT_COLLECTION_TTL_MS, forceRefresh: options?.forceRefresh }
+  );
 }
 
 // ============================================================================
 // Module 6: System Broadcast Banners & Global Platform Settings / Maintenance Mode
 // ============================================================================
-export async function fetchPlatformBroadcasts(): Promise<PlatformBroadcast[]> {
-  const snap = await getDocs(collection(db, 'platform_broadcasts'));
-  return snap.docs
-    .map((d) => d.data() as PlatformBroadcast)
-    .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
+export async function fetchPlatformBroadcasts(options?: {
+  forceRefresh?: boolean;
+}): Promise<PlatformBroadcast[]> {
+  return fetchWithCache(
+    makePlatformCacheKey('broadcasts'),
+    async () => {
+      const snap = await getDocs(query(collection(db, 'platform_broadcasts'), limit(50)));
+      return snap.docs
+        .map((d) => d.data() as PlatformBroadcast)
+        .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
+    },
+    { ttlMs: DEFAULT_COLLECTION_TTL_MS, forceRefresh: options?.forceRefresh }
+  );
 }
 
 export async function savePlatformBroadcast(
@@ -343,6 +413,7 @@ export async function savePlatformBroadcast(
     createdBy: broadcast.createdBy || auth.currentUser?.email || 'Platform Super Admin',
   };
   await setDoc(doc(db, 'platform_broadcasts', id), next);
+  invalidateCacheKey(makePlatformCacheKey('broadcasts'));
   await logAdminAction({
     action: isNew ? 'CREATE_BROADCAST_BANNER' : 'UPDATE_BROADCAST_BANNER',
     targetType: 'broadcast',

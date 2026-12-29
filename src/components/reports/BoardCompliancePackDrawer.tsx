@@ -37,7 +37,6 @@ import {
   loadBoardPackDraft,
   saveBoardPackDraft,
 } from '../../utils/boardCompliancePack';
-import { generateBoardCompliancePackPdf } from '../../utils/boardPackPdfGenerator';
 import { BoardPackPresentationView } from './BoardPackPresentationView';
 
 export interface BoardCompliancePackDrawerProps {
@@ -232,14 +231,22 @@ export const BoardCompliancePackDrawer: React.FC<BoardCompliancePackDrawerProps>
     );
   };
 
-  const handleDownloadPdf = () => {
-    generateBoardCompliancePackPdf(packData, currentConfig);
-    setExportStatus(`Downloaded ${packData.reportMonthLabel} Board Compliance Pack PDF`);
-    setTimeout(() => setExportStatus(null), 4000);
-    onLogReportActivity?.(
-      'exported_pdf',
-      `Exported ${packData.reportMonthLabel} Board Compliance Pack PDF (${currentConfig.includedSlides.length} slides · ${buildingScope === 'ALL' ? 'Entire Estate' : buildingScope})`
-    );
+  const handleDownloadPdf = async () => {
+    setExportStatus('Preparing Board Compliance Pack PDF...');
+    try {
+      const { generateBoardCompliancePackPdf } = await import('../../utils/boardPackPdfGenerator');
+      generateBoardCompliancePackPdf(packData, currentConfig);
+      setExportStatus(`Downloaded ${packData.reportMonthLabel} Board Compliance Pack PDF`);
+      setTimeout(() => setExportStatus(null), 4000);
+      onLogReportActivity?.(
+        'exported_pdf',
+        `Exported ${packData.reportMonthLabel} Board Compliance Pack PDF (${currentConfig.includedSlides.length} slides · ${buildingScope === 'ALL' ? 'Entire Estate' : buildingScope})`
+      );
+    } catch (err) {
+      console.error('Failed to export Board Compliance Pack PDF:', err);
+      setExportStatus('Could not generate PDF right now — please retry.');
+      setTimeout(() => setExportStatus(null), 4000);
+    }
   };
 
   const handleResetAutoNarrative = () => {

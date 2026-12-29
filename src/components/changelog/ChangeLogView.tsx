@@ -29,11 +29,17 @@ import { generateChangeLogTxt, openAndSaveChangeLogTxt } from '../../utils/chang
 import { formatShortUkDate } from '../../utils/ppmCompletion';
 import { fetchChangeLogsFromCloud } from '../../firebase';
 import {
+  DEFAULT_COLLECTION_TTL_MS,
+  fetchWithCache,
+  makeTenantCacheKey,
+} from '../../utils/clientDataCache';
+import {
   mergeCrossCompanyChangeLogs,
   type TaggedChangeLogEntry,
 } from '../../utils/superAdminHelpers';
 import { filterSessionChangesForCompany } from '../../utils/releaseChangelogHelpers';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
+import { LoadMoreBar } from '../shared/LoadMoreBar';
 
 interface ChangeLogViewProps {
   sessionChanges: SessionChangeLogEntry[];
@@ -76,6 +82,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
   const [selectedActionFilter, setSelectedActionFilter] = useState<string>('all');
   const [selectedDateFilter, setSelectedDateFilter] = useState<'all' | 'today' | '7days' | '30days'>('all');
   const [showClearConfirm, setShowClearConfirm] = useState<boolean>(false);
+  const [visibleLimit, setVisibleLimit] = useState<number>(40);
 
   // Super Admin multi-company Change Log scope ('all' or a specific companyId)
   const canSwitchCompanies = Boolean(isSuperAdmin && companies.length > 0 && activeCompanyId);
@@ -103,7 +110,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
     [companies, selectedScope, activeCompanyId]
   );
 
-  const loadScopedChangeLogs = useCallback(async () => {
+  const loadScopedChangeLogs = useCallback(async (forceRefresh = false) => {
     if (!canSwitchCompanies || isViewingActiveSingleCompany) {
       setRemoteEntries(null);
       setScopeError(null);
@@ -117,10 +124,12 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
         const groups = await Promise.all(
           companies.map(async (c) => {
             try {
-              const entries = filterSessionChangesForCompany(
-                await fetchChangeLogsFromCloud(c.id),
-                c.id
+              const rawEntries = await fetchWithCache(
+                makeTenantCacheKey(c.id, 'change_logs:150'),
+                () => fetchChangeLogsFromCloud(c.id, 150),
+                { ttlMs: DEFAULT_COLLECTION_TTL_MS, forceRefresh }
               );
+              const entries = filterSessionChangesForCompany(rawEntries, c.id);
               return {
                 companyId: c.id,
                 companyName: c.name,
@@ -140,10 +149,12 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
         setRemoteEntries(mergeCrossCompanyChangeLogs(groups));
       } else {
         const target = companies.find((c) => c.id === selectedScope);
-        const entries = filterSessionChangesForCompany(
-          await fetchChangeLogsFromCloud(selectedScope),
-          selectedScope
+        const rawEntries = await fetchWithCache(
+          makeTenantCacheKey(selectedScope, 'change_logs:150'),
+          () => fetchChangeLogsFromCloud(selectedScope, 150),
+          { ttlMs: DEFAULT_COLLECTION_TTL_MS, forceRefresh }
         );
+        const entries = filterSessionChangesForCompany(rawEntries, selectedScope);
         setRemoteEntries(
           mergeCrossCompanyChangeLogs([
             {
@@ -166,8 +177,13 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
   }, [canSwitchCompanies, isViewingActiveSingleCompany, selectedScope, companies]);
 
   useEffect(() => {
-    void loadScopedChangeLogs();
+    void loadScopedChangeLogs(false);
   }, [loadScopedChangeLogs]);
+
+  // Reset visible pagination when filters or scope change
+  useEffect(() => {
+    setVisibleLimit(40);
+  }, [searchQuery, selectedUserFilter, selectedActionFilter, selectedDateFilter, selectedScope]);
 
   // Reset user filter when switching company scope so stale user names don't hide results
   const handleChangeScope = (nextScope: string) => {
@@ -945,7 +961,7 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                {filteredEntries.map((entry) => {
+                {filteredEntries.slice(0, visibleLimit).map((entry) => {
                   const badge = getActionBadge(entry);
                   const { dateStr, timeStr } = formatChangeLogDateTime(entry);
                   const userAttr = parseUserAttribution(entry.userName);
@@ -1073,6 +1089,16 @@ export const ChangeLogView: React.FC<ChangeLogViewProps> = ({
               </tbody>
             </table>
           </div>
+        )}
+        {!isLoadingScope && filteredEntries.length > 0 && (
+          <LoadMoreBar
+            shownCount={Math.min(visibleLimit, filteredEntries.length)}
+            totalCount={filteredEntries.length}
+            itemLabel="log entries"
+            stepSize={40}
+            onLoadMore={() => setVisibleLimit((prev) => prev + 40)}
+            onShowAll={() => setVisibleLimit(filteredEntries.length)}
+          />
         )}
       </div>
 
