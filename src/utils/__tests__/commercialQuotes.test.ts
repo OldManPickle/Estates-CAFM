@@ -289,6 +289,86 @@ describe('commercialQuotes pure engine', () => {
       visibility: createDefaultCommercialVisibilitySettings('tenant-alpha'),
     });
     assert.ok(strictCsv.includes('QT-2026-0001'));
+    assert.ok(strictCsv.includes('Lead Time'));
+    assert.ok(strictCsv.includes('Warranty'));
     assert.ok(!strictCsv.includes('Supplier Cost (GBP)'));
+  });
+
+  it('recommends lowest compliant bid over cheaper expired-compliance bid and snapshots leadTime & warranty', () => {
+    const todayIso = '2026-06-15';
+    const expiredContractor: ContractorSupplier = {
+      id: 'con-exp',
+      companyName: 'Expired Gas Co',
+      tradeCategory: 'HVAC',
+      accountNumber: 'ACC-EXP',
+      status: 'Active',
+      primaryContactName: 'Sam',
+      email: 'sam@exp.co.uk',
+      officePhone: '020 0000 0001',
+      emergencyPhone: '07700 000001',
+      insuranceExpiry: '2026-06-01', // expired
+    };
+    const activeContractor: ContractorSupplier = {
+      id: 'con-ok',
+      companyName: 'Compliant Heating Ltd',
+      tradeCategory: 'HVAC',
+      accountNumber: 'ACC-OK',
+      status: 'Active',
+      primaryContactName: 'Alex',
+      email: 'alex@ok.co.uk',
+      officePhone: '020 0000 0002',
+      emergencyPhone: '07700 000002',
+      insuranceExpiry: '2027-06-01',
+      contractEndDate: '2027-06-01',
+    };
+
+    const cheaperExpiredQuote = makeBaseQuote({
+      id: 'q-cheap-exp',
+      quoteNumber: 'QT-2026-0010',
+      contractorId: 'con-exp',
+      contractorName: 'Expired Gas Co',
+      leadTime: '2 working days',
+      warrantyPeriod: '12 months',
+      lineItems: [
+        { id: 'l1', description: 'Labour', category: 'labour', quantity: 4, unitCost: 80, vatRate: 20 },
+        { id: 'l2', description: 'Parts', category: 'parts', quantity: 1, unitCost: 320, vatRate: 20 },
+      ],
+    });
+    const compliantQuote = makeBaseQuote({
+      id: 'q-compliant',
+      quoteNumber: 'QT-2026-0011',
+      contractorId: 'con-ok',
+      contractorName: 'Compliant Heating Ltd',
+      leadTime: '3–4 working days',
+      warrantyPeriod: '24 months OEM',
+      lineItems: [
+        { id: 'l3', description: 'Labour', category: 'labour', quantity: 5, unitCost: 90, vatRate: 20 },
+        { id: 'l4', description: 'Parts', category: 'parts', quantity: 1, unitCost: 450, vatRate: 20 },
+      ],
+    });
+
+    const matrix = buildQuoteComparisonMatrix([cheaperExpiredQuote, compliantQuote], {
+      contractors: [expiredContractor, activeContractor],
+      documents: [],
+      todayIso,
+    });
+    assert.equal(matrix.length, 2);
+    assert.equal(matrix[0].quote.id, 'q-cheap-exp');
+    assert.equal(matrix[0].complianceStatus.status, 'expired');
+    assert.equal(matrix[0].isRecommended, false);
+    assert.equal(matrix[1].quote.id, 'q-compliant');
+    assert.equal(matrix[1].complianceStatus.status, 'active');
+    assert.equal(matrix[1].isRecommended, true);
+    assert.equal(matrix[1].labourSharePct, 50);
+    assert.equal(matrix[1].partsSharePct, 50);
+
+    const converted = buildConvertedPurchaseOrderFromQuote({
+      quote: compliantQuote,
+      poNumber: 'PO-2026-0050',
+      requestedBy: 'Estates Manager',
+      approvalThresholdGbp: 5000,
+    });
+    assert.equal(converted.purchaseOrder.acceptedQuoteSnapshot?.leadTime, '3–4 working days');
+    assert.equal(converted.purchaseOrder.acceptedQuoteSnapshot?.warrantyPeriod, '24 months OEM');
   });
 });

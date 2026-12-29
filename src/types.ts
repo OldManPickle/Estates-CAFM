@@ -707,6 +707,8 @@ export interface AcceptedQuoteSnapshot {
   grossAmount: number;
   clientGrossAmount?: number;
   validUntil?: string;
+  leadTime?: string;
+  warrantyPeriod?: string;
   lineItems: QuoteLineItem[];
   acceptedBy: string;
   acceptedAt: string; // ISO 8601 timestamp
@@ -773,6 +775,8 @@ export interface ContractorQuote {
   clientVatAmount?: number;
   clientGrossAmount?: number; // Client-facing total (when markup applied)
   validUntil: string; // YYYY-MM-DD
+  leadTime?: string; // e.g. "3–5 working days", "Next-day urgent"
+  warrantyPeriod?: string; // e.g. "12 months parts & labour", "24 months OEM"
   quoteDocumentId?: string;
   ramsDocumentId?: string;
   attachmentFileName?: string;
@@ -962,6 +966,8 @@ export interface ContractorPortalSubmission {
   quotedGrossAmount?: number;
   quoteLineItems?: QuoteLineItem[];
   quoteValidUntil?: string; // YYYY-MM-DD
+  quoteLeadTime?: string;
+  quoteWarrantyPeriod?: string;
   quoteRetentionPercent?: number;
   quoteVersion?: number;
   quoteGroupId?: string;

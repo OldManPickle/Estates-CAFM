@@ -10618,6 +10618,15 @@ export default function App() {
               onOpenBoardPack={canAccessBoardPack ? handleOpenBoardPack : undefined}
               onOpenFrameworkGuide={handleOpenFrameworkGuideModal}
               onOpenUserGuide={handleOpenUserGuideModal}
+              onOpenSiteCommercialView={(building) => {
+                const siteQuotes = quotes.filter((q) => (q.building || '') === building);
+                const sitePos = purchaseOrders.filter((po) => (po.building || '') === building);
+                setCustomerCommercialScope({
+                  title: `Site: ${building}`,
+                  quotes: siteQuotes,
+                  purchaseOrders: sitePos,
+                });
+              }}
             />
           ) : activeView === 'ppm-schedule' ? (
             <MonthlyPpmScheduleView
@@ -12008,6 +12017,8 @@ export default function App() {
             existingPo={editingPurchaseOrder}
             prefill={purchaseOrderPrefill}
             existingPurchaseOrders={purchaseOrders}
+            quotes={quotes}
+            commercialVisibilitySettings={commercialVisibilitySettings}
             costCodes={costCodes}
             assets={assets.filter((a) => !a.isVirtualParent)}
             contractors={contractors}
@@ -12019,6 +12030,13 @@ export default function App() {
             onStackJumpTo={handleDrawerStackJumpTo}
             onStackCloseAll={handleDrawerStackCloseAll}
             onNavigateEntity={handleNavigateRelationalEntity}
+            onOpenQuote={(quote) => {
+              setEditingQuote(quote);
+              setRevisionBaseQuote(null);
+              setQuoteEditorSeed(null);
+              setIsQuoteEditorOpen(true);
+            }}
+            onCompareRfqGroup={(rfqGroupId) => setComparingRfqGroupId(rfqGroupId)}
             canLinkRecords={isDemoMode || canManageJobs || isAdmin}
             onLinkRecord={handleLinkEntityRelation}
             onUnlinkRecord={handleUnlinkEntityRelation}
@@ -12087,6 +12105,8 @@ export default function App() {
             currentUserName={currentIdentity || currentUserDisplayName || 'Estates Manager'}
             defaultClientMarkupPct={commercialVisibilitySettings.defaultClientMarkupPct}
             existingQuotes={quotes}
+            purchaseOrders={purchaseOrders}
+            visibilitySettings={commercialVisibilitySettings}
             editingQuote={editingQuote}
             revisionBaseQuote={revisionBaseQuote}
             seed={quoteEditorSeed}
@@ -12095,6 +12115,9 @@ export default function App() {
             callouts={linkedCallouts}
             reactiveJobs={effectiveReactiveJobs}
             ppmRegimes={ppmRegimes}
+            onNavigateEntity={handleNavigateRelationalEntity}
+            onCompareRfqGroup={(rfqGroupId) => setComparingRfqGroupId(rfqGroupId)}
+            onOpenPo={(po) => handleOpenEditPo(po)}
             onSaveQuote={async (quote, prev) => {
               await handleSaveQuote(quote, prev);
             }}
@@ -12106,12 +12129,24 @@ export default function App() {
           <QuoteComparisonDrawer
             isOpen={Boolean(comparingRfqGroupId)}
             onClose={() => setComparingRfqGroupId(null)}
+            orgId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
             rfqGroupId={comparingRfqGroupId}
             quotes={quotes.filter((q) => q.rfqGroupId === comparingRfqGroupId)}
+            contractors={contractors}
+            documents={complianceDocuments}
+            purchaseOrders={purchaseOrders}
+            assets={assets}
+            callouts={linkedCallouts}
+            reactiveJobs={effectiveReactiveJobs}
+            ppmRegimes={ppmRegimes}
+            visibilitySettings={commercialVisibilitySettings}
             canAwardAndConvert={isDemoMode || canManageJobs || isAdmin}
             onConvertQuoteToPo={async (quote) => {
               await handleConvertQuoteToPo(quote);
             }}
+            onRequestRevision={handleCustomerRequestRevision}
+            onNavigateEntity={handleNavigateRelationalEntity}
+            onOpenPo={(po) => handleOpenEditPo(po)}
           />
         )}
 

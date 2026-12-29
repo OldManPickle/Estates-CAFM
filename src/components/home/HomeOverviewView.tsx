@@ -145,6 +145,7 @@ interface HomeOverviewViewProps {
   onOpenBoardPack?: () => void;
   onOpenFrameworkGuide: () => void;
   onOpenUserGuide: () => void;
+  onOpenSiteCommercialView?: (building: string) => void;
 }
 
 type AttentionTab = 'overdue' | 'due_month' | 'callouts';
@@ -238,6 +239,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   onOpenBoardPack,
   onOpenFrameworkGuide,
   onOpenUserGuide,
+  onOpenSiteCommercialView,
 }) => {
   const [homeMode, setHomeMode] = useState<HomeMode>('overview');
   const [selectedBuilding, setSelectedBuilding] = useState<string>('ALL');
@@ -850,6 +852,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
           onExportPdf={onExportPdf}
           onOpenBoardPack={onOpenBoardPack}
           onOpenUserGuide={onOpenUserGuide}
+          onOpenSiteCommercialView={onOpenSiteCommercialView}
         />
       ) : homeMode === 'work' ? (
         <>
@@ -861,6 +864,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
             ppmRegimes={ppmRegimes}
             selectedBuilding={selectedBuilding}
             onSelectBuilding={setSelectedBuilding}
+            onOpenSiteCommercialView={onOpenSiteCommercialView}
           />
 
           <DailyWorkHub
@@ -899,6 +903,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
             ppmRegimes={ppmRegimes}
             selectedBuilding={selectedBuilding}
             onSelectBuilding={setSelectedBuilding}
+            onOpenSiteCommercialView={onOpenSiteCommercialView}
           />
 
           {/* Expiring / Expired Statutory Certificates Banner */}

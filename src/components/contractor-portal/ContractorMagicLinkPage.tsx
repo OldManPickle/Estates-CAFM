@@ -120,6 +120,8 @@ export const ContractorMagicLinkPage: React.FC<ContractorMagicLinkPageProps> = (
   const [quotedGross, setQuotedGross] = useState<string>('');
   const [quoteLineItems, setQuoteLineItems] = useState<QuoteLineItem[]>([createEmptyQuoteLine(1)]);
   const [quoteValidUntil, setQuoteValidUntil] = useState<string>(defaultValidUntilDate());
+  const [quoteLeadTime, setQuoteLeadTime] = useState<string>('');
+  const [quoteWarrantyPeriod, setQuoteWarrantyPeriod] = useState<string>('');
   const [quoteRetentionPercent, setQuoteRetentionPercent] = useState<number>(0);
   const [invoicedGross, setInvoicedGross] = useState<string>('');
   const [invoiceNumber, setInvoiceNumber] = useState<string>('');
@@ -274,6 +276,8 @@ export const ContractorMagicLinkPage: React.FC<ContractorMagicLinkPageProps> = (
       );
     }
     if (prior.quoteValidUntil) setQuoteValidUntil(prior.quoteValidUntil);
+    if (prior.quoteLeadTime) setQuoteLeadTime(prior.quoteLeadTime);
+    if (prior.quoteWarrantyPeriod) setQuoteWarrantyPeriod(prior.quoteWarrantyPeriod);
     if (typeof prior.quoteRetentionPercent === 'number') {
       setQuoteRetentionPercent(prior.quoteRetentionPercent);
     }
@@ -290,6 +294,8 @@ export const ContractorMagicLinkPage: React.FC<ContractorMagicLinkPageProps> = (
     setSelectedRamsFile(null);
     setQuotedGross('');
     setQuoteLineItems([createEmptyQuoteLine(1)]);
+    setQuoteLeadTime('');
+    setQuoteWarrantyPeriod('');
     setQuoteRetentionPercent(0);
     setInvoicedGross('');
     setInvoiceNumber('');
@@ -427,6 +433,11 @@ export const ContractorMagicLinkPage: React.FC<ContractorMagicLinkPageProps> = (
         quotedGrossAmount: effectiveQuotedGross,
         quoteLineItems: activeTab === 'quote' && validLineItems.length > 0 ? validLineItems : undefined,
         quoteValidUntil: activeTab === 'quote' && quoteValidUntil ? quoteValidUntil : undefined,
+        quoteLeadTime: activeTab === 'quote' && quoteLeadTime.trim() ? quoteLeadTime.trim() : undefined,
+        quoteWarrantyPeriod:
+          activeTab === 'quote' && quoteWarrantyPeriod.trim()
+            ? quoteWarrantyPeriod.trim()
+            : undefined,
         quoteRetentionPercent:
           activeTab === 'quote' && quoteRetentionPercent > 0 ? quoteRetentionPercent : undefined,
         quoteVersion: activeTab === 'quote' ? nextQuoteVersion : undefined,
@@ -1035,8 +1046,8 @@ export const ContractorMagicLinkPage: React.FC<ContractorMagicLinkPageProps> = (
                         ))}
                       </div>
 
-                      {/* Commercial Terms: Validity, Retention, and Override Total */}
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {/* Commercial Terms: Validity, Lead Time, Warranty, Retention & Fallback */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                         <div>
                           <label className="block text-xs font-bold text-slate-700 mb-1">
                             Quote Valid Until *
@@ -1045,7 +1056,31 @@ export const ContractorMagicLinkPage: React.FC<ContractorMagicLinkPageProps> = (
                             type="date"
                             value={quoteValidUntil}
                             onChange={(e) => setQuoteValidUntil(e.target.value)}
-                            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                            className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">
+                            Lead Time
+                          </label>
+                          <input
+                            type="text"
+                            value={quoteLeadTime}
+                            onChange={(e) => setQuoteLeadTime(e.target.value)}
+                            placeholder="e.g. 3–5 working days"
+                            className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">
+                            Warranty
+                          </label>
+                          <input
+                            type="text"
+                            value={quoteWarrantyPeriod}
+                            onChange={(e) => setQuoteWarrantyPeriod(e.target.value)}
+                            placeholder="e.g. 12 months P&L"
+                            className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
                           />
                         </div>
                         <div>
@@ -1063,12 +1098,12 @@ export const ContractorMagicLinkPage: React.FC<ContractorMagicLinkPageProps> = (
                                 Math.max(0, Math.min(20, Number(e.target.value) || 0))
                               )
                             }
-                            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                            className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
                           />
                         </div>
                         <div>
                           <label className="block text-xs font-bold text-slate-700 mb-1">
-                            Lump-Sum Fallback (£ Gross)
+                            Lump-Sum Fallback (£)
                           </label>
                           <input
                             type="number"
@@ -1078,7 +1113,7 @@ export const ContractorMagicLinkPage: React.FC<ContractorMagicLinkPageProps> = (
                             onChange={(e) => setQuotedGross(e.target.value)}
                             placeholder="Auto from lines"
                             disabled={quoteTotals.grossAmount > 0}
-                            className="w-full px-3 py-2 text-sm font-bold border border-slate-300 rounded-lg disabled:bg-slate-100 disabled:text-slate-500"
+                            className="w-full px-3 py-2 text-xs font-bold border border-slate-300 rounded-lg disabled:bg-slate-100 disabled:text-slate-500"
                           />
                         </div>
                       </div>
@@ -1194,6 +1229,8 @@ export const ContractorMagicLinkPage: React.FC<ContractorMagicLinkPageProps> = (
                               <div className="text-[11px] text-[#6B7280]">
                                 {(qs.submittedAt || '').slice(0, 16).replace('T', ' ')}
                                 {qs.quoteValidUntil ? ` · Valid until ${qs.quoteValidUntil}` : ''}
+                                {qs.quoteLeadTime ? ` · Lead: ${qs.quoteLeadTime}` : ''}
+                                {qs.quoteWarrantyPeriod ? ` · Warranty: ${qs.quoteWarrantyPeriod}` : ''}
                                 {qs.quoteLineItems?.length
                                   ? ` · ${qs.quoteLineItems.length} line items`
                                   : ''}
