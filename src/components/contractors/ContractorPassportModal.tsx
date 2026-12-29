@@ -28,6 +28,7 @@ import {
 import {
   ContractorSupplier,
   ContractorContract,
+  ContractorQuote,
   AssetItem,
   AssetPpmRegime,
   CalloutRecord,
@@ -49,6 +50,7 @@ import { EntityDocumentsPanel } from '../documents/EntityDocumentsPanel';
 import type { DocumentUploadPayload } from '../documents/DocumentUploadModal';
 import { EntityCostingPanel } from '../finance/EntityCostingPanel';
 import type { PurchaseOrderPrefillContext } from '../finance/PurchaseOrderModal';
+import type { QuoteEditorSeed } from '../finance/QuoteEditorDrawer';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import { DrawerBreadcrumbBar } from '../shared/DrawerBreadcrumbBar';
 import {
@@ -74,6 +76,7 @@ interface ContractorPassportModalProps {
   warningThresholdDays?: number;
   documents?: ComplianceDocument[];
   purchaseOrders?: PurchaseOrderRecord[];
+  quotes?: ContractorQuote[];
   relationalDataset?: RelationalDataset;
   drawerStack?: DrawerStackEntry[];
   onStackBack?: () => void;
@@ -91,6 +94,14 @@ interface ContractorPassportModalProps {
   onEditPurchaseOrder?: (po: PurchaseOrderRecord) => void;
   onDownloadPurchaseOrderPdf?: (po: PurchaseOrderRecord) => void;
   onApprovePurchaseOrder?: (po: PurchaseOrderRecord) => void;
+  onCreateQuote?: (seed: QuoteEditorSeed) => void;
+  onRequestContractorQuote?: (contractor: ContractorSupplier) => void;
+  onConvertQuoteToPo?: (quote: ContractorQuote) => void;
+  onOpenCustomerCommercialView?: (scope: {
+    title: string;
+    quotes: ContractorQuote[];
+    purchaseOrders: PurchaseOrderRecord[];
+  }) => void;
   onShareComplianceLink?: (contractor: ContractorSupplier) => void;
   onSaveContractorContracts?: (
     contractor: ContractorSupplier,
@@ -152,6 +163,7 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
   warningThresholdDays = DEFAULT_CONTRACT_EXPIRY_THRESHOLD_DAYS,
   documents = [],
   purchaseOrders = [],
+  quotes = [],
   relationalDataset,
   drawerStack = [],
   onStackBack,
@@ -169,6 +181,10 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
   onEditPurchaseOrder,
   onDownloadPurchaseOrderPdf,
   onApprovePurchaseOrder,
+  onCreateQuote,
+  onRequestContractorQuote,
+  onConvertQuoteToPo,
+  onOpenCustomerCommercialView,
   onShareComplianceLink,
   onSaveContractorContracts,
   onOpenAssetPassport,
@@ -898,9 +914,10 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
           {onCreatePurchaseOrder && (
             <div className="pt-2">
               <EntityCostingPanel
-                title="Supplier Purchase Orders & Spend"
-                subtitle="POs, contractor quotes, and invoices linked to this service partner"
+                title="Supplier Quotes, Purchase Orders & Spend"
+                subtitle="Quotes, POs, 3-way invoice variance & Customer Commercial View"
                 purchaseOrders={purchaseOrders}
+                quotes={quotes}
                 documents={documents}
                 contractorId={contractor.id}
                 contractorName={contractor.companyName}
@@ -915,6 +932,12 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
                 onEditPo={(po) => onEditPurchaseOrder?.(po)}
                 onDownloadPoPdf={onDownloadPurchaseOrderPdf}
                 onApprovePo={onApprovePurchaseOrder}
+                onCreateQuote={onCreateQuote}
+                onRequestContractorQuote={
+                  onRequestContractorQuote ? () => onRequestContractorQuote(contractor) : undefined
+                }
+                onConvertQuoteToPo={onConvertQuoteToPo}
+                onOpenCustomerCommercialView={onOpenCustomerCommercialView}
               />
             </div>
           )}

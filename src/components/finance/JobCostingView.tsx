@@ -1,19 +1,25 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   Building2,
   CheckCircle2,
   Download,
   ExternalLink,
+  Eye,
+  FileCheck2,
   FileSpreadsheet,
   FileText,
   Filter,
+  GitBranch,
   Inbox,
   Link2,
+  Lock,
   Pencil,
   Plus,
   PoundSterling,
   Receipt,
+  Scale,
   Search,
   Settings2,
   ShieldCheck,
@@ -23,7 +29,9 @@ import {
   XCircle,
 } from 'lucide-react';
 import type {
+  CommercialVisibilitySettings,
   ComplianceDocument,
+  ContractorQuote,
   ContractorSupplier,
   CostCodeBudget,
   PurchaseOrderRecord,
@@ -37,7 +45,16 @@ import {
   formatGbp,
   summarizeEstateFinance,
 } from '../../services/jobCostingService';
+import {
+  QUOTE_STATUS_META,
+  computeThreeWayCommercialVariance,
+  createDefaultCommercialVisibilitySettings,
+  evaluateQuoteValidity,
+  isQuoteLockedForEdits,
+} from '../../utils/commercialQuotes';
 import type { PurchaseOrderPrefillContext } from './PurchaseOrderModal';
+import type { QuoteEditorSeed } from './QuoteEditorDrawer';
+import { CustomerCommercialPanel } from './CustomerCommercialDrawer';
 import { EntityChip } from '../shared/EntityChip';
 import { LoadMoreBar } from '../shared/LoadMoreBar';
 import {
@@ -47,6 +64,8 @@ import {
 
 interface JobCostingViewProps {
   purchaseOrders: PurchaseOrderRecord[];
+  quotes?: ContractorQuote[];
+  commercialVisibilitySettings?: CommercialVisibilitySettings;
   costCodes: CostCodeBudget[];
   documents: ComplianceDocument[];
   contractors: ContractorSupplier[];
@@ -70,6 +89,16 @@ interface JobCostingViewProps {
   pendingContractorSubmissionsCount?: number;
   onOpenContractorInbox?: () => void;
   onShareContractorLinkForPo?: (po: PurchaseOrderRecord) => void;
+  onCreateQuote?: (seed?: QuoteEditorSeed) => void;
+  onEditQuote?: (quote: ContractorQuote) => void;
+  onCreateQuoteRevision?: (quote: ContractorQuote) => void;
+  onDeleteQuote?: (quote: ContractorQuote) => void;
+  onConvertQuoteToPo?: (quote: ContractorQuote) => Promise<void> | void;
+  onCompareRfqGroup?: (rfqGroupId: string) => void;
+  onRequestContractorRfq?: (seed?: { rfqGroupId?: string; title?: string; contractorId?: string; contractorName?: string; assetId?: string; assetCode?: string; building?: string }) => void;
+  onUpdateCommercialVisibility?: (next: CommercialVisibilitySettings) => Promise<void> | void;
+  onCustomerApproveQuote?: (quote: ContractorQuote, notes?: string) => Promise<void> | void;
+  onCustomerRequestRevision?: (quote: ContractorQuote, reason: string) => Promise<void> | void;
 }
 
 const STATUS_BADGE_STYLES: Record<string, string> = {
@@ -96,6 +125,8 @@ const THRESHOLD_PRESETS = [500, 1000, 2500, 5000, 10000];
 
 export const JobCostingView: React.FC<JobCostingViewProps> = ({
   purchaseOrders,
+  quotes = [],
+  commercialVisibilitySettings,
   costCodes,
   documents,
   contractors,
@@ -119,7 +150,28 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
   pendingContractorSubmissionsCount = 0,
   onOpenContractorInbox,
   onShareContractorLinkForPo,
+  onCreateQuote,
+  onEditQuote,
+  onCreateQuoteRevision,
+  onDeleteQuote,
+  onConvertQuoteToPo,
+  onCompareRfqGroup,
+  onRequestContractorRfq,
+  onUpdateCommercialVisibility,
+  onCustomerApproveQuote,
+  onCustomerRequestRevision,
 }) => {
+  const [commercialTab, setCommercialTab] = useState<'pos' | 'quotes' | 'customer'>('pos');
+  const [quoteSearch, setQuoteSearch] = useState('');
+  const [quoteStatusFilter, setQuoteStatusFilter] = useState<string>('all');
+  const [showSupersededQuotes, setShowSupersededQuotes] = useState(false);
+  const [customerSiteFilter, setCustomerSiteFilter] = useState<string>('all');
+
+  const resolvedVisibilitySettings = useMemo(
+    () => commercialVisibilitySettings || createDefaultCommercialVisibilitySettings(orgId),
+    [commercialVisibilitySettings, orgId]
+  );
+
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [costCodeFilter, setCostCodeFilter] = useState<string>('all');
@@ -138,6 +190,83 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
   // Reject reason inline state
   const [rejectingPoId, setRejectingPoId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+
+  // Multi-bid RFQ groups (2+ distinct contractor bids sharing an rfqGroupId)
+  const multiBidRfqGroups = useMemo(() => {
+    const map = new Map<string, ContractorQuote[]>();
+    for (const q of quotes) {
+      if (!q.rfqGroupId || q.status === 'superseded') continue;
+      const list = map.get(q.rfqGroupId) || [];
+      list.push(q);
+      map.set(q.rfqGroupId, list);
+    }
+    return Array.from(map.entries())
+      .filter(([, list]) => list.length >= 2)
+      .map(([rfqGroupId, list]) => ({
+        rfqGroupId,
+        quotes: list,
+        title: list[0]?.title || rfqGroupId,
+        lowestGross: Math.min(...list.map((x) => x.grossAmount)),
+      }));
+  }, [quotes]);
+
+  const quoteRevisionCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const q of quotes) {
+      counts.set(q.quoteGroupId, (counts.get(q.quoteGroupId) || 0) + 1);
+    }
+    return counts;
+  }, [quotes]);
+
+  const filteredQuotes = useMemo(() => {
+    const q = quoteSearch.trim().toLowerCase();
+    return quotes
+      .filter((item) => {
+        if (!showSupersededQuotes && item.status === 'superseded') return false;
+        if (quoteStatusFilter !== 'all' && item.status !== quoteStatusFilter) return false;
+        if (q) {
+          const hay = [
+            item.quoteNumber,
+            item.rfqGroupId,
+            item.title,
+            item.contractorName,
+            item.assetCode,
+            item.building,
+            item.linkedPoNumber,
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || ''));
+  }, [quotes, quoteSearch, quoteStatusFilter, showSupersededQuotes]);
+
+  const customerScopedQuotes = useMemo(
+    () =>
+      customerSiteFilter === 'all'
+        ? quotes
+        : quotes.filter((q) => (q.building || '') === customerSiteFilter),
+    [quotes, customerSiteFilter]
+  );
+
+  const customerScopedPos = useMemo(
+    () =>
+      customerSiteFilter === 'all'
+        ? purchaseOrders
+        : purchaseOrders.filter((p) => (p.building || '') === customerSiteFilter),
+    [purchaseOrders, customerSiteFilter]
+  );
+
+  const openQuotesCount = useMemo(
+    () =>
+      quotes.filter(
+        (q) => q.status === 'submitted' || q.status === 'revision_requested' || q.status === 'approved'
+      ).length,
+    [quotes]
+  );
 
   const docById = useMemo(() => {
     const map = new Map<string, ComplianceDocument>();
@@ -361,6 +490,434 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
         </div>
       </div>
 
+      {/* Commercial Workspace Switcher (Purchase Orders | Quotes & Multi-Bid | Customer View) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white border border-[#E5E7EB] p-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setCommercialTab('pos')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              commercialTab === 'pos'
+                ? 'bg-[#111827] text-white'
+                : 'text-[#6B7280] hover:text-[#111827] hover:bg-[#F8F9FA]'
+            }`}
+          >
+            <Receipt className="w-3.5 h-3.5" />
+            <span>Purchase Orders &amp; Budgets</span>
+            <span
+              className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                commercialTab === 'pos'
+                  ? 'bg-white/15 text-white'
+                  : 'bg-[#F3F4F6] text-[#111827]'
+              }`}
+            >
+              {purchaseOrders.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCommercialTab('quotes')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              commercialTab === 'quotes'
+                ? 'bg-[#111827] text-white'
+                : 'text-[#6B7280] hover:text-[#111827] hover:bg-[#F8F9FA]'
+            }`}
+          >
+            <Scale className="w-3.5 h-3.5" />
+            <span>Quotes &amp; Multi-Bid RFQs</span>
+            <span
+              className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                commercialTab === 'quotes'
+                  ? 'bg-white/15 text-white'
+                  : 'bg-[#F3F4F6] text-[#111827]'
+              }`}
+            >
+              {openQuotesCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCommercialTab('customer')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              commercialTab === 'customer'
+                ? 'bg-[#111827] text-white'
+                : 'text-[#6B7280] hover:text-[#111827] hover:bg-[#F8F9FA]'
+            }`}
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>Customer Commercial View</span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {canEdit && onRequestContractorRfq && (
+            <button
+              type="button"
+              onClick={() => onRequestContractorRfq()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#F8F9FA] text-xs font-semibold text-[#111827] cursor-pointer"
+            >
+              <Link2 className="w-3.5 h-3.5 text-[#6B7280]" />
+              Request Quote (RFQ Link)
+            </button>
+          )}
+          {canEdit && onCreateQuote && (
+            <button
+              type="button"
+              onClick={() => onCreateQuote()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#111827] hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Log Quote
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* TAB 2: Quotes & Multi-Bid RFQs */}
+      {commercialTab === 'quotes' && (
+        <div className="space-y-4">
+          {/* Multi-Bid RFQ Comparison Strip */}
+          {multiBidRfqGroups.length > 0 && (
+            <div className="rounded-xl bg-white border border-[#E5E7EB] p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-bold uppercase tracking-wider text-[#6B7280]">
+                  Active Multi-Bid RFQs Ready for Side-by-Side Comparison ({multiBidRfqGroups.length})
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {multiBidRfqGroups.map((grp) => (
+                  <div
+                    key={grp.rfqGroupId}
+                    className="rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-mono font-bold text-[#111827]">
+                          {grp.rfqGroupId}
+                        </span>
+                        <span className="text-[11px] px-2 py-0.5 rounded bg-white border border-[#E5E7EB] font-semibold text-[#111827]">
+                          {grp.quotes.length} bids
+                        </span>
+                      </div>
+                      <div className="text-xs font-semibold text-[#111827] truncate">
+                        {grp.title}
+                      </div>
+                      <div className="text-[11px] text-[#6B7280]">
+                        Lowest bid: <strong className="font-mono text-[#111827]">{formatGbp(grp.lowestGross)}</strong>
+                      </div>
+                    </div>
+                    {onCompareRfqGroup && (
+                      <button
+                        type="button"
+                        onClick={() => onCompareRfqGroup(grp.rfqGroupId)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#111827] hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer shrink-0"
+                      >
+                        <Scale className="w-3.5 h-3.5" />
+                        Compare Bids
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Quotes Filter Bar */}
+          <div className="rounded-xl bg-white border border-[#E5E7EB] p-3.5 flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={quoteSearch}
+                onChange={(e) => setQuoteSearch(e.target.value)}
+                placeholder="Search quote #, RFQ ref, contractor, asset, or PO..."
+                className="w-full pl-9 pr-3 py-1.5 text-xs border border-[#E5E7EB] rounded-lg bg-[#F8F9FA] focus:bg-white focus:outline-none"
+              />
+            </div>
+            <select
+              value={quoteStatusFilter}
+              onChange={(e) => setQuoteStatusFilter(e.target.value)}
+              className="px-2.5 py-1.5 text-xs border border-[#E5E7EB] rounded-lg bg-white text-[#111827]"
+            >
+              <option value="all">All Statuses</option>
+              <option value="submitted">Submitted</option>
+              <option value="revision_requested">Revision Requested</option>
+              <option value="approved">Customer Approved</option>
+              <option value="converted_to_po">Converted to PO</option>
+              <option value="rejected">Rejected</option>
+              <option value="superseded">Superseded</option>
+            </select>
+            <label className="inline-flex items-center gap-1.5 text-xs text-[#6B7280] cursor-pointer px-2">
+              <input
+                type="checkbox"
+                checked={showSupersededQuotes}
+                onChange={(e) => setShowSupersededQuotes(e.target.checked)}
+                className="rounded"
+              />
+              Show v1 superseded history
+            </label>
+          </div>
+
+          {/* Quotes List */}
+          {filteredQuotes.length === 0 ? (
+            <div className="rounded-xl bg-white border border-[#E5E7EB] p-10 text-center space-y-2">
+              <FileText className="w-8 h-8 text-slate-300 mx-auto" />
+              <div className="text-sm font-bold text-[#111827]">No matching quotes found</div>
+              <p className="text-xs text-[#6B7280] max-w-md mx-auto">
+                Log a contractor quote manually or send a zero-login RFQ Magic Link so contractors submit itemised quotes and RAMS directly.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredQuotes.map((quote) => {
+                const st = QUOTE_STATUS_META[quote.status];
+                const validity = evaluateQuoteValidity(quote.validUntil);
+                const locked = isQuoteLockedForEdits(quote);
+                const revCount = quoteRevisionCounts.get(quote.quoteGroupId) || 1;
+                const canConvert =
+                  canApprove &&
+                  onConvertQuoteToPo &&
+                  quote.status !== 'converted_to_po' &&
+                  (!locked || quote.status === 'approved');
+                const matchedContractor = resolveContractorFromFields(
+                  contractors,
+                  quote.contractorId,
+                  quote.contractorName
+                );
+
+                return (
+                  <div
+                    key={quote.id}
+                    className="rounded-xl bg-white border border-[#E5E7EB] p-4 space-y-3"
+                  >
+                    <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-[#F3F4F6] text-[#111827] border border-[#E5E7EB]">
+                            {quote.quoteNumber} v{quote.version}
+                          </span>
+                          {revCount > 1 && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#F8F9FA] text-[#6B7280] border border-[#E5E7EB]">
+                              {revCount} revisions
+                            </span>
+                          )}
+                          {quote.rfqGroupId && (
+                            <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-[#F3F4F6] text-[#111827] border border-[#E5E7EB]">
+                              {quote.rfqGroupId}
+                            </span>
+                          )}
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                              st.tone === 'amber'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : st.tone === 'rose'
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                : 'bg-[#F3F4F6] text-[#111827] border-[#E5E7EB]'
+                            }`}
+                          >
+                            {st.label}
+                          </span>
+                          {quote.linkedPoNumber && (
+                            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-[#F3F4F6] text-[#111827] border border-[#E5E7EB]">
+                              → {quote.linkedPoNumber}
+                            </span>
+                          )}
+                          {locked && (
+                            <span className="inline-flex items-center gap-1 text-[10px] text-[#6B7280]">
+                              <Lock className="w-3 h-3" />
+                              Locked
+                            </span>
+                          )}
+                        </div>
+
+                        <h3 className="text-sm font-bold text-[#111827]">{quote.title}</h3>
+
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#6B7280]">
+                          <EntityChip
+                            type="contractor"
+                            id={matchedContractor?.id || quote.contractorId || quote.contractorName}
+                            label={quote.contractorName}
+                            size="xs"
+                            onClick={
+                              matchedContractor && onNavigateEntity
+                                ? () =>
+                                    onNavigateEntity(
+                                      'contractor',
+                                      matchedContractor.id,
+                                      matchedContractor.companyName
+                                    )
+                                : undefined
+                            }
+                          />
+                          {quote.assetCode && (
+                            <EntityChip
+                              type="asset"
+                              id={quote.assetId || quote.assetCode}
+                              label={quote.assetCode}
+                              size="xs"
+                              onClick={() => {
+                                if (quote.assetId && onNavigateEntity) {
+                                  onNavigateEntity('asset', quote.assetId, quote.assetCode!);
+                                } else {
+                                  onInspectAssetByCode?.(quote.assetCode!);
+                                }
+                              }}
+                            />
+                          )}
+                          {quote.building && (
+                            <span className="inline-flex items-center gap-1">
+                              <Building2 className="w-3 h-3" />
+                              {quote.building}
+                            </span>
+                          )}
+                          <span
+                            className={
+                              validity.status === 'expired'
+                                ? 'text-rose-700 font-semibold'
+                                : validity.status === 'expiring_soon'
+                                ? 'text-amber-700 font-semibold'
+                                : ''
+                            }
+                          >
+                            Valid until {quote.validUntil} ({validity.label})
+                          </span>
+                          <span>· {quote.lineItems.length} line items</span>
+                          {quote.ramsFileName && (
+                            <span className="inline-flex items-center gap-1 text-[#111827] font-medium">
+                              <FileCheck2 className="w-3 h-3 text-emerald-600" />
+                              RAMS attached
+                            </span>
+                          )}
+                        </div>
+
+                        {quote.revisionRequestReason && (
+                          <div className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5 inline-block">
+                            Revision note: {quote.revisionRequestReason}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end justify-between gap-2 shrink-0">
+                        <div className="text-left lg:text-right">
+                          <div className="text-lg font-extrabold font-mono text-[#111827]">
+                            {formatGbp(quote.grossAmount)}
+                          </div>
+                          <div className="text-[11px] text-[#6B7280] font-mono">
+                            Net {formatGbp(quote.netAmount)} + VAT {formatGbp(quote.vatAmount)}
+                            {quote.retentionPercent ? ` · Ret ${quote.retentionPercent}%` : ''}
+                          </div>
+                          {typeof quote.clientGrossAmount === 'number' &&
+                            quote.clientGrossAmount !== quote.grossAmount && (
+                              <div className="text-[11px] text-[#6B7280] font-mono">
+                                Client Total: <strong className="text-[#111827]">{formatGbp(quote.clientGrossAmount)}</strong>
+                              </div>
+                            )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {quote.rfqGroupId && onCompareRfqGroup && (
+                            <button
+                              type="button"
+                              onClick={() => onCompareRfqGroup(quote.rfqGroupId!)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#F8F9FA] text-xs font-semibold text-[#111827] cursor-pointer"
+                            >
+                              <Scale className="w-3.5 h-3.5 text-[#6B7280]" />
+                              Compare
+                            </button>
+                          )}
+                          {canEdit && onCreateQuoteRevision && quote.status !== 'converted_to_po' && quote.status !== 'superseded' && (
+                            <button
+                              type="button"
+                              onClick={() => onCreateQuoteRevision(quote)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#F8F9FA] text-xs font-semibold text-[#111827] cursor-pointer"
+                            >
+                              <GitBranch className="w-3.5 h-3.5 text-[#6B7280]" />
+                              Revise (v{quote.version + 1})
+                            </button>
+                          )}
+                          {canEdit && onEditQuote && (
+                            <button
+                              type="button"
+                              onClick={() => onEditQuote(quote)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#F8F9FA] text-xs font-semibold text-[#111827] cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              {locked ? 'View' : 'Edit'}
+                            </button>
+                          )}
+                          {canConvert && (
+                            <button
+                              type="button"
+                              onClick={() => void onConvertQuoteToPo?.(quote)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#111827] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                            >
+                              <span>Convert to PO</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {canEdit && onDeleteQuote && !locked && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteQuote(quote)}
+                              className="p-1.5 rounded-lg text-[#6B7280] hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                              title="Delete quote"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: Customer Commercial View (with site filter & visibility toggles) */}
+      {commercialTab === 'customer' && (
+        <div className="space-y-4">
+          {buildings.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white border border-[#E5E7EB] px-4 py-2.5 text-xs">
+              <span className="font-semibold text-[#6B7280]">Filter Customer Commercial Scope by Site / Building:</span>
+              <select
+                value={customerSiteFilter}
+                onChange={(e) => setCustomerSiteFilter(e.target.value)}
+                className="px-3 py-1.5 text-xs border border-[#E5E7EB] rounded-lg bg-[#F8F9FA] text-[#111827] font-semibold"
+              >
+                <option value="all">All Sites ({companyName})</option>
+                {buildings.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <CustomerCommercialPanel
+            companyName={companyName}
+            scopeTitle={customerSiteFilter === 'all' ? `${companyName} — Full Estate` : customerSiteFilter}
+            quotes={customerScopedQuotes}
+            purchaseOrders={customerScopedPos}
+            visibilitySettings={resolvedVisibilitySettings}
+            canConfigureVisibility={canApprove}
+            canConvertToPo={canApprove}
+            onUpdateVisibilitySettings={(next) => onUpdateCommercialVisibility?.(next)}
+            onCustomerApproveQuote={(q, n) => onCustomerApproveQuote?.(q, n)}
+            onCustomerRequestRevision={(q, r) => onCustomerRequestRevision?.(q, r)}
+            onConvertQuoteToPo={onConvertQuoteToPo}
+            onOpenPo={onEditPo}
+          />
+        </div>
+      )}
+
+      {/* TAB 1: Purchase Orders & Cost Code Budgets */}
+      {commercialTab === 'pos' && (
+        <>
       {/* 4 KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-xl bg-white border border-slate-200 p-4 shadow-sm">
@@ -796,6 +1353,11 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
                         <span className="text-sm font-mono font-extrabold text-slate-900">
                           {po.poNumber}
                         </span>
+                        {po.quoteNumber && (
+                          <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-[#F3F4F6] text-[#111827] border border-[#E5E7EB]">
+                            from {po.quoteNumber} v{po.quoteVersion || 1}
+                          </span>
+                        )}
                         {po.isExternalPo && (
                           <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200">
                             External PO{po.externalPoReference ? `: ${po.externalPoReference}` : ''}
@@ -808,31 +1370,32 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
                         >
                           {meta.label}
                         </span>
-                        {variance.hasInvoice && (
-                          <span
-                            className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full border ${
-                              variance.status === 'over_critical'
-                                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                : variance.status === 'over_warning'
-                                ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                : variance.status === 'under_budget'
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : 'bg-teal-50 text-teal-700 border-teal-200'
-                            }`}
-                          >
-                            {variance.status === 'over_critical' ||
-                            variance.status === 'over_warning' ? (
-                              <AlertTriangle className="w-3 h-3" />
-                            ) : (
-                              <CheckCircle2 className="w-3 h-3" />
-                            )}
-                            {variance.varianceAmount === 0
-                              ? '3-Way Match OK'
-                              : `${variance.varianceAmount > 0 ? '+' : ''}${formatGbp(
-                                  variance.varianceAmount
-                                )} (${variance.variancePct > 0 ? '+' : ''}${variance.variancePct}%)`}
-                          </span>
-                        )}
+                        {(() => {
+                          const threeWay = computeThreeWayCommercialVariance({
+                            quotedGross: po.quotedAmount,
+                            poGross: po.grossAmount,
+                            invoicedGross: po.invoicedGrossAmount,
+                          });
+                          if (!variance.hasInvoice && threeWay.quoteToPoDiff === null) return null;
+                          return (
+                            <span
+                              className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full border ${
+                                threeWay.severity === 'critical'
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : threeWay.severity === 'warning'
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                  : 'bg-[#F3F4F6] text-[#111827] border-[#E5E7EB]'
+                              }`}
+                            >
+                              {threeWay.severity === 'critical' || threeWay.severity === 'warning' ? (
+                                <AlertTriangle className="w-3 h-3" />
+                              ) : (
+                                <CheckCircle2 className="w-3 h-3" />
+                              )}
+                              {threeWay.summaryLabel}
+                            </span>
+                          );
+                        })()}
                       </div>
 
                       <h3 className="text-sm font-bold text-slate-900">{po.title}</h3>
@@ -1121,6 +1684,8 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
           />
         )}
       </div>
+        </>
+      )}
     </div>
   );
 };

@@ -33,10 +33,12 @@ import {
   AssetItem,
   AssetPpmRegime,
   ChecklistTemplate,
+  CommercialVisibilitySettings,
   ComplianceDocument,
   ComplianceRiskSnapshotItem,
   ContractorMagicLink,
   ContractorPortalSubmission,
+  ContractorQuote,
   ContractorSupplier,
   CostCodeBudget,
   DatabaseSnapshot,
@@ -3295,6 +3297,129 @@ export async function deleteCostCodeFromCloud(
       error,
       OperationType.DELETE,
       `${companyPathLabel(COST_CODES_PATH, cid)}/${safeId}`
+    );
+  }
+}
+
+export const QUOTES_PATH = 'quotes';
+export const COMMERCIAL_SETTINGS_PATH = 'commercial_settings';
+export const COMMERCIAL_VISIBILITY_DOC_ID = 'visibility';
+
+export async function fetchQuotesFromCloud(
+  companyId?: string
+): Promise<ContractorQuote[]> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const snapshot = await getDocs(
+      query(companyCollectionRef(QUOTES_PATH, cid), limit(1000))
+    );
+    const items: ContractorQuote[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as ContractorQuote;
+      if (data && data.id && data.quoteNumber && data.title) {
+        items.push({
+          ...data,
+          orgId: data.orgId || cid,
+          lineItems: Array.isArray(data.lineItems) ? data.lineItems : [],
+        });
+      }
+    });
+    return items.sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || ''));
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.LIST,
+      companyPathLabel(QUOTES_PATH, cid)
+    );
+  }
+}
+
+export async function saveQuoteToCloud(
+  quote: ContractorQuote,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId || quote.orgId);
+  const safeId = sanitizeDocId(quote.id);
+  const payload: ContractorQuote = {
+    ...quote,
+    id: safeId,
+    orgId: cid,
+    updatedAt: new Date().toISOString(),
+  };
+  try {
+    await setDoc(
+      companyDocRef(QUOTES_PATH, safeId, cid),
+      cleanForFirestore(payload)
+    );
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `${companyPathLabel(QUOTES_PATH, cid)}/${safeId}`
+    );
+  }
+}
+
+export async function deleteQuoteFromCloud(
+  quoteId: string,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
+  const safeId = sanitizeDocId(quoteId);
+  try {
+    await deleteDoc(companyDocRef(QUOTES_PATH, safeId, cid));
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `${companyPathLabel(QUOTES_PATH, cid)}/${safeId}`
+    );
+  }
+}
+
+export async function fetchCommercialVisibilitySettingsFromCloud(
+  companyId?: string
+): Promise<CommercialVisibilitySettings | null> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const snap = await getDoc(
+      companyDocRef(COMMERCIAL_SETTINGS_PATH, COMMERCIAL_VISIBILITY_DOC_ID, cid)
+    );
+    if (!snap.exists()) return null;
+    const data = snap.data() as CommercialVisibilitySettings;
+    return {
+      ...data,
+      orgId: data.orgId || cid,
+    };
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.GET,
+      `${companyPathLabel(COMMERCIAL_SETTINGS_PATH, cid)}/${COMMERCIAL_VISIBILITY_DOC_ID}`
+    );
+  }
+}
+
+export async function saveCommercialVisibilitySettingsToCloud(
+  settings: CommercialVisibilitySettings,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId || settings.orgId);
+  const payload: CommercialVisibilitySettings = {
+    ...settings,
+    orgId: cid,
+    updatedAt: new Date().toISOString(),
+  };
+  try {
+    await setDoc(
+      companyDocRef(COMMERCIAL_SETTINGS_PATH, COMMERCIAL_VISIBILITY_DOC_ID, cid),
+      cleanForFirestore(payload)
+    );
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `${companyPathLabel(COMMERCIAL_SETTINGS_PATH, cid)}/${COMMERCIAL_VISIBILITY_DOC_ID}`
     );
   }
 }

@@ -686,9 +686,119 @@ export interface PurchaseOrderLineItem {
   id: string;
   description: string;
   category: CostLineCategory;
+  consumableId?: string;
   quantity: number;
   unitCost: number;
+  clientUnitPrice?: number;
   vatRate: VatRate;
+}
+
+export interface AcceptedQuoteSnapshot {
+  quoteId: string;
+  quoteNumber: string;
+  version: number;
+  title: string;
+  contractorId?: string;
+  contractorName: string;
+  netAmount: number;
+  vatAmount: number;
+  retentionPercent?: number;
+  retentionAmount?: number;
+  grossAmount: number;
+  clientGrossAmount?: number;
+  validUntil?: string;
+  lineItems: QuoteLineItem[];
+  acceptedBy: string;
+  acceptedAt: string; // ISO 8601 timestamp
+}
+
+export type QuoteStatus =
+  | 'draft'
+  | 'submitted'
+  | 'revision_requested'
+  | 'approved'
+  | 'rejected'
+  | 'superseded'
+  | 'converted_to_po';
+
+export interface QuoteLineItem {
+  id: string;
+  description: string;
+  category: CostLineCategory;
+  consumableId?: string; // Optional inventory / consumable SKU reference
+  quantity: number;
+  unitCost: number; // Supplier / contractor unit cost (GBP)
+  clientUnitPrice?: number; // Optional client-facing unit price (defaults to unitCost)
+  vatRate: VatRate;
+}
+
+export interface ContractorQuote {
+  id: string;
+  orgId: string;
+  quoteNumber: string; // e.g. QT-2026-0001
+  quoteGroupId: string; // Shared across revisions v1, v2, v3 of the same contractor quote
+  version: number; // 1, 2, 3...
+  supersededByQuoteId?: string;
+  rfqGroupId?: string; // Shared across competing multi-bid contractor quotes on the same job
+  title: string;
+  scopeSummary?: string;
+  internalNotes?: string; // Hidden from Customer View unless admin toggles visibility on
+  status: QuoteStatus;
+  sourceType: PurchaseOrderSourceType;
+  contractorId?: string;
+  contractorName: string;
+  contractorEmail?: string;
+  assetId?: string;
+  assetCode?: string;
+  additionalAssetIds?: string[];
+  building?: string;
+  location?: string;
+  calloutId?: string;
+  calloutRef?: string;
+  reactiveJobId?: string;
+  reactiveJobRef?: string;
+  ppmRegimeId?: string;
+  ppmRegimeName?: string;
+  linkedPoId?: string;
+  linkedPoNumber?: string;
+  magicLinkToken?: string;
+  sourceSubmissionId?: string;
+  lineItems: QuoteLineItem[];
+  netAmount: number;
+  vatAmount: number;
+  retentionPercent?: number; // Optional 0–20% defects retention
+  retentionAmount?: number;
+  grossAmount: number; // Supplier total (net + VAT - retention)
+  clientNetAmount?: number;
+  clientVatAmount?: number;
+  clientGrossAmount?: number; // Client-facing total (when markup applied)
+  validUntil: string; // YYYY-MM-DD
+  quoteDocumentId?: string;
+  ramsDocumentId?: string;
+  attachmentFileName?: string;
+  attachmentDownloadUrl?: string;
+  ramsFileName?: string;
+  ramsDownloadUrl?: string;
+  submittedBy: string;
+  submittedAt: string; // ISO 8601 timestamp
+  customerDecisionBy?: string;
+  customerDecisionAt?: string;
+  customerDecisionNotes?: string;
+  revisionRequestReason?: string;
+  lockedAt?: string; // Set once approved, converted_to_po, rejected, or superseded
+  updatedAt: string;
+}
+
+export interface CommercialVisibilitySettings {
+  orgId: string;
+  showInternalNotesToCustomer: boolean;
+  showLabourRateBreakdown: boolean;
+  showSupplierCostVsClientTotal: boolean;
+  defaultClientMarkupPct: number;
+  allowCustomerApproveQuotes: boolean;
+  allowCustomerRequestRevision: boolean;
+  updatedBy?: string;
+  updatedAt: string;
 }
 
 export interface PurchaseOrderRecord {
@@ -699,8 +809,13 @@ export interface PurchaseOrderRecord {
   externalPoReference?: string;
   title: string;
   description?: string;
+  internalNotes?: string;
   status: PurchaseOrderStatus;
   sourceType: PurchaseOrderSourceType;
+  quoteId?: string; // Linked ContractorQuote.id when converted from a quote
+  quoteNumber?: string;
+  quoteVersion?: number;
+  acceptedQuoteSnapshot?: AcceptedQuoteSnapshot;
   calloutId?: string;
   calloutRef?: string;
   reactiveJobId?: string;
@@ -718,7 +833,10 @@ export interface PurchaseOrderRecord {
   lineItems: PurchaseOrderLineItem[];
   netAmount: number;
   vatAmount: number;
+  retentionPercent?: number;
+  retentionAmount?: number;
   grossAmount: number;
+  clientGrossAmount?: number;
   quotedAmount?: number; // Gross quoted figure from contractor estimate
   invoicedNetAmount?: number;
   invoicedGrossAmount?: number; // Final invoice gross for 3-way match variance
@@ -752,6 +870,7 @@ export interface CostCodeBudget {
 
 // Phase 4: Magic-Link Contractor Portal (Zero-Login External Uploads & Review Queue)
 export type ContractorLinkScopeType =
+  | 'rfq_quote'
   | 'purchase_order'
   | 'callout'
   | 'compliance_renewal';
@@ -779,18 +898,29 @@ export interface ContractorMagicLink {
   contractorId?: string;
   contractorName: string;
   contractorEmail?: string;
-  // Target entity references (scoped strictly to ONE PO, Callout, or Contractor renewal)
+  // Target entity references (scoped strictly to ONE RFQ, PO, Callout, or Contractor renewal)
+  rfqGroupId?: string;
   purchaseOrderId?: string;
   poNumber?: string;
   poGrossAmount?: number;
   calloutId?: string;
   calloutRef?: string;
+  reactiveJobId?: string;
+  reactiveJobRef?: string;
+  ppmRegimeId?: string;
+  ppmRegimeName?: string;
   assetId?: string;
   assetCode?: string;
   assetDescription?: string;
   building?: string;
   location?: string;
   title: string;
+  jobBrief?: string;
+  siteRules?: string;
+  photoThumbnails?: string[];
+  complianceWarnings?: string[];
+  isQuoteLocked?: boolean;
+  quoteLockReason?: string;
   instructions?: string;
   allowedSubmissions: ContractorSubmissionType[];
   createdBy: string;
@@ -812,10 +942,15 @@ export interface ContractorPortalSubmission {
   submittedByEmail?: string;
   submittedAt: string; // ISO 8601 timestamp
   // Target links copied from magic link for clean reconciliation
+  rfqGroupId?: string;
   purchaseOrderId?: string;
   poNumber?: string;
   calloutId?: string;
   calloutRef?: string;
+  reactiveJobId?: string;
+  reactiveJobRef?: string;
+  ppmRegimeId?: string;
+  ppmRegimeName?: string;
   assetId?: string;
   assetCode?: string;
   building?: string;
@@ -825,6 +960,12 @@ export interface ContractorPortalSubmission {
   engineerName?: string;
   // Financial payload (Quote or Final Invoice)
   quotedGrossAmount?: number;
+  quoteLineItems?: QuoteLineItem[];
+  quoteValidUntil?: string; // YYYY-MM-DD
+  quoteRetentionPercent?: number;
+  quoteVersion?: number;
+  quoteGroupId?: string;
+  linkedQuoteId?: string;
   invoicedGrossAmount?: number;
   invoiceNumber?: string;
   invoiceDate?: string; // YYYY-MM-DD
@@ -841,6 +982,9 @@ export interface ContractorPortalSubmission {
   fileSizeBytes?: number;
   storagePath?: string;
   downloadUrl?: string;
+  ramsFileName?: string;
+  ramsStoragePath?: string;
+  ramsDownloadUrl?: string;
   isLocalFallback?: boolean;
   notes?: string;
   // Estates Review Queue state (staff-only write)

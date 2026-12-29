@@ -9,6 +9,7 @@ import {
   CalloutRecord,
   MaintenanceLogEntry,
   ComplianceDocument,
+  ContractorQuote,
   PurchaseOrderRecord,
 } from '../types';
 import type { ReactiveBreakdownJob } from '../types/reactiveJob';
@@ -36,6 +37,7 @@ import { EntityDocumentsPanel } from './documents/EntityDocumentsPanel';
 import type { DocumentUploadPayload } from './documents/DocumentUploadModal';
 import { EntityCostingPanel } from './finance/EntityCostingPanel';
 import type { PurchaseOrderPrefillContext } from './finance/PurchaseOrderModal';
+import type { QuoteEditorSeed } from './finance/QuoteEditorDrawer';
 import { AssetRegimesPanel } from './ppm/AssetRegimesPanel';
 import { AssetBreakdownAuditCard } from './shared/AssetBreakdownAuditCard';
 import { SlideOverDrawer } from './shared/SlideOverDrawer';
@@ -106,6 +108,7 @@ interface AssetPassportModalProps {
   reactiveJobs?: ReactiveBreakdownJob[];
   documents?: ComplianceDocument[];
   purchaseOrders?: PurchaseOrderRecord[];
+  quotes?: ContractorQuote[];
   relationalDataset?: RelationalDataset;
   drawerStack?: DrawerStackEntry[];
   onStackBack?: () => void;
@@ -123,6 +126,14 @@ interface AssetPassportModalProps {
   onEditPurchaseOrder?: (po: PurchaseOrderRecord) => void;
   onDownloadPurchaseOrderPdf?: (po: PurchaseOrderRecord) => void;
   onApprovePurchaseOrder?: (po: PurchaseOrderRecord) => void;
+  onCreateQuote?: (seed: QuoteEditorSeed) => void;
+  onRequestContractorQuote?: (asset: AssetItem) => void;
+  onConvertQuoteToPo?: (quote: ContractorQuote) => void;
+  onOpenCustomerCommercialView?: (scope: {
+    title: string;
+    quotes: ContractorQuote[];
+    purchaseOrders: PurchaseOrderRecord[];
+  }) => void;
   ppmRegimes?: AssetPpmRegime[];
   customChecklistTemplates?: ChecklistTemplate[];
   orgId?: string;
@@ -194,6 +205,7 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
   reactiveJobs = [],
   documents = [],
   purchaseOrders = [],
+  quotes = [],
   relationalDataset,
   drawerStack = [],
   onStackBack,
@@ -211,6 +223,10 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
   onEditPurchaseOrder,
   onDownloadPurchaseOrderPdf,
   onApprovePurchaseOrder,
+  onCreateQuote,
+  onRequestContractorQuote,
+  onConvertQuoteToPo,
+  onOpenCustomerCommercialView,
   ppmRegimes = [],
   customChecklistTemplates = [],
   orgId = 'goodenough',
@@ -1985,12 +2001,14 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
 
         <div className={activeTab === 'costing' ? 'block' : 'hidden print:block'}>
           <EntityCostingPanel
-            title="Asset Total Cost of Ownership (TCO) & Purchase Orders"
-            subtitle="12-month & lifetime spend, linked POs, contractor quotes & invoices"
+            title="Asset Total Cost of Ownership (TCO), Quotes & Purchase Orders"
+            subtitle="12-month & lifetime spend, linked quotes, POs, 3-way variance & Customer View"
             purchaseOrders={purchaseOrders}
+            quotes={quotes}
             documents={documents}
             assetId={asset.id}
             assetCode={asset.assetCode}
+            building={asset.building || undefined}
             prefill={{
               sourceType: 'asset',
               title: `${asset.assetCode}: ${asset.assetDescription || 'Maintenance Works'}`,
@@ -2005,6 +2023,12 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
             onEditPo={(po) => onEditPurchaseOrder?.(po)}
             onDownloadPoPdf={onDownloadPurchaseOrderPdf}
             onApprovePo={onApprovePurchaseOrder}
+            onCreateQuote={onCreateQuote}
+            onRequestContractorQuote={
+              onRequestContractorQuote ? () => onRequestContractorQuote(asset) : undefined
+            }
+            onConvertQuoteToPo={onConvertQuoteToPo}
+            onOpenCustomerCommercialView={onOpenCustomerCommercialView}
           />
         </div>
 

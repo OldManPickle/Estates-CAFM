@@ -51,6 +51,7 @@ export const PUBLIC_CONTRACTOR_SUBS_CACHE_KEY = 'estates_cafm_public_contractor_
 export const LINK_EXPIRY_PRESET_DAYS = [7, 14, 30, 60] as const;
 
 export const SCOPE_TYPE_LABELS: Record<ContractorLinkScopeType, string> = {
+  rfq_quote: 'Request for Quote (RFQ)',
   purchase_order: 'Purchase Order & Invoicing',
   callout: 'Contractor Callout & Attendance',
   compliance_renewal: 'Annual Compliance & Insurance Renewal',
@@ -86,6 +87,9 @@ export function getDefaultAllowedSubmissions(
 ): ContractorSubmissionType[] {
   if (scopeType === 'compliance_renewal') {
     return ['certificate'];
+  }
+  if (scopeType === 'rfq_quote') {
+    return ['quote', 'certificate'];
   }
   return ['attendance_eta', 'quote', 'certificate', 'invoice'];
 }

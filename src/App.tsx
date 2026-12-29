@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue, Suspense, useCallback } from 'react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
-import { AssetAuditReviewStatus, AssetItem, AssetPpmRegime, BackupSectionKey, CalloutAssignmentType, CalloutPriority, ChecklistTemplate, CompanyBackupDataset, CompanyBackupRecord, CompanyFullBackupPayload, CompanyMemberRole, CompanyRecord, ComplianceDocument, ContractorContract, ContractorMagicLink, ContractorPortalSubmission, CostCodeBudget, FilterState, PlatformAdminModuleId, PPMFrequency, PurchaseOrderRecord, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
+import { AssetAuditReviewStatus, AssetItem, AssetPpmRegime, BackupSectionKey, CalloutAssignmentType, CalloutPriority, ChecklistTemplate, CommercialVisibilitySettings, CompanyBackupDataset, CompanyBackupRecord, CompanyFullBackupPayload, CompanyMemberRole, CompanyRecord, ComplianceDocument, ContractorContract, ContractorMagicLink, ContractorPortalSubmission, ContractorQuote, CostCodeBudget, FilterState, PlatformAdminModuleId, PPMFrequency, PurchaseOrderRecord, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
 import { syncContractorWithContracts } from './utils/contractorContracts';
 import {
   resolveAssetFromFields,
@@ -52,6 +52,7 @@ import {
 import {
   fetchAllCompanyCostCodes,
   fetchAllCompanyPurchaseOrders,
+  generateNextPoNumber,
   loadApprovalThresholdGbp,
   loadLocalCostCodes,
   loadLocalPurchaseOrders,
@@ -63,6 +64,20 @@ import {
   upsertCompanyCostCode,
   upsertCompanyPurchaseOrder,
 } from './services/jobCostingService';
+import {
+  buildQuoteFromPortalSubmission,
+  fetchAllCompanyQuotesAndSettings,
+  loadLocalCommercialVisibilitySettings,
+  loadLocalQuotes,
+  removeCompanyQuote,
+  upsertCompanyCommercialVisibilitySettings,
+  upsertCompanyQuote,
+} from './services/quotesService';
+import {
+  buildConvertedPurchaseOrderFromQuote,
+  evaluateContractorComplianceWarnings,
+} from './utils/commercialQuotes';
+import type { QuoteEditorSeed } from './components/finance/QuoteEditorDrawer';
 import {
   buildComplianceDocumentFromSubmission,
   fetchAllCompanyContractorLinksAndSubmissions,
@@ -424,6 +439,9 @@ const MaintenanceAuditTrailView = lazyWithRetry(() => import('./components/audit
 const DocumentVaultView = lazyWithRetry(() => import('./components/documents/DocumentVaultView').then((m) => ({ default: m.DocumentVaultView })));
 const JobCostingView = lazyWithRetry(() => import('./components/finance/JobCostingView').then((m) => ({ default: m.JobCostingView })));
 const PurchaseOrderModal = lazyWithRetry(() => import('./components/finance/PurchaseOrderModal').then((m) => ({ default: m.PurchaseOrderModal })));
+const QuoteEditorDrawer = lazyWithRetry(() => import('./components/finance/QuoteEditorDrawer').then((m) => ({ default: m.QuoteEditorDrawer })));
+const QuoteComparisonDrawer = lazyWithRetry(() => import('./components/finance/QuoteComparisonDrawer').then((m) => ({ default: m.QuoteComparisonDrawer })));
+const CustomerCommercialDrawer = lazyWithRetry(() => import('./components/finance/CustomerCommercialDrawer').then((m) => ({ default: m.CustomerCommercialDrawer })));
 const ShareContractorLinkModal = lazyWithRetry(() => import('./components/contractor-portal/ShareContractorLinkModal').then((m) => ({ default: m.ShareContractorLinkModal })));
 const ContractorReviewQueueModal = lazyWithRetry(() => import('./components/contractor-portal/ContractorReviewQueueModal').then((m) => ({ default: m.ContractorReviewQueueModal })));
 const ContractorMagicLinkPage = lazyWithRetry(() => import('./components/contractor-portal/ContractorMagicLinkPage').then((m) => ({ default: m.ContractorMagicLinkPage })));
@@ -575,6 +593,23 @@ export default function App() {
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrderRecord[]>(() =>
     loadLocalPurchaseOrders(activeCompanyId)
   );
+  const [quotes, setQuotes] = useState<ContractorQuote[]>(() =>
+    loadLocalQuotes(activeCompanyId)
+  );
+  const [commercialVisibilitySettings, setCommercialVisibilitySettings] =
+    useState<CommercialVisibilitySettings>(() =>
+      loadLocalCommercialVisibilitySettings(activeCompanyId)
+    );
+  const [isQuoteEditorOpen, setIsQuoteEditorOpen] = useState<boolean>(false);
+  const [editingQuote, setEditingQuote] = useState<ContractorQuote | null>(null);
+  const [revisionBaseQuote, setRevisionBaseQuote] = useState<ContractorQuote | null>(null);
+  const [quoteEditorSeed, setQuoteEditorSeed] = useState<QuoteEditorSeed | null>(null);
+  const [comparingRfqGroupId, setComparingRfqGroupId] = useState<string | null>(null);
+  const [customerCommercialScope, setCustomerCommercialScope] = useState<{
+    title: string;
+    quotes: ContractorQuote[];
+    purchaseOrders: PurchaseOrderRecord[];
+  } | null>(null);
   const [costCodes, setCostCodes] = useState<CostCodeBudget[]>(() =>
     loadLocalCostCodes(activeCompanyId)
   );
@@ -1121,6 +1156,8 @@ export default function App() {
     setComplianceDocuments(bundle.documents);
     setPpmRegimes(bundle.ppmRegimes);
     setPurchaseOrders(bundle.purchaseOrders);
+    setQuotes(bundle.quotes);
+    setCommercialVisibilitySettings(bundle.commercialVisibilitySettings);
     setCostCodes(bundle.costCodes);
     setContractorLinks(bundle.contractorLinks);
     setContractorSubmissions(bundle.contractorSubmissions);
@@ -1137,6 +1174,8 @@ export default function App() {
     setPpmRegimes(loadLocalPpmRegimes(activeCompanyId));
     setCustomChecklistTemplates(loadLocalChecklistTemplates(activeCompanyId));
     setPurchaseOrders(loadLocalPurchaseOrders(activeCompanyId));
+    setQuotes(loadLocalQuotes(activeCompanyId));
+    setCommercialVisibilitySettings(loadLocalCommercialVisibilitySettings(activeCompanyId));
     setCostCodes(loadLocalCostCodes(activeCompanyId));
     setPoApprovalThresholdGbp(loadApprovalThresholdGbp(activeCompanyId));
     setContractorLinks(loadLocalContractorLinks(activeCompanyId));
@@ -1851,15 +1890,22 @@ export default function App() {
         () => fetchAllCompanyCostCodes(targetCompanyId),
         { ttlMs: REFERENCE_COLLECTION_TTL_MS }
       ),
+      fetchWithCache(
+        makeTenantCacheKey(targetCompanyId, 'quotes_and_visibility'),
+        () => fetchAllCompanyQuotesAndSettings(targetCompanyId),
+        { ttlMs: DEFAULT_COLLECTION_TTL_MS }
+      ),
     ])
-      .then(([pos, codes]) => {
+      .then(([pos, codes, quotesBundle]) => {
         if (!cancelled) {
           setPurchaseOrders(pos);
           setCostCodes(codes);
+          setQuotes(quotesBundle.quotes);
+          setCommercialVisibilitySettings(quotesBundle.visibilitySettings);
         }
       })
       .catch((err) => {
-        console.warn('Could not fetch purchase orders / cost codes:', err);
+        console.warn('Could not fetch purchase orders / quotes / cost codes:', err);
       });
     return () => {
       cancelled = true;
@@ -7676,6 +7722,8 @@ export default function App() {
       setComplianceDocuments(bundle.documents);
       setPpmRegimes(bundle.ppmRegimes);
       setPurchaseOrders(bundle.purchaseOrders);
+      setQuotes(bundle.quotes);
+      setCommercialVisibilitySettings(bundle.commercialVisibilitySettings);
       setCostCodes(bundle.costCodes);
       setContractorLinks(bundle.contractorLinks);
       setContractorSubmissions(bundle.contractorSubmissions);
@@ -7729,6 +7777,8 @@ export default function App() {
     setComplianceDocuments(bundle.documents);
     setPpmRegimes(bundle.ppmRegimes);
     setPurchaseOrders(bundle.purchaseOrders);
+    setQuotes(bundle.quotes);
+    setCommercialVisibilitySettings(bundle.commercialVisibilitySettings);
     setCostCodes(bundle.costCodes);
     setContractorLinks(bundle.contractorLinks);
     setContractorSubmissions(bundle.contractorSubmissions);
@@ -8296,11 +8346,306 @@ export default function App() {
     [activeCompanyId, currentIdentity, currentUserDisplayName, isDemoMode]
   );
 
+  const handleSaveQuote = useCallback(
+    async (
+      quote: ContractorQuote,
+      supersededPrevious?: ContractorQuote | null
+    ): Promise<ContractorQuote> => {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const savedQuote = await upsertCompanyQuote(quote, {
+        isDemoMode,
+        companyId: effectiveOrgId,
+      });
+      let savedPrevious: ContractorQuote | null = null;
+      if (supersededPrevious) {
+        savedPrevious = await upsertCompanyQuote(supersededPrevious, {
+          isDemoMode,
+          companyId: effectiveOrgId,
+        });
+      }
+      setQuotes((prev) => {
+        const next = prev.map((item) =>
+          savedPrevious && item.id === savedPrevious.id ? savedPrevious : item
+        );
+        return [savedQuote, ...next.filter((item) => item.id !== savedQuote.id)];
+      });
+      const logged = recordSessionChange(
+        supersededPrevious ? 'update' : 'create',
+        `${supersededPrevious ? 'Quote Revision Published' : 'Contractor Quote Logged'}: ${savedQuote.quoteNumber} v${savedQuote.version}`.slice(0, 290),
+        `${savedQuote.contractorName} — ${savedQuote.title} (£${savedQuote.grossAmount.toFixed(2)} inc. VAT${
+          supersededPrevious ? `; supersedes v${supersededPrevious.version}` : ''
+        }).`,
+        {
+          assetCode: savedQuote.assetCode,
+          count: 1,
+          userName: currentIdentity,
+          skipPersistence: isDemoMode,
+        }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+      return savedQuote;
+    },
+    [activeCompanyId, currentIdentity, isDemoMode]
+  );
+
+  const handleDeleteQuote = useCallback(
+    async (quote: ContractorQuote): Promise<void> => {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      await removeCompanyQuote(quote.id, { isDemoMode, companyId: effectiveOrgId });
+      setQuotes((prev) => prev.filter((item) => item.id !== quote.id));
+      const logged = recordSessionChange(
+        'delete',
+        `Quote Deleted: ${quote.quoteNumber} v${quote.version}`.slice(0, 290),
+        `Removed quote from ${quote.contractorName} (${quote.title}).`,
+        { assetCode: quote.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [activeCompanyId, currentIdentity, isDemoMode]
+  );
+
+  const handleConvertQuoteToPo = useCallback(
+    async (quote: ContractorQuote): Promise<PurchaseOrderRecord> => {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const actor = currentIdentity || currentUserDisplayName || 'Estates Manager';
+      const { purchaseOrder, updatedQuote, supersededSiblings } =
+        buildConvertedPurchaseOrderFromQuote({
+          quote,
+          siblingQuotes: quotes,
+          poNumber: generateNextPoNumber(purchaseOrders),
+          requestedBy: actor,
+          approvalThresholdGbp: poApprovalThresholdGbp,
+          autoApprove: isDemoMode || isAdmin || canManageJobs,
+        });
+
+      const savedPo = await handleSavePurchaseOrder(purchaseOrder);
+      const savedQuote = await upsertCompanyQuote(updatedQuote, {
+        isDemoMode,
+        companyId: effectiveOrgId,
+      });
+
+      const savedCompetingMap = new Map<string, ContractorQuote>();
+      for (const comp of supersededSiblings) {
+        const savedComp = await upsertCompanyQuote(comp, {
+          isDemoMode,
+          companyId: effectiveOrgId,
+        });
+        savedCompetingMap.set(savedComp.id, savedComp);
+      }
+
+      setQuotes((prev) =>
+        prev.map((item) => {
+          if (item.id === savedQuote.id) return savedQuote;
+          return savedCompetingMap.get(item.id) || item;
+        })
+      );
+
+      // Lock any contractor magic links associated with this quote or RFQ group so contractors can no longer edit awarded quotes
+      const matchingLinksToLock = contractorLinks.filter(
+        (l) =>
+          !l.isQuoteLocked &&
+          ((quote.magicLinkToken && l.token === quote.magicLinkToken) ||
+            (quote.rfqGroupId && l.rfqGroupId === quote.rfqGroupId))
+      );
+      for (const ml of matchingLinksToLock) {
+        const lockedLink: ContractorMagicLink = {
+          ...ml,
+          isQuoteLocked: true,
+          quoteLockReason: `Awarded and converted to ${savedPo.poNumber} on ${new Date()
+            .toISOString()
+            .slice(0, 10)}. Quote editing is locked.`,
+          updatedAt: new Date().toISOString(),
+        };
+        const savedLink = await upsertCompanyContractorLink(lockedLink, {
+          isDemoMode,
+          companyId: effectiveOrgId,
+        });
+        setContractorLinks((prev) =>
+          prev.map((x) => (x.token === savedLink.token ? savedLink : x))
+        );
+      }
+
+      const logged = recordSessionChange(
+        'create',
+        `Converted Quote ${quote.quoteNumber} v${quote.version} → ${savedPo.poNumber}`.slice(0, 290),
+        `Snapshotted accepted quote from ${quote.contractorName} (£${quote.grossAmount.toFixed(2)}) into ${savedPo.poNumber}${
+          supersededSiblings.length > 0
+            ? ` and closed ${supersededSiblings.length} competing RFQ bid(s)`
+            : ''
+        }.`,
+        {
+          assetCode: quote.assetCode,
+          count: 1,
+          userName: currentIdentity,
+          skipPersistence: isDemoMode,
+        }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+      return savedPo;
+    },
+    [
+      activeCompanyId,
+      canManageJobs,
+      contractorLinks,
+      currentIdentity,
+      currentUserDisplayName,
+      handleSavePurchaseOrder,
+      isAdmin,
+      isDemoMode,
+      poApprovalThresholdGbp,
+      purchaseOrders,
+      quotes,
+    ]
+  );
+
+  const handleUpdateCommercialVisibility = useCallback(
+    async (next: CommercialVisibilitySettings): Promise<void> => {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const actor = currentIdentity || currentUserDisplayName || 'Estates Admin';
+      const saved = await upsertCompanyCommercialVisibilitySettings(
+        {
+          ...next,
+          orgId: effectiveOrgId,
+          updatedBy: actor,
+        },
+        { isDemoMode, companyId: effectiveOrgId }
+      );
+      setCommercialVisibilitySettings(saved);
+      const logged = recordSessionChange(
+        'update',
+        'Updated Customer Commercial Visibility Settings',
+        `Internal notes: ${saved.showInternalNotesToCustomer ? 'Visible' : 'Hidden'} · Labour rates: ${
+          saved.showLabourRateBreakdown ? 'Visible' : 'Consolidated'
+        } · Supplier vs. Client totals: ${
+          saved.showSupplierCostVsClientTotal ? 'Visible' : 'Client Only'
+        } · Default markup: ${saved.defaultClientMarkupPct}%.`,
+        { count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [activeCompanyId, currentIdentity, currentUserDisplayName, isDemoMode]
+  );
+
+  const handleCustomerApproveQuote = useCallback(
+    async (quote: ContractorQuote, notes?: string): Promise<void> => {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const actor = currentIdentity || currentUserDisplayName || 'Customer Approver';
+      const nowIso = new Date().toISOString();
+      const approved: ContractorQuote = {
+        ...quote,
+        status: 'approved',
+        customerDecisionBy: actor,
+        customerDecisionAt: nowIso,
+        customerDecisionNotes: notes?.trim() || undefined,
+        revisionRequestReason: undefined,
+        lockedAt: nowIso,
+        updatedAt: nowIso,
+      };
+      const saved = await upsertCompanyQuote(approved, {
+        isDemoMode,
+        companyId: effectiveOrgId,
+      });
+      setQuotes((prev) => prev.map((item) => (item.id === saved.id ? saved : item)));
+      const logged = recordSessionChange(
+        'update',
+        `Customer Approved Quote ${saved.quoteNumber} v${saved.version}`.slice(0, 290),
+        `Approved ${saved.contractorName} quote (£${(
+          saved.clientGrossAmount ?? saved.grossAmount
+        ).toFixed(2)})${notes?.trim() ? ` — "${notes.trim()}"` : ''}.`,
+        { assetCode: saved.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [activeCompanyId, currentIdentity, currentUserDisplayName, isDemoMode]
+  );
+
+  const handleCustomerRequestRevision = useCallback(
+    async (quote: ContractorQuote, reason: string): Promise<void> => {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const actor = currentIdentity || currentUserDisplayName || 'Customer Reviewer';
+      const nowIso = new Date().toISOString();
+      const revised: ContractorQuote = {
+        ...quote,
+        status: 'revision_requested',
+        customerDecisionBy: actor,
+        customerDecisionAt: nowIso,
+        revisionRequestReason: reason.trim(),
+        updatedAt: nowIso,
+      };
+      const saved = await upsertCompanyQuote(revised, {
+        isDemoMode,
+        companyId: effectiveOrgId,
+      });
+      setQuotes((prev) => prev.map((item) => (item.id === saved.id ? saved : item)));
+      const logged = recordSessionChange(
+        'update',
+        `Quote Revision Requested: ${saved.quoteNumber} v${saved.version}`.slice(0, 290),
+        `Requested revision from ${saved.contractorName}: "${reason.trim()}".`,
+        { assetCode: saved.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [activeCompanyId, currentIdentity, currentUserDisplayName, isDemoMode]
+  );
+
+  const handleOpenRequestContractorRfq = useCallback(
+    (seed?: {
+      rfqGroupId?: string;
+      title?: string;
+      contractorId?: string;
+      contractorName?: string;
+      assetId?: string;
+      assetCode?: string;
+      building?: string;
+      calloutId?: string;
+      calloutRef?: string;
+      reactiveJobId?: string;
+      reactiveJobRef?: string;
+      defaultJobBrief?: string;
+    }) => {
+      const matchedContractor = seed?.contractorId
+        ? contractors.find((c) => c.id === seed.contractorId)
+        : seed?.contractorName
+        ? contractors.find(
+            (c) => c.companyName.toLowerCase() === seed.contractorName!.toLowerCase()
+          )
+        : contractors[0];
+      const complianceWarnings = evaluateContractorComplianceWarnings(
+        matchedContractor,
+        complianceDocuments
+      );
+      setShareContractorTarget({
+        scopeType: 'rfq_quote',
+        title:
+          seed?.title ||
+          (seed?.assetCode
+            ? `RFQ: Remedial Works Quote — ${seed.assetCode}`
+            : 'Request for Contractor Quote (RFQ)'),
+        rfqGroupId: seed?.rfqGroupId,
+        contractorId: matchedContractor?.id,
+        contractorName:
+          seed?.contractorName || matchedContractor?.companyName || 'Approved Contractor',
+        contractorEmail: matchedContractor?.email,
+        assetId: seed?.assetId,
+        assetCode: seed?.assetCode,
+        building: seed?.building,
+        calloutId: seed?.calloutId,
+        calloutRef: seed?.calloutRef,
+        reactiveJobId: seed?.reactiveJobId,
+        reactiveJobRef: seed?.reactiveJobRef,
+        defaultJobBrief: seed?.defaultJobBrief,
+        complianceWarnings,
+      });
+    },
+    [complianceDocuments, contractors]
+  );
+
   const handleAcceptContractorSubmission = useCallback(
-    async (submission: ContractorPortalSubmission): Promise<void> => {
+    async (submission: ContractorPortalSubmission): Promise<ContractorQuote | null> => {
       const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
       const reviewerName = currentIdentity || currentUserDisplayName || 'Estates Manager';
       const nowIso = new Date().toISOString();
+      let createdQuote: ContractorQuote | null = null;
 
       // 1. Automatically file any attached PDF/image into the Document Vault
       const filedDoc = buildComplianceDocumentFromSubmission(submission, reviewerName);
@@ -8320,6 +8665,42 @@ export default function App() {
         }
       }
 
+      // 1b. If this is a structured Contractor Quote submission, create/version a ContractorQuote record
+      if (submission.submissionType === 'quote') {
+        const matchingLink = contractorLinks.find((l) => l.token === submission.token);
+        const builtQuote = buildQuoteFromPortalSubmission({
+          submission,
+          existingQuotes: quotes,
+          orgId: effectiveOrgId,
+          defaultClientMarkupPct: commercialVisibilitySettings.defaultClientMarkupPct,
+          title: matchingLink?.title,
+        });
+        const priorOpen = quotes
+          .filter(
+            (q) =>
+              q.quoteGroupId === builtQuote.quoteGroupId &&
+              q.version < builtQuote.version &&
+              q.status !== 'superseded'
+          )
+          .sort((a, b) => b.version - a.version)[0];
+        const supersededPrev = priorOpen
+          ? {
+              ...priorOpen,
+              status: 'superseded' as const,
+              supersededByQuoteId: builtQuote.id,
+              lockedAt: priorOpen.lockedAt || nowIso,
+              updatedAt: nowIso,
+            }
+          : null;
+        createdQuote = await handleSaveQuote(
+          {
+            ...builtQuote,
+            quoteDocumentId: filedDoc?.id || builtQuote.quoteDocumentId,
+          },
+          supersededPrev
+        );
+      }
+
       // 2. Reconcile linked Purchase Order figures & attachment links
       if (submission.purchaseOrderId) {
         const matchedPo = purchaseOrders.find((p) => p.id === submission.purchaseOrderId);
@@ -8332,6 +8713,9 @@ export default function App() {
                 typeof submission.quotedGrossAmount === 'number'
                   ? submission.quotedGrossAmount
                   : matchedPo.quotedAmount,
+              quoteId: createdQuote?.id || matchedPo.quoteId,
+              quoteNumber: createdQuote?.quoteNumber || matchedPo.quoteNumber,
+              quoteVersion: createdQuote?.version || matchedPo.quoteVersion,
               quoteDocumentId: filedDoc?.id || matchedPo.quoteDocumentId,
               updatedAt: nowIso,
             };
@@ -8387,6 +8771,7 @@ export default function App() {
       // 4. Mark submission accepted and persist review state
       const accepted: ContractorPortalSubmission = {
         ...submission,
+        linkedQuoteId: createdQuote?.id || submission.linkedQuoteId,
         reviewStatus: 'accepted',
         reviewedBy: reviewerName,
         reviewedAt: nowIso,
@@ -8406,24 +8791,41 @@ export default function App() {
         'update',
         `Contractor Submission Accepted: ${submission.contractorName}`.slice(0, 290),
         `Accepted ${submission.submissionType} from ${submission.submittedByName}${
-          submission.poNumber ? ` for ${submission.poNumber}` : ''
-        }${filedDoc ? ` · Auto-filed ${filedDoc.fileName} to Document Vault` : ''}.`,
+          createdQuote ? ` · Filed ${createdQuote.quoteNumber} v${createdQuote.version}` : ''
+        }${submission.poNumber ? ` for ${submission.poNumber}` : ''}${
+          filedDoc ? ` · Auto-filed ${filedDoc.fileName} to Document Vault` : ''
+        }.`,
         { assetCode: submission.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
       );
       setSessionChanges((prev) => [logged, ...prev]);
+      return createdQuote;
     },
     [
       activeCompanyId,
       callouts,
       cloudSyncStatus,
+      commercialVisibilitySettings.defaultClientMarkupPct,
+      contractorLinks,
       currentIdentity,
       currentUserDisplayName,
       handleSaveCallout,
       handleSavePurchaseOrder,
+      handleSaveQuote,
       isDemoMode,
       purchaseOrders,
+      quotes,
       user,
     ]
+  );
+
+  const handleAcceptAndConvertQuoteSubmission = useCallback(
+    async (submission: ContractorPortalSubmission): Promise<void> => {
+      const filedQuote = await handleAcceptContractorSubmission(submission);
+      if (filedQuote) {
+        await handleConvertQuoteToPo(filedQuote);
+      }
+    },
+    [handleAcceptContractorSubmission, handleConvertQuoteToPo]
   );
 
   const handleRejectContractorSubmission = useCallback(
@@ -10346,10 +10748,30 @@ export default function App() {
               onUploadDocument={handleUploadComplianceDocument}
               onDeleteDocument={handleDeleteComplianceDocument}
               purchaseOrders={purchaseOrders}
+              quotes={quotes}
               onCreatePurchaseOrder={handleOpenCreatePo}
               onEditPurchaseOrder={handleOpenEditPo}
               onDownloadPurchaseOrderPdf={handleDownloadPurchaseOrderPdf}
               onApprovePurchaseOrder={handleApprovePurchaseOrder}
+              onCreateQuote={(seed) => {
+                setEditingQuote(null);
+                setRevisionBaseQuote(null);
+                setQuoteEditorSeed(seed);
+                setIsQuoteEditorOpen(true);
+              }}
+              onRequestContractorQuote={(job) =>
+                handleOpenRequestContractorRfq({
+                  title: `RFQ: ${job.reference} — ${job.title}`,
+                  reactiveJobId: job.id,
+                  reactiveJobRef: job.reference,
+                  assetId: job.assetId,
+                  assetCode: job.assetCode,
+                  building: job.site,
+                  defaultJobBrief: job.description,
+                })
+              }
+              onConvertQuoteToPo={(quote) => void handleConvertQuoteToPo(quote)}
+              onOpenCustomerCommercialView={(scope) => setCustomerCommercialScope(scope)}
             />
           ) : activeView === 'document-vault' ? (
             <DocumentVaultView
@@ -10369,6 +10791,8 @@ export default function App() {
             <JobCostingView
               key={`job-costing-${activeCompanyId}`}
               purchaseOrders={purchaseOrders}
+              quotes={quotes}
+              commercialVisibilitySettings={commercialVisibilitySettings}
               costCodes={costCodes}
               documents={complianceDocuments}
               contractors={contractors}
@@ -10390,6 +10814,33 @@ export default function App() {
               pendingContractorSubmissionsCount={pendingContractorSubmissionsCount}
               onOpenContractorInbox={() => setIsContractorReviewQueueOpen(true)}
               onShareContractorLinkForPo={handleOpenShareLinkForPo}
+              onCreateQuote={(seed) => {
+                setEditingQuote(null);
+                setRevisionBaseQuote(null);
+                setQuoteEditorSeed(seed || null);
+                setIsQuoteEditorOpen(true);
+              }}
+              onEditQuote={(quote) => {
+                setRevisionBaseQuote(null);
+                setQuoteEditorSeed(null);
+                setEditingQuote(quote);
+                setIsQuoteEditorOpen(true);
+              }}
+              onCreateQuoteRevision={(quote) => {
+                setEditingQuote(null);
+                setQuoteEditorSeed(null);
+                setRevisionBaseQuote(quote);
+                setIsQuoteEditorOpen(true);
+              }}
+              onDeleteQuote={handleDeleteQuote}
+              onConvertQuoteToPo={async (quote) => {
+                await handleConvertQuoteToPo(quote);
+              }}
+              onCompareRfqGroup={(rfqId) => setComparingRfqGroupId(rfqId)}
+              onRequestContractorRfq={handleOpenRequestContractorRfq}
+              onUpdateCommercialVisibility={handleUpdateCommercialVisibility}
+              onCustomerApproveQuote={handleCustomerApproveQuote}
+              onCustomerRequestRevision={handleCustomerRequestRevision}
               onNavigateEntity={handleNavigateRelationalEntity}
               onInspectAssetByCode={(code) => {
                 const found = assets.find(
@@ -10926,6 +11377,7 @@ export default function App() {
             reactiveJobs={effectiveReactiveJobs}
             documents={complianceDocuments}
             purchaseOrders={purchaseOrders}
+            quotes={quotes}
             relationalDataset={relationalDataset}
             drawerStack={drawerStackCtrl.stack}
             onStackBack={handleDrawerStackBack}
@@ -10945,6 +11397,24 @@ export default function App() {
             }
             onDownloadPurchaseOrderPdf={handleDownloadPurchaseOrderPdf}
             onApprovePurchaseOrder={handleApprovePurchaseOrder}
+            onCreateQuote={(seed) => {
+              setEditingQuote(null);
+              setRevisionBaseQuote(null);
+              setQuoteEditorSeed(seed);
+              setIsQuoteEditorOpen(true);
+            }}
+            onRequestContractorQuote={(asset) =>
+              handleOpenRequestContractorRfq({
+                title: `RFQ: ${asset.assetCode} — ${asset.assetDescription}`,
+                assetId: asset.id,
+                assetCode: asset.assetCode,
+                building: asset.building,
+                contractorId: asset.contractorId,
+                contractorName: asset.assignedContractor || asset.assignedTo,
+              })
+            }
+            onConvertQuoteToPo={(quote) => void handleConvertQuoteToPo(quote)}
+            onOpenCustomerCommercialView={(scope) => setCustomerCommercialScope(scope)}
             ppmRegimes={ppmRegimes}
             customChecklistTemplates={customChecklistTemplates}
             orgId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
@@ -11119,6 +11589,7 @@ export default function App() {
             reactiveJobs={effectiveReactiveJobs}
             documents={complianceDocuments}
             purchaseOrders={purchaseOrders}
+            quotes={quotes}
             relationalDataset={relationalDataset}
             drawerStack={drawerStackCtrl.stack}
             onStackBack={handleDrawerStackBack}
@@ -11138,6 +11609,21 @@ export default function App() {
             }
             onDownloadPurchaseOrderPdf={handleDownloadPurchaseOrderPdf}
             onApprovePurchaseOrder={handleApprovePurchaseOrder}
+            onCreateQuote={(seed) => {
+              setEditingQuote(null);
+              setRevisionBaseQuote(null);
+              setQuoteEditorSeed(seed);
+              setIsQuoteEditorOpen(true);
+            }}
+            onRequestContractorQuote={(contractor) =>
+              handleOpenRequestContractorRfq({
+                title: `RFQ: ${contractor.companyName} Works Quote`,
+                contractorId: contractor.id,
+                contractorName: contractor.companyName,
+              })
+            }
+            onConvertQuoteToPo={(quote) => void handleConvertQuoteToPo(quote)}
+            onOpenCustomerCommercialView={(scope) => setCustomerCommercialScope(scope)}
             onSaveContractorContracts={handleSaveContractorContracts}
             onOpenAssetPassport={(asset) =>
               handleNavigateRelationalEntity('asset', asset.id, asset.assetCode)
@@ -11355,6 +11841,7 @@ export default function App() {
               setCalloutToUpdate(c);
             }}
             purchaseOrders={purchaseOrders}
+            quotes={quotes}
             documents={complianceDocuments}
             relationalDataset={relationalDataset}
             tenantId={relationalTenantId}
@@ -11374,6 +11861,27 @@ export default function App() {
             }
             onDownloadPurchaseOrderPdf={handleDownloadPurchaseOrderPdf}
             onApprovePurchaseOrder={handleApprovePurchaseOrder}
+            onCreateQuote={(seed) => {
+              setEditingQuote(null);
+              setRevisionBaseQuote(null);
+              setQuoteEditorSeed(seed);
+              setIsQuoteEditorOpen(true);
+            }}
+            onRequestContractorQuote={(callout) =>
+              handleOpenRequestContractorRfq({
+                title: `RFQ: ${callout.referenceNumber} — ${callout.defectDescription.slice(0, 72)}`,
+                calloutId: callout.id,
+                calloutRef: callout.referenceNumber,
+                assetId: callout.assetId,
+                assetCode: callout.assetCode,
+                building: callout.building,
+                contractorId: callout.contractorId,
+                contractorName: callout.contractorName,
+                defaultJobBrief: callout.defectDescription,
+              })
+            }
+            onConvertQuoteToPo={(quote) => void handleConvertQuoteToPo(quote)}
+            onOpenCustomerCommercialView={(scope) => setCustomerCommercialScope(scope)}
             onShareContractorLink={handleOpenShareLinkForCallout}
           />
         )}
@@ -11417,6 +11925,7 @@ export default function App() {
             assets={assets}
             documents={complianceDocuments}
             purchaseOrders={purchaseOrders}
+            quotes={quotes}
             relationalDataset={relationalDataset}
             tenantId={relationalTenantId}
             drawerStack={drawerStackCtrl.stack}
@@ -11435,6 +11944,25 @@ export default function App() {
             }
             onDownloadPurchaseOrderPdf={handleDownloadPurchaseOrderPdf}
             onApprovePurchaseOrder={handleApprovePurchaseOrder}
+            onCreateQuote={(seed) => {
+              setEditingQuote(null);
+              setRevisionBaseQuote(null);
+              setQuoteEditorSeed(seed);
+              setIsQuoteEditorOpen(true);
+            }}
+            onRequestContractorQuote={(job) =>
+              handleOpenRequestContractorRfq({
+                title: `RFQ: ${job.reference} — ${job.title}`,
+                reactiveJobId: job.id,
+                reactiveJobRef: job.reference,
+                assetId: job.assetId,
+                assetCode: job.assetCode,
+                building: job.site,
+                defaultJobBrief: job.description,
+              })
+            }
+            onConvertQuoteToPo={(quote) => void handleConvertQuoteToPo(quote)}
+            onOpenCustomerCommercialView={(scope) => setCustomerCommercialScope(scope)}
             currentActor={{
               uid: user?.uid || 'demo-user',
               name: currentIdentity || currentUserDisplayName || 'Estates Team',
@@ -11532,12 +12060,87 @@ export default function App() {
             submissions={contractorSubmissions}
             purchaseOrders={purchaseOrders}
             canReview={isDemoMode || canManageJobs || isAdmin}
-            onAcceptSubmission={handleAcceptContractorSubmission}
+            onAcceptSubmission={async (sub) => {
+              await handleAcceptContractorSubmission(sub);
+            }}
+            onAcceptAndConvertQuoteToPo={handleAcceptAndConvertQuoteSubmission}
             onRejectSubmission={handleRejectContractorSubmission}
             onRevokeLink={handleRevokeContractorLink}
             onPreviewPortal={(link) => {
               setIsContractorReviewQueueOpen(false);
               setPreviewContractorLink(link);
+            }}
+          />
+        )}
+
+        {/* Commercial Quotes: Create / Edit / Version Slide-Over Drawer */}
+        {isQuoteEditorOpen && (
+          <QuoteEditorDrawer
+            isOpen={isQuoteEditorOpen}
+            onClose={() => {
+              setIsQuoteEditorOpen(false);
+              setEditingQuote(null);
+              setRevisionBaseQuote(null);
+              setQuoteEditorSeed(null);
+            }}
+            orgId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
+            currentUserName={currentIdentity || currentUserDisplayName || 'Estates Manager'}
+            defaultClientMarkupPct={commercialVisibilitySettings.defaultClientMarkupPct}
+            existingQuotes={quotes}
+            editingQuote={editingQuote}
+            revisionBaseQuote={revisionBaseQuote}
+            seed={quoteEditorSeed}
+            assets={assets}
+            contractors={contractors}
+            callouts={linkedCallouts}
+            reactiveJobs={effectiveReactiveJobs}
+            ppmRegimes={ppmRegimes}
+            onSaveQuote={async (quote, prev) => {
+              await handleSaveQuote(quote, prev);
+            }}
+          />
+        )}
+
+        {/* Commercial Quotes: Multi-Bid Side-by-Side Comparison Drawer */}
+        {comparingRfqGroupId && (
+          <QuoteComparisonDrawer
+            isOpen={Boolean(comparingRfqGroupId)}
+            onClose={() => setComparingRfqGroupId(null)}
+            rfqGroupId={comparingRfqGroupId}
+            quotes={quotes.filter((q) => q.rfqGroupId === comparingRfqGroupId)}
+            canAwardAndConvert={isDemoMode || canManageJobs || isAdmin}
+            onConvertQuoteToPo={async (quote) => {
+              await handleConvertQuoteToPo(quote);
+            }}
+          />
+        )}
+
+        {/* Customer Commercial View Slide-Over Drawer (Asset / Site / Work Order Scoped) */}
+        {customerCommercialScope && (
+          <CustomerCommercialDrawer
+            isOpen={Boolean(customerCommercialScope)}
+            onClose={() => setCustomerCommercialScope(null)}
+            companyName={activeCompanyDisplayName}
+            scopeTitle={customerCommercialScope.title}
+            quotes={quotes.filter((q) =>
+              customerCommercialScope.quotes.some((sq) => sq.id === q.id || sq.quoteGroupId === q.quoteGroupId)
+            )}
+            purchaseOrders={purchaseOrders.filter((po) =>
+              customerCommercialScope.purchaseOrders.some((spo) => spo.id === po.id) ||
+              customerCommercialScope.quotes.some((sq) => po.quoteId === sq.id)
+            )}
+            visibilitySettings={commercialVisibilitySettings}
+            canConfigureVisibility={isDemoMode || canManageJobs || isAdmin}
+            canConvertToPo={isDemoMode || canManageJobs || isAdmin}
+            onUpdateVisibilitySettings={handleUpdateCommercialVisibility}
+            onCustomerApproveQuote={handleCustomerApproveQuote}
+            onCustomerRequestRevision={handleCustomerRequestRevision}
+            onConvertQuoteToPo={async (quote) => {
+              await handleConvertQuoteToPo(quote);
+            }}
+            onOpenPo={(po) => {
+              setCustomerCommercialScope(null);
+              handleOpenEditPo(po);
             }}
           />
         )}
