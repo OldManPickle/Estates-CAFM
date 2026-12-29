@@ -7,6 +7,49 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.16.0",
+    "date": "2026-12-29",
+    "title": "Unified Visual & Connected-Records Architecture, 4-Scope Universal Timeline, Dispatch Desk Upgrades & Homepage Showcase",
+    "badge": "Shared Visual Primitives · 4-Scope Universal Timeline · SHA-256 Audit Bundles",
+    "type": "feature",
+    "summary": "Standardised shared visual primitives (<LifecycleChain />, <EntityChip />, <StatusHairline />, <ExceptionDot />, <CostBreakdownBar />) and a single 4-scope Universal Visual Timeline across Assets & Asset Groups, Contractors, PPM Schedules, Reactive Dispatch, Quotes & POs, and Compliance Bundles, stamped with deterministic SHA-256 tamper-evident audit seals and showcased on the marketing homepage with 4 live Light Mode screenshots and a 3-step Day-1 rollout guide for new companies.",
+    "phase": "Unified Visual Architecture",
+    "prNumber": 36,
+    "commitHash": "935dcdd",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "Shared Visual Primitives",
+        "items": [
+          "Created <StatusHairline />, <ExceptionDot />, and getSfg20CriticalityMeta (Red Statutory, Pink Mandatory, Amber Optimal, Green Discretionary) in src/components/shared/StatusHairline.tsx for Dual SLA timers and Asset Lifespan bars.",
+          "Created <CostBreakdownBar /> and computePoCostBreakdown in src/components/shared/CostBreakdownBar.tsx splitting spend across PPM Maintenance, Reactive Repairs, and Spares & Parts with compact drawer-safe legends.",
+          "Standardised <LifecycleChain /> (src/components/shared/LifecycleChain.tsx & LifecycleTraceabilityStrip.tsx) with wrap-friendly 5-node chains (Site / Asset → PPM / Breakdown → Quote → PO → Invoice / Cert) and extended <EntityChip /> with optional status dots and hover summaries."
+        ]
+      },
+      {
+        "category": "4-Scope Universal Visual Timeline",
+        "items": [
+          "Built pure, strictly tenant-isolated timeline engine src/utils/universalTimeline.ts and shared React component src/components/shared/UniversalVisualTimeline.tsx (10.90 kB gzipped) supporting Day, Week, Month, Quarter, and Year zoom, Today divider, window steppers, right-edge tick alignment, and clash detection.",
+          "Wired all 4 timeline scopes: Global Dispatch (People & Contractors 08:00–18:00 shift view + collapsible Assets & Groups), Single Asset 360 (with repeat-fault ↻ Nx in 30d cues), Grouped Asset 360 (worst-case roll-ups & clashes), and Contractor Profile (Site / Asset rows, PO chips, cert dots, dashed Pending Confirmation visits & amber accreditation expiry gates)."
+        ]
+      },
+      {
+        "category": "Connected Visual Cards & SHA-256 Compliance Bundles",
+        "items": [
+          "Upgraded ReactiveBreakdownView with a clickable 5-stage flow bar (New → Assigned → In Progress → On Hold / Parts → Completed Today), Engineer Shift Capacity load bars, Dual Triage & Fix SLA progress hairlines, 1-click Assign Engineer popovers with Trade Match hints, and the Dispatch Timeline sub-tab.",
+          "Upgraded ContractorPassportModal with 3 summary KPIs (YTD PO Spend, On-Time SLA, Active Jobs), History & Schedule Timeline, side-by-side Compliance Accreditations & PO Spend Breakdown (<CostBreakdownBar /> + clickable single-line PO rows), and 1-click SHA-256 Contractor Audit Bundle PDF export.",
+          "Added Compliance Audit Bundle Builder (#compliance-bundle-builder) in DataHubView with clickable SFG20 Red/Pink/Amber/Green filter pills, live preview counts, and deterministic SHA-256 tamper-evident manifest seals stamped across Data Hub, Asset 360, and Contractor PDF exports (110/110 passing unit tests; vendor-pdf/xlsx/charts remain deferred)."
+        ]
+      },
+      {
+        "category": "Marketing Homepage Showcase for New Companies",
+        "items": [
+          "Added a new 4-tab #unified-visual-architecture section and updated Hero Preview tabs in EstatesLandingPage.tsx with 4 live 1440×900 Light Mode screenshots (unified-dispatch-desk.png, unified-dispatch-timeline.png, unified-contractor-profile.png, unified-compliance-bundles.png) plus a 3-step Day-1 rollout walkthrough explaining how new companies go live seamlessly."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.15.0",
     "date": "2026-12-29",
     "title": "Visual Connection Map (10-Module Relational Graph), Multi-Asset PO Cost Split, In-House Job Escalations & Homepage Showcase",
