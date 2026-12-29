@@ -198,6 +198,18 @@ export const MARKETING_MODULE_PAGES: MarketingModulePageData[] = [
           'Full maintenance history combining PPM sign-offs, contractor callouts, and reactive repairs',
         ],
       },
+      {
+        src: '/screenshots/asset-360-group-overview.png',
+        alt: 'Asset 360 and Grouped Plant Lifecycle overview showing a 4-unit heating and ventilation network with elapsed lifespan bar, warranty and mid-life overhaul markers, SFG20 compliance split, and PO spend',
+        caption: 'Asset 360° & Grouped Assets tracks single units or whole plant banks (boilers, AHUs, risers) from installation to expected end-of-life.',
+        urlLabel: 'estatescafm.com/app/assets — Asset 360° & Grouped Plant',
+        device: 'desktop',
+        highlights: [
+          'Toggle cleanly between Group View and Single Asset with risk-honest oldest-unit lifecycle bars',
+          'Unified Activity Timeline, verified Paperwork Vault, and PPM/Reactive/Spares cost allocation',
+          'One-click pre-scoped Audit Bundle PDF export for single assets or grouped plant systems',
+        ],
+      },
     ],
     features: [
       {

@@ -7482,6 +7482,15 @@ export default function App() {
       setPreviewContractorLink(null);
       setSelectedIds([]);
       setFilters(INITIAL_FILTERS);
+      if (targetView === 'asset-360') {
+        const demoGroups = resolveAssetGroups(bundle.assets, DEMO_COMPANY_RECORD.id);
+        if (demoGroups.length > 0) {
+          setAsset360Target({ mode: 'group', groupId: demoGroups[0].id });
+        } else {
+          const firstPhysical = bundle.assets.find((a) => !a.isVirtualParent);
+          setAsset360Target({ mode: 'single', assetId: firstPhysical?.id });
+        }
+      }
       setActiveView(targetView);
       setDemoTourStepIndex(matchingStepIndex >= 0 ? matchingStepIndex : 0);
       setIsDemoTourOpen(true);
