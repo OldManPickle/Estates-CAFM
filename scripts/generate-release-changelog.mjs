@@ -905,6 +905,40 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  '329b03f': {
+    version: 'v2.14.0',
+    phase: 'Commercial & Procurement',
+    prNumber: 34,
+    badge: 'Quote/PO UX · Comparison Matrix · Visibility Toggle',
+    type: 'enhancement',
+    title: 'Quote/PO Lifecycle Strip, Radio Comparison Matrix, Inline Visibility Toggles & Site Commercial Links',
+    summary:
+      'Elevated the Quote-to-PO commercial workflow with clickable Asset -> Breakdown/PPM -> Quotes -> PO lifecycle strips, a radio-selectable Side-by-Side Quote Comparison Matrix (with Recommended bid badge, Ex VAT/VAT/Inc VAT, Lead Time, Labour vs. Parts split, Warranty, RAMS PDF badges, Compliance Status dots, and 3-way variance summary), inline Client-Facing visibility toggles inside Quote/PO drawers, Contractor Portal lead time & warranty fields, and Site-scoped Quotes & POs links.',
+    keyChanges: [
+      {
+        category: 'Quote/PO Lifecycle Traceability & Schema Extensions',
+        items: [
+          'Extended LifecycleTraceabilityStrip with a clickable Quotes slot and wired the horizontal Asset -> Breakdown / PPM -> Quotes (count) -> PO (status) chain across QuoteEditorDrawer, QuoteComparisonDrawer, and PurchaseOrderModal.',
+          'Added optional leadTime and warrantyPeriod fields across src/types.ts, commercialQuotes.ts, quotesService.ts, liveDemoData.ts, and firestore.rules (isValidQuote & isValidContractorSubmission), preserved through quote revisions, PO snapshot conversion, and CSV export.',
+          'Fixed a null-unsafe .slice() guard on optional dropdown descriptions inside QuoteEditorDrawer.',
+        ],
+      },
+      {
+        category: 'Side-by-Side Quote Comparison Matrix & Sticky Award Footer',
+        items: [
+          'Upgraded QuoteComparisonDrawer with radio-selectable contractor columns, automatic Recommended (lowest compliant bid) selection via evaluateContractorComplianceStatus & buildQuoteComparisonMatrix (101/101 passing tests), Total Ex VAT / VAT / Total Inc VAT, Lead Time, Labour vs. Parts proportion bars, Warranty, Validity Date, RAMS PDF badges, and live Compliance Status dots.',
+          'Added a Quoted vs. PO vs. Invoiced 3-way variance summary strip directly underneath the matrix and sticky footer controls for Request Revision (with inline audit-logged reason input) and Convert Quote to PO.',
+        ],
+      },
+      {
+        category: 'Inline Customer Visibility Toggles, Contractor Portal & Site Links',
+        items: [
+          'Added an inline Show Client-Facing View toggle directly inside QuoteEditorDrawer, PurchaseOrderModal, and QuoteComparisonDrawer to preview client totals while hiding internal notes, supplier margins, and restricted labour rates.',
+          'Added Lead Time and Warranty inputs to the Contractor Portal RFQ quote submission form and Revision History in ContractorMagicLinkPage, plus Site-scoped Quotes & POs buttons on VisualHomeOverview and BuildingHealthGrid.',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
