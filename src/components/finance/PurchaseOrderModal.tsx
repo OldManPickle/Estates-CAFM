@@ -878,6 +878,29 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
             sublabel: 'Direct PO',
           };
 
+    const primaryDoc =
+      (existingPo.invoiceDocumentId
+        ? documents.find((d) => d.id === existingPo.invoiceDocumentId)
+        : undefined) || connectedPo.documents[0]?.document;
+    const invoiceOrCertNode: TraceabilityNode = primaryDoc
+      ? {
+          slot: primaryDoc.category === 'invoice' ? 'invoice' : 'certificate',
+          title: primaryDoc.category === 'invoice' ? 'Invoice' : 'Cert / Vault',
+          entityType: 'document',
+          entityId: primaryDoc.id,
+          label: primaryDoc.title || primaryDoc.fileName,
+          sublabel: existingPo.invoiceNumber || (primaryDoc.verifiedAt ? 'Verified' : undefined),
+          statusDot: primaryDoc.verifiedAt ? 'ok' : 'neutral',
+          hoverSummary: `${primaryDoc.title || primaryDoc.fileName} (${primaryDoc.category.replace(/_/g, ' ')})`,
+        }
+      : {
+          slot: 'certificate',
+          title: 'Invoice / Cert',
+          entityType: 'document',
+          label: existingPo.invoiceNumber || undefined,
+          sublabel: existingPo.invoicedAmount ? formatGbp(existingPo.invoicedAmount) : undefined,
+        };
+
     return [
       {
         slot: 'asset',
@@ -900,6 +923,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
         sublabel: poStatusLabel,
         isCurrent: true,
       },
+      invoiceOrCertNode,
     ];
   }, [
     existingPo,
@@ -907,6 +931,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
     canLinkRecords,
     quotes,
     relatedQuotesForPo,
+    documents,
     onCompareRfqGroup,
     onOpenQuote,
     onClose,

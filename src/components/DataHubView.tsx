@@ -33,6 +33,8 @@ import {
   resolveAssetsByScope,
 } from '../utils/assetExportScopes';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
+import { ExceptionDot, getSfg20CriticalityMeta } from './shared/StatusHairline';
+import { buildTamperEvidentBundleManifest } from '../utils/auditBundleChecksum';
 
 const MonthlyFailureRiskTrendChart = lazyWithRetry(() =>
   import('./data-hub/MonthlyFailureRiskTrendChart').then((m) => ({
@@ -108,6 +110,63 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
   );
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [bundleSfg20Tiers, setBundleSfg20Tiers] = useState<Record<'Red' | 'Pink' | 'Amber' | 'Green', boolean>>({
+    Red: true,
+    Pink: true,
+    Amber: false,
+    Green: false,
+  });
+
+  const bundlePreview = useMemo(() => {
+    const tierCounts: Record<'Red' | 'Pink' | 'Amber' | 'Green', number> = {
+      Red: 0,
+      Pink: 0,
+      Amber: 0,
+      Green: 0,
+    };
+    const activeAssets = assets.filter((a) => !a.isVirtualParent);
+    const matchingAssets: AssetItem[] = [];
+    for (const a of activeAssets) {
+      const code = getSfg20CriticalityMeta(a.sfg20Tier).code;
+      tierCounts[code]++;
+      if (bundleSfg20Tiers[code]) matchingAssets.push(a);
+    }
+    const matchingAssetIds = new Set(matchingAssets.map((a) => a.id));
+    const matchingDocs = documents.filter(
+      (d) =>
+        (d.assetId && matchingAssetIds.has(d.assetId)) ||
+        d.category === 'statutory_certificate' ||
+        d.category === 'insurance' ||
+        d.category === 'accreditation'
+    );
+    const matchingCallouts = callouts.filter(
+      (c) => c.assetId && matchingAssetIds.has(c.assetId)
+    );
+    const overdueCount = getOverdueAndDueSoonAssets(matchingAssets, 30).length;
+    const manifest = buildTamperEvidentBundleManifest({
+      scopeType: 'estate_compliance',
+      scopeLabel: Object.entries(bundleSfg20Tiers)
+        .filter(([, on]) => on)
+        .map(([k]) => `SFG20-${k}`)
+        .join('+') || 'All',
+      companyName: activeCompanyName,
+      exportedBy: 'Compliance Bundle Builder',
+      exportedAtIso: new Date().toISOString().slice(0, 10),
+      recordIds: [
+        ...matchingAssets.map((a) => a.id),
+        ...matchingDocs.map((d) => d.id),
+        ...matchingCallouts.map((c) => c.id),
+      ],
+    });
+    return {
+      tierCounts,
+      matchingAssets,
+      matchingDocs,
+      matchingCallouts,
+      overdueCount,
+      fingerprintShort: manifest.fingerprintShort,
+    };
+  }, [assets, documents, callouts, bundleSfg20Tiers, activeCompanyName]);
 
   const todayIso = useMemo(() => {
     const now = new Date();
@@ -645,6 +704,140 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
       {/* TAB 2: EXPORT & COMPLIANCE PACKS */}
       {activeTab === 'exports' && (
         <div className="space-y-5">
+          {/* Interactive Compliance Bundle Builder with SFG20 Criticality Dots & Live Preview Counts */}
+          <section
+            id="compliance-bundle-builder"
+            className="rounded-xl bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-800 p-5 space-y-4"
+          >
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#111827] dark:text-slate-200" />
+                  <h2 className="text-sm font-bold text-[#111827] dark:text-white">
+                    Compliance Audit Bundle Builder
+                  </h2>
+                  <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[#F3F4F6] dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 text-[#6B7280] dark:text-slate-300">
+                    {bundlePreview.fingerprintShort}
+                  </span>
+                </div>
+                <p className="text-xs text-[#6B7280] dark:text-slate-400 mt-0.5">
+                  Select SFG20 criticality tiers below to preview live asset, certificate, and overdue counts before generating a tamper-evident bundle.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  id="compliance-bundle-export-pdf-btn"
+                  type="button"
+                  disabled={busyKey !== null || bundlePreview.matchingAssets.length === 0}
+                  onClick={() =>
+                    void runAction(
+                      'bundle-builder-pdf',
+                      async () => {
+                        await onExportCompliancePack('statutory', 'pdf');
+                      },
+                      `Exported tamper-evident Compliance Bundle PDF (${bundlePreview.matchingAssets.length} assets · ${bundlePreview.fingerprintShort})`
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#111827] hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40"
+                >
+                  <FileCheck2 className="w-3.5 h-3.5" />
+                  <span>Export Tamper-Evident PDF</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busyKey !== null || bundlePreview.matchingAssets.length === 0}
+                  onClick={() =>
+                    void runAction(
+                      'bundle-builder-xlsx',
+                      async () => {
+                        await onExportCompliancePack('statutory', 'xlsx');
+                      },
+                      `Exported Compliance Bundle Excel (${bundlePreview.matchingAssets.length} assets · ${bundlePreview.fingerprintShort})`
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-[#F3F4F6] text-[#111827] dark:text-slate-100 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#6B7280]" />
+                  <span>Excel (.xlsx)</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Visual SFG20 Criticality Tier Selector Pills (Red / Pink / Amber / Green) */}
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="SFG20 criticality tiers">
+              {(
+                [
+                  { code: 'Red' as const, label: 'SFG20 Red · Statutory', severity: 'sfg20_red' as const },
+                  { code: 'Pink' as const, label: 'SFG20 Pink · Mandatory', severity: 'sfg20_pink' as const },
+                  { code: 'Amber' as const, label: 'SFG20 Amber · Optimal', severity: 'sfg20_amber' as const },
+                  { code: 'Green' as const, label: 'SFG20 Green · Discretionary', severity: 'sfg20_green' as const },
+                ]
+              ).map((tier) => {
+                const selected = bundleSfg20Tiers[tier.code];
+                return (
+                  <button
+                    key={tier.code}
+                    type="button"
+                    data-sfg20-tier-pill={tier.code}
+                    onClick={() =>
+                      setBundleSfg20Tiers((prev) => ({ ...prev, [tier.code]: !prev[tier.code] }))
+                    }
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-[#111827] dark:bg-white text-white dark:text-slate-900 border-[#111827] dark:border-white'
+                        : 'bg-[#F8F9FA] dark:bg-slate-950/60 text-[#111827] dark:text-slate-200 border-[#E5E7EB] dark:border-slate-700 hover:bg-[#F3F4F6]'
+                    }`}
+                  >
+                    <ExceptionDot status={tier.severity} size="sm" />
+                    <span>{tier.label}</span>
+                    <span
+                      className={`font-mono text-[11px] tabular-nums ${
+                        selected ? 'text-slate-300 dark:text-slate-600' : 'text-[#6B7280]'
+                      }`}
+                    >
+                      {bundlePreview.tierCounts[tier.code]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Live Preview Counters */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-[#E5E7EB] dark:border-slate-800">
+              <div className="px-3 py-2 rounded-lg bg-[#F8F9FA] dark:bg-slate-950/50 border border-[#E5E7EB] dark:border-slate-800">
+                <div className="text-[10px] font-semibold uppercase text-[#6B7280]">Assets Included</div>
+                <div className="text-lg font-bold font-mono tabular-nums text-[#111827] dark:text-white">
+                  {bundlePreview.matchingAssets.length}
+                </div>
+              </div>
+              <div className="px-3 py-2 rounded-lg bg-[#F8F9FA] dark:bg-slate-950/50 border border-[#E5E7EB] dark:border-slate-800">
+                <div className="text-[10px] font-semibold uppercase text-[#6B7280]">Certificates &amp; Docs</div>
+                <div className="text-lg font-bold font-mono tabular-nums text-[#111827] dark:text-white">
+                  {bundlePreview.matchingDocs.length}
+                </div>
+              </div>
+              <div className="px-3 py-2 rounded-lg bg-[#F8F9FA] dark:bg-slate-950/50 border border-[#E5E7EB] dark:border-slate-800">
+                <div className="text-[10px] font-semibold uppercase text-[#6B7280]">Overdue / Due ≤30d</div>
+                <div
+                  className={`text-lg font-bold font-mono tabular-nums ${
+                    bundlePreview.overdueCount > 0
+                      ? 'text-rose-700 dark:text-rose-400'
+                      : 'text-[#111827] dark:text-white'
+                  }`}
+                >
+                  {bundlePreview.overdueCount}
+                </div>
+              </div>
+              <div className="px-3 py-2 rounded-lg bg-[#F8F9FA] dark:bg-slate-950/50 border border-[#E5E7EB] dark:border-slate-800">
+                <div className="text-[10px] font-semibold uppercase text-[#6B7280]">Linked Call-Outs</div>
+                <div className="text-lg font-bold font-mono tabular-nums text-[#111827] dark:text-white">
+                  {bundlePreview.matchingCallouts.length}
+                </div>
+              </div>
+            </div>
+          </section>
+
           {/* One-Click Statutory & Overdue Compliance Packs */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
