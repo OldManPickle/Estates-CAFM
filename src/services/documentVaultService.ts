@@ -43,6 +43,8 @@ export const DOCUMENT_CATEGORY_LABELS: Record<DocumentCategory, string> = {
   insurance: 'Insurance Certificate',
   accreditation: 'Contractor Accreditation',
   om_manual: 'O&M Manual / Schematic',
+  commissioning: 'Commissioning Record',
+  warranty: 'Warranty & Guarantee',
   fault_photo: 'Fault / Job Photo',
   quote_or_invoice: 'Quote / Invoice',
   purchase_order: 'Purchase Order (PO)',
@@ -64,6 +66,8 @@ export const DOCUMENT_CATEGORY_OPTIONS: {
   { value: 'insurance', label: 'Public / Employers Liability Insurance', shortLabel: 'Insurance' },
   { value: 'accreditation', label: 'Contractor Accreditation (SafeContractor / CHAS / NICEIC)', shortLabel: 'Accreditation' },
   { value: 'om_manual', label: 'O&M Manual / Technical Schematic', shortLabel: 'O&M Manual' },
+  { value: 'commissioning', label: 'Commissioning Record & Test Sheet', shortLabel: 'Commissioning' },
+  { value: 'warranty', label: 'OEM Warranty & Parts Guarantee', shortLabel: 'Warranty' },
   { value: 'fault_photo', label: 'Fault / Before & After Photo', shortLabel: 'Job Photo' },
   { value: 'quote_or_invoice', label: 'Quote / Invoice (Legacy)', shortLabel: 'Quote / Invoice' },
 ];
@@ -89,6 +93,8 @@ export const UK_CERTIFICATE_TYPES: string[] = [
   'Contractor Invoice / Job Costing',
   'PPM Service Sheet / Engineer Job Report',
   'O&M Manual / As-Built Drawing',
+  'Commissioning Record / Witness Test Certificate',
+  'Manufacturer Warranty & Extended Guarantee',
   'Before / After Fault Photo',
   'Other Compliance Document',
 ];
@@ -593,6 +599,53 @@ export async function deleteComplianceDocument(
     const remaining = loadLocalComplianceDocuments(cid).filter((d) => d.id !== docItem.id);
     saveLocalComplianceDocuments(remaining, cid);
   }
+}
+
+export async function updateComplianceDocumentMetadata(
+  docItem: ComplianceDocument,
+  patch: Partial<
+    Pick<
+      ComplianceDocument,
+      | 'title'
+      | 'category'
+      | 'certificateType'
+      | 'certificateNumber'
+      | 'issuedDate'
+      | 'expiryDate'
+      | 'outcome'
+      | 'notes'
+      | 'verifiedAt'
+      | 'verifiedBy'
+    >
+  >,
+  options?: { isDemoMode?: boolean; companyId?: string }
+): Promise<ComplianceDocument> {
+  const cid = sanitizeCompanyId(options?.companyId || docItem.orgId || getActiveCompanyId());
+  const nowIso = new Date().toISOString();
+  const updated: ComplianceDocument = {
+    ...docItem,
+    ...patch,
+    orgId: cid,
+    title: (patch.title ?? docItem.title).trim().slice(0, 200),
+    updatedAt: nowIso,
+  };
+
+  if (!options?.isDemoMode) {
+    if (!updated.isLocalFallback && !isQuotaCooldownActive()) {
+      try {
+        await saveComplianceDocumentToCloud(updated, cid);
+      } catch (err) {
+        if (isFirestoreQuotaError(err)) {
+          markQuotaExceededNow();
+        }
+        console.warn('Firestore metadata update fallback for compliance document:', err);
+      }
+    }
+    const existing = loadLocalComplianceDocuments(cid).filter((d) => d.id !== updated.id);
+    saveLocalComplianceDocuments([updated, ...existing], cid);
+  }
+
+  return updated;
 }
 
 function escapeCsvCell(value: unknown): string {

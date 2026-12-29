@@ -97,6 +97,7 @@ interface AssetPassportModalProps {
   onClose: () => void;
   onOpenEdit?: (asset: AssetItem) => void;
   onOpenFullEditor?: (asset: AssetItem) => void;
+  onOpenAsset360?: (asset: AssetItem) => void;
   onOpenMaintenanceLog?: (asset: AssetItem, callout?: CalloutRecord, reactiveJobId?: string | null) => void;
   onOpenStickerPrint?: (asset: AssetItem) => void;
   contractors?: ContractorSupplier[];
@@ -184,6 +185,7 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
   onClose,
   onOpenEdit,
   onOpenFullEditor,
+  onOpenAsset360,
   onOpenMaintenanceLog,
   onOpenStickerPrint,
   contractors = [],
@@ -1817,6 +1819,19 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
 
           {/* Header Utility Actions */}
           <div className="no-print flex items-center gap-1.5 shrink-0">
+            {onOpenAsset360 && (
+              <button
+                type="button"
+                id="passport-open-360-btn"
+                onClick={() => onOpenAsset360(asset)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-900 bg-white hover:bg-slate-100 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                title="Open full Asset 360 & Grouped Plant overview"
+              >
+                <Package className="w-3.5 h-3.5 text-slate-700" />
+                <span className="hidden sm:inline">Asset 360°</span>
+              </button>
+            )}
+
             <button
               type="button"
               id="passport-copy-link-btn"

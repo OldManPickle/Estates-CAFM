@@ -883,6 +883,86 @@ export const AssetEditWindowModal: React.FC<AssetEditWindowModalProps> = ({
                     </p>
                   </div>
                 </label>
+
+                {/* Lifecycle & Manufacturer Metadata (Powers Asset 360 Lifespan Bar) */}
+                <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                  <div>
+                    <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Lifecycle, Warranty &amp; OEM Details (Asset 360)
+                    </h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Optional installation, lifespan, warranty, and overhaul milestones surfaced in Asset 360.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="space-y-1">
+                      <label className={LABEL_CLASS}>Installed Date</label>
+                      <input
+                        type="date"
+                        value={formData.installDate || ''}
+                        onChange={(e) => handleChange('installDate', e.target.value)}
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className={LABEL_CLASS}>Expected Life (Years)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={formData.expectedLifeYears ?? ''}
+                        onChange={(e) =>
+                          handleChange(
+                            'expectedLifeYears',
+                            e.target.value ? Number(e.target.value) : undefined
+                          )
+                        }
+                        placeholder="e.g. 15"
+                        className={`${INPUT_CLASS} font-mono tabular-nums`}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className={LABEL_CLASS}>Warranty Expiry</label>
+                      <input
+                        type="date"
+                        value={formData.warrantyExpiry || ''}
+                        onChange={(e) => handleChange('warrantyExpiry', e.target.value)}
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className={LABEL_CLASS}>Mid-Life Overhaul</label>
+                      <input
+                        type="date"
+                        value={formData.midLifeOverhaulDate || ''}
+                        onChange={(e) => handleChange('midLifeOverhaulDate', e.target.value)}
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className={LABEL_CLASS}>Manufacturer / OEM</label>
+                      <input
+                        type="text"
+                        value={formData.manufacturer || ''}
+                        onChange={(e) => handleChange('manufacturer', e.target.value)}
+                        placeholder="e.g. Hamworthy Heating"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className={LABEL_CLASS}>Model Number</label>
+                      <input
+                        type="text"
+                        value={formData.modelNumber || ''}
+                        onChange={(e) => handleChange('modelNumber', e.target.value)}
+                        placeholder="e.g. Wessex ModuMax mk3"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
 

@@ -21,6 +21,7 @@ export interface AssetVisualCardGridProps {
   activeCalloutsByAssetId?: Map<string, CalloutRecord>;
   onToggleSelect: (id: string) => void;
   onOpenPassport?: (asset: AssetItem) => void;
+  onOpenAsset360?: (asset: AssetItem) => void;
   onEditAsset: (asset: AssetItem) => void;
   onCompletePpm?: (asset: AssetItem) => void;
   onOpenQRSticker?: (asset: AssetItem) => void;
@@ -43,6 +44,7 @@ export const AssetVisualCardGrid: React.FC<AssetVisualCardGridProps> = ({
   activeCalloutsByAssetId,
   onToggleSelect,
   onOpenPassport,
+  onOpenAsset360,
   onEditAsset,
   onCompletePpm,
   onOpenQRSticker,
@@ -191,6 +193,17 @@ export const AssetVisualCardGrid: React.FC<AssetVisualCardGridProps> = ({
                     aria-label={`Complete PPM for ${asset.assetCode}`}
                   >
                     <CheckCircle2 className="w-4 h-4" />
+                  </button>
+                )}
+                {onOpenAsset360 && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenAsset360(asset)}
+                    className="opacity-0 group-hover:opacity-100 focus:opacity-100 px-1.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                    title="Open Asset 360 Overview"
+                    aria-label={`Open Asset 360 for ${asset.assetCode}`}
+                  >
+                    360°
                   </button>
                 )}
                 {onOpenQRSticker && (

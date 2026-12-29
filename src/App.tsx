@@ -20,8 +20,15 @@ import {
   fetchAllCompanyDocuments,
   loadLocalComplianceDocuments,
   saveLocalComplianceDocuments,
+  updateComplianceDocumentMetadata,
   uploadComplianceDocument,
 } from './services/documentVaultService';
+import {
+  resolveAssetGroups,
+  resolveGroupForAsset,
+} from './utils/asset360';
+import type { Asset360Target } from './components/assets/Asset360View';
+import type { AssetGroupSavePayload } from './components/assets/AssetGroupEditorDrawer';
 import {
   saveChecklistTemplateToCloud,
   saveComplianceDocumentToCloud,
@@ -426,6 +433,7 @@ const ImportPpmScheduleModal = lazyWithRetry(() => import('./components/ImportPp
 const DeletePpmScheduleModal = lazyWithRetry(() => import('./components/DeletePpmScheduleModal').then((m) => ({ default: m.DeletePpmScheduleModal })));
 const CompletePpmModal = lazyWithRetry(() => import('./components/ppm/CompletePpmModal').then((m) => ({ default: m.CompletePpmModal })));
 const PpmScheduleDetailDrawer = lazyWithRetry(() => import('./components/ppm/PpmScheduleDetailDrawer').then((m) => ({ default: m.PpmScheduleDetailDrawer })));
+const Asset360View = lazyWithRetry(() => import('./components/assets/Asset360View').then((m) => ({ default: m.Asset360View })));
 const ReactiveJobDetailModal = lazyWithRetry(() => import('./components/reactive/ReactiveJobDetailModal').then((m) => ({ default: m.ReactiveJobDetailModal })));
 const FrameworkGuideModal = lazyWithRetry(() => import('./components/FrameworkGuideModal').then((m) => ({ default: m.FrameworkGuideModal })));
 const UserGuideModal = lazyWithRetry(() => import('./components/UserGuideModal').then((m) => ({ default: m.UserGuideModal })));
@@ -533,6 +541,7 @@ export default function App() {
   const [activeView, setActiveView] = useState<
     | 'home'
     | 'table'
+    | 'asset-360'
     | 'ppm-schedule'
     | 'risk-intelligence'
     | 'contractors'
@@ -548,6 +557,7 @@ export default function App() {
     | 'companies'
     | 'customize-nav'
   >('home');
+  const [asset360Target, setAsset360Target] = useState<Asset360Target>({ mode: 'group' });
   const [superAdminModule, setSuperAdminModule] = useState<PlatformAdminModuleId>('overview');
   const lastWorkspaceViewRef = useRef<Exclude<typeof activeView, 'customize-nav'>>('home');
   const [complianceDocuments, setComplianceDocuments] = useState<ComplianceDocument[]>(() =>
@@ -1639,6 +1649,7 @@ export default function App() {
         activeView === 'contractors' ||
         activeView === 'ppm-schedule' ||
         activeView === 'table' ||
+        activeView === 'asset-360' ||
         activeView === 'data-hub' ||
         isContractorModalOpen ||
         isContractorImportModalOpen ||
@@ -1649,6 +1660,7 @@ export default function App() {
       isCompanyScopeReady &&
       (activeView === 'home' ||
         activeView === 'table' ||
+        activeView === 'asset-360' ||
         activeView === 'ppm-schedule' ||
         activeView === 'reactive' ||
         activeView === 'callouts' ||
@@ -1666,6 +1678,7 @@ export default function App() {
       isCompanyScopeReady &&
       !isDemoMode &&
       (activeView === 'home' ||
+        activeView === 'asset-360' ||
         activeView === 'ppm-schedule' ||
         activeView === 'reactive' ||
         activeView === 'callouts' ||
@@ -1674,7 +1687,9 @@ export default function App() {
         isEngineerMobileOpen)
   );
   const wantChangeLogsNow = Boolean(
-    user?.uid && isCompanyScopeReady && activeView === 'changelog'
+    user?.uid &&
+      isCompanyScopeReady &&
+      (activeView === 'changelog' || activeView === 'asset-360')
   );
   const wantPersonalJobsNow = Boolean(
     user?.uid &&
@@ -7559,6 +7574,207 @@ export default function App() {
     [activeCompanyId, canManageJobs, currentIdentity, isAdmin, isDemoMode]
   );
 
+  const handleVerifyComplianceDocument = useCallback(
+    async (docItem: ComplianceDocument): Promise<void> => {
+      if (!isDemoMode && !canManageJobs && !isAdmin) return;
+      const actor = currentIdentity || currentUserDisplayName || 'Estates Team';
+      const updated = await updateComplianceDocumentMetadata(
+        docItem,
+        {
+          verifiedAt: new Date().toISOString(),
+          verifiedBy: actor,
+        },
+        {
+          isDemoMode,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+        }
+      );
+      setComplianceDocuments((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+      const logged = recordSessionChange(
+        'update',
+        `Document Verified: ${updated.title}`.slice(0, 290),
+        `Verified compliance document ${updated.fileName}${updated.assetCode ? ` (${updated.assetCode})` : ''} by ${actor}.`,
+        { assetCode: updated.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [activeCompanyId, canManageJobs, currentIdentity, currentUserDisplayName, isAdmin, isDemoMode]
+  );
+
+  const handleUpdateComplianceDocument = useCallback(
+    async (
+      docItem: ComplianceDocument,
+      patch: Partial<
+        Pick<
+          ComplianceDocument,
+          'title' | 'category' | 'certificateNumber' | 'issuedDate' | 'expiryDate' | 'outcome' | 'notes'
+        >
+      >
+    ): Promise<void> => {
+      if (!isDemoMode && !canManageJobs && !isAdmin) return;
+      const updated = await updateComplianceDocumentMetadata(docItem, patch, {
+        isDemoMode,
+        companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+      });
+      setComplianceDocuments((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+      const logged = recordSessionChange(
+        'update',
+        `Document Updated: ${updated.title}`.slice(0, 290),
+        `Updated metadata (${updated.category}${updated.expiryDate ? ` · Expires ${updated.expiryDate}` : ''}${updated.outcome ? ` · ${updated.outcome}` : ''}).`,
+        { assetCode: updated.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [activeCompanyId, canManageJobs, currentIdentity, isAdmin, isDemoMode]
+  );
+
+  const handleOpenAsset360 = useCallback(
+    (asset: AssetItem) => {
+      const tenantScopeId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const groups = resolveAssetGroups(assets, tenantScopeId);
+      const matchedGroup = resolveGroupForAsset(asset, groups);
+      if (asset.isVirtualParent && matchedGroup) {
+        setAsset360Target({ mode: 'group', groupId: matchedGroup.id });
+      } else {
+        setAsset360Target({
+          mode: 'single',
+          assetId: asset.id,
+          groupId: matchedGroup?.id,
+        });
+      }
+      setViewingPassportAsset(null);
+      setActiveView('asset-360');
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [assets, activeCompanyId, isDemoMode]
+  );
+
+  const handleOpenGroupedAssets360 = useCallback(() => {
+    const tenantScopeId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+    const groups = resolveAssetGroups(assets, tenantScopeId);
+    if (groups.length > 0) {
+      setAsset360Target({ mode: 'group', groupId: groups[0].id });
+    } else {
+      const firstPhysical = assets.find((a) => !a.isVirtualParent);
+      setAsset360Target({ mode: 'single', assetId: firstPhysical?.id });
+    }
+    setActiveView('asset-360');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [assets, activeCompanyId, isDemoMode]);
+
+  const handleSaveAssetGroup = useCallback(
+    async (payload: AssetGroupSavePayload): Promise<void> => {
+      if (!isDemoMode && !canManageJobs && !isAdmin) return;
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const nowIso = new Date().toISOString();
+      const memberSet = new Set(payload.memberAssetIds);
+
+      const groupId =
+        payload.mode === 'edit' && payload.groupId && !payload.groupId.startsWith('group:')
+          ? payload.groupId
+          : `PAR-${Date.now().toString(36).toUpperCase()}`;
+
+      const existingParent = assets.find((a) => a.id === groupId);
+      const groupRecord: AssetItem = {
+        id: groupId,
+        assetCode: payload.code,
+        assetDescription: payload.name,
+        building: payload.building,
+        location: payload.location,
+        assetSystem: payload.assetSystem,
+        assetStatus: existingParent?.assetStatus || 'Active',
+        assetGroup: 'Parent Asset',
+        isVirtualParent: true,
+        assetQuantity: Math.max(1, payload.memberAssetIds.length),
+        sfg20Tier: existingParent?.sfg20Tier || 'Mandatory',
+        bsriaRisk: existingParent?.bsriaRisk || 'High',
+        ppmFrequency: existingParent?.ppmFrequency || 'Quarterly',
+        installDate: payload.installDate,
+        expectedLifeYears: payload.expectedLifeYears,
+        warrantyExpiry: payload.warrantyExpiry,
+        midLifeOverhaulDate: payload.midLifeOverhaulDate,
+        assignedTo: existingParent?.assignedTo || 'In-House Estates',
+        permitRequired: existingParent?.permitRequired || 'None',
+        orgId: effectiveOrgId,
+        updatedAt: nowIso,
+      };
+
+      const changedCloudAssets: AssetItem[] = [groupRecord];
+
+      setAssets((prev) => {
+        const hasExisting = prev.some((a) => a.id === groupId);
+        const mapped = prev.map((a) => {
+          if (a.id === groupId) {
+            return groupRecord;
+          }
+          if (a.isVirtualParent) return a;
+          const shouldBelong = memberSet.has(a.id);
+          const currentlyBelongs = a.parentGroupId === groupId;
+          if (shouldBelong && (!currentlyBelongs || a.parentGroupName !== payload.name)) {
+            const updatedMember: AssetItem = {
+              ...a,
+              parentGroupId: groupId,
+              parentGroupName: payload.name,
+              updatedAt: nowIso,
+            };
+            changedCloudAssets.push(updatedMember);
+            return updatedMember;
+          }
+          if (!shouldBelong && currentlyBelongs) {
+            const detached: AssetItem = {
+              ...a,
+              updatedAt: nowIso,
+            };
+            delete detached.parentGroupId;
+            delete detached.parentGroupName;
+            changedCloudAssets.push(detached);
+            return detached;
+          }
+          return a;
+        });
+
+        const nextList = hasExisting ? mapped : [groupRecord, ...mapped];
+        if (!isDemoMode) {
+          saveAssetsToStorage(nextList);
+        }
+        return nextList;
+      });
+
+      if (!isDemoMode && user) {
+        await Promise.allSettled(
+          changedCloudAssets.map((item) => saveAssetToCloud(item, currentIdentity))
+        );
+      }
+
+      setAsset360Target({ mode: 'group', groupId });
+      const logged = recordSessionChange(
+        payload.mode === 'create' ? 'create' : 'update',
+        `${payload.mode === 'create' ? 'Created' : 'Updated'} Plant Group: ${payload.name}`.slice(0, 290),
+        `Group ${payload.code} (${payload.building}) configured with ${payload.memberAssetIds.length} member sub-asset${payload.memberAssetIds.length === 1 ? '' : 's'}.`,
+        { assetCode: payload.code, count: payload.memberAssetIds.length, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [activeCompanyId, assets, canManageJobs, currentIdentity, isAdmin, isDemoMode, user]
+  );
+
+  const handleAsset360AuditBundleExported = useCallback(
+    (scopeLabel: string, fileName: string, assetCode?: string) => {
+      const logged = recordSessionChange(
+        'export',
+        `Asset 360 Audit Bundle Exported (${scopeLabel})`.slice(0, 290),
+        `Generated pre-scoped PDF audit bundle: ${fileName}`,
+        { assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [currentIdentity, isDemoMode]
+  );
+
   // Phase 3: Job Costing, Purchase Orders & Cost Code Budget handlers
   const handleOpenCreatePo = useCallback((prefill?: PurchaseOrderPrefillContext) => {
     setEditingPurchaseOrder(null);
@@ -9422,7 +9638,7 @@ export default function App() {
         onCloneSelected={handleCloneSelectedAssets}
         onCompleteSelectedPpms={handleCompleteHeaderSelectedPpms}
         selectedCount={selectedIds.length}
-        activeView={activeView}
+        activeView={activeView === 'asset-360' ? 'table' : activeView}
         setActiveView={handleHeaderSetActiveView}
         navigationLayout={navigationLayout}
         lastSaved={lastSaved}
@@ -10173,6 +10389,27 @@ export default function App() {
               hasUser={Boolean(!isDemoMode && user)}
               hasOccupantPortal
             />
+          ) : activeView === 'asset-360' ? (
+            <Asset360View
+              target={asset360Target}
+              onChangeTarget={setAsset360Target}
+              onBackToRegister={() => setActiveView('table')}
+              dataset={relationalDataset}
+              documents={complianceDocuments}
+              changeLogs={sessionChanges}
+              tenantId={relationalTenantId}
+              companyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
+              currentIdentity={currentIdentity || currentUserDisplayName || 'Estates Team'}
+              canEdit={isDemoMode || canManageJobs || isAdmin}
+              onNavigateEntity={handleNavigateRelationalEntity}
+              onOpenAssetEdit={handleEditAssetFromTable}
+              onOpenAssetPassport={handleOpenAssetPassport}
+              onSaveGroup={handleSaveAssetGroup}
+              onUploadDocument={handleUploadComplianceDocument}
+              onVerifyDocument={handleVerifyComplianceDocument}
+              onUpdateDocument={handleUpdateComplianceDocument}
+              onAuditBundleExported={handleAsset360AuditBundleExported}
+            />
           ) : (
             <div className="space-y-4">
               {createdSuccessNotice && (
@@ -10362,6 +10599,8 @@ export default function App() {
                 onOpenQRSticker={handleOpenSingleQrSticker}
                 onOpenBatchQRStickers={handleOpenBatchQrStickers}
                 onOpenPassport={handleOpenAssetPassport}
+                onOpenAsset360={handleOpenAsset360}
+                onOpenGroupedAssets360={handleOpenGroupedAssets360}
                 onOpenNewAsset={handleOpenNewAssetModal}
                 onOpenUpload={handleOpenUploadModal}
                 onResetToDefault={handleConfirmReset}
@@ -10467,6 +10706,7 @@ export default function App() {
               drawerStackCtrl.closeAll();
               handleClosePassport();
             }}
+            onOpenAsset360={handleOpenAsset360}
             contractors={contractors}
             callouts={linkedCallouts}
             reactiveJobs={effectiveReactiveJobs}
