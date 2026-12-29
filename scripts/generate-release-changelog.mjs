@@ -939,6 +939,46 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  '48db756': {
+    version: 'v2.15.0',
+    phase: 'Connected CAFM Graph',
+    prNumber: 35,
+    badge: '10-Module Visual Map · Multi-Asset Cost Split · Homepage Showcase',
+    type: 'feature',
+    title: 'Visual Connection Map (10-Module Relational Graph), Multi-Asset PO Cost Split, In-House Job Escalations & Homepage Showcase',
+    summary:
+      'Connected all 10 operational and commercial CAFM modules bidirectionally with a zero-bloat interactive Visual Connection Map (pure React + SVG), Multi-Asset Purchase Order %/£ Cost Allocation, 1-Click In-House Job escalation links to Call-Outs and POs, updated Firestore rules, and a dedicated 3-tab Connected CAFM showcase on the public marketing homepage with real 1440×900 Light Mode screenshots.',
+    keyChanges: [
+      {
+        category: '10-Module Bidirectional Relational Graph & Schema',
+        items: [
+          'Expanded RelationalEntityType and resolveConnectedRecords in src/utils/relationalGraph.ts across all 10 modules with strict tenant isolation: Assets, Contractors, PPM Schedules, Contractor Call-Outs, Reactive Breakdowns, In-House Jobs (personal_job), Contractor Quotes, Purchase Orders, Cost Code Budgets, and Compliance Vault Documents.',
+          'Extended PurchaseOrderRecord with PurchaseOrderAssetAllocation[], personalJobId, and personalJobTitle, and added escalation links (linkedCalloutId/Ref, linkedReactiveJobId/Ref, linkedPoId/Number, linkedQuoteId, linkedContractorId/Name) to PersonalJob in src/types.ts and firestore.rules.',
+          'Updated EntityChip, LifecycleTraceabilityStrip, DrawerBreadcrumbBar, useDrawerStack, and ConnectedRecordsPanel to support all 10 module types cleanly.',
+        ],
+      },
+      {
+        category: 'Interactive Visual Connection Map Explorer',
+        items: [
+          'Built VisualConnectionMapDrawer (lazy-loaded 7.24 kB gzipped chunk with zero external graph libraries) on a minimalist dot-grid light canvas with curved SVG Bezier connectors, click-to-pivot navigation, persistent ← Back breadcrumb trail, Visual Map / List View toggle, 7 module filter pills, inline + Link Record bar, and ↗ deep links into full slide-over drawers.',
+          'Wired Visual Map launch triggers into every entity drawer (Asset, Contractor, Call-Out, Reactive Breakdown, PPM Schedule, Purchase Order, In-House Job) plus PO cards and Cost Code Budget cards in JobCostingView.',
+        ],
+      },
+      {
+        category: 'Multi-Asset PO Cost Allocation & In-House Job Escalations',
+        items: [
+          'Created src/utils/assetCostAllocation.ts and MultiAssetCostAllocationCard inside PurchaseOrderModal with a proportional split bar, editable % and £ rows, 1-click Equal Split, and + Attach Another Asset searchable picker, propagating exact proportional PO shares into asset costSummary roll-ups (105/105 passing unit tests).',
+          'Added 1-click Escalate to Contractor Call-Out and Raise Purchase Order actions inside PersonalJobModal and VisualConnectionMapDrawer with automatic bidirectional back-linking on save.',
+        ],
+      },
+      {
+        category: 'Marketing Homepage Showcase',
+        items: [
+          'Added a Visual Map tab to the hero preview switcher and a new 3-tab #connected-cafm-map showcase section in EstatesLandingPage.tsx featuring three live 1440×900 Light Mode screenshots (connection-map-po-hub.png, connection-map-asset-hub.png, po-multi-asset-cost-split.png) and a 1-click Explore Visual Connection Map Live CTA.',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
