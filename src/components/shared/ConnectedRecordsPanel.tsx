@@ -4,7 +4,11 @@ import {
   Building2,
   CalendarClock,
   ChevronRight,
+  ClipboardCheck,
+  FileBadge2,
+  FileText,
   Link2,
+  Network,
   PhoneCall,
   Plus,
   PoundSterling,
@@ -38,6 +42,7 @@ interface ConnectedRecordsPanelProps {
   isLoading?: boolean;
   canLinkRecords?: boolean;
   onNavigate?: (type: RelationalEntityType, id: string, label: string) => void;
+  onOpenConnectionMap?: (type: RelationalEntityType, id: string, label: string) => void;
   onLinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
   onUnlinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
   /** Optional external trigger to pre-open the link picker for a specific target type */
@@ -51,7 +56,11 @@ const TARGET_LABELS: Record<RelationalEntityType, string> = {
   ppm: 'PPM Schedule',
   callout: 'Call-Out',
   reactive: 'Reactive Job',
+  personal_job: 'In-House Job',
+  quote: 'Quote',
   po: 'Purchase Order',
+  cost_code: 'Cost Code',
+  document: 'Certificate',
 };
 
 function getLinkableTargetTypes(sourceType: RelationalEntityType): RelationalEntityType[] {
@@ -66,8 +75,16 @@ function getLinkableTargetTypes(sourceType: RelationalEntityType): RelationalEnt
       return ['asset', 'contractor', 'ppm', 'po'];
     case 'reactive':
       return ['asset', 'contractor', 'ppm', 'po'];
+    case 'personal_job':
+      return ['asset', 'callout', 'po', 'contractor'];
+    case 'quote':
+      return ['asset', 'contractor', 'callout', 'po'];
     case 'po':
       return ['contractor', 'asset', 'callout', 'reactive', 'ppm'];
+    case 'cost_code':
+      return ['po'];
+    case 'document':
+      return ['asset', 'contractor', 'po'];
   }
 }
 
@@ -79,6 +96,7 @@ export const ConnectedRecordsPanel: React.FC<ConnectedRecordsPanelProps> = ({
   isLoading = false,
   canLinkRecords = false,
   onNavigate,
+  onOpenConnectionMap,
   onLinkRecord,
   onUnlinkRecord,
   initialLinkTargetType = null,
@@ -256,20 +274,34 @@ export const ConnectedRecordsPanel: React.FC<ConnectedRecordsPanelProps> = ({
           </span>
         </div>
 
-        {canLinkRecords && onLinkRecord && (
-          <button
-            id="connected-records-link-toggle-btn"
-            type="button"
-            onClick={() => {
-              setIsLinkerOpen((v) => !v);
-              setLinkSearch('');
-            }}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-white dark:bg-slate-900 text-[#111827] dark:text-slate-100 border border-[#E5E7EB] dark:border-slate-700 hover:bg-[#F3F4F6] dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            {isLinkerOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-            <span>{isLinkerOpen ? 'Close Picker' : 'Link Record'}</span>
-          </button>
-        )}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {onOpenConnectionMap && (
+            <button
+              id="connected-records-open-visual-map-btn"
+              type="button"
+              onClick={() => onOpenConnectionMap(entityType, entityId, connected.label || entityId)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#111827] hover:bg-slate-800 text-white transition-colors cursor-pointer"
+              title="Open interactive Visual Connection Map for this record"
+            >
+              <Network className="w-3.5 h-3.5" />
+              <span>Visual Map</span>
+            </button>
+          )}
+          {canLinkRecords && onLinkRecord && (
+            <button
+              id="connected-records-link-toggle-btn"
+              type="button"
+              onClick={() => {
+                setIsLinkerOpen((v) => !v);
+                setLinkSearch('');
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-white dark:bg-slate-900 text-[#111827] dark:text-slate-100 border border-[#E5E7EB] dark:border-slate-700 hover:bg-[#F3F4F6] dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              {isLinkerOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+              <span>{isLinkerOpen ? 'Close Picker' : 'Link Record'}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Inline Link Record Picker */}
@@ -851,6 +883,166 @@ export const ConnectedRecordsPanel: React.FC<ConnectedRecordsPanelProps> = ({
                   ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* In-House Personal Jobs */}
+          {entityType !== 'personal_job' && connected.personalJobs.length > 0 && (
+            <div className="px-4 py-3 space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] dark:text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <ClipboardCheck className="w-3.5 h-3.5" />
+                  <span>In-House Jobs</span>
+                </span>
+                <span className="font-mono">{connected.counts.personalJobs}</span>
+              </div>
+              <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                {connected.personalJobs.map(({ job }) => (
+                  <div key={job.id} className="flex items-center justify-between gap-2 text-xs">
+                    <EntityChip
+                      type="personal_job"
+                      id={job.id}
+                      label={job.title}
+                      sublabel={`${job.stage} · ${job.ownerName}`}
+                      onClick={
+                        onNavigate
+                          ? () => onNavigate('personal_job', job.id, job.title)
+                          : undefined
+                      }
+                    />
+                    {onNavigate && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('personal_job', job.id, job.title)}
+                        className="p-1 text-[#6B7280] hover:text-[#111827] rounded cursor-pointer"
+                        aria-label={`Open ${job.title}`}
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Linked Contractor Quotes */}
+          {entityType !== 'quote' && connected.quotes.length > 0 && (
+            <div className="px-4 py-3 space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] dark:text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Contractor Quotes</span>
+                </span>
+                <span className="font-mono">{connected.counts.quotes}</span>
+              </div>
+              <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                {connected.quotes.map(({ quote }) => (
+                  <div key={quote.id} className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <EntityChip
+                        type="quote"
+                        id={quote.id}
+                        label={`${quote.quoteNumber} v${quote.version}`}
+                        sublabel={quote.contractorName}
+                        onClick={
+                          onNavigate
+                            ? () => onNavigate('quote', quote.id, `${quote.quoteNumber} v${quote.version}`)
+                            : undefined
+                        }
+                      />
+                      <span className="font-mono text-[11px] font-semibold text-[#111827] shrink-0">
+                        {formatGbp(quote.grossAmount)}
+                      </span>
+                    </div>
+                    {onNavigate && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('quote', quote.id, `${quote.quoteNumber} v${quote.version}`)}
+                        className="p-1 text-[#6B7280] hover:text-[#111827] rounded cursor-pointer"
+                        aria-label={`Open ${quote.quoteNumber}`}
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Linked Cost Code Budgets */}
+          {entityType !== 'cost_code' && connected.costCodes.length > 0 && (
+            <div className="px-4 py-3 space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] dark:text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <PoundSterling className="w-3.5 h-3.5" />
+                  <span>Cost Code Budgets</span>
+                </span>
+                <span className="font-mono">{connected.counts.costCodes}</span>
+              </div>
+              <div className="space-y-1.5">
+                {connected.costCodes.map(({ costCode, utilizationPct, committedGbp }) => (
+                  <div key={costCode.id} className="flex items-center justify-between gap-2 text-xs">
+                    <EntityChip
+                      type="cost_code"
+                      id={costCode.id}
+                      label={`${costCode.code} · ${costCode.name}`}
+                      sublabel={`${formatGbp(committedGbp)} (${utilizationPct}% of budget)`}
+                      onClick={
+                        onOpenConnectionMap
+                          ? () => onOpenConnectionMap('cost_code', costCode.id, `${costCode.code} · ${costCode.name}`)
+                          : onNavigate
+                          ? () => onNavigate('cost_code', costCode.id, `${costCode.code} · ${costCode.name}`)
+                          : undefined
+                      }
+                    />
+                    <span className="font-mono text-[11px] font-semibold text-[#6B7280] shrink-0">
+                      {utilizationPct}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Linked Compliance Vault Certificates */}
+          {entityType !== 'document' && connected.documents.length > 0 && (
+            <div className="px-4 py-3 space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] dark:text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <FileBadge2 className="w-3.5 h-3.5" />
+                  <span>Compliance Certificates</span>
+                </span>
+                <span className="font-mono">{connected.counts.documents}</span>
+              </div>
+              <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                {connected.documents.map(({ document: doc }) => (
+                  <div key={doc.id} className="flex items-center justify-between gap-2 text-xs">
+                    <EntityChip
+                      type="document"
+                      id={doc.id}
+                      label={doc.title || doc.fileName}
+                      sublabel={doc.expiryDate ? `Exp ${doc.expiryDate}` : doc.category.replace(/_/g, ' ')}
+                      onClick={
+                        onNavigate
+                          ? () => onNavigate('document', doc.id, doc.title || doc.fileName)
+                          : undefined
+                      }
+                    />
+                    {onNavigate && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('document', doc.id, doc.title || doc.fileName)}
+                        className="p-1 text-[#6B7280] hover:text-[#111827] rounded cursor-pointer"
+                        aria-label={`Open ${doc.title || doc.fileName}`}
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

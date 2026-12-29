@@ -65,6 +65,7 @@ interface CalloutDetailModalProps {
   onStackJumpTo?: (index: number) => void;
   onStackCloseAll?: () => void;
   onNavigateEntity?: (type: RelationalEntityType, id: string, label: string) => void;
+  onOpenConnectionMap?: (type: RelationalEntityType, id: string, label: string) => void;
   canLinkRecords?: boolean;
   onLinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
   onUnlinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
@@ -112,6 +113,7 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
   onStackJumpTo,
   onStackCloseAll,
   onNavigateEntity,
+  onOpenConnectionMap,
   canLinkRecords = false,
   onLinkRecord,
   onUnlinkRecord,
@@ -746,6 +748,7 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
               tenantId={tenantId}
               canLinkRecords={canLinkRecords}
               onNavigate={onNavigateEntity}
+              onOpenConnectionMap={onOpenConnectionMap}
               onLinkRecord={onLinkRecord}
               onUnlinkRecord={onUnlinkRecord}
               initialLinkTargetType={linkTargetRequest}

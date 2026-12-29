@@ -2,7 +2,11 @@ import type {
   AssetItem,
   AssetPpmRegime,
   CalloutRecord,
+  ComplianceDocument,
+  ContractorQuote,
   ContractorSupplier,
+  CostCodeBudget,
+  PersonalJob,
   PurchaseOrderRecord,
 } from '../types';
 import type { ReactiveBreakdownJob } from '../types/reactiveJob';
@@ -11,8 +15,19 @@ import {
   resolvePrimaryContractorContract,
   type EvaluatedContractorContract,
 } from './contractorContracts';
+import { getPoAllocatedAmountForAsset } from './assetCostAllocation';
 
-export type RelationalEntityType = 'asset' | 'contractor' | 'ppm' | 'callout' | 'reactive' | 'po';
+export type RelationalEntityType =
+  | 'asset'
+  | 'contractor'
+  | 'ppm'
+  | 'callout'
+  | 'reactive'
+  | 'personal_job'
+  | 'quote'
+  | 'po'
+  | 'cost_code'
+  | 'document';
 
 export interface RelationalDataset {
   assets: AssetItem[];
@@ -21,6 +36,10 @@ export interface RelationalDataset {
   callouts: CalloutRecord[];
   reactiveJobs: ReactiveBreakdownJob[];
   purchaseOrders: PurchaseOrderRecord[];
+  personalJobs?: PersonalJob[];
+  quotes?: ContractorQuote[];
+  costCodes?: CostCodeBudget[];
+  documents?: ComplianceDocument[];
 }
 
 export interface EntityReference {
@@ -34,6 +53,8 @@ export interface ConnectedAssetLink {
   asset: AssetItem;
   relationship: 'direct' | 'inherited' | 'assigned';
   canUnlink: boolean;
+  allocatedAmountGbp?: number;
+  allocatedPercent?: number;
 }
 
 export interface ConnectedContractorLink {
@@ -61,10 +82,37 @@ export interface ConnectedReactiveLink {
   canUnlink: boolean;
 }
 
+export interface ConnectedPersonalJobLink {
+  job: PersonalJob;
+  relationship: 'direct' | 'escalated' | 'asset_task';
+  canUnlink: boolean;
+}
+
+export interface ConnectedQuoteLink {
+  quote: ContractorQuote;
+  relationship: 'direct' | 'converted_po' | 'inherited';
+  canUnlink: boolean;
+}
+
 export interface ConnectedPoLink {
   po: PurchaseOrderRecord;
   relationship: 'direct' | 'inherited';
   canUnlink: boolean;
+  allocatedAmountGbp?: number;
+  allocatedPercent?: number;
+}
+
+export interface ConnectedCostCodeLink {
+  costCode: CostCodeBudget;
+  committedGbp: number;
+  invoicedGbp: number;
+  utilizationPct: number;
+  poCount: number;
+}
+
+export interface ConnectedDocumentLink {
+  document: ComplianceDocument;
+  relationship: 'direct' | 'po_attachment' | 'quote_attachment' | 'inherited';
 }
 
 export interface CostAllocationSummary {
@@ -87,7 +135,11 @@ export interface ConnectedRecordsResult {
   ppms: ConnectedPpmLink[];
   callouts: ConnectedCalloutLink[];
   reactiveJobs: ConnectedReactiveLink[];
+  personalJobs: ConnectedPersonalJobLink[];
+  quotes: ConnectedQuoteLink[];
   purchaseOrders: ConnectedPoLink[];
+  costCodes: ConnectedCostCodeLink[];
+  documents: ConnectedDocumentLink[];
   primaryContract?: EvaluatedContractorContract | null;
   costSummary: CostAllocationSummary;
   counts: {
@@ -97,7 +149,11 @@ export interface ConnectedRecordsResult {
     workOrders: number;
     callouts: number;
     reactiveJobs: number;
+    personalJobs: number;
+    quotes: number;
     purchaseOrders: number;
+    costCodes: number;
+    documents: number;
     total: number;
   };
 }
@@ -177,7 +233,6 @@ export function resolvePpmRegimeById(
   );
   if (direct) return direct;
 
-  // Support virtual legacy PPM ID format: `legacy-ppm:<assetId>`
   if (ppmId.startsWith('legacy-ppm:')) {
     const assetId = ppmId.slice('legacy-ppm:'.length);
     const asset = assets.find((a) => a.id === assetId && matchesTenant(a.orgId, tenantId));
@@ -206,7 +261,11 @@ export function resolvePpmRegimeById(
   return undefined;
 }
 
-function summarizeCost(pos: PurchaseOrderRecord[], costCodeLabel?: string): CostAllocationSummary {
+function summarizeCost(
+  pos: PurchaseOrderRecord[],
+  costCodeLabel?: string,
+  scopedAsset?: { id: string; assetCode?: string }
+): CostAllocationSummary {
   let totalNetGbp = 0;
   let totalVatGbp = 0;
   let totalGrossGbp = 0;
@@ -214,10 +273,19 @@ function summarizeCost(pos: PurchaseOrderRecord[], costCodeLabel?: string): Cost
 
   for (const po of pos) {
     if (po.status === 'cancelled' || po.status === 'rejected') continue;
-    totalNetGbp += Number(po.netAmount || 0);
-    totalVatGbp += Number(po.vatAmount || 0);
-    totalGrossGbp += Number(po.grossAmount || 0);
-    totalInvoicedGbp += Number(po.invoicedGrossAmount ?? po.grossAmount ?? 0);
+    if (scopedAsset) {
+      const share = getPoAllocatedAmountForAsset(po, scopedAsset.id, scopedAsset.assetCode);
+      const ratio = po.grossAmount > 0 ? share.amountGbp / po.grossAmount : share.percent / 100;
+      totalNetGbp += Number(po.netAmount || 0) * ratio;
+      totalVatGbp += Number(po.vatAmount || 0) * ratio;
+      totalGrossGbp += share.amountGbp;
+      totalInvoicedGbp += Number(po.invoicedGrossAmount ?? po.grossAmount ?? 0) * ratio;
+    } else {
+      totalNetGbp += Number(po.netAmount || 0);
+      totalVatGbp += Number(po.vatAmount || 0);
+      totalGrossGbp += Number(po.grossAmount || 0);
+      totalInvoicedGbp += Number(po.invoicedGrossAmount ?? po.grossAmount ?? 0);
+    }
   }
 
   return {
@@ -230,9 +298,60 @@ function summarizeCost(pos: PurchaseOrderRecord[], costCodeLabel?: string): Cost
   };
 }
 
+function computeCostCodeRollup(
+  costCode: CostCodeBudget,
+  scopedPos: PurchaseOrderRecord[]
+): ConnectedCostCodeLink {
+  let committedGbp = 0;
+  let invoicedGbp = 0;
+  let poCount = 0;
+  const codePrefix = normalizeStr(costCode.code);
+
+  for (const po of scopedPos) {
+    if (po.status === 'cancelled' || po.status === 'rejected') continue;
+    const match =
+      po.costCodeId === costCode.id ||
+      (codePrefix && normalizeStr(po.costCodeLabel).startsWith(codePrefix));
+    if (!match) continue;
+    poCount += 1;
+    committedGbp += Number(po.grossAmount || 0);
+    if (typeof po.invoicedGrossAmount === 'number' && po.invoicedGrossAmount > 0) {
+      invoicedGbp += po.invoicedGrossAmount;
+    }
+  }
+
+  const budget = Math.max(0, Number(costCode.annualBudget) || 0);
+  const utilizationPct = budget > 0 ? Math.round((committedGbp / budget) * 1000) / 10 : 0;
+
+  return {
+    costCode,
+    committedGbp: Math.round(committedGbp * 100) / 100,
+    invoicedGbp: Math.round(invoicedGbp * 100) / 100,
+    utilizationPct,
+    poCount,
+  };
+}
+
+function poLinksToAsset(po: PurchaseOrderRecord, asset: AssetItem): boolean {
+  const assetCodeLower = normalizeStr(asset.assetCode);
+  if (po.assetId === asset.id) return true;
+  if (assetCodeLower && normalizeStr(po.assetCode) === assetCodeLower) return true;
+  if (Array.isArray(po.additionalAssetIds) && po.additionalAssetIds.includes(asset.id)) return true;
+  if (
+    Array.isArray(po.assetCostAllocations) &&
+    po.assetCostAllocations.some(
+      (a) => a.assetId === asset.id || (assetCodeLower && normalizeStr(a.assetCode) === assetCodeLower)
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /**
- * Pure, tenant-scoped bidirectional relational resolver across:
- * Assets, Contractors, PPM Schedules, Reactive Work Orders / Call-Outs, and Purchase Orders.
+ * Pure, tenant-scoped 10-module bidirectional relational resolver across:
+ * Assets, Contractors, PPM Schedules, Reactive Work Orders, Call-Outs,
+ * In-House Personal Jobs, Quotes, Purchase Orders, Cost Code Budgets, and Compliance Documents.
  */
 export function resolveConnectedRecords(params: {
   entityType: RelationalEntityType;
@@ -250,16 +369,37 @@ export function resolveConnectedRecords(params: {
   const scopedCallouts = dataset.callouts.filter((c) => matchesTenant(c.orgId, tenantId));
   const scopedReactives = dataset.reactiveJobs.filter((j) => matchesTenant(j.tenantId, tenantId));
   const scopedPos = dataset.purchaseOrders.filter((p) => matchesTenant(p.orgId, tenantId));
+  const scopedPersonalJobs = (dataset.personalJobs || []).filter((j) =>
+    matchesTenant(j.companyId, tenantId)
+  );
+  const scopedQuotes = (dataset.quotes || []).filter((q) => matchesTenant(q.orgId, tenantId));
+  const scopedCostCodes = (dataset.costCodes || []).filter((c) => matchesTenant(c.orgId, tenantId));
+  const scopedDocuments = (dataset.documents || []).filter((d) => matchesTenant(d.orgId, tenantId));
 
   const assetMap = new Map<string, AssetItem>();
   for (const a of scopedAssets) assetMap.set(a.id, a);
+  const costCodeMap = new Map<string, CostCodeBudget>();
+  for (const cc of scopedCostCodes) costCodeMap.set(cc.id, cc);
+  const documentMap = new Map<string, ComplianceDocument>();
+  for (const d of scopedDocuments) documentMap.set(d.id, d);
 
   const outAssets: ConnectedAssetLink[] = [];
   const seenAssets = new Set<string>();
-  const addAsset = (asset: AssetItem | undefined, relationship: ConnectedAssetLink['relationship'], canUnlink = false) => {
+  const addAsset = (
+    asset: AssetItem | undefined,
+    relationship: ConnectedAssetLink['relationship'],
+    canUnlink = false,
+    allocation?: { amountGbp?: number; percent?: number }
+  ) => {
     if (!asset || seenAssets.has(asset.id)) return;
     seenAssets.add(asset.id);
-    outAssets.push({ asset, relationship, canUnlink });
+    outAssets.push({
+      asset,
+      relationship,
+      canUnlink,
+      ...(allocation?.amountGbp !== undefined ? { allocatedAmountGbp: allocation.amountGbp } : {}),
+      ...(allocation?.percent !== undefined ? { allocatedPercent: allocation.percent } : {}),
+    });
   };
 
   const outContractors: ConnectedContractorLink[] = [];
@@ -276,7 +416,11 @@ export function resolveConnectedRecords(params: {
 
   const outPpms: ConnectedPpmLink[] = [];
   const seenPpms = new Set<string>();
-  const addPpm = (ppm: AssetPpmRegime | undefined, relationship: ConnectedPpmLink['relationship'], canUnlink = false) => {
+  const addPpm = (
+    ppm: AssetPpmRegime | undefined,
+    relationship: ConnectedPpmLink['relationship'],
+    canUnlink = false
+  ) => {
     if (!ppm || seenPpms.has(ppm.id)) return;
     seenPpms.add(ppm.id);
     outPpms.push({ ppm, asset: assetMap.get(ppm.assetId), relationship, canUnlink });
@@ -302,7 +446,6 @@ export function resolveConnectedRecords(params: {
     canUnlink = false
   ) => {
     if (!job || seenReactives.has(job.id)) return;
-    // Deduplicate reactive mirror of an already-added CalloutRecord
     if (job.escalatedCalloutId && seenCallouts.has(job.escalatedCalloutId)) return;
     for (const cid of seenCallouts) {
       if (getSyncedReactiveId(cid) === job.id) return;
@@ -311,12 +454,90 @@ export function resolveConnectedRecords(params: {
     outReactives.push({ job, relationship, canUnlink });
   };
 
+  const outPersonalJobs: ConnectedPersonalJobLink[] = [];
+  const seenPersonalJobs = new Set<string>();
+  const addPersonalJob = (
+    job: PersonalJob | undefined,
+    relationship: ConnectedPersonalJobLink['relationship'],
+    canUnlink = false
+  ) => {
+    if (!job || seenPersonalJobs.has(job.id)) return;
+    seenPersonalJobs.add(job.id);
+    outPersonalJobs.push({ job, relationship, canUnlink });
+  };
+
+  const outQuotes: ConnectedQuoteLink[] = [];
+  const seenQuotes = new Set<string>();
+  const addQuote = (
+    quote: ContractorQuote | undefined,
+    relationship: ConnectedQuoteLink['relationship'],
+    canUnlink = false
+  ) => {
+    if (!quote || seenQuotes.has(quote.id)) return;
+    seenQuotes.add(quote.id);
+    outQuotes.push({ quote, relationship, canUnlink });
+  };
+
   const outPos: ConnectedPoLink[] = [];
   const seenPos = new Set<string>();
-  const addPo = (po: PurchaseOrderRecord | undefined, relationship: ConnectedPoLink['relationship'], canUnlink = false) => {
+  const addPo = (
+    po: PurchaseOrderRecord | undefined,
+    relationship: ConnectedPoLink['relationship'],
+    canUnlink = false,
+    allocation?: { amountGbp?: number; percent?: number }
+  ) => {
     if (!po || seenPos.has(po.id)) return;
     seenPos.add(po.id);
-    outPos.push({ po, relationship, canUnlink });
+    outPos.push({
+      po,
+      relationship,
+      canUnlink,
+      ...(allocation?.amountGbp !== undefined ? { allocatedAmountGbp: allocation.amountGbp } : {}),
+      ...(allocation?.percent !== undefined ? { allocatedPercent: allocation.percent } : {}),
+    });
+  };
+
+  const outCostCodes: ConnectedCostCodeLink[] = [];
+  const seenCostCodes = new Set<string>();
+  const addCostCode = (costCode: CostCodeBudget | undefined) => {
+    if (!costCode || seenCostCodes.has(costCode.id)) return;
+    seenCostCodes.add(costCode.id);
+    outCostCodes.push(computeCostCodeRollup(costCode, scopedPos));
+  };
+
+  const resolveCostCodeFromPo = (po: PurchaseOrderRecord): CostCodeBudget | undefined => {
+    if (po.costCodeId && costCodeMap.has(po.costCodeId)) {
+      return costCodeMap.get(po.costCodeId);
+    }
+    if (po.costCodeLabel) {
+      const labelLower = normalizeStr(po.costCodeLabel);
+      return scopedCostCodes.find(
+        (cc) =>
+          labelLower.startsWith(normalizeStr(cc.code)) ||
+          labelLower.includes(normalizeStr(cc.name))
+      );
+    }
+    return undefined;
+  };
+
+  const outDocuments: ConnectedDocumentLink[] = [];
+  const seenDocuments = new Set<string>();
+  const addDocument = (
+    doc: ComplianceDocument | undefined,
+    relationship: ConnectedDocumentLink['relationship']
+  ) => {
+    if (!doc || seenDocuments.has(doc.id)) return;
+    seenDocuments.add(doc.id);
+    outDocuments.push({ document: doc, relationship });
+  };
+
+  const attachCostCodesAndDocsFromPos = (pos: PurchaseOrderRecord[]) => {
+    for (const po of pos) {
+      addCostCode(resolveCostCodeFromPo(po));
+      if (po.poDocumentId) addDocument(documentMap.get(po.poDocumentId), 'po_attachment');
+      if (po.quoteDocumentId) addDocument(documentMap.get(po.quoteDocumentId), 'po_attachment');
+      if (po.invoiceDocumentId) addDocument(documentMap.get(po.invoiceDocumentId), 'po_attachment');
+    }
   };
 
   let found = false;
@@ -324,6 +545,7 @@ export function resolveConnectedRecords(params: {
   let sublabel: string | undefined;
   let primaryContract: EvaluatedContractorContract | null | undefined;
   let costCodeLabel: string | undefined;
+  let scopedAssetForCost: { id: string; assetCode?: string } | undefined;
 
   if (entityType === 'asset') {
     const asset = resolveAssetFromFields(scopedAssets, entityId, entityId);
@@ -331,8 +553,8 @@ export function resolveConnectedRecords(params: {
       found = true;
       label = `${asset.assetCode} · ${asset.assetDescription}`;
       sublabel = `${asset.building}${asset.location ? ` · ${asset.location}` : ''}`;
+      scopedAssetForCost = { id: asset.id, assetCode: asset.assetCode };
 
-      // Primary assigned contractor
       const primaryContractor = resolveContractorFromFields(
         scopedContractors,
         asset.contractorId,
@@ -340,7 +562,6 @@ export function resolveConnectedRecords(params: {
       );
       addContractor(primaryContractor, 'primary', true);
 
-      // PPM Schedules on this asset
       const assetRegimes = scopedPpms.filter((r) => r.assetId === asset.id);
       for (const r of assetRegimes) {
         addPpm(r, 'direct', false);
@@ -355,8 +576,19 @@ export function resolveConnectedRecords(params: {
         addPpm(virtualPpm, 'asset_schedule', false);
       }
 
-      // Call-outs on this asset
       const assetCodeLower = normalizeStr(asset.assetCode);
+
+      // In-House Personal Jobs linked to this asset
+      for (const pj of scopedPersonalJobs) {
+        if (
+          pj.linkedAssetId === asset.id ||
+          (assetCodeLower && normalizeStr(pj.linkedAssetCode) === assetCodeLower)
+        ) {
+          addPersonalJob(pj, 'direct', true);
+        }
+      }
+
+      // Call-outs on this asset
       for (const c of scopedCallouts) {
         if (c.assetId === asset.id || (assetCodeLower && normalizeStr(c.assetCode) === assetCodeLower)) {
           addCallout(c, 'direct', true);
@@ -370,7 +602,7 @@ export function resolveConnectedRecords(params: {
         }
       }
 
-      // Reactive jobs on this asset (deduplicated against callouts)
+      // Reactive jobs on this asset
       for (const j of scopedReactives) {
         if (j.assetId === asset.id || (assetCodeLower && normalizeStr(j.assetCode) === assetCodeLower)) {
           addReactive(j, 'direct', true);
@@ -382,31 +614,67 @@ export function resolveConnectedRecords(params: {
         }
       }
 
-      // Purchase orders directly linked to this asset OR inherited via linked callouts / reactives / PPMs
+      // Quotes on this asset or its jobs
+      for (const q of scopedQuotes) {
+        if (q.status === 'superseded') continue;
+        const directQuoteMatch =
+          q.assetId === asset.id ||
+          (assetCodeLower && normalizeStr(q.assetCode) === assetCodeLower) ||
+          (Array.isArray(q.additionalAssetIds) && q.additionalAssetIds.includes(asset.id));
+        const inheritedQuoteMatch =
+          (q.calloutId && seenCallouts.has(q.calloutId)) ||
+          (q.reactiveJobId && seenReactives.has(q.reactiveJobId)) ||
+          (q.ppmRegimeId && seenPpms.has(q.ppmRegimeId));
+        if (directQuoteMatch) {
+          addQuote(q, 'direct', false);
+          addContractor(
+            resolveContractorFromFields(scopedContractors, q.contractorId, q.contractorName),
+            'attending',
+            false
+          );
+        } else if (inheritedQuoteMatch) {
+          addQuote(q, 'inherited', false);
+        }
+      }
+
+      // Purchase orders directly linked to this asset (including multi-asset splits) or inherited
       for (const po of scopedPos) {
-        const directAssetMatch =
-          po.assetId === asset.id ||
-          (assetCodeLower && normalizeStr(po.assetCode) === assetCodeLower) ||
-          (Array.isArray(po.additionalAssetIds) && po.additionalAssetIds.includes(asset.id));
+        const directAssetMatch = poLinksToAsset(po, asset);
         const inheritedMatch =
           (po.calloutId && seenCallouts.has(po.calloutId)) ||
           (po.reactiveJobId && seenReactives.has(po.reactiveJobId)) ||
-          (po.ppmRegimeId && seenPpms.has(po.ppmRegimeId));
+          (po.ppmRegimeId && seenPpms.has(po.ppmRegimeId)) ||
+          (po.personalJobId && seenPersonalJobs.has(po.personalJobId));
 
         if (directAssetMatch) {
-          addPo(po, 'direct', true);
+          const share = getPoAllocatedAmountForAsset(po, asset.id, asset.assetCode);
+          addPo(po, 'direct', true, share);
           addContractor(
             resolveContractorFromFields(scopedContractors, po.contractorId, po.contractorName),
             'po_supplier',
             false
           );
         } else if (inheritedMatch) {
-          addPo(po, 'inherited', false);
+          const share = getPoAllocatedAmountForAsset(po, asset.id, asset.assetCode);
+          addPo(po, 'inherited', false, share);
           addContractor(
             resolveContractorFromFields(scopedContractors, po.contractorId, po.contractorName),
             'po_supplier',
             false
           );
+        }
+      }
+
+      attachCostCodesAndDocsFromPos(outPos.map((x) => x.po));
+
+      // Compliance documents on this asset
+      for (const doc of scopedDocuments) {
+        if (
+          doc.assetId === asset.id ||
+          (doc.entityType === 'asset' && doc.entityId === asset.id) ||
+          (assetCodeLower && normalizeStr(doc.assetCode) === assetCodeLower)
+        ) {
+          addDocument(doc, 'direct');
         }
       }
     }
@@ -427,14 +695,12 @@ export function resolveConnectedRecords(params: {
         );
       };
 
-      // Covered Assets
       for (const a of scopedAssets) {
         if (matchesThisContractor(a.contractorId, a.assignedTo)) {
           addAsset(a, 'assigned', true);
         }
       }
 
-      // Assigned PPM Schedules
       for (const r of scopedPpms) {
         const linkedAsset = assetMap.get(r.assetId);
         if (
@@ -446,7 +712,6 @@ export function resolveConnectedRecords(params: {
         }
       }
 
-      // Call-outs
       for (const c of scopedCallouts) {
         if (c.assignmentType === 'in_house') continue;
         if (matchesThisContractor(c.contractorId, c.contractorName)) {
@@ -455,7 +720,6 @@ export function resolveConnectedRecords(params: {
         }
       }
 
-      // Reactive jobs
       for (const j of scopedReactives) {
         if (matchesThisContractor(j.contractorId, j.contractorName || j.assignedEngineerName)) {
           addReactive(j, 'direct', true);
@@ -463,11 +727,39 @@ export function resolveConnectedRecords(params: {
         }
       }
 
-      // Purchase orders
+      for (const q of scopedQuotes) {
+        if (q.status === 'superseded') continue;
+        if (matchesThisContractor(q.contractorId, q.contractorName)) {
+          addQuote(q, 'direct', false);
+          addAsset(resolveAssetFromFields(scopedAssets, q.assetId, q.assetCode), 'inherited', false);
+        }
+      }
+
       for (const po of scopedPos) {
         if (matchesThisContractor(po.contractorId, po.contractorName)) {
           addPo(po, 'direct', true);
           addAsset(resolveAssetFromFields(scopedAssets, po.assetId, po.assetCode), 'inherited', false);
+        }
+      }
+
+      for (const pj of scopedPersonalJobs) {
+        if (
+          matchesThisContractor(pj.linkedContractorId, pj.linkedContractorName) ||
+          (pj.linkedCalloutId && seenCallouts.has(pj.linkedCalloutId)) ||
+          (pj.linkedPoId && seenPos.has(pj.linkedPoId))
+        ) {
+          addPersonalJob(pj, 'escalated', false);
+        }
+      }
+
+      attachCostCodesAndDocsFromPos(outPos.map((x) => x.po));
+
+      for (const doc of scopedDocuments) {
+        if (
+          matchesThisContractor(doc.contractorId, doc.contractorName) ||
+          (doc.entityType === 'contractor' && doc.entityId === contractor.id)
+        ) {
+          addDocument(doc, 'direct');
         }
       }
     }
@@ -478,11 +770,9 @@ export function resolveConnectedRecords(params: {
       label = ppm.regimeName;
       sublabel = `${ppm.frequency} · ${ppm.sfg20Tier}`;
 
-      // Target Asset
       const targetAsset = assetMap.get(ppm.assetId);
       addAsset(targetAsset, 'direct', false);
 
-      // Assigned Contractor (explicit FK -> regime.assignedTo -> asset.contractor)
       const assignedContractor =
         resolveContractorFromFields(scopedContractors, ppm.contractorId, ppm.assignedTo) ||
         (targetAsset
@@ -490,7 +780,6 @@ export function resolveConnectedRecords(params: {
           : undefined);
       addContractor(assignedContractor, 'primary', true);
 
-      // Generated / related Work Orders (Callouts & Reactive Jobs)
       for (const c of scopedCallouts) {
         if (c.ppmRegimeId === ppm.id) {
           addCallout(c, 'direct', true);
@@ -515,7 +804,28 @@ export function resolveConnectedRecords(params: {
         }
       }
 
-      // Linked Purchase Orders (direct ppmRegimeId OR via linked work orders / asset PPM POs)
+      if (targetAsset) {
+        for (const pj of scopedPersonalJobs) {
+          if (
+            pj.linkedAssetId === targetAsset.id ||
+            normalizeStr(pj.linkedAssetCode) === normalizeStr(targetAsset.assetCode)
+          ) {
+            addPersonalJob(pj, 'asset_task', false);
+          }
+        }
+      }
+
+      for (const q of scopedQuotes) {
+        if (q.status === 'superseded') continue;
+        if (
+          q.ppmRegimeId === ppm.id ||
+          (q.calloutId && seenCallouts.has(q.calloutId)) ||
+          (q.reactiveJobId && seenReactives.has(q.reactiveJobId))
+        ) {
+          addQuote(q, q.ppmRegimeId === ppm.id ? 'direct' : 'inherited', false);
+        }
+      }
+
       for (const po of scopedPos) {
         if (po.ppmRegimeId === ppm.id) {
           addPo(po, 'direct', true);
@@ -524,9 +834,22 @@ export function resolveConnectedRecords(params: {
           (po.reactiveJobId && seenReactives.has(po.reactiveJobId)) ||
           (po.sourceType === 'ppm' &&
             targetAsset &&
-            (po.assetId === targetAsset.id || normalizeStr(po.assetCode) === normalizeStr(targetAsset.assetCode)))
+            poLinksToAsset(po, targetAsset))
         ) {
           addPo(po, 'inherited', false);
+        }
+      }
+
+      attachCostCodesAndDocsFromPos(outPos.map((x) => x.po));
+
+      if (targetAsset) {
+        for (const doc of scopedDocuments) {
+          if (
+            doc.assetId === targetAsset.id ||
+            normalizeStr(doc.assetCode) === normalizeStr(targetAsset.assetCode)
+          ) {
+            addDocument(doc, 'inherited');
+          }
         }
       }
     }
@@ -537,11 +860,9 @@ export function resolveConnectedRecords(params: {
       label = callout.referenceNumber || callout.id;
       sublabel = `${callout.building}${callout.location ? ` · ${callout.location}` : ''}`;
 
-      // Linked Asset
       const linkedAsset = resolveAssetFromFields(scopedAssets, callout.assetId, callout.assetCode);
       addAsset(linkedAsset, 'direct', true);
 
-      // Linked Contractor
       if (callout.assignmentType !== 'in_house') {
         const linkedContractor = resolveContractorFromFields(
           scopedContractors,
@@ -551,7 +872,6 @@ export function resolveConnectedRecords(params: {
         addContractor(linkedContractor, 'primary', true);
       }
 
-      // Source PPM (explicit ppmRegimeId or active regimes on the asset)
       if (callout.ppmRegimeId) {
         addPpm(
           resolvePpmRegimeById(callout.ppmRegimeId, scopedPpms, scopedAssets, tenantId),
@@ -567,13 +887,39 @@ export function resolveConnectedRecords(params: {
         }
       }
 
-      // Linked Purchase Orders
+      for (const pj of scopedPersonalJobs) {
+        if (
+          pj.linkedCalloutId === callout.id ||
+          (pj.linkedCalloutRef && normalizeStr(pj.linkedCalloutRef) === normalizeStr(callout.referenceNumber))
+        ) {
+          addPersonalJob(pj, 'escalated', true);
+        }
+      }
+
+      for (const q of scopedQuotes) {
+        if (q.status === 'superseded') continue;
+        if (
+          q.calloutId === callout.id ||
+          (q.calloutRef && normalizeStr(q.calloutRef) === normalizeStr(callout.referenceNumber))
+        ) {
+          addQuote(q, 'direct', false);
+        }
+      }
+
       for (const po of scopedPos) {
         if (
           po.calloutId === callout.id ||
           (po.calloutRef && normalizeStr(po.calloutRef) === normalizeStr(callout.referenceNumber))
         ) {
           addPo(po, 'direct', true);
+        }
+      }
+
+      attachCostCodesAndDocsFromPos(outPos.map((x) => x.po));
+
+      for (const doc of scopedDocuments) {
+        if (doc.entityType === 'callout' && doc.entityId === callout.id) {
+          addDocument(doc, 'direct');
         }
       }
     }
@@ -584,11 +930,9 @@ export function resolveConnectedRecords(params: {
       label = job.referenceNumber || job.id;
       sublabel = `${job.site}${job.location ? ` · ${job.location}` : ''}`;
 
-      // Linked Asset
       const linkedAsset = resolveAssetFromFields(scopedAssets, job.assetId, job.assetCode);
       addAsset(linkedAsset, 'direct', true);
 
-      // Escalated Callout
       const escalatedCallout = job.escalatedCalloutId
         ? scopedCallouts.find((c) => c.id === job.escalatedCalloutId)
         : scopedCallouts.find((c) => getSyncedReactiveId(c.id) === job.id);
@@ -596,7 +940,6 @@ export function resolveConnectedRecords(params: {
         addCallout(escalatedCallout, 'escalated', false);
       }
 
-      // Linked Contractor
       const linkedContractor =
         resolveContractorFromFields(
           scopedContractors,
@@ -612,7 +955,6 @@ export function resolveConnectedRecords(params: {
           : undefined);
       addContractor(linkedContractor, 'primary', true);
 
-      // Source PPM
       if (job.ppmRegimeId) {
         addPpm(
           resolvePpmRegimeById(job.ppmRegimeId, scopedPpms, scopedAssets, tenantId),
@@ -628,7 +970,25 @@ export function resolveConnectedRecords(params: {
         }
       }
 
-      // Linked Purchase Orders
+      for (const pj of scopedPersonalJobs) {
+        if (
+          pj.linkedReactiveJobId === job.id ||
+          (escalatedCallout && pj.linkedCalloutId === escalatedCallout.id)
+        ) {
+          addPersonalJob(pj, 'escalated', true);
+        }
+      }
+
+      for (const q of scopedQuotes) {
+        if (q.status === 'superseded') continue;
+        if (
+          q.reactiveJobId === job.id ||
+          (escalatedCallout && q.calloutId === escalatedCallout.id)
+        ) {
+          addQuote(q, 'direct', false);
+        }
+      }
+
       for (const po of scopedPos) {
         if (
           po.reactiveJobId === job.id ||
@@ -638,6 +998,144 @@ export function resolveConnectedRecords(params: {
           addPo(po, 'direct', true);
         }
       }
+
+      attachCostCodesAndDocsFromPos(outPos.map((x) => x.po));
+    }
+  } else if (entityType === 'personal_job') {
+    const pj = scopedPersonalJobs.find((j) => j.id === entityId);
+    if (pj) {
+      found = true;
+      label = pj.title;
+      sublabel = `In-House · ${pj.stage.toUpperCase()} · ${pj.ownerName}${
+        pj.linkedBuilding ? ` · ${pj.linkedBuilding}` : ''
+      }`;
+
+      const linkedAsset = resolveAssetFromFields(scopedAssets, pj.linkedAssetId, pj.linkedAssetCode);
+      addAsset(linkedAsset, 'direct', true);
+
+      if (linkedAsset) {
+        for (const r of scopedPpms) {
+          if (r.assetId === linkedAsset.id) addPpm(r, 'asset_schedule', false);
+        }
+      }
+
+      // Escalated Call-Out
+      const linkedCallout = pj.linkedCalloutId
+        ? scopedCallouts.find((c) => c.id === pj.linkedCalloutId)
+        : pj.linkedCalloutRef
+        ? scopedCallouts.find((c) => normalizeStr(c.referenceNumber) === normalizeStr(pj.linkedCalloutRef))
+        : undefined;
+      addCallout(linkedCallout, 'escalated', true);
+
+      // Escalated Reactive Job
+      const linkedReactive = pj.linkedReactiveJobId
+        ? scopedReactives.find((r) => r.id === pj.linkedReactiveJobId)
+        : undefined;
+      addReactive(linkedReactive, 'escalated', true);
+
+      // Linked Purchase Orders
+      for (const po of scopedPos) {
+        if (
+          po.id === pj.linkedPoId ||
+          po.personalJobId === pj.id ||
+          (linkedCallout && po.calloutId === linkedCallout.id) ||
+          (linkedReactive && po.reactiveJobId === linkedReactive.id)
+        ) {
+          addPo(po, po.id === pj.linkedPoId || po.personalJobId === pj.id ? 'direct' : 'inherited', true);
+        }
+      }
+
+      // Linked Quotes
+      for (const q of scopedQuotes) {
+        if (q.status === 'superseded') continue;
+        if (
+          q.id === pj.linkedQuoteId ||
+          (linkedCallout && q.calloutId === linkedCallout.id) ||
+          (q.linkedPoId && seenPos.has(q.linkedPoId))
+        ) {
+          addQuote(q, q.id === pj.linkedQuoteId ? 'direct' : 'inherited', false);
+        }
+      }
+
+      // Linked Contractor
+      const linkedContractor =
+        resolveContractorFromFields(scopedContractors, pj.linkedContractorId, pj.linkedContractorName) ||
+        (linkedCallout && linkedCallout.assignmentType !== 'in_house'
+          ? resolveContractorFromFields(scopedContractors, linkedCallout.contractorId, linkedCallout.contractorName)
+          : undefined) ||
+        (outPos[0]
+          ? resolveContractorFromFields(scopedContractors, outPos[0].po.contractorId, outPos[0].po.contractorName)
+          : undefined) ||
+        (linkedAsset
+          ? resolveContractorFromFields(scopedContractors, linkedAsset.contractorId, linkedAsset.assignedTo)
+          : undefined);
+      addContractor(linkedContractor, 'primary', false);
+
+      attachCostCodesAndDocsFromPos(outPos.map((x) => x.po));
+
+      if (linkedAsset) {
+        for (const doc of scopedDocuments) {
+          if (doc.assetId === linkedAsset.id) addDocument(doc, 'inherited');
+        }
+      }
+    }
+  } else if (entityType === 'quote') {
+    const quote = scopedQuotes.find((q) => q.id === entityId);
+    if (quote) {
+      found = true;
+      label = `${quote.quoteNumber} v${quote.version}`;
+      sublabel = `${quote.contractorName} · ${quote.title}`;
+
+      addContractor(
+        resolveContractorFromFields(scopedContractors, quote.contractorId, quote.contractorName),
+        'primary',
+        false
+      );
+
+      addAsset(resolveAssetFromFields(scopedAssets, quote.assetId, quote.assetCode), 'direct', false);
+      if (Array.isArray(quote.additionalAssetIds)) {
+        for (const extraId of quote.additionalAssetIds) {
+          addAsset(assetMap.get(extraId), 'direct', false);
+        }
+      }
+
+      const linkedCallout = quote.calloutId
+        ? scopedCallouts.find((c) => c.id === quote.calloutId)
+        : undefined;
+      addCallout(linkedCallout, 'direct', false);
+
+      const linkedReactive = quote.reactiveJobId
+        ? scopedReactives.find((r) => r.id === quote.reactiveJobId)
+        : undefined;
+      addReactive(linkedReactive, 'direct', false);
+
+      if (quote.ppmRegimeId) {
+        addPpm(
+          resolvePpmRegimeById(quote.ppmRegimeId, scopedPpms, scopedAssets, tenantId),
+          'direct',
+          false
+        );
+      }
+
+      for (const po of scopedPos) {
+        if (po.id === quote.linkedPoId || po.quoteId === quote.id) {
+          addPo(po, 'direct', false);
+        }
+      }
+
+      for (const pj of scopedPersonalJobs) {
+        if (
+          pj.linkedQuoteId === quote.id ||
+          (linkedCallout && pj.linkedCalloutId === linkedCallout.id) ||
+          (pj.linkedPoId && seenPos.has(pj.linkedPoId))
+        ) {
+          addPersonalJob(pj, 'escalated', false);
+        }
+      }
+
+      attachCostCodesAndDocsFromPos(outPos.map((x) => x.po));
+      if (quote.quoteDocumentId) addDocument(documentMap.get(quote.quoteDocumentId), 'quote_attachment');
+      if (quote.ramsDocumentId) addDocument(documentMap.get(quote.ramsDocumentId), 'quote_attachment');
     }
   } else if (entityType === 'po') {
     const po = scopedPos.find((p) => p.id === entityId);
@@ -647,14 +1145,12 @@ export function resolveConnectedRecords(params: {
       sublabel = po.title;
       costCodeLabel = po.costCodeLabel;
 
-      // Contractor
       addContractor(
         resolveContractorFromFields(scopedContractors, po.contractorId, po.contractorName),
         'primary',
         true
       );
 
-      // Linked Callout
       const linkedCallout = po.calloutId
         ? scopedCallouts.find((c) => c.id === po.calloutId)
         : po.calloutRef
@@ -662,7 +1158,6 @@ export function resolveConnectedRecords(params: {
         : undefined;
       addCallout(linkedCallout, 'direct', true);
 
-      // Linked Reactive Job
       const linkedReactive = po.reactiveJobId
         ? scopedReactives.find((j) => j.id === po.reactiveJobId)
         : po.reactiveJobRef
@@ -670,17 +1165,56 @@ export function resolveConnectedRecords(params: {
         : undefined;
       addReactive(linkedReactive, 'direct', true);
 
-      // Linked PPM Schedule
       const linkedPpm = po.ppmRegimeId
         ? resolvePpmRegimeById(po.ppmRegimeId, scopedPpms, scopedAssets, tenantId)
         : undefined;
       addPpm(linkedPpm, 'direct', true);
 
-      // Direct Assets
-      addAsset(resolveAssetFromFields(scopedAssets, po.assetId, po.assetCode), 'direct', true);
+      // In-House Personal Jobs linked to this PO
+      for (const pj of scopedPersonalJobs) {
+        if (
+          pj.id === po.personalJobId ||
+          pj.linkedPoId === po.id ||
+          (linkedCallout && pj.linkedCalloutId === linkedCallout.id)
+        ) {
+          addPersonalJob(pj, pj.id === po.personalJobId || pj.linkedPoId === po.id ? 'direct' : 'escalated', true);
+        }
+      }
+
+      // Quotes linked to this PO
+      for (const q of scopedQuotes) {
+        if (q.id === po.quoteId || q.linkedPoId === po.id) {
+          addQuote(q, 'converted_po', false);
+        }
+      }
+
+      // Direct Assets (primary + additionalAssetIds + explicit assetCostAllocations)
+      const primaryAsset = resolveAssetFromFields(scopedAssets, po.assetId, po.assetCode);
+      if (primaryAsset) {
+        addAsset(
+          primaryAsset,
+          'direct',
+          true,
+          getPoAllocatedAmountForAsset(po, primaryAsset.id, primaryAsset.assetCode)
+        );
+      }
+      if (Array.isArray(po.assetCostAllocations)) {
+        for (const alloc of po.assetCostAllocations) {
+          const matched = resolveAssetFromFields(scopedAssets, alloc.assetId, alloc.assetCode);
+          if (matched) {
+            addAsset(matched, 'direct', true, {
+              amountGbp: alloc.amountGbp,
+              percent: alloc.percent,
+            });
+          }
+        }
+      }
       if (Array.isArray(po.additionalAssetIds)) {
         for (const extraId of po.additionalAssetIds) {
-          addAsset(assetMap.get(extraId), 'direct', true);
+          const extra = assetMap.get(extraId);
+          if (extra) {
+            addAsset(extra, 'direct', true, getPoAllocatedAmountForAsset(po, extra.id, extra.assetCode));
+          }
         }
       }
 
@@ -703,16 +1237,143 @@ export function resolveConnectedRecords(params: {
         addAsset(assetMap.get(linkedPpm.assetId), 'inherited', false);
       }
 
-      // Include self in cost summary
+      // Cost Code Budget & Attached Compliance Documents
+      addCostCode(resolveCostCodeFromPo(po));
+      if (po.poDocumentId) addDocument(documentMap.get(po.poDocumentId), 'po_attachment');
+      if (po.quoteDocumentId) addDocument(documentMap.get(po.quoteDocumentId), 'po_attachment');
+      if (po.invoiceDocumentId) addDocument(documentMap.get(po.invoiceDocumentId), 'po_attachment');
+      for (const doc of scopedDocuments) {
+        if (doc.entityType === 'purchase_order' && doc.entityId === po.id) {
+          addDocument(doc, 'direct');
+        }
+      }
+      // Also surface valid statutory certificates on the primary asset for quick compliance context
+      if (primaryAsset) {
+        for (const doc of scopedDocuments) {
+          if (doc.assetId === primaryAsset.id && outDocuments.length < 6) {
+            addDocument(doc, 'inherited');
+          }
+        }
+      }
+
       outPos.push({ po, relationship: 'direct', canUnlink: false });
       seenPos.add(po.id);
     }
+  } else if (entityType === 'cost_code') {
+    const cc = scopedCostCodes.find((c) => c.id === entityId);
+    if (cc) {
+      found = true;
+      label = `${cc.code} · ${cc.name}`;
+      sublabel = `Annual Budget £${cc.annualBudget.toLocaleString('en-GB')}${
+        cc.building ? ` · ${cc.building}` : ''
+      }`;
+      costCodeLabel = `${cc.code} — ${cc.name}`;
+      const codePrefix = normalizeStr(cc.code);
+
+      for (const po of scopedPos) {
+        const match =
+          po.costCodeId === cc.id ||
+          (codePrefix && normalizeStr(po.costCodeLabel).startsWith(codePrefix));
+        if (!match) continue;
+        addPo(po, 'direct', false);
+        addContractor(
+          resolveContractorFromFields(scopedContractors, po.contractorId, po.contractorName),
+          'po_supplier',
+          false
+        );
+        const primaryAsset = resolveAssetFromFields(scopedAssets, po.assetId, po.assetCode);
+        if (primaryAsset) {
+          addAsset(
+            primaryAsset,
+            'inherited',
+            false,
+            getPoAllocatedAmountForAsset(po, primaryAsset.id, primaryAsset.assetCode)
+          );
+        }
+        if (Array.isArray(po.assetCostAllocations)) {
+          for (const alloc of po.assetCostAllocations) {
+            const extra = resolveAssetFromFields(scopedAssets, alloc.assetId, alloc.assetCode);
+            if (extra) addAsset(extra, 'inherited', false, { amountGbp: alloc.amountGbp, percent: alloc.percent });
+          }
+        }
+        if (po.quoteId) {
+          addQuote(scopedQuotes.find((q) => q.id === po.quoteId), 'converted_po', false);
+        }
+        if (po.calloutId) {
+          addCallout(scopedCallouts.find((c) => c.id === po.calloutId), 'direct', false);
+        }
+        if (po.reactiveJobId) {
+          addReactive(scopedReactives.find((r) => r.id === po.reactiveJobId), 'direct', false);
+        }
+        if (po.personalJobId) {
+          addPersonalJob(scopedPersonalJobs.find((pj) => pj.id === po.personalJobId), 'direct', false);
+        }
+        if (po.poDocumentId) addDocument(documentMap.get(po.poDocumentId), 'po_attachment');
+      }
+      addCostCode(cc);
+    }
+  } else if (entityType === 'document') {
+    const doc = scopedDocuments.find((d) => d.id === entityId);
+    if (doc) {
+      found = true;
+      label = doc.title || doc.fileName;
+      sublabel = `${doc.category.replace(/_/g, ' ')}${doc.expiryDate ? ` · Exp ${doc.expiryDate}` : ''}`;
+
+      const linkedAsset = resolveAssetFromFields(scopedAssets, doc.assetId, doc.assetCode);
+      addAsset(linkedAsset, 'direct', false);
+
+      const linkedContractor = resolveContractorFromFields(
+        scopedContractors,
+        doc.contractorId,
+        doc.contractorName
+      );
+      addContractor(linkedContractor, 'primary', false);
+
+      if (doc.entityType === 'callout') {
+        addCallout(scopedCallouts.find((c) => c.id === doc.entityId), 'direct', false);
+      }
+
+      if (linkedAsset) {
+        for (const r of scopedPpms) {
+          if (r.assetId === linkedAsset.id) addPpm(r, 'asset_schedule', false);
+        }
+      }
+
+      for (const po of scopedPos) {
+        if (
+          po.poDocumentId === doc.id ||
+          po.quoteDocumentId === doc.id ||
+          po.invoiceDocumentId === doc.id ||
+          (doc.entityType === 'purchase_order' && doc.entityId === po.id)
+        ) {
+          addPo(po, 'direct', false);
+        } else if (
+          linkedAsset &&
+          (po.assetId === linkedAsset.id ||
+            (po.additionalAssetIds || []).includes(linkedAsset.id))
+        ) {
+          addPo(po, 'inherited', false);
+        }
+      }
+
+      for (const q of scopedQuotes) {
+        if (q.quoteDocumentId === doc.id || q.ramsDocumentId === doc.id) {
+          addQuote(q, 'direct', false);
+        }
+      }
+
+      attachCostCodesAndDocsFromPos(outPos.map((x) => x.po));
+    }
   }
 
-  const posForCost = entityType === 'po' ? outPos.map((x) => x.po) : outPos.map((x) => x.po);
-  const costSummary = summarizeCost(posForCost, costCodeLabel);
+  const posForCost = outPos.map((x) => x.po);
+  const costSummary = summarizeCost(posForCost, costCodeLabel, scopedAssetForCost);
   const workOrdersCount = outCallouts.length + outReactives.length;
   const visiblePoCount = entityType === 'po' ? 0 : outPos.length;
+  const visibleCostCodes = entityType === 'cost_code' ? [] : outCostCodes;
+  const visibleDocuments = entityType === 'document' ? [] : outDocuments;
+  const visiblePersonalJobs = entityType === 'personal_job' ? [] : outPersonalJobs;
+  const visibleQuotes = entityType === 'quote' ? [] : outQuotes;
 
   return {
     entityType,
@@ -725,7 +1386,11 @@ export function resolveConnectedRecords(params: {
     ppms: outPpms,
     callouts: outCallouts,
     reactiveJobs: outReactives,
+    personalJobs: visiblePersonalJobs,
+    quotes: visibleQuotes,
     purchaseOrders: entityType === 'po' ? [] : outPos,
+    costCodes: visibleCostCodes,
+    documents: visibleDocuments,
     primaryContract,
     costSummary,
     counts: {
@@ -735,13 +1400,21 @@ export function resolveConnectedRecords(params: {
       workOrders: workOrdersCount,
       callouts: outCallouts.length,
       reactiveJobs: outReactives.length,
+      personalJobs: visiblePersonalJobs.length,
+      quotes: visibleQuotes.length,
       purchaseOrders: visiblePoCount,
+      costCodes: visibleCostCodes.length,
+      documents: visibleDocuments.length,
       total:
         outAssets.length +
         outContractors.length +
         outPpms.length +
         workOrdersCount +
-        visiblePoCount,
+        visiblePersonalJobs.length +
+        visibleQuotes.length +
+        visiblePoCount +
+        visibleCostCodes.length +
+        visibleDocuments.length,
     },
   };
 }

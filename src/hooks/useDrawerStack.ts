@@ -16,7 +16,11 @@ const VALID_TYPES = new Set<RelationalEntityType>([
   'ppm',
   'callout',
   'reactive',
+  'personal_job',
+  'quote',
   'po',
+  'cost_code',
+  'document',
 ]);
 
 const QUERY_PARAM_KEY = 'record';

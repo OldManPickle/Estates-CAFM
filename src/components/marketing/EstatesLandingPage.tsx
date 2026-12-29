@@ -17,6 +17,7 @@ import {
   Lock,
   Menu,
   Moon,
+  Network,
   Play,
   Presentation,
   QrCode,
@@ -90,6 +91,14 @@ const HERO_PREVIEW_TABS = [
     route: { kind: 'module-detail', slug: 'home-overview' } as MarketingRoute,
   },
   {
+    id: 'connection-map',
+    label: 'Visual Map',
+    src: '/screenshots/connection-map-po-hub.png',
+    url: 'estatescafm.com/app — Visual Connection Map (10 Connected Modules)',
+    caption: 'Click any PO, Asset, Contractor, In-House Job, PPM, Quote, Cost Code or Certificate to visually trace and pivot across every linked record',
+    route: { kind: 'module-detail', slug: 'job-costing' } as MarketingRoute,
+  },
+  {
     id: 'assets',
     label: 'Asset Cards',
     src: '/screenshots/asset-register.png',
@@ -152,6 +161,57 @@ const HERO_PREVIEW_TABS = [
     url: 'estatescafm.com/app/users — Company Backups',
     caption: '3 rolling full-database cloud backups with 1-click JSON download & Safe Rollback',
     route: { kind: 'compliance' } as MarketingRoute,
+  },
+] as const;
+
+const CONNECTED_CAFM_SCREENSHOTS = [
+  {
+    id: 'po-hub',
+    label: 'PO-Centered Visual Map',
+    badge: '10 Connected Modules',
+    src: '/screenshots/connection-map-po-hub.png',
+    url: 'estatescafm.com/app — Visual Connection Map > PO-2026-0002',
+    alt: 'Estates CAFM Visual Connection Map centered on Purchase Order PO-2026-0002 showing curved SVG links to 2 linked assets with 60% / £532.80 and 40% / £355.20 cost splits, originating In-House Job, Contractor with compliance expiry dot, converted Quote, Cost Code 6200 budget bar, and 3 Compliance Vault documents',
+    headline: 'See every Asset, Job, Quote, Contractor, Budget & Certificate linked to any Purchase Order',
+    caption:
+      'Never ask “which boiler was this invoice for?” again. Open the interactive Visual Connection Map from any PO to trace its originating in-house job or contractor call-out, proportional multi-asset cost split, approved quote, UK nominal cost code budget, supplier compliance status, and uploaded certificates on one calm canvas.',
+    points: [
+      'Connects all 10 CAFM modules bidirectionally: Assets, PPMs, In-House Jobs, Breakdowns, Call-Outs, Contractors, Quotes, POs, Cost Codes & Certificates',
+      'Live 3-way commercial match (Quoted vs. PO vs. Invoiced) and Cost Code budget progress right on the map',
+      'Filter by module pills, switch to List View, or click + Link Record to repair missing associations in seconds',
+    ],
+  },
+  {
+    id: 'asset-hub',
+    label: 'Click-to-Pivot Asset Hub',
+    badge: 'Zero Context Loss',
+    src: '/screenshots/connection-map-asset-hub.png',
+    url: 'estatescafm.com/app — Visual Map > PO-2026-0002 > GC-WGH-LIFT-01',
+    alt: 'Estates CAFM Visual Connection Map after clicking GC-WGH-LIFT-01 showing persistent Back breadcrumb trail back to PO-2026-0002, center Asset card with £1,492.80 allocated spend, linked In-House Jobs, statutory LOLER PPM schedules, Contractors, Quotes, POs with 60% split badge, and Cost Codes',
+    headline: 'Click any node to pivot the entire graph—and jump back with persistent breadcrumbs',
+    caption:
+      'Every card on the map is live and clickable. Click an asset from a Purchase Order and the graph immediately pivots onto that asset—revealing its exact proportional spend share, statutory PPM schedules, in-house jobs, attending contractors, cost codes, and compliance certificates without losing your trail.',
+    points: [
+      'Persistent breadcrumb trail (← Back · PO-2026-0002 > GC-WGH-LIFT-01) lets you traverse unlimited hops cleanly',
+      'Asset Allocated Spend sums exact proportional PO splits (£532.80 at 60% + £960.00 = £1,492.80) automatically',
+      'Click ↗ on any node to jump straight into its full slide-over drawer with the breadcrumb stack preserved',
+    ],
+  },
+  {
+    id: 'po-cost-split',
+    label: 'Multi-Asset Cost Split & Drawer',
+    badge: 'Exact Asset TCO',
+    src: '/screenshots/po-multi-asset-cost-split.png',
+    url: 'estatescafm.com/app/job-costing — Edit Purchase Order PO-2026-0002',
+    alt: 'Estates CAFM Purchase Order slide-over drawer showing Visual Map header launcher, horizontal Lifecycle Traceability strip, Multi-Asset Cost Allocation proportional split bar allocating 60% (£532.80) to GC-WGH-LIFT-01 and 40% (£355.20) to GC-WGH-EYE-002 with Equal Split and Attach Another Asset controls, and the 10-module Connected Records panel below',
+    headline: 'Split one multi-asset PO across plant units so Asset 360° & TCO figures stay exact',
+    caption:
+      'When a contractor services two boilers or inspects multiple lifts on a single invoice, allocate exact % or £ shares across every linked asset inside the slide-over drawer. Plus escalate any In-House Job into a Contractor Call-Out or Purchase Order in 1 click—keeping every link synced automatically.',
+    points: [
+      'Editable % and £ split controls with 1-click Equal Split and + Attach Another Asset searchable picker',
+      'Horizontal Lifecycle Traceability strip and 10-module Connected Records panel inside every entity drawer',
+      '1-click In-House Job escalation to Contractor Call-Out or Purchase Order with automatic bidirectional back-linking',
+    ],
   },
 ] as const;
 
@@ -326,6 +386,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [modulesDropdownOpen, setModulesDropdownOpen] = useState(false);
   const [activeHeroPreviewId, setActiveHeroPreviewId] = useState<string>('home');
+  const [activeConnectedMapShotId, setActiveConnectedMapShotId] = useState<string>('po-hub');
   const [activeAsset360ShotId, setActiveAsset360ShotId] = useState<string>('group-overview');
   const [activeBoardPackShotId, setActiveBoardPackShotId] = useState<string>('presentation');
   const [activeSecurityShotId, setActiveSecurityShotId] = useState<string>('slots');
@@ -1378,6 +1439,151 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   </div>
                 </div>
               </div>
+            </section>
+
+            {/* 4B. CONNECTED CAFM & VISUAL CONNECTION MAP — Interactive 3-Tab Showcase */}
+            <section
+              id="connected-cafm-map"
+              className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+            >
+              {(() => {
+                const activeShot =
+                  CONNECTED_CAFM_SCREENSHOTS.find((s) => s.id === activeConnectedMapShotId) ||
+                  CONNECTED_CAFM_SCREENSHOTS[0];
+                return (
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+                    {/* Header */}
+                    <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+                      <div className="max-w-3xl space-y-3">
+                        <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
+                          <Network className="w-4 h-4" />
+                          <span>10-Module Visual Connection Map · Connected Estates Graph</span>
+                        </p>
+                        <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
+                          Every Asset, Job, Contractor, Quote, PO &amp; Certificate—visually connected in one click.
+                        </h2>
+                        <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                          Most CAFM platforms trap your work orders, purchase orders, and certificates in disconnected silos. <strong className="text-slate-900 dark:text-white">Estates CAFM links all 10 operational and finance modules bidirectionally</strong>—so your team can open any PO, asset, or in-house job, trace every linked record on an interactive hub-and-spoke map, split multi-asset invoices accurately, and click any card to move across sections without losing context.
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 shrink-0">
+                        <button
+                          id="landing-try-connection-map-live-btn"
+                          type="button"
+                          onClick={() => handleLaunchTour('job-costing')}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-[#EA580C] dark:hover:bg-[#C2410C] transition-colors cursor-pointer"
+                        >
+                          <Network className="w-4 h-4" />
+                          <span>Explore Visual Connection Map Live</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Interactive Screenshot Tabs */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {CONNECTED_CAFM_SCREENSHOTS.map((shot, idx) => {
+                        const isSelected = shot.id === activeShot.id;
+                        return (
+                          <button
+                            key={shot.id}
+                            id={`connected-map-shot-tab-${shot.id}`}
+                            type="button"
+                            onClick={() => setActiveConnectedMapShotId(shot.id)}
+                            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-slate-900 dark:bg-orange-600 text-white border-slate-900 dark:border-orange-600 shadow-xs'
+                                : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <span className="font-mono text-[11px] opacity-75">0{idx + 1}</span>
+                            <span>{shot.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Interactive Screenshot Frame + Highlights */}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                      <div className="lg:col-span-8">
+                        <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 shadow-xl">
+                          <div className="h-9 px-3.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
+                            </div>
+                            <span className="text-[11px] font-mono text-slate-400 truncate">
+                              {activeShot.url}
+                            </span>
+                            <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0">
+                              {activeShot.badge}
+                            </span>
+                          </div>
+                          <img
+                            src={activeShot.src}
+                            alt={activeShot.alt}
+                            loading="lazy"
+                            className="w-full h-auto block bg-slate-950"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="lg:col-span-4 space-y-5">
+                        <div className="space-y-2.5">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-slate-900/5 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700">
+                            {activeShot.badge}
+                          </span>
+                          <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-950 dark:text-white leading-snug">
+                            {activeShot.headline}
+                          </h3>
+                          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {activeShot.caption}
+                          </p>
+                        </div>
+
+                        <ul className="space-y-2.5">
+                          {activeShot.points.map((pt) => (
+                            <li
+                              key={pt}
+                              className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-200"
+                            >
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                              <span>{pt}</span>
+                            </li>
+                          ))}
+                        </ul>
+
+                        <div className="pt-2 grid grid-cols-3 gap-2">
+                          {CONNECTED_CAFM_SCREENSHOTS.map((thumb) => {
+                            const selected = thumb.id === activeShot.id;
+                            return (
+                              <button
+                                key={thumb.id}
+                                type="button"
+                                onClick={() => setActiveConnectedMapShotId(thumb.id)}
+                                className={`rounded-lg overflow-hidden border transition cursor-pointer ${
+                                  selected
+                                    ? 'border-[#EA580C] ring-2 ring-[#EA580C]/25'
+                                    : 'border-slate-200 dark:border-slate-700 opacity-70 hover:opacity-100'
+                                }`}
+                                title={thumb.label}
+                              >
+                                <img
+                                  src={thumb.src}
+                                  alt={thumb.label}
+                                  loading="lazy"
+                                  className="w-full aspect-video object-cover object-top"
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </section>
 
             {/* 5. ASSET 360 & GROUPED PLANT LIFECYCLE — Interactive 3-Tab Showcase */}

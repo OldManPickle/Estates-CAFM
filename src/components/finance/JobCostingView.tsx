@@ -15,6 +15,7 @@ import {
   Inbox,
   Link2,
   Lock,
+  Network,
   Pencil,
   Plus,
   PoundSterling,
@@ -86,6 +87,7 @@ interface JobCostingViewProps {
   onDeleteCostCode: (costCodeId: string) => void;
   onInspectAssetByCode?: (assetCode: string) => void;
   onNavigateEntity?: (type: RelationalEntityType, id: string, label: string) => void;
+  onOpenConnectionMap?: (type: RelationalEntityType, id: string, label?: string) => void;
   pendingContractorSubmissionsCount?: number;
   onOpenContractorInbox?: () => void;
   onShareContractorLinkForPo?: (po: PurchaseOrderRecord) => void;
@@ -147,6 +149,7 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
   onDeleteCostCode,
   onInspectAssetByCode,
   onNavigateEntity,
+  onOpenConnectionMap,
   pendingContractorSubmissionsCount = 0,
   onOpenContractorInbox,
   onShareContractorLinkForPo,
@@ -1098,17 +1101,33 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
                         </button>
                       </div>
                     ) : (
-                      <span
-                        className={`text-xs font-extrabold shrink-0 ${
-                          isOverBudget
-                            ? 'text-rose-600'
-                            : summary.utilisationPct >= 80
-                            ? 'text-amber-600'
-                            : 'text-slate-700'
-                        }`}
-                      >
-                        {Math.round(summary.utilisationPct)}%
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {onOpenConnectionMap && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenConnectionMap('cost_code', cc.id, `${cc.code} · ${cc.name}`);
+                            }}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[#E5E7EB] bg-[#F8F9FA] hover:bg-[#111827] hover:text-white text-[#111827] text-[10px] font-semibold transition-colors cursor-pointer"
+                            title="Open Visual Connection Map for this Cost Code budget"
+                          >
+                            <Network className="w-3 h-3" />
+                            Map
+                          </button>
+                        )}
+                        <span
+                          className={`text-xs font-extrabold ${
+                            isOverBudget
+                              ? 'text-rose-600'
+                              : summary.utilisationPct >= 80
+                              ? 'text-amber-600'
+                              : 'text-slate-700'
+                          }`}
+                        >
+                          {Math.round(summary.utilisationPct)}%
+                        </span>
+                      </div>
                     )}
                   </div>
 
@@ -1601,6 +1620,19 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
                           >
                             <Link2 className="w-3.5 h-3.5 text-teal-600" />
                             Contractor Link
+                          </button>
+                        )}
+
+                        {onOpenConnectionMap && (
+                          <button
+                            id={`po-card-visual-map-btn-${po.id}`}
+                            type="button"
+                            onClick={() => onOpenConnectionMap('po', po.id, po.poNumber)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#111827] hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
+                            title="Open interactive Visual Connection Map for this Purchase Order"
+                          >
+                            <Network className="w-3.5 h-3.5" />
+                            Visual Map
                           </button>
                         )}
 

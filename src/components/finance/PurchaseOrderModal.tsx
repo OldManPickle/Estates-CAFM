@@ -10,6 +10,7 @@ import {
   FileCheck2,
   FileText,
   Loader2,
+  Network,
   Plus,
   PoundSterling,
   Receipt,
@@ -27,6 +28,7 @@ import type {
   CostCodeBudget,
   CostLineCategory,
   DocumentCategory,
+  PurchaseOrderAssetAllocation,
   PurchaseOrderLineItem,
   PurchaseOrderRecord,
   PurchaseOrderSourceType,
@@ -48,6 +50,11 @@ import {
   computeThreeWayCommercialVariance,
   createDefaultCommercialVisibilitySettings,
 } from '../../utils/commercialQuotes';
+import {
+  buildEqualAssetCostAllocations,
+  recomputeAllocationAmountsFromPercents,
+} from '../../utils/assetCostAllocation';
+import { MultiAssetCostAllocationCard } from './MultiAssetCostAllocationCard';
 import { formatFileSize, validateDocumentFile } from '../../services/documentVaultService';
 import type { DocumentUploadPayload } from '../documents/DocumentUploadModal';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
@@ -80,6 +87,8 @@ export interface PurchaseOrderPrefillContext {
   sourceType?: PurchaseOrderSourceType;
   title?: string;
   description?: string;
+  personalJobId?: string;
+  personalJobTitle?: string;
   assetId?: string;
   assetCode?: string;
   building?: string;
@@ -113,6 +122,7 @@ interface PurchaseOrderModalProps {
   onStackJumpTo?: (index: number) => void;
   onStackCloseAll?: () => void;
   onNavigateEntity?: (type: RelationalEntityType, id: string, label: string) => void;
+  onOpenConnectionMap?: (type: RelationalEntityType, id: string, label: string) => void;
   onOpenQuote?: (quote: ContractorQuote) => void;
   onCompareRfqGroup?: (rfqGroupId: string) => void;
   canLinkRecords?: boolean;
@@ -157,6 +167,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
   onStackJumpTo,
   onStackCloseAll,
   onNavigateEntity,
+  onOpenConnectionMap,
   onOpenQuote,
   onCompareRfqGroup,
   canLinkRecords = false,
@@ -172,6 +183,9 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
 }) => {
   const isEditing = Boolean(existingPo);
   const [showClientFacingView, setShowClientFacingView] = useState(false);
+  const [personalJobId, setPersonalJobId] = useState<string>('');
+  const [personalJobTitle, setPersonalJobTitle] = useState<string>('');
+  const [assetCostAllocations, setAssetCostAllocations] = useState<PurchaseOrderAssetAllocation[]>([]);
   const resolvedVisibility = useMemo(
     () => commercialVisibilitySettings || createDefaultCommercialVisibilitySettings(orgId),
     [commercialVisibilitySettings, orgId]
@@ -255,6 +269,28 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
       setAssetId(existingPo.assetId || '');
       setAssetCode(existingPo.assetCode || '');
       setBuilding(existingPo.building || '');
+      setPersonalJobId(existingPo.personalJobId || '');
+      setPersonalJobTitle(existingPo.personalJobTitle || '');
+      if (Array.isArray(existingPo.assetCostAllocations) && existingPo.assetCostAllocations.length > 0) {
+        setAssetCostAllocations(existingPo.assetCostAllocations);
+      } else {
+        const linkedAssets: AssetItem[] = [];
+        const primary = assets.find(
+          (a) =>
+            (existingPo.assetId && a.id === existingPo.assetId) ||
+            (existingPo.assetCode && a.assetCode.toLowerCase() === existingPo.assetCode.toLowerCase())
+        );
+        if (primary) linkedAssets.push(primary);
+        if (Array.isArray(existingPo.additionalAssetIds)) {
+          for (const extraId of existingPo.additionalAssetIds) {
+            const extra = assets.find((a) => a.id === extraId);
+            if (extra) linkedAssets.push(extra);
+          }
+        }
+        setAssetCostAllocations(
+          buildEqualAssetCostAllocations(linkedAssets, existingPo.grossAmount || 0)
+        );
+      }
       setCalloutId(existingPo.calloutId || '');
       setCalloutRef(existingPo.calloutRef || '');
       setReactiveJobId(existingPo.reactiveJobId || '');
@@ -324,6 +360,14 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
       setAssetId(prefill?.assetId || '');
       setAssetCode(prefill?.assetCode || '');
       setBuilding(prefill?.building || '');
+      setPersonalJobId(prefill?.personalJobId || '');
+      setPersonalJobTitle(prefill?.personalJobTitle || '');
+      const prefillAsset = prefill?.assetId
+        ? assets.find((a) => a.id === prefill.assetId)
+        : undefined;
+      setAssetCostAllocations(
+        prefillAsset ? buildEqualAssetCostAllocations([prefillAsset], 0) : []
+      );
       setCalloutId(prefill?.calloutId || '');
       setCalloutRef(prefill?.calloutRef || '');
       setReactiveJobId(prefill?.reactiveJobId || '');
@@ -541,6 +585,19 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
         ? roundCurrency(Number(quotedAmount))
         : undefined;
 
+    const normalizedAllocations =
+      assetCostAllocations.length > 0
+        ? recomputeAllocationAmountsFromPercents(assetCostAllocations, totals.grossAmount)
+        : undefined;
+    const effectivePrimaryAssetId =
+      normalizedAllocations?.[0]?.assetId || assetId || undefined;
+    const effectivePrimaryAssetCode =
+      normalizedAllocations?.[0]?.assetCode || assetCode || undefined;
+    const effectiveAdditionalAssetIds =
+      normalizedAllocations && normalizedAllocations.length > 1
+        ? normalizedAllocations.slice(1).map((a) => a.assetId)
+        : existingPo?.additionalAssetIds;
+
     const record: PurchaseOrderRecord = {
       id: draftId,
       orgId: existingPo?.orgId || orgId,
@@ -551,16 +608,19 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
       description: description.trim() || undefined,
       status: finalStatus,
       sourceType,
+      personalJobId: personalJobId || undefined,
+      personalJobTitle: personalJobTitle || undefined,
       calloutId: calloutId || undefined,
       calloutRef: calloutRef || undefined,
       reactiveJobId: reactiveJobId || undefined,
       reactiveJobRef: reactiveJobRef || undefined,
       ppmRegimeId: ppmRegimeId || undefined,
       ppmRegimeName: ppmRegimeName || undefined,
-      assetId: assetId || undefined,
-      assetCode: assetCode || undefined,
-      additionalAssetIds: existingPo?.additionalAssetIds,
-      building: building || undefined,
+      assetId: effectivePrimaryAssetId,
+      assetCode: effectivePrimaryAssetCode,
+      additionalAssetIds: effectiveAdditionalAssetIds,
+      assetCostAllocations: normalizedAllocations,
+      building: building || normalizedAllocations?.[0]?.building || undefined,
       contractorId: contractorId || undefined,
       contractorName: contractorName.trim(),
       costCodeId: chosenCostCode?.id || undefined,
@@ -902,7 +962,19 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {isEditing && existingPo && onOpenConnectionMap && (
+              <button
+                type="button"
+                id="po-open-connection-map-btn"
+                onClick={() => onOpenConnectionMap('po', existingPo.id, existingPo.poNumber)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#111827] hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
+                title="Open interactive Visual Connection Map for this PO"
+              >
+                <Network className="w-3.5 h-3.5" />
+                <span>Visual Map</span>
+              </button>
+            )}
             {/* Inline Customer Visibility Toggle */}
             <button
               type="button"
@@ -957,6 +1029,26 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                 onNavigate={onNavigateEntity}
               />
               {!showClientFacingView && (
+                <MultiAssetCostAllocationCard
+                  assets={assets}
+                  allocations={assetCostAllocations}
+                  grossAmountGbp={totals.grossAmount || existingPo.grossAmount || 0}
+                  onChange={(next) => {
+                    setAssetCostAllocations(next);
+                    if (next[0]) {
+                      setAssetId(next[0].assetId);
+                      setAssetCode(next[0].assetCode);
+                      if (next[0].building) setBuilding(next[0].building);
+                    }
+                  }}
+                  onInspectAsset={
+                    onNavigateEntity
+                      ? (aid, code) => onNavigateEntity('asset', aid, code)
+                      : undefined
+                  }
+                />
+              )}
+              {!showClientFacingView && (
                 <ConnectedRecordsPanel
                   entityType="po"
                   entityId={existingPo.id}
@@ -964,6 +1056,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                   tenantId={orgId}
                   canLinkRecords={canLinkRecords}
                   onNavigate={onNavigateEntity}
+                  onOpenConnectionMap={onOpenConnectionMap}
                   onLinkRecord={onLinkRecord}
                   onUnlinkRecord={onUnlinkRecord}
                   initialLinkTargetType={linkTargetRequest}
@@ -971,6 +1064,27 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
                 />
               )}
             </div>
+          )}
+
+          {!isEditing && !showClientFacingView && (
+            <MultiAssetCostAllocationCard
+              assets={assets}
+              allocations={assetCostAllocations}
+              grossAmountGbp={totals.grossAmount}
+              onChange={(next) => {
+                setAssetCostAllocations(next);
+                if (next[0]) {
+                  setAssetId(next[0].assetId);
+                  setAssetCode(next[0].assetCode);
+                  if (next[0].building) setBuilding(next[0].building);
+                }
+              }}
+              onInspectAsset={
+                onNavigateEntity
+                  ? (aid, code) => onNavigateEntity('asset', aid, code)
+                  : undefined
+              }
+            />
           )}
 
           {showClientFacingView && (

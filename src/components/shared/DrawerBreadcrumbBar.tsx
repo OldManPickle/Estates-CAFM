@@ -16,7 +16,11 @@ const TYPE_SHORT_LABEL: Record<RelationalEntityType, string> = {
   ppm: 'PPM',
   callout: 'Call-Out',
   reactive: 'Breakdown',
+  personal_job: 'In-House Job',
+  quote: 'Quote',
   po: 'PO',
+  cost_code: 'Cost Code',
+  document: 'Document',
 };
 
 /**

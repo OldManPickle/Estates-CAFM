@@ -16,8 +16,9 @@ export interface UseConnectedRecordsReturn extends ConnectedRecordsResult {
 }
 
 /**
- * Shared React hook resolving and deduplicating bidirectional connected records
- * for any Asset, Contractor, PPM Schedule, Reactive Job / Call-Out, or Purchase Order.
+ * Shared React hook resolving and deduplicating bidirectional connected records across all 10 CAFM modules:
+ * Assets, Contractors, PPM Schedules, Reactive Jobs, Call-Outs, In-House Personal Jobs,
+ * Quotes, Purchase Orders, Cost Code Budgets, and Compliance Vault Documents.
  */
 export function useConnectedRecords(
   entityType: RelationalEntityType | null,
@@ -39,7 +40,11 @@ export function useConnectedRecords(
         ppms: [],
         callouts: [],
         reactiveJobs: [],
+        personalJobs: [],
+        quotes: [],
         purchaseOrders: [],
+        costCodes: [],
+        documents: [],
         costSummary: {
           totalNetGbp: 0,
           totalVatGbp: 0,
@@ -54,7 +59,11 @@ export function useConnectedRecords(
           workOrders: 0,
           callouts: 0,
           reactiveJobs: 0,
+          personalJobs: 0,
+          quotes: 0,
           purchaseOrders: 0,
+          costCodes: 0,
+          documents: 0,
           total: 0,
         },
       };
@@ -76,6 +85,10 @@ export function useConnectedRecords(
     dataset.callouts,
     dataset.reactiveJobs,
     dataset.purchaseOrders,
+    dataset.personalJobs,
+    dataset.quotes,
+    dataset.costCodes,
+    dataset.documents,
   ]);
 
   return {

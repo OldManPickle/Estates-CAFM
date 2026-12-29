@@ -1206,6 +1206,45 @@ export function buildGoodenoughDemoBundle(
   // Seed Phase 3 UK Nominal Cost Codes & 5 Realistic Demo Purchase Orders
   const demoCostCodes: CostCodeBudget[] = createDefaultUkCostCodes(DEMO_COMPANY_RECORD.id);
   const firstCallout = normalizedCallouts[0];
+  const demoSecondAsset =
+    assets.find(
+      (a) =>
+        !a.isVirtualParent &&
+        a.id !== demoLift?.id &&
+        a.id !== demoBoiler?.id &&
+        (a.building === (demoLift?.building || 'London House') || /lift|boiler|pump|ahu/i.test(a.assetDescription))
+    ) || demoBoiler;
+
+  // Wire rich cross-module escalation links on the first two In-House Jobs so the 10-Module Visual Connection Map shines in demo mode
+  if (personalJobs[0] && demoLift) {
+    personalJobs[0] = {
+      ...personalJobs[0],
+      linkedAssetId: demoLift.id,
+      linkedAssetCode: demoLift.assetCode,
+      linkedBuilding: demoLift.building,
+      linkedCalloutId: firstCallout?.id,
+      linkedCalloutRef: firstCallout?.referenceNumber,
+      linkedPoId: 'DEMO-PO-0002',
+      linkedPoNumber: 'PO-2026-0002',
+      linkedQuoteId: 'DEMO-QT-0003-V1',
+      linkedContractorId: demoContractor2?.id,
+      linkedContractorName: demoContractor2?.companyName || 'Specialist Lift Partner',
+    };
+  }
+  if (personalJobs[1] && demoBoiler) {
+    personalJobs[1] = {
+      ...personalJobs[1],
+      linkedAssetId: demoBoiler.id,
+      linkedAssetCode: demoBoiler.assetCode,
+      linkedBuilding: demoBoiler.building,
+      linkedPoId: 'DEMO-PO-0001',
+      linkedPoNumber: 'PO-2026-0001',
+      linkedQuoteId: 'DEMO-QT-0001-V2',
+      linkedContractorId: demoContractor1?.id,
+      linkedContractorName: demoContractor1?.companyName || 'Approved HVAC Specialist',
+    };
+  }
+
   const demoPurchaseOrders: PurchaseOrderRecord[] = [
     {
       id: 'DEMO-PO-0001',
@@ -1216,6 +1255,8 @@ export function buildGoodenoughDemoBundle(
       description: 'Supply & fit replacement burner control module, gas valve solenoid check, and CP15 flue gas re-certification.',
       status: 'pending_approval',
       sourceType: 'asset',
+      personalJobId: personalJobs[1]?.id,
+      personalJobTitle: personalJobs[1]?.title,
       assetId: demoBoiler?.id,
       assetCode: demoBoiler?.assetCode || 'BLR-01',
       building: demoBoiler?.building || 'London House',
@@ -1263,6 +1304,8 @@ export function buildGoodenoughDemoBundle(
       internalNotes: 'Contractor agreed 10% loyalty discount on OEM guide shoes; verify landing lock invoice line before payment.',
       status: 'invoiced',
       sourceType: 'callout',
+      personalJobId: personalJobs[0]?.id,
+      personalJobTitle: personalJobs[0]?.title,
       quoteId: 'DEMO-QT-0003-V1',
       quoteNumber: 'QT-2026-0003',
       quoteVersion: 1,
@@ -1278,6 +1321,8 @@ export function buildGoodenoughDemoBundle(
         grossAmount: 888,
         clientGrossAmount: 976.8,
         validUntil: formatOffsetDate(14),
+        leadTime: '2 working days',
+        warrantyPeriod: '12 months LEIA warranty',
         lineItems: [
           {
             id: 'qt3-li-1',
@@ -1306,6 +1351,28 @@ export function buildGoodenoughDemoBundle(
       calloutRef: firstCallout?.referenceNumber,
       assetId: demoLift?.id,
       assetCode: demoLift?.assetCode || 'LFT-01',
+      additionalAssetIds: demoSecondAsset && demoSecondAsset.id !== demoLift?.id ? [demoSecondAsset.id] : undefined,
+      assetCostAllocations:
+        demoLift && demoSecondAsset && demoSecondAsset.id !== demoLift.id
+          ? [
+              {
+                assetId: demoLift.id,
+                assetCode: demoLift.assetCode,
+                assetDescription: demoLift.assetDescription,
+                building: demoLift.building,
+                percent: 60,
+                amountGbp: 532.8,
+              },
+              {
+                assetId: demoSecondAsset.id,
+                assetCode: demoSecondAsset.assetCode,
+                assetDescription: demoSecondAsset.assetDescription,
+                building: demoSecondAsset.building,
+                percent: 40,
+                amountGbp: 355.2,
+              },
+            ]
+          : undefined,
       building: demoLift?.building || 'London House',
       contractorId: demoContractor2?.id,
       contractorName: demoContractor2?.companyName || 'Specialist Lift Partner',

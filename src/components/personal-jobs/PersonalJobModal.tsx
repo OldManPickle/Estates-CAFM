@@ -12,6 +12,9 @@ import {
   Check,
   UserPlus,
   UserCheck,
+  Network,
+  PhoneCall,
+  Receipt,
 } from 'lucide-react';
 import {
   AssetItem,
@@ -26,6 +29,11 @@ import { isUnassignedBuilding } from '../../utils/assetSystems';
 import { formatCompanyMemberRoleLabel, normalizeCompanyMemberRole } from '../../utils/userAuth';
 import { sanitizeDocId } from '../../utils/storage';
 import { JobStatusStepper } from '../shared/JobStatusStepper';
+import { ConnectedRecordsPanel } from '../shared/ConnectedRecordsPanel';
+import type {
+  RelationalDataset,
+  RelationalEntityType,
+} from '../../utils/relationalGraph';
 
 interface PersonalJobModalProps {
   isOpen: boolean;
@@ -53,6 +61,12 @@ interface PersonalJobModalProps {
   currentMemberId?: string | null;
   defaultAssignToOthers?: boolean;
   defaultAssigneeMemberId?: string | null;
+  orgId?: string;
+  relationalDataset?: RelationalDataset;
+  onNavigateEntity?: (type: RelationalEntityType, id: string, label: string) => void;
+  onOpenConnectionMap?: (type: RelationalEntityType, id: string, label: string) => void;
+  onEscalateToCallout?: (job: PersonalJob) => void;
+  onRaisePurchaseOrder?: (job: PersonalJob) => void;
 }
 
 const STAGES: { value: PersonalJobStage; label: string }[] = [
@@ -80,6 +94,12 @@ export const PersonalJobModal: React.FC<PersonalJobModalProps> = ({
   currentMemberId,
   defaultAssignToOthers = false,
   defaultAssigneeMemberId = null,
+  orgId,
+  relationalDataset,
+  onNavigateEntity,
+  onOpenConnectionMap,
+  onEscalateToCallout,
+  onRaisePurchaseOrder,
 }) => {
   useBodyScrollLock(isOpen);
 
@@ -392,6 +412,74 @@ export const PersonalJobModal: React.FC<PersonalJobModalProps> = ({
               }
             />
           </div>
+
+          {/* In-House Job Escalation & Cross-Module Connection Strip */}
+          {jobToEdit && (onEscalateToCallout || onRaisePurchaseOrder || onOpenConnectionMap) && (
+            <div className="rounded-xl bg-[#F8F9FA] border border-[#E5E7EB] p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold text-[#111827]">
+                    Escalate &amp; Connect Across Modules
+                  </div>
+                  <div className="text-[11px] text-[#6B7280]">
+                    Carry this job&apos;s asset &amp; site directly into a Contractor Call-Out or Purchase Order
+                  </div>
+                </div>
+                {onOpenConnectionMap && (
+                  <button
+                    type="button"
+                    id="personal-job-visual-map-btn"
+                    onClick={() => onOpenConnectionMap('personal_job', jobToEdit.id, jobToEdit.title)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#111827] hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    <Network className="w-3.5 h-3.5" />
+                    Visual Map
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {onEscalateToCallout && (
+                  <button
+                    type="button"
+                    id="personal-job-escalate-callout-btn"
+                    onClick={() => {
+                      onClose();
+                      onEscalateToCallout(jobToEdit);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#F3F4F6] text-xs font-semibold text-[#111827] cursor-pointer"
+                  >
+                    <PhoneCall className="w-3.5 h-3.5 text-[#6B7280]" />
+                    Escalate to Contractor Call-Out
+                  </button>
+                )}
+                {onRaisePurchaseOrder && (
+                  <button
+                    type="button"
+                    id="personal-job-raise-po-btn"
+                    onClick={() => {
+                      onClose();
+                      onRaisePurchaseOrder(jobToEdit);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#F3F4F6] text-xs font-semibold text-[#111827] cursor-pointer"
+                  >
+                    <Receipt className="w-3.5 h-3.5 text-[#6B7280]" />
+                    Raise Purchase Order
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {jobToEdit && relationalDataset && (
+            <ConnectedRecordsPanel
+              entityType="personal_job"
+              entityId={jobToEdit.id}
+              dataset={relationalDataset}
+              tenantId={orgId}
+              onNavigate={onNavigateEntity}
+              onOpenConnectionMap={onOpenConnectionMap}
+            />
+          )}
 
           {error && (
             <div className="flex items-center gap-2 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs font-medium text-rose-800 dark:text-rose-200">

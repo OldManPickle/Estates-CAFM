@@ -193,6 +193,11 @@ interface ReactiveBreakdownViewProps {
     id: string,
     label: string
   ) => void;
+  onOpenConnectionMap?: (
+    type: import('../../utils/relationalGraph').RelationalEntityType,
+    id: string,
+    label?: string
+  ) => void;
   canLinkRecords?: boolean;
   onLinkRecord?: (
     payload: import('../shared/ConnectedRecordsPanel').EntityLinkActionPayload
@@ -243,6 +248,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   onOpenCustomerCommercialView,
   relationalDataset,
   onNavigateEntity,
+  onOpenConnectionMap,
   canLinkRecords = false,
   onLinkRecord,
   onUnlinkRecord,
@@ -2266,6 +2272,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
           setSelectedJobId(null);
           onNavigateEntity?.(type, id, label);
         }}
+        onOpenConnectionMap={onOpenConnectionMap}
         canLinkRecords={canLinkRecords}
         onLinkRecord={onLinkRecord}
         onUnlinkRecord={onUnlinkRecord}
