@@ -63,6 +63,8 @@ interface AssetTableProps {
   onOpenQRSticker?: (asset: AssetItem) => void;
   onOpenBatchQRStickers?: (assets: AssetItem[]) => void;
   onOpenPassport?: (asset: AssetItem) => void;
+  onOpenAsset360?: (asset: AssetItem) => void;
+  onOpenGroupedAssets360?: () => void;
   onOpenNewAsset?: () => void;
   onOpenUpload?: () => void;
   onResetToDefault?: () => void;
@@ -99,6 +101,8 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
   onOpenQRSticker,
   onOpenBatchQRStickers,
   onOpenPassport,
+  onOpenAsset360,
+  onOpenGroupedAssets360,
   onOpenNewAsset,
   onOpenUpload,
   onResetToDefault,
@@ -655,6 +659,19 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
         )}
 
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          {onOpenGroupedAssets360 && (
+            <button
+              type="button"
+              id="asset-register-open-360-btn"
+              onClick={onOpenGroupedAssets360}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#111827] dark:bg-white text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-100 text-[11px] font-semibold transition-colors cursor-pointer"
+              title="Open Asset 360 & Grouped Plant Systems Overview"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Asset 360 &amp; Groups</span>
+            </button>
+          )}
+
           {/* Visual Cards | Table View Switcher */}
           <div
             role="group"
@@ -877,6 +894,7 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
           activeCalloutsByAssetId={activeCalloutMap}
           onToggleSelect={onToggleSelect}
           onOpenPassport={onOpenPassport}
+          onOpenAsset360={onOpenAsset360}
           onEditAsset={onEditAsset}
           onCompletePpm={onCompletePpm}
           onOpenQRSticker={onOpenQRSticker}
@@ -1406,6 +1424,19 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
                             title={`Log contractor callout linked to ${asset.assetCode}`}
                           >
                             <PhoneCall className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+
+                        {onOpenAsset360 && (
+                          <button
+                            id={`asset-360-btn-${asset.id}`}
+                            type="button"
+                            onClick={() => onOpenAsset360(asset)}
+                            className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-[#111827] dark:text-slate-100 bg-[#F3F4F6] dark:bg-slate-800 hover:bg-[#E5E7EB] dark:hover:bg-slate-700 rounded border border-[#E5E7EB] dark:border-slate-700 transition-colors cursor-pointer"
+                            title={`Open Asset 360 overview for ${asset.assetCode}`}
+                          >
+                            <Layers className="w-3 h-3 text-[#6B7280] dark:text-slate-400" />
+                            <span>360°</span>
                           </button>
                         )}
 

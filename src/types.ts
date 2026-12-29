@@ -80,6 +80,18 @@ export interface AssetItem {
   auditReviewedAt?: string;
   auditReviewedBy?: string;
   
+  // Parent Plant Group & Lifecycle Metadata (Asset 360 & Grouped Assets)
+  parentGroupId?: string;
+  parentGroupName?: string;
+  manufacturer?: string;
+  modelNumber?: string;
+  serialNumber?: string;
+  installDate?: string; // YYYY-MM-DD
+  warrantyExpiry?: string; // YYYY-MM-DD
+  expectedLifeYears?: number; // Expected useful lifespan in years
+  midLifeOverhaulDate?: string; // YYYY-MM-DD optional mid-life overhaul marker
+  replacementCost?: number; // GBP estimated replacement cost
+
   orgId?: string;
   updatedAt?: string;
 }
@@ -530,6 +542,8 @@ export type DocumentCategory =
   | 'insurance'
   | 'accreditation'
   | 'om_manual'
+  | 'commissioning'
+  | 'warranty'
   | 'fault_photo'
   | 'quote_or_invoice'
   | 'purchase_order'
@@ -576,6 +590,8 @@ export interface ComplianceDocument {
   contentType: string;
   fileSizeBytes: number;
   notes?: string;
+  verifiedAt?: string; // ISO 8601 timestamp when verified by staff
+  verifiedBy?: string; // Display name / email of verifier
   uploadedBy: string;
   uploadedAt: string; // ISO 8601 timestamp
   updatedAt?: string;

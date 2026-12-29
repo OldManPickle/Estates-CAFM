@@ -13,6 +13,7 @@ import {
   History,
   Hotel,
   Landmark,
+  Layers,
   Lock,
   Menu,
   Moon,
@@ -52,6 +53,7 @@ import {
 export type LandingDemoTargetView =
   | 'home'
   | 'table'
+  | 'asset-360'
   | 'ppm-schedule'
   | 'risk-intelligence'
   | 'contractors'
@@ -93,6 +95,14 @@ const HERO_PREVIEW_TABS = [
     src: '/screenshots/asset-register.png',
     url: 'estatescafm.com/app/assets',
     caption: 'Visual plant cards with pastel system icons, category filter pills & 1-click Table toggle',
+    route: { kind: 'module-detail', slug: 'asset-register' } as MarketingRoute,
+  },
+  {
+    id: 'asset-360',
+    label: 'Asset 360°',
+    src: '/screenshots/asset-360-group-overview.png',
+    url: 'estatescafm.com/app/assets — Asset 360° & Grouped Plant Lifecycle',
+    caption: 'Monitor single assets or grouped plant systems (boilers, AHUs, risers) from installation to end-of-life with SFG20 compliance, paperwork vault & PO cost split',
     route: { kind: 'module-detail', slug: 'asset-register' } as MarketingRoute,
   },
   {
@@ -142,6 +152,57 @@ const HERO_PREVIEW_TABS = [
     url: 'estatescafm.com/app/users — Company Backups',
     caption: '3 rolling full-database cloud backups with 1-click JSON download & Safe Rollback',
     route: { kind: 'compliance' } as MarketingRoute,
+  },
+] as const;
+
+const ASSET_360_SCREENSHOTS = [
+  {
+    id: 'group-overview',
+    label: 'Grouped Plant & Lifecycle View',
+    badge: 'Group Roll-Up · Risk-Honest',
+    src: '/screenshots/asset-360-group-overview.png',
+    url: 'estatescafm.com/app/assets — Asset 360° Group View (4 Units)',
+    alt: 'Estates CAFM Asset 360 Group View showing Parent Primary Heating & Ventilation Network with 4 clickable sub-asset chips, Group View / Single Asset toggle, Lifecycle & Lifespan bar with warranty and mid-life overhaul markers, SFG20 statutory vs optimal PPM compliance split, Open Remedials, and YTD PO spend',
+    headline: 'Monitor whole boiler banks, AHU sets & risers—without averaging away risk',
+    caption:
+      'Group related equipment into logical plant systems and inspect combined performance in one unified view. Additive metrics (spend, call-outs, unit counts) roll up cleanly, while compliance and lifecycle cards always surface the oldest unit, soonest expiring certificate, or open remedial.',
+    points: [
+      'Visual Lifecycle & Lifespan bar tracking Installed → Expected End-of-Life, Warranty End & Mid-Life Overhaul milestones',
+      'Separates SFG20 Red/Pink (Statutory/Mandatory) PPM compliance from Amber/Green (Optimal/Discretionary) tasks',
+      'One-click Export Audit Bundle PDF pre-scoped to the entire plant group plus Edit Group member management',
+    ],
+  },
+  {
+    id: 'single-lifecycle',
+    label: 'Single-Asset Lifecycle Drill-Down',
+    badge: 'Instant Unit Toggle',
+    src: '/screenshots/asset-360-single-lifecycle.png',
+    url: 'estatescafm.com/app/assets — Single Asset 360° (GC-LH-BOIL-01)',
+    alt: 'Estates CAFM Single Asset 360 view drilled down into Hamworthy Wessex ModuMax Modular Gas Condensing Boiler 01 showing breadcrumb trail back to its plant group, 69% elapsed lifespan bar with 4y 8m remaining, warranty and overhaul markers, PPM compliance, open remedials, and PO links',
+    headline: 'Switch effortlessly between plant group performance and individual unit lifecycles',
+    caption:
+      'Click any sub-asset chip or toggle between Group View and Single Asset without losing context. Plan multi-year CapEx replacements accurately by seeing exact elapsed life percentages, remaining service years, warranty cut-offs, and mid-life overhauls per unit.',
+    points: [
+      'Dedicated breadcrumb navigation (Asset Register → Plant Group → Individual Unit) with 1-click return',
+      'Instant visibility of OEM make/model, elapsed lifespan %, warranty expiry, and overhaul history for CapEx planning',
+      'Subtle exception dots on sub-asset chips immediately flag which unit in a bank needs attention',
+    ],
+  },
+  {
+    id: 'timeline-vault',
+    label: 'Unified Timeline, Vault & Cost Split',
+    badge: 'Audit & TCO Ready',
+    src: '/screenshots/asset-360-timeline-vault.png',
+    url: 'estatescafm.com/app/assets — Unified Timeline, Paperwork Vault & Cost Allocation',
+    alt: 'Estates CAFM Asset 360 lower view displaying the 5-tab Unified Activity Timeline with clickable entity chips, Paperwork & Compliance Vault with Verified by staff stamp and expiry countdowns, and horizontal stacked Cost Breakdown splitting PPM Maintenance, Reactive Repairs, and Spares & Parts',
+    headline: 'Every visit, certificate, modification & pound spent—verified in one chronological feed',
+    caption:
+      'Stop hunting through separate folders for gas certs, contractor call-outs, and invoices. Filter the chronological timeline by PPM Visits, Reactives, Contractor Call-Outs, or POs, verify compliance paperwork with staff audit stamps, and track exact PPM vs. Reactive vs. Spares cost allocation.',
+    points: [
+      'Chronological Unified Activity Timeline with clickable EntityChips pushing onto the stacked record drawer',
+      'Paperwork & Compliance Vault with View, staff Verify (audit-logged), Update & + Upload Document controls',
+      'Horizontal stacked cost bar breaking down PPM Maintenance, Reactive Repairs, and Spares & Parts spend',
+    ],
   },
 ] as const;
 
@@ -265,6 +326,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [modulesDropdownOpen, setModulesDropdownOpen] = useState(false);
   const [activeHeroPreviewId, setActiveHeroPreviewId] = useState<string>('home');
+  const [activeAsset360ShotId, setActiveAsset360ShotId] = useState<string>('group-overview');
   const [activeBoardPackShotId, setActiveBoardPackShotId] = useState<string>('presentation');
   const [activeSecurityShotId, setActiveSecurityShotId] = useState<string>('slots');
   const modulesDropdownRef = useRef<HTMLDivElement | null>(null);
@@ -1316,6 +1378,151 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   </div>
                 </div>
               </div>
+            </section>
+
+            {/* 5. ASSET 360 & GROUPED PLANT LIFECYCLE — Interactive 3-Tab Showcase */}
+            <section
+              id="asset-360-lifecycle"
+              className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950"
+            >
+              {(() => {
+                const activeShot =
+                  ASSET_360_SCREENSHOTS.find((s) => s.id === activeAsset360ShotId) ||
+                  ASSET_360_SCREENSHOTS[0];
+                return (
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+                    {/* Header */}
+                    <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+                      <div className="max-w-3xl space-y-3">
+                        <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
+                          <Layers className="w-4 h-4" />
+                          <span>Asset 360° &amp; Grouped Plant Intelligence · Lifecycle Monitoring</span>
+                        </p>
+                        <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
+                          Track the full lifecycle of any single asset—or an entire grouped plant system.
+                        </h2>
+                        <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                          Whether you’re monitoring one critical chiller or a whole bank of modular boilers, AHUs, or risers, <strong className="text-slate-900 dark:text-white">Asset 360°</strong> brings Installed → Expected End-of-Life progress, warranty and overhaul milestones, SFG20 compliance, verified certificates, and PPM vs. Reactive PO spend onto one calm screen.
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 shrink-0">
+                        <button
+                          id="landing-try-asset-360-live-btn"
+                          type="button"
+                          onClick={() => handleLaunchTour('asset-360')}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-[#EA580C] dark:hover:bg-[#C2410C] transition-colors cursor-pointer"
+                        >
+                          <Layers className="w-4 h-4" />
+                          <span>Try Asset 360° Live</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Interactive Screenshot Tabs */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {ASSET_360_SCREENSHOTS.map((shot, idx) => {
+                        const isSelected = shot.id === activeShot.id;
+                        return (
+                          <button
+                            key={shot.id}
+                            id={`asset-360-shot-tab-${shot.id}`}
+                            type="button"
+                            onClick={() => setActiveAsset360ShotId(shot.id)}
+                            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-slate-900 dark:bg-orange-600 text-white border-slate-900 dark:border-orange-600 shadow-xs'
+                                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <span className="font-mono text-[11px] opacity-75">0{idx + 1}</span>
+                            <span>{shot.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Interactive Screenshot Frame + Highlights */}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                      <div className="lg:col-span-8">
+                        <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 shadow-xl">
+                          <div className="h-9 px-3.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
+                            </div>
+                            <span className="text-[11px] font-mono text-slate-400 truncate">
+                              {activeShot.url}
+                            </span>
+                            <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0">
+                              {activeShot.badge}
+                            </span>
+                          </div>
+                          <img
+                            src={activeShot.src}
+                            alt={activeShot.alt}
+                            loading="lazy"
+                            className="w-full h-auto block bg-slate-950"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="lg:col-span-4 space-y-5">
+                        <div className="space-y-2.5">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-slate-900/5 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700">
+                            {activeShot.badge}
+                          </span>
+                          <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-950 dark:text-white leading-snug">
+                            {activeShot.headline}
+                          </h3>
+                          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {activeShot.caption}
+                          </p>
+                        </div>
+
+                        <ul className="space-y-2.5">
+                          {activeShot.points.map((pt) => (
+                            <li
+                              key={pt}
+                              className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-200"
+                            >
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                              <span>{pt}</span>
+                            </li>
+                          ))}
+                        </ul>
+
+                        <div className="pt-2 grid grid-cols-3 gap-2">
+                          {ASSET_360_SCREENSHOTS.map((thumb) => {
+                            const selected = thumb.id === activeShot.id;
+                            return (
+                              <button
+                                key={thumb.id}
+                                type="button"
+                                onClick={() => setActiveAsset360ShotId(thumb.id)}
+                                className={`rounded-lg overflow-hidden border transition cursor-pointer ${
+                                  selected
+                                    ? 'border-[#EA580C] ring-2 ring-[#EA580C]/25'
+                                    : 'border-slate-200 dark:border-slate-700 opacity-70 hover:opacity-100'
+                                }`}
+                                title={thumb.label}
+                              >
+                                <img
+                                  src={thumb.src}
+                                  alt={thumb.label}
+                                  loading="lazy"
+                                  className="w-full aspect-video object-cover object-top"
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </section>
 
             {/* 5A. MONTHLY GOVERNOR / BOARD COMPLIANCE PACK — Interactive Live Deck Showcase */}

@@ -227,14 +227,14 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'assetCode', 'assetDescription', 'building', 'assetSystem', 'assetStatus',
-          'location', 'assetGroup', 'isVirtualParent', 'assetQuantity',
+          'location', 'assetGroup', 'isVirtualParent', 'parentGroupId', 'parentGroupName', 'assetQuantity',
           'sfg20Tier', 'sfg20Code', 'bsriaRisk', 'bsriaScore', 'ppmFrequency',
           'lastCompletedDate', 'nextDueDate', 'assignedTo', 'assignedContractor', 'contractorId',
           'nextServiceDate', 'permitRequired', 'estimatedHours', 'maintenanceNotes',
           'clocOwner', 'maintenanceLogs', 'auditReviewStatus', 'auditReviewNote',
           'auditReviewedAt', 'auditReviewedBy', 'manufacturer', 'modelNumber',
           'serialNumber', 'installDate', 'warrantyExpiry', 'expectedLifeYears',
-          'replacementCost', 'updatedAt', 'updatedBy', 'orgId'
+          'midLifeOverhaulDate', 'replacementCost', 'updatedAt', 'updatedBy', 'orgId'
         ])
         && data.id is string && data.id.size() <= 128
         && data.assetCode is string && data.assetCode.size() <= 64
@@ -245,6 +245,8 @@ service cloud.firestore {
         && (!('location' in data) || (data.location is string && data.location.size() <= 256))
         && (!('assetGroup' in data) || (data.assetGroup is string && data.assetGroup.size() <= 128))
         && (!('isVirtualParent' in data) || data.isVirtualParent is bool)
+        && (!('parentGroupId' in data) || (data.parentGroupId is string && data.parentGroupId.size() <= 128))
+        && (!('parentGroupName' in data) || (data.parentGroupName is string && data.parentGroupName.size() <= 160))
         && (!('assetQuantity' in data) || data.assetQuantity is number)
         && (!('sfg20Tier' in data) || data.sfg20Tier in ['Statutory', 'Mandatory', 'Discretionary'])
         && (!('sfg20Code' in data) || (data.sfg20Code is string && data.sfg20Code.size() <= 32))
@@ -272,6 +274,7 @@ service cloud.firestore {
         && (!('installDate' in data) || (data.installDate is string && data.installDate.size() <= 32))
         && (!('warrantyExpiry' in data) || (data.warrantyExpiry is string && data.warrantyExpiry.size() <= 32))
         && (!('expectedLifeYears' in data) || data.expectedLifeYears is number)
+        && (!('midLifeOverhaulDate' in data) || (data.midLifeOverhaulDate is string && data.midLifeOverhaulDate.size() <= 32))
         && (!('replacementCost' in data) || data.replacementCost is number)
         && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
         && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128))
@@ -552,8 +555,8 @@ service cloud.firestore {
           'building', 'contractorId', 'contractorName', 'category', 'title',
           'certificateType', 'certificateNumber', 'issuedDate', 'expiryDate',
           'outcome', 'storagePath', 'downloadUrl', 'fileName', 'contentType',
-          'fileSizeBytes', 'notes', 'uploadedBy', 'uploadedAt', 'updatedAt',
-          'isLocalFallback'
+          'fileSizeBytes', 'notes', 'verifiedAt', 'verifiedBy',
+          'uploadedBy', 'uploadedAt', 'updatedAt', 'isLocalFallback'
         ])
         && isValidId(data.id)
         && isValidCompanyId(data.orgId)
@@ -561,7 +564,8 @@ service cloud.firestore {
         && data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128
         && data.category in [
           'statutory_certificate', 'service_sheet', 'rams', 'insurance',
-          'accreditation', 'om_manual', 'fault_photo', 'quote_or_invoice',
+          'accreditation', 'om_manual', 'commissioning', 'warranty',
+          'fault_photo', 'quote_or_invoice',
           'purchase_order', 'contractor_quote', 'invoice'
         ]
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
@@ -583,6 +587,8 @@ service cloud.firestore {
         && (!('expiryDate' in data) || (data.expiryDate is string && data.expiryDate.size() <= 32))
         && (!('outcome' in data) || data.outcome in ['Pass', 'Advisory', 'Fail', 'N/A'])
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000))
+        && (!('verifiedAt' in data) || (data.verifiedAt is string && data.verifiedAt.size() <= 64))
+        && (!('verifiedBy' in data) || (data.verifiedBy is string && data.verifiedBy.size() <= 128))
         && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
         && (!('isLocalFallback' in data) || data.isLocalFallback is bool);
     }
