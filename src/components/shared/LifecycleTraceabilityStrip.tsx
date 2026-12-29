@@ -4,6 +4,7 @@ import {
   Box,
   Building2,
   CalendarClock,
+  FileText,
   PhoneCall,
   Plus,
   Receipt,
@@ -12,7 +13,7 @@ import {
 import type { RelationalEntityType } from '../../utils/relationalGraph';
 
 export interface TraceabilityNode {
-  slot: 'asset' | 'work' | 'contractor' | 'po';
+  slot: 'asset' | 'work' | 'quotes' | 'contractor' | 'po';
   title: string;
   entityType: RelationalEntityType;
   entityId?: string;
@@ -20,6 +21,7 @@ export interface TraceabilityNode {
   sublabel?: string;
   isCurrent?: boolean;
   missingLabel?: string;
+  onClick?: () => void;
   onLinkMissing?: () => void;
 }
 
@@ -28,8 +30,9 @@ interface LifecycleTraceabilityStripProps {
   onNavigate?: (type: RelationalEntityType, id: string, label: string) => void;
 }
 
-function getSlotIcon(type: RelationalEntityType) {
-  switch (type) {
+function getSlotIcon(node: Pick<TraceabilityNode, 'slot' | 'entityType'>) {
+  if (node.slot === 'quotes') return FileText;
+  switch (node.entityType) {
     case 'asset':
       return Box;
     case 'contractor':
@@ -46,8 +49,8 @@ function getSlotIcon(type: RelationalEntityType) {
 }
 
 /**
- * Compact horizontal lifecycle traceability strip for Jobs, PPMs, and POs:
- * Asset -> PPM / Breakdown -> Contractor -> PO (£amount)
+ * Compact horizontal lifecycle traceability strip for Jobs, PPMs, Quotes, and POs:
+ * Asset -> Breakdown / PPM -> Quotes (count) -> PO (status)
  * Every linked node pivots the drawer stack; missing relationships show a calm "+ Link" trigger.
  */
 export const LifecycleTraceabilityStrip: React.FC<LifecycleTraceabilityStripProps> = ({
@@ -70,8 +73,11 @@ export const LifecycleTraceabilityStrip: React.FC<LifecycleTraceabilityStripProp
 
       <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
         {nodes.map((node, idx) => {
-          const Icon = getSlotIcon(node.entityType);
-          const isLinked = Boolean(node.entityId && node.label);
+          const Icon = getSlotIcon(node);
+          const isLinked = Boolean((node.entityId && node.label) || (node.slot === 'quotes' && node.label));
+          const canClick =
+            !node.isCurrent &&
+            Boolean(node.onClick || (node.entityId && node.label && onNavigate));
 
           return (
             <React.Fragment key={`${node.slot}-${idx}`}>
@@ -82,16 +88,21 @@ export const LifecycleTraceabilityStrip: React.FC<LifecycleTraceabilityStripProp
               {isLinked ? (
                 <button
                   type="button"
-                  disabled={node.isCurrent || !onNavigate}
+                  disabled={!canClick}
                   onClick={() => {
-                    if (!node.isCurrent && node.entityId && node.label && onNavigate) {
+                    if (node.isCurrent) return;
+                    if (node.onClick) {
+                      node.onClick();
+                    } else if (node.entityId && node.label && onNavigate) {
                       onNavigate(node.entityType, node.entityId, node.label);
                     }
                   }}
-                  className={`inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-left transition-colors shrink-0 max-w-[168px] ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-left transition-colors shrink-0 max-w-[186px] ${
                     node.isCurrent
                       ? 'bg-[#111827] dark:bg-slate-100 text-white dark:text-slate-900 border-[#111827] dark:border-slate-100 cursor-default'
-                      : 'bg-white dark:bg-slate-900 text-[#111827] dark:text-slate-100 border-[#E5E7EB] dark:border-slate-700 hover:bg-[#F3F4F6] dark:hover:bg-slate-800 cursor-pointer'
+                      : canClick
+                      ? 'bg-white dark:bg-slate-900 text-[#111827] dark:text-slate-100 border-[#E5E7EB] dark:border-slate-700 hover:bg-[#F3F4F6] dark:hover:bg-slate-800 cursor-pointer'
+                      : 'bg-white dark:bg-slate-900 text-[#111827] dark:text-slate-100 border-[#E5E7EB] dark:border-slate-700 cursor-default'
                   }`}
                   title={
                     node.isCurrent

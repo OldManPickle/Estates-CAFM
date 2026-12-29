@@ -287,6 +287,8 @@ export function buildQuoteFromPortalSubmission(params: {
     clientVatAmount: totals.clientVatAmount,
     clientGrossAmount: totals.clientGrossAmount,
     validUntil: submission.quoteValidUntil || defaultValidUntil,
+    leadTime: submission.quoteLeadTime || latestInGroup?.leadTime,
+    warrantyPeriod: submission.quoteWarrantyPeriod || latestInGroup?.warrantyPeriod,
     attachmentFileName: submission.fileName,
     attachmentDownloadUrl: submission.downloadUrl,
     ramsFileName: submission.ramsFileName,

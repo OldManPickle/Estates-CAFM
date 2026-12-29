@@ -67,6 +67,7 @@ export interface VisualHomeOverviewProps {
   onExportPdf: () => void;
   onOpenBoardPack?: () => void;
   onOpenUserGuide: () => void;
+  onOpenSiteCommercialView?: (building: string) => void;
 }
 
 interface AttentionCardItem {
@@ -109,6 +110,7 @@ export const VisualHomeOverview: React.FC<VisualHomeOverviewProps> = ({
   onExportPdf,
   onOpenBoardPack,
   onOpenUserGuide,
+  onOpenSiteCommercialView,
 }) => {
   const [showAllBuildings, setShowAllBuildings] = useState(false);
 
@@ -475,6 +477,16 @@ export const VisualHomeOverview: React.FC<VisualHomeOverviewProps> = ({
                     <span>Open Register</span>
                     <ArrowRight className="w-3 h-3" />
                   </button>
+                  {onOpenSiteCommercialView && (
+                    <button
+                      type="button"
+                      id="visual-home-site-commercial-btn"
+                      onClick={() => onOpenSiteCommercialView(selectedBuilding)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#F3F4F6] transition cursor-pointer"
+                    >
+                      <span>Quotes &amp; POs</span>
+                    </button>
+                  )}
                 </>
               )}
             </div>

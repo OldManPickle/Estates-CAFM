@@ -736,6 +736,7 @@ service cloud.firestore {
           'magicLinkToken', 'sourceSubmissionId', 'lineItems',
           'netAmount', 'vatAmount', 'retentionPercent', 'retentionAmount', 'grossAmount',
           'clientNetAmount', 'clientVatAmount', 'clientGrossAmount', 'validUntil',
+          'leadTime', 'warrantyPeriod',
           'quoteDocumentId', 'ramsDocumentId', 'attachmentFileName', 'attachmentDownloadUrl',
           'ramsFileName', 'ramsDownloadUrl', 'submittedBy', 'submittedAt',
           'customerDecisionBy', 'customerDecisionAt', 'customerDecisionNotes',
@@ -762,6 +763,8 @@ service cloud.firestore {
         && (!('rfqGroupId' in data) || (data.rfqGroupId is string && data.rfqGroupId.size() <= 128))
         && (!('scopeSummary' in data) || (data.scopeSummary is string && data.scopeSummary.size() <= 3000))
         && (!('internalNotes' in data) || (data.internalNotes is string && data.internalNotes.size() <= 3000))
+        && (!('leadTime' in data) || (data.leadTime is string && data.leadTime.size() <= 120))
+        && (!('warrantyPeriod' in data) || (data.warrantyPeriod is string && data.warrantyPeriod.size() <= 120))
         && (!('contractorId' in data) || (data.contractorId is string && data.contractorId.size() <= 128))
         && (!('contractorEmail' in data) || (data.contractorEmail is string && data.contractorEmail.size() <= 200))
         && (!('assetId' in data) || (data.assetId is string && data.assetId.size() <= 128))
@@ -906,7 +909,7 @@ service cloud.firestore {
           'reactiveJobId', 'reactiveJobRef', 'ppmRegimeId', 'ppmRegimeName',
           'assetId', 'assetCode', 'building',
           'attendanceStatus', 'scheduledEta', 'engineerName',
-          'quotedGrossAmount', 'quoteLineItems', 'quoteValidUntil', 'quoteRetentionPercent',
+          'quotedGrossAmount', 'quoteLineItems', 'quoteValidUntil', 'quoteLeadTime', 'quoteWarrantyPeriod', 'quoteRetentionPercent',
           'quoteVersion', 'quoteGroupId', 'linkedQuoteId',
           'invoicedGrossAmount', 'invoiceNumber', 'invoiceDate',
           'documentCategory', 'certificateType', 'certificateNumber', 'issuedDate', 'expiryDate', 'outcome',
@@ -944,6 +947,8 @@ service cloud.firestore {
         && (!('quotedGrossAmount' in data) || (data.quotedGrossAmount is number && data.quotedGrossAmount >= 0))
         && (!('quoteLineItems' in data) || (data.quoteLineItems is list && data.quoteLineItems.size() <= 100))
         && (!('quoteValidUntil' in data) || (data.quoteValidUntil is string && data.quoteValidUntil.size() <= 32))
+        && (!('quoteLeadTime' in data) || (data.quoteLeadTime is string && data.quoteLeadTime.size() <= 120))
+        && (!('quoteWarrantyPeriod' in data) || (data.quoteWarrantyPeriod is string && data.quoteWarrantyPeriod.size() <= 120))
         && (!('quoteRetentionPercent' in data) || (data.quoteRetentionPercent is number && data.quoteRetentionPercent >= 0 && data.quoteRetentionPercent <= 25))
         && (!('quoteVersion' in data) || (data.quoteVersion is number && data.quoteVersion >= 1 && data.quoteVersion <= 100))
         && (!('quoteGroupId' in data) || (data.quoteGroupId is string && data.quoteGroupId.size() <= 128))

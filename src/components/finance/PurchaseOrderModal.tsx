@@ -5,6 +5,8 @@ import {
   CheckCircle2,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileCheck2,
   FileText,
   Loader2,
@@ -18,7 +20,9 @@ import {
 } from 'lucide-react';
 import type {
   AssetItem,
+  CommercialVisibilitySettings,
   ComplianceDocument,
+  ContractorQuote,
   ContractorSupplier,
   CostCodeBudget,
   CostLineCategory,
@@ -40,6 +44,10 @@ import {
   generateNextPoNumber,
   roundCurrency,
 } from '../../services/jobCostingService';
+import {
+  computeThreeWayCommercialVariance,
+  createDefaultCommercialVisibilitySettings,
+} from '../../utils/commercialQuotes';
 import { formatFileSize, validateDocumentFile } from '../../services/documentVaultService';
 import type { DocumentUploadPayload } from '../documents/DocumentUploadModal';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
@@ -92,6 +100,8 @@ interface PurchaseOrderModalProps {
   existingPo?: PurchaseOrderRecord | null;
   prefill?: PurchaseOrderPrefillContext | null;
   existingPurchaseOrders: PurchaseOrderRecord[];
+  quotes?: ContractorQuote[];
+  commercialVisibilitySettings?: CommercialVisibilitySettings;
   costCodes: CostCodeBudget[];
   assets: AssetItem[];
   contractors: ContractorSupplier[];
@@ -103,6 +113,8 @@ interface PurchaseOrderModalProps {
   onStackJumpTo?: (index: number) => void;
   onStackCloseAll?: () => void;
   onNavigateEntity?: (type: RelationalEntityType, id: string, label: string) => void;
+  onOpenQuote?: (quote: ContractorQuote) => void;
+  onCompareRfqGroup?: (rfqGroupId: string) => void;
   canLinkRecords?: boolean;
   onLinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
   onUnlinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
@@ -132,6 +144,8 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
   existingPo,
   prefill,
   existingPurchaseOrders,
+  quotes = [],
+  commercialVisibilitySettings,
   costCodes,
   assets,
   contractors,
@@ -143,6 +157,8 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
   onStackJumpTo,
   onStackCloseAll,
   onNavigateEntity,
+  onOpenQuote,
+  onCompareRfqGroup,
   canLinkRecords = false,
   onLinkRecord,
   onUnlinkRecord,
@@ -155,6 +171,11 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
   onDownloadPoPdf,
 }) => {
   const isEditing = Boolean(existingPo);
+  const [showClientFacingView, setShowClientFacingView] = useState(false);
+  const resolvedVisibility = useMemo(
+    () => commercialVisibilitySettings || createDefaultCommercialVisibilitySettings(orgId),
+    [commercialVisibilitySettings, orgId]
+  );
   const [linkTargetRequest, setLinkTargetRequest] = useState<RelationalEntityType | null>(null);
   const [draftId, setDraftId] = useState<string>('');
   const [poNumber, setPoNumber] = useState<string>('');
@@ -695,13 +716,33 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
     );
   };
 
+  const relatedQuotesForPo = useMemo(() => {
+    if (!existingPo) return [];
+    const directQuote = existingPo.quoteId
+      ? quotes.find((q) => q.id === existingPo.quoteId)
+      : undefined;
+    if (directQuote?.rfqGroupId) {
+      return quotes.filter(
+        (q) => q.rfqGroupId === directQuote.rfqGroupId && q.status !== 'superseded'
+      );
+    }
+    return quotes.filter(
+      (q) =>
+        q.status !== 'superseded' &&
+        (q.id === existingPo.quoteId ||
+          q.linkedPoId === existingPo.id ||
+          (existingPo.calloutId && q.calloutId === existingPo.calloutId) ||
+          (existingPo.reactiveJobId && q.reactiveJobId === existingPo.reactiveJobId) ||
+          (existingPo.ppmRegimeId && q.ppmRegimeId === existingPo.ppmRegimeId))
+    );
+  }, [existingPo, quotes]);
+
   const poTraceabilityNodes: TraceabilityNode[] = useMemo(() => {
     if (!existingPo) return [];
     const primaryAsset = connectedPo.assets[0]?.asset;
     const linkedCallout = connectedPo.callouts[0]?.callout;
     const linkedReactive = connectedPo.reactiveJobs[0]?.job;
     const linkedPpm = connectedPo.ppms[0]?.ppm;
-    const linkedContractor = connectedPo.contractors[0]?.contractor;
 
     const workNode: TraceabilityNode = linkedCallout
       ? {
@@ -732,11 +773,50 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
         }
       : {
           slot: 'work',
-          title: 'Job / PPM',
+          title: 'Breakdown / PPM',
           entityType: 'callout',
           missingLabel: 'Link Job / PPM',
           onLinkMissing: canLinkRecords ? () => setLinkTargetRequest('callout') : undefined,
         };
+
+    const primaryLinkedQuote =
+      (existingPo.quoteId ? quotes.find((q) => q.id === existingPo.quoteId) : undefined) ||
+      relatedQuotesForPo[0];
+    const quoteCount = relatedQuotesForPo.length || (existingPo.quoteNumber ? 1 : 0);
+    const rfqGroupId = primaryLinkedQuote?.rfqGroupId;
+    const poStatusLabel =
+      PURCHASE_ORDER_STATUS_META[existingPo.status]?.label || existingPo.status;
+
+    const quotesNode: TraceabilityNode =
+      quoteCount > 0
+        ? {
+            slot: 'quotes',
+            title: 'Quotes',
+            entityType: 'po',
+            label: `${quoteCount} ${quoteCount === 1 ? 'Quote' : 'Quotes'}`,
+            sublabel: existingPo.quoteNumber
+              ? `${existingPo.quoteNumber}${existingPo.quoteVersion ? ` v${existingPo.quoteVersion}` : ''}`
+              : rfqGroupId || undefined,
+            onClick:
+              rfqGroupId && relatedQuotesForPo.length >= 2 && onCompareRfqGroup
+                ? () => {
+                    onClose();
+                    onCompareRfqGroup(rfqGroupId);
+                  }
+                : primaryLinkedQuote && onOpenQuote
+                ? () => {
+                    onClose();
+                    onOpenQuote(primaryLinkedQuote);
+                  }
+                : undefined,
+          }
+        : {
+            slot: 'quotes',
+            title: 'Quotes',
+            entityType: 'po',
+            label: '0 Quotes',
+            sublabel: 'Direct PO',
+          };
 
     return [
       {
@@ -750,26 +830,43 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
         onLinkMissing: canLinkRecords ? () => setLinkTargetRequest('asset') : undefined,
       },
       workNode,
-      {
-        slot: 'contractor',
-        title: 'Contractor',
-        entityType: 'contractor',
-        entityId: linkedContractor?.id,
-        label: linkedContractor?.companyName,
-        missingLabel: 'Link Contractor',
-        onLinkMissing: canLinkRecords ? () => setLinkTargetRequest('contractor') : undefined,
-      },
+      quotesNode,
       {
         slot: 'po',
         title: 'Purchase Order',
         entityType: 'po',
         entityId: existingPo.id,
         label: existingPo.poNumber,
-        sublabel: formatGbp(existingPo.grossAmount),
+        sublabel: poStatusLabel,
         isCurrent: true,
       },
     ];
-  }, [existingPo, connectedPo, canLinkRecords]);
+  }, [
+    existingPo,
+    connectedPo,
+    canLinkRecords,
+    quotes,
+    relatedQuotesForPo,
+    onCompareRfqGroup,
+    onOpenQuote,
+    onClose,
+  ]);
+
+  const threeWayPreview = useMemo(
+    () =>
+      computeThreeWayCommercialVariance({
+        quotedGross:
+          Number(quotedAmount) > 0
+            ? Number(quotedAmount)
+            : existingPo?.quotedAmount ?? existingPo?.acceptedQuoteSnapshot?.grossAmount,
+        poGross: existingPo?.grossAmount ?? 0,
+        invoicedGross:
+          Number(invoicedGrossAmount) > 0
+            ? Number(invoicedGrossAmount)
+            : existingPo?.invoicedGrossAmount,
+      }),
+    [quotedAmount, invoicedGrossAmount, existingPo]
+  );
 
   return (
     <SlideOverDrawer
@@ -779,7 +876,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
       zIndexClass="z-[60]"
       ariaLabel={isEditing ? `Edit Purchase Order ${poNumber}` : 'Create Purchase Order or Upload Job Costing'}
     >
-      <div className="flex flex-col h-full bg-white">
+      <div className="flex flex-col h-full bg-[#F8F9FA]">
         {/* Breadcrumb Stack Bar */}
         {drawerStack.length > 1 && onStackBack && onStackJumpTo && onStackCloseAll && (
           <DrawerBreadcrumbBar
@@ -790,36 +887,59 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
           />
         )}
 
-        {/* Header */}
-        <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between gap-4 shrink-0">
+        {/* Header (Minimalist High-Contrast Light Mode) */}
+        <div className="bg-white border-b border-[#E5E7EB] px-6 py-4 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-teal-500/20 border border-teal-400/30 flex items-center justify-center shrink-0">
-              <Receipt className="w-5 h-5 text-teal-300" />
+            <div className="w-9 h-9 rounded-lg bg-[#F3F4F6] border border-[#E5E7EB] flex items-center justify-center shrink-0">
+              <Receipt className="w-4 h-4 text-[#111827]" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-base font-bold truncate">
-                {isEditing ? `Edit ${poNumber}` : 'New Purchase Order / Job Costing'}
+              <h2 className="text-base font-bold text-[#111827] truncate">
+                {isEditing ? `${poNumber} — ${title || 'Purchase Order'}` : 'New Purchase Order / Job Costing'}
               </h2>
-              <p className="text-xs text-slate-300 truncate">
-                Raise an Estates PO or log an external Finance PO with contractor quotes & invoices
+              <p className="text-xs text-[#6B7280] truncate">
+                Raise an Estates PO or reconcile contractor quotes, budgets &amp; final invoices
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {/* Inline Customer Visibility Toggle */}
+            <button
+              type="button"
+              id="po-drawer-client-view-toggle"
+              onClick={() => setShowClientFacingView((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                showClientFacingView
+                  ? 'bg-[#111827] text-white border-[#111827]'
+                  : 'bg-white text-[#111827] border-[#E5E7EB] hover:bg-[#F3F4F6]'
+              }`}
+              title="Toggle client-facing PO view (hides internal notes, supplier margins & masked labour rates)"
+            >
+              {showClientFacingView ? (
+                <EyeOff className="w-3.5 h-3.5" />
+              ) : (
+                <Eye className="w-3.5 h-3.5 text-[#6B7280]" />
+              )}
+              <span>
+                {showClientFacingView
+                  ? 'Client-Facing View (Margins Hidden)'
+                  : 'Show Client-Facing View'}
+              </span>
+            </button>
             {isEditing && existingPo && onDownloadPoPdf && (
               <button
                 type="button"
                 onClick={() => onDownloadPoPdf(existingPo)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-[#F3F4F6] border border-[#E5E7EB] text-xs font-semibold text-[#111827] transition-colors cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5 text-teal-300" />
+                <Download className="w-3.5 h-3.5 text-[#6B7280]" />
                 PO PDF
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
-              className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+              className="p-2 text-[#6B7280] hover:text-[#111827] hover:bg-[#F3F4F6] rounded-lg transition-colors cursor-pointer"
               aria-label="Close drawer"
             >
               <X className="w-5 h-5" />
@@ -827,36 +947,150 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
           </div>
         </div>
 
-        {/* Form Body */}
+        {/* Form / Client-Facing View Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
-          {/* Mini Lifecycle Traceability Strip & Connected Records (for existing POs) */}
+          {/* Horizontal Lifecycle Chain: Asset -> Breakdown / PPM -> Quotes (count) -> PO (status) */}
           {isEditing && existingPo && relationalDataset && (
             <div className="space-y-4">
               <LifecycleTraceabilityStrip
                 nodes={poTraceabilityNodes}
                 onNavigate={onNavigateEntity}
               />
-              <ConnectedRecordsPanel
-                entityType="po"
-                entityId={existingPo.id}
-                dataset={relationalDataset}
-                tenantId={orgId}
-                canLinkRecords={canLinkRecords}
-                onNavigate={onNavigateEntity}
-                onLinkRecord={onLinkRecord}
-                onUnlinkRecord={onUnlinkRecord}
-                initialLinkTargetType={linkTargetRequest}
-                onClearInitialLinkTarget={() => setLinkTargetRequest(null)}
-              />
+              {!showClientFacingView && (
+                <ConnectedRecordsPanel
+                  entityType="po"
+                  entityId={existingPo.id}
+                  dataset={relationalDataset}
+                  tenantId={orgId}
+                  canLinkRecords={canLinkRecords}
+                  onNavigate={onNavigateEntity}
+                  onLinkRecord={onLinkRecord}
+                  onUnlinkRecord={onUnlinkRecord}
+                  initialLinkTargetType={linkTargetRequest}
+                  onClearInitialLinkTarget={() => setLinkTargetRequest(null)}
+                />
+              )}
             </div>
           )}
 
-          {formError && (
+          {showClientFacingView && (
+            <section className="rounded-xl bg-white border border-[#E5E7EB] p-5 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[#E5E7EB]">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
+                    Client-Facing Commercial Summary · Internal Margins &amp; Notes Hidden
+                  </div>
+                  <h3 className="text-base font-bold text-[#111827] mt-1">
+                    {poNumber} — {title || 'Purchase Order'}
+                  </h3>
+                  <p className="text-xs text-[#6B7280]">
+                    {contractorName || 'Assigned Contractor'}
+                    {building ? ` · ${building}` : ''}
+                    {existingPo?.quoteNumber ? ` · Snapshot from ${existingPo.quoteNumber} v${existingPo.quoteVersion || 1}` : ''}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <div className="text-[10px] font-bold uppercase text-[#6B7280]">
+                    Client PO Total (inc. VAT)
+                  </div>
+                  <div className="text-xl font-extrabold font-mono text-[#111827]">
+                    {formatGbp(existingPo?.clientGrossAmount ?? existingPo?.grossAmount ?? 0)}
+                  </div>
+                  <div className="text-[11px] text-[#6B7280]">
+                    Status: <strong className="text-[#111827]">{PURCHASE_ORDER_STATUS_META[status]?.label || status}</strong>
+                  </div>
+                </div>
+              </div>
+
+              {/* 3-Way Quoted vs. PO vs. Invoiced Summary Strip */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] px-3 py-2">
+                  <div className="text-[10px] font-bold uppercase text-[#6B7280]">Quoted</div>
+                  <div className="text-sm font-extrabold font-mono text-[#111827] mt-0.5">
+                    {threeWayPreview.quotedGross !== null ? formatGbp(threeWayPreview.quotedGross) : '—'}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] px-3 py-2">
+                  <div className="text-[10px] font-bold uppercase text-[#6B7280]">Purchase Order</div>
+                  <div className="text-sm font-extrabold font-mono text-[#111827] mt-0.5">
+                    {formatGbp(existingPo?.clientGrossAmount ?? existingPo?.grossAmount ?? 0)}
+                  </div>
+                </div>
+                <div
+                  className={`rounded-lg border px-3 py-2 ${
+                    threeWayPreview.severity === 'critical'
+                      ? 'bg-rose-50 border-rose-200'
+                      : threeWayPreview.severity === 'warning'
+                      ? 'bg-amber-50 border-amber-200'
+                      : 'bg-[#F8F9FA] border-[#E5E7EB]'
+                  }`}
+                >
+                  <div className="text-[10px] font-bold uppercase text-[#6B7280]">Invoiced</div>
+                  <div className="text-sm font-extrabold font-mono text-[#111827] mt-0.5">
+                    {threeWayPreview.invoicedGross !== null ? formatGbp(threeWayPreview.invoicedGross) : 'Pending'}
+                  </div>
+                  <div className="text-[10px] text-[#6B7280]">{threeWayPreview.summaryLabel}</div>
+                </div>
+              </div>
+
+              {lineItems.filter((li) => li.description.trim()).length > 0 && (
+                <div className="overflow-x-auto border border-[#E5E7EB] rounded-lg">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[#6B7280]">
+                      <tr>
+                        <th className="px-3 py-2 font-semibold">Line Item</th>
+                        <th className="px-3 py-2 font-semibold">Category</th>
+                        <th className="px-3 py-2 font-semibold text-right">Qty / Rate</th>
+                        <th className="px-3 py-2 font-semibold text-right">Client Net</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E5E7EB]">
+                      {lineItems
+                        .filter((li) => li.description.trim())
+                        .map((li) => {
+                          const clientUnit =
+                            typeof li.clientUnitPrice === 'number'
+                              ? li.clientUnitPrice
+                              : roundCurrency(
+                                  li.unitCost * (1 + (resolvedVisibility.defaultClientMarkupPct || 0) / 100)
+                                );
+                          const hideRate =
+                            li.category === 'labour' && !resolvedVisibility.showLabourRateBreakdown;
+                          return (
+                            <tr key={li.id}>
+                              <td className="px-3 py-2 font-medium text-[#111827]">{li.description}</td>
+                              <td className="px-3 py-2 text-[#6B7280]">
+                                {COST_LINE_CATEGORY_LABELS[li.category]}
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono text-[#6B7280]">
+                                {hideRate ? 'Consolidated' : `${li.quantity} × ${formatGbp(clientUnit)}`}
+                              </td>
+                              <td className="px-3 py-2 text-right font-mono font-bold text-[#111827]">
+                                {formatGbp(roundCurrency(li.quantity * clientUnit))}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="text-[11px] text-[#6B7280]">
+                Internal finance notes, supplier cost margins, and restricted labour breakdowns are hidden in Client-Facing View. Switch the toggle above to return to full Estates editing.
+              </div>
+            </section>
+          )}
+
+          {!showClientFacingView && formError && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
               {formError}
             </div>
           )}
+
+          {!showClientFacingView && (
+          <div className="space-y-6">
 
           {/* PO Mode Switcher */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1499,36 +1733,39 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
 
           {/* Notes */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-[#111827] mb-1">
               Internal Finance / Audit Notes
             </label>
             <textarea
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full px-3 py-2 text-sm border border-[#E5E7EB] rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#111827]/20"
               placeholder="Any variance justification, warranty notes, or Sage/Xero posting comments..."
             />
           </div>
+          </div>
+          )}
         </form>
 
         {/* Footer */}
-        <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-6 py-4 bg-white border-t border-[#E5E7EB] flex items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-sm font-semibold text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-200/70 transition-colors"
+            className="px-4 py-2 text-xs font-semibold text-[#6B7280] hover:text-[#111827] rounded-lg border border-[#E5E7EB] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
           >
-            Cancel
+            {showClientFacingView ? 'Close' : 'Cancel'}
           </button>
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={isSaving || uploadingSlot !== null}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold shadow-sm transition-colors disabled:opacity-60"
-          >
-            {isSaving ? (
-              <>
+          {!showClientFacingView && (
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={isSaving || uploadingSlot !== null}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#111827] hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              {isSaving ? (
+                <>
                 <Loader2 className="w-4 h-4 animate-spin" />
                 Saving...
               </>
@@ -1539,7 +1776,8 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
             ) : (
               'Save Purchase Order'
             )}
-          </button>
+            </button>
+          )}
         </div>
       </div>
     </SlideOverDrawer>

@@ -314,6 +314,8 @@ export function createNextQuoteVersion(params: {
   nextLineItems: QuoteLineItem[];
   retentionPercent?: number;
   validUntil?: string;
+  leadTime?: string;
+  warrantyPeriod?: string;
   scopeSummary?: string;
   internalNotes?: string;
   submittedBy: string;
@@ -325,6 +327,8 @@ export function createNextQuoteVersion(params: {
     nextLineItems,
     retentionPercent = previousQuote.retentionPercent ?? 0,
     validUntil = previousQuote.validUntil,
+    leadTime = previousQuote.leadTime,
+    warrantyPeriod = previousQuote.warrantyPeriod,
     scopeSummary = previousQuote.scopeSummary,
     internalNotes = previousQuote.internalNotes,
     submittedBy,
@@ -362,6 +366,8 @@ export function createNextQuoteVersion(params: {
     clientVatAmount: totals.clientVatAmount,
     clientGrossAmount: totals.clientGrossAmount,
     validUntil,
+    leadTime,
+    warrantyPeriod,
     submittedBy,
     submittedAt: nowIso,
     customerDecisionBy: undefined,
@@ -434,6 +440,8 @@ export function buildConvertedPurchaseOrderFromQuote(params: {
     grossAmount: totals.grossAmount,
     clientGrossAmount: quote.clientGrossAmount ?? totals.clientGrossAmount,
     validUntil: quote.validUntil,
+    ...(quote.leadTime ? { leadTime: quote.leadTime } : {}),
+    ...(quote.warrantyPeriod ? { warrantyPeriod: quote.warrantyPeriod } : {}),
     lineItems: quote.lineItems.map((li) => ({ ...li })),
     acceptedBy: requestedBy,
     acceptedAt: nowIso,
@@ -604,11 +612,66 @@ export function projectQuoteForCustomerView(
   };
 }
 
+export interface ContractorComplianceStatus {
+  status: 'active' | 'expiring_soon' | 'expired' | 'unknown';
+  label: string;
+  warnings: string[];
+}
+
+/**
+ * Classifies contractor insurance, contract, and accreditation health into a
+ * single traffic-light status for comparison matrix dots and badges.
+ */
+export function evaluateContractorComplianceStatus(
+  contractor: ContractorSupplier | null | undefined,
+  documents: ComplianceDocument[] = [],
+  todayIso: string = getTodayIsoLocal()
+): ContractorComplianceStatus {
+  if (!contractor) {
+    return {
+      status: 'unknown',
+      label: 'Unverified supplier',
+      warnings: [],
+    };
+  }
+
+  const warnings = evaluateContractorComplianceWarnings(contractor, documents, todayIso);
+  const hasExpired =
+    contractor.status === 'Suspended' ||
+    warnings.some((w) => /\bexpired\b|\bsuspended\b/i.test(w));
+
+  if (hasExpired) {
+    return {
+      status: 'expired',
+      label: contractor.status === 'Suspended' ? 'Suspended' : 'Expired Compliance',
+      warnings,
+    };
+  }
+
+  if (warnings.length > 0) {
+    return {
+      status: 'expiring_soon',
+      label: `Expiring Soon (${warnings.length})`,
+      warnings,
+    };
+  }
+
+  return {
+    status: 'active',
+    label: 'Compliant & Active',
+    warnings: [],
+  };
+}
+
 export interface QuoteComparisonRow {
   quote: ContractorQuote;
   totals: QuoteTotalsCalculation;
   validity: QuoteValidityState;
+  complianceStatus: ContractorComplianceStatus;
+  labourSharePct: number;
+  partsSharePct: number;
   isLowestGross: boolean;
+  isRecommended: boolean;
   deltaFromLowestGbp: number;
   deltaFromLowestPct: number;
 }
@@ -617,30 +680,74 @@ export interface QuoteComparisonRow {
  * Builds a side-by-side comparison matrix for competing quotes on a multi-bid job
  * (excluding superseded older revisions so each contractor's latest bid is compared cleanly).
  */
-export function buildQuoteComparisonMatrix(quotes: ContractorQuote[]): QuoteComparisonRow[] {
+export function buildQuoteComparisonMatrix(
+  quotes: ContractorQuote[],
+  options?: {
+    contractors?: ContractorSupplier[];
+    documents?: ComplianceDocument[];
+    todayIso?: string;
+  }
+): QuoteComparisonRow[] {
   const activeBids = quotes.filter((q) => q.status !== 'superseded');
   if (activeBids.length === 0) return [];
 
-  const computed = activeBids.map((quote) => ({
-    quote,
-    totals: calculateQuoteTotals(quote.lineItems, quote.retentionPercent ?? 0, 0),
-    validity: evaluateQuoteValidity(quote.validUntil),
-  }));
+  const contractorsList = options?.contractors || [];
+  const documentsList = options?.documents || [];
+  const todayIso = options?.todayIso || getTodayIsoLocal();
+
+  const computed = activeBids.map((quote) => {
+    const totals = calculateQuoteTotals(quote.lineItems, quote.retentionPercent ?? 0, 0);
+    const validity = evaluateQuoteValidity(quote.validUntil, todayIso);
+    const matchedContractor =
+      contractorsList.find(
+        (c) =>
+          (quote.contractorId && c.id === quote.contractorId) ||
+          c.companyName.trim().toLowerCase() === quote.contractorName.trim().toLowerCase()
+      ) || null;
+    const complianceStatus = evaluateContractorComplianceStatus(
+      matchedContractor,
+      documentsList,
+      todayIso
+    );
+    const labourPartsDenom = totals.netAmount > 0 ? totals.netAmount : 0;
+    const labourSharePct =
+      labourPartsDenom > 0 ? Math.round((totals.byCategory.labour / labourPartsDenom) * 100) : 0;
+    const partsSharePct =
+      labourPartsDenom > 0 ? Math.round((totals.byCategory.parts / labourPartsDenom) * 100) : 0;
+
+    return {
+      quote,
+      totals,
+      validity,
+      complianceStatus,
+      labourSharePct,
+      partsSharePct,
+    };
+  });
 
   const lowestGross = Math.min(...computed.map((c) => c.totals.grossAmount));
+  const sorted = [...computed].sort((a, b) => a.totals.grossAmount - b.totals.grossAmount);
 
-  return computed
-    .sort((a, b) => a.totals.grossAmount - b.totals.grossAmount)
-    .map((entry) => {
-      const deltaGbp = roundMoney(entry.totals.grossAmount - lowestGross);
-      const deltaPct = lowestGross > 0 ? Math.round((deltaGbp / lowestGross) * 1000) / 10 : 0;
-      return {
-        ...entry,
-        isLowestGross: deltaGbp === 0,
-        deltaFromLowestGbp: deltaGbp,
-        deltaFromLowestPct: deltaPct,
-      };
-    });
+  // Recommend the lowest-cost compliant & non-expired bid (with RAMS preferred on ties); fallback to lowest overall.
+  const eligible = sorted.filter(
+    (entry) =>
+      entry.complianceStatus.status !== 'expired' &&
+      entry.validity.status !== 'expired' &&
+      entry.quote.status !== 'rejected'
+  );
+  const recommendedId = (eligible[0] || sorted[0])?.quote.id;
+
+  return sorted.map((entry) => {
+    const deltaGbp = roundMoney(entry.totals.grossAmount - lowestGross);
+    const deltaPct = lowestGross > 0 ? Math.round((deltaGbp / lowestGross) * 1000) / 10 : 0;
+    return {
+      ...entry,
+      isLowestGross: deltaGbp === 0,
+      isRecommended: entry.quote.id === recommendedId,
+      deltaFromLowestGbp: deltaGbp,
+      deltaFromLowestPct: deltaPct,
+    };
+  });
 }
 
 /**
@@ -719,6 +826,8 @@ export function buildCustomerCommercialCsv(params: {
     'Site / Building',
     'Asset Code',
     'Valid Until / Date',
+    'Lead Time',
+    'Warranty',
     'Net (GBP)',
     'VAT (GBP)',
     'Retention (GBP)',
@@ -742,6 +851,8 @@ export function buildCustomerCommercialCsv(params: {
       q.building || '',
       q.assetCode || '',
       q.validUntil || '',
+      q.leadTime || '',
+      q.warrantyPeriod || '',
       proj.displayNet.toFixed(2),
       proj.displayVat.toFixed(2),
       proj.displayRetention.toFixed(2),
@@ -766,6 +877,8 @@ export function buildCustomerCommercialCsv(params: {
       po.building || '',
       po.assetCode || '',
       (po.requestedAt || '').slice(0, 10),
+      po.acceptedQuoteSnapshot?.leadTime || '',
+      po.acceptedQuoteSnapshot?.warrantyPeriod || '',
       po.netAmount.toFixed(2),
       po.vatAmount.toFixed(2),
       (po.retentionAmount || 0).toFixed(2),

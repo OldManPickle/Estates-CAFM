@@ -153,6 +153,7 @@ interface BuildingHealthGridProps {
   ppmRegimes?: AssetPpmRegime[];
   selectedBuilding: string;
   onSelectBuilding: (building: string) => void;
+  onOpenSiteCommercialView?: (building: string) => void;
 }
 
 export const BuildingHealthGrid: React.FC<BuildingHealthGridProps> = ({
@@ -163,6 +164,7 @@ export const BuildingHealthGrid: React.FC<BuildingHealthGridProps> = ({
   ppmRegimes = [],
   selectedBuilding,
   onSelectBuilding,
+  onOpenSiteCommercialView,
 }) => {
   const summaries = useMemo(
     () =>
@@ -194,14 +196,25 @@ export const BuildingHealthGrid: React.FC<BuildingHealthGridProps> = ({
         </div>
 
         {selectedBuilding !== 'ALL' && (
-          <button
-            type="button"
-            onClick={() => onSelectBuilding('ALL')}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:opacity-90 transition-opacity cursor-pointer"
-          >
-            <span>Scoped: {selectedBuilding}</span>
-            <X className="w-3 h-3" />
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            {onOpenSiteCommercialView && (
+              <button
+                type="button"
+                onClick={() => onOpenSiteCommercialView(selectedBuilding)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white border border-[#E5E7EB] text-[#111827] hover:bg-[#F3F4F6] transition-colors cursor-pointer"
+              >
+                <span>Quotes &amp; POs</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onSelectBuilding('ALL')}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:opacity-90 transition-opacity cursor-pointer"
+            >
+              <span>Scoped: {selectedBuilding}</span>
+              <X className="w-3 h-3" />
+            </button>
+          </div>
         )}
       </div>
 
