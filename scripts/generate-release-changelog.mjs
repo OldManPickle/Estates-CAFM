@@ -803,6 +803,41 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  '4a83cb8': {
+    version: 'v2.11.0',
+    phase: 'Performance & Caching',
+    prNumber: 31,
+    badge: 'Performance · SWR Cache & Code Splitting',
+    type: 'enhancement',
+    title: 'Module Load Performance Optimisation, Tenant SWR Caching, Code Splitting & Pagination',
+    summary:
+      'Eliminated multi-second delays when opening or switching CAFM modules by introducing a tenant-isolated Stale-While-Revalidate (SWR) TTL cache, demand-gating secondary Firestore collections, replacing always-on reference listeners with bounded cached reads, code-splitting heavy PDF/Excel/chart/admin bundles, and adding progressive pagination across high-volume lists.',
+    keyChanges: [
+      {
+        category: 'Tenant SWR Cache, Bounded Queries & Listener Reduction',
+        items: [
+          'Created src/utils/clientDataCache.ts (with 90/90 passing unit tests including clientDataCache.test.ts) providing strict tenant-keyed SWR caching, in-flight request deduplication, and full cache clearing on sign-out.',
+          'Demand-gated secondary Firestore fetches in App.tsx (Compliance Documents, PPM Regimes/Templates, Purchase Orders/Cost Codes, and Contractor Portal links/submissions) behind localStorage hydration and per-tenant SWR caching, and replaced always-on onSnapshot listeners for Contractors (2m TTL) and Change Logs (bounded to 150 records, 60s TTL) with cached one-off reads.',
+          'Fixed the up-to-40-token N+1 fan-out in fetchContractorSubmissionsFromCloud (now capped at 10 active unexpired links) and bounded all 6 Super Admin getDocs queries in platformAdminService.ts and superAdminService.ts with limit() + SWR caching.',
+        ],
+      },
+      {
+        category: 'Route-Level Code Splitting & Heavy Library Deferral',
+        items: [
+          'Code-split all 8 Super Admin console panels inside CompaniesManagementView (reducing its bundle from 221.01 kB to 26.64 kB — an 88% drop) and hydrated its platform snapshot immediately from SWR cache.',
+          'Extracted zero-dependency SVG ComplianceRing and lazy-loaded Recharts widgets in HomeOverviewView and DataHubView so default Visual Home no longer downloads 523 kB of vendor-charts.',
+          'Converted Asset360View and BoardCompliancePackDrawer PDF exports plus DataHubView Excel template downloads (via extracted assetExportScopes.ts) to dynamic import()s, deferring 422 kB vendor-pdf and 430 kB vendor-xlsx until explicitly clicked, and replaced generic spinners with layout-matched ModuleSkeletonFallback.',
+        ],
+      },
+      {
+        category: 'Progressive Pagination & O(1) Table Lookups',
+        items: [
+          'Added reusable LoadMoreBar progressive pagination (default 30–40 rows with Load More / Show All while keeping exports complete) across Asset360View timeline, ChangeLogView (with cross-company SWR caching), JobCostingView, DocumentVaultView, and ContractorsView.',
+          'Replaced per-row linear assets.find() and contractors.find() scans in DocumentVaultView with memoized O(1) Map lookups.',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
