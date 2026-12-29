@@ -871,6 +871,40 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  '1a52a10': {
+    version: 'v2.13.0',
+    phase: 'Commercial & Procurement',
+    prNumber: 33,
+    badge: 'Quotes & POs · Contractor RFQ · Customer View',
+    type: 'feature',
+    title: 'Quote-to-PO Commercial Workflow, Contractor Portal RFQ & Customer Commercial View',
+    summary:
+      'Delivered an end-to-end commercial pipeline linking contractor quotes, Purchase Orders, Work Orders, PPMs, and Assets with versioned multi-bid comparison, 3-way Quoted vs. PO vs. Invoiced variance tracking, a scoped Contractor Portal RFQ submission experience with automatic award locking, and a tenant-controlled Customer Commercial View with lazy PDF/CSV exports and full audit logging.',
+    keyChanges: [
+      {
+        category: 'Quote-to-PO Commercial Model, Versioning & 3-Way Variance',
+        items: [
+          'Extended domain schemas and Firestore collections with tenant-scoped quotes and commercial_settings (plus relational PO links across quoteId, quoteNumber, quoteVersion, workOrderId, calloutId, ppmRegimeId, assetIds, and quotedTotalSnapshot).',
+          'Built src/utils/commercialQuotes.ts (100/100 passing unit tests including commercialQuotes.test.ts) and src/services/quotesService.ts supporting versioned quotes (v1, v2), structured line items (labour, parts/consumableId, call-out, VAT, optional retention), validity countdowns, multi-bid normalisation, and Quoted vs. PO vs. Invoiced 3-way variance indicators.',
+          'Created QuoteEditorDrawer and QuoteComparisonDrawer (side-by-side multi-bid comparison with lowest-bid highlighting, award locking, and 1-click Convert Quote to PO snapshotting) integrated into JobCostingView and EntityCostingPanel.',
+        ],
+      },
+      {
+        category: 'Contractor Portal RFQ Submission, Compliance Warnings & Locking',
+        items: [
+          'Added RFQ Quote scope support to ShareContractorLinkModal, ContractorMagicLinkPage, and ContractorReviewQueueModal so contractors receive a scoped job brief, site rules, photos, structured line-item entry, and RAMS/supporting document uploads.',
+          'Surfaced contractor compliance/contract expiry warnings directly inside the portal and enforced quote edit locking once awarded or superseded (both in the UI and via Firestore security rules on public submissions).',
+        ],
+      },
+      {
+        category: 'Customer Commercial View, Visibility Controls & Security Rules',
+        items: [
+          'Built CustomerCommercialDrawer accessible from Asset, Reactive Work Order, Call-Out, Contractor, and Job Costing views with customer Approve / Request Revision actions, full company audit trail logging, CSV export, and lazily loaded PDF export (src/utils/commercialPdfExport.ts keeping vendor-pdf deferred).',
+          'Added tenant/admin commercial visibility toggles (hide/show internal notes, labour-rate breakdowns, supplier cost vs. client total, and contractor identities) and updated firestore.rules with strict validation for quotes, commercial_settings, PO links, and RFQ magic-link submissions.',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
