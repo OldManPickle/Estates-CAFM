@@ -838,6 +838,39 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  '5a96833': {
+    version: 'v2.12.0',
+    phase: 'Full-Year Working Estates & Demos',
+    prNumber: 32,
+    badge: 'Calendar Year PPMs · Working Company Sync',
+    type: 'feature',
+    title: 'Full-Year Working Company Datasets, Jan–Dec Calendar PPM Schedule & 1-Click All-Company Sync',
+    summary:
+      'Updated every company workspace (all live Firestore tenants, newly seeded companies, and the public Interactive Live Demo) to showcase a realistic full-year working CAFM environment across Jan–Dec of the current calendar year, complete with team users, grouped Asset 360 plant, completed + active + upcoming PPMs, year-round call-outs & reactive jobs, contractor contracts, purchase orders, certificates, and company-isolated change logs.',
+    keyChanges: [
+      {
+        category: 'Full Calendar Year (Jan–Dec) PPM Schedule Horizon',
+        items: [
+          'Added buildCalendarYearPpmSchedule in src/utils/monthlyPpmSchedule.ts sharing slot-bucketing logic with buildRolling12MonthPpmSchedule.',
+          'Updated MonthlyPpmScheduleView to default to the full current calendar year (Jan–Dec) with the active month pre-selected and a clean switcher to toggle between Calendar Year (Jan–Dec) and Rolling 12M across Action Board, Contractor Board, Visual Calendar, and the 12-Month Matrix.',
+        ],
+      },
+      {
+        category: 'Idempotent Full-Year Working Company Enricher & All-Company Firestore Sync',
+        items: [
+          'Built src/utils/workingCompanyYearData.ts (with 93/93 passing tests including workingCompanyYearData.test.ts) and src/utils/workingCompanyYearSync.ts to enrich every active company non-destructively while preserving all existing custom users, PINs, assets, and edits.',
+          'Ensures every company has realistic named staff users, 5+ contractors with Active/Expiring Soon/Renewed service contracts, Asset 360 lifecycle metadata & named plant groups, Jan–prior-month completed PPM logs plus a live current-month working mix, multi-frequency SFG20 regimes, 12 year-round call-outs & 12 reactive jobs, 6 UK Nominal Cost Codes & 8 POs, 8 statutory/contractor certificates, and strictly company-attributed change logs.',
+        ],
+      },
+      {
+        category: 'Public Interactive Live Demo, Seeder & Super Admin 1-Click Control',
+        items: [
+          'Wired the full-year enricher into demoCompaniesSeeder.ts and liveDemoData.ts so both newly seeded companies and prospective homepage visitors immediately see a realistic working year.',
+          'Added automatic one-time annual sync on Super Admin sign-in in App.tsx plus an audited 1-click "Sync Working Data" button with live per-company progress in CompaniesManagementView.',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
