@@ -770,6 +770,39 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  '92c332d': {
+    version: 'v2.10.0',
+    phase: 'Lifecycle & Asset 360',
+    prNumber: 30,
+    badge: 'Asset 360° · Grouped Plant & Lifecycle',
+    type: 'feature',
+    title: 'Asset 360° & Grouped Assets Visual Overview, Risk-Honest Roll-Up & Homepage Showcase',
+    summary:
+      'Delivered a unified Asset 360° & Grouped Assets screen so estates teams can monitor single assets or entire grouped plant systems (boilers, AHUs, risers) from installation to expected end-of-life without averaging away risk, complete with a Group Editor drawer, pre-scoped PDF Audit Bundle export, and an interactive 3-tab marketing homepage showcase.',
+    keyChanges: [
+      {
+        category: 'Risk-Honest Aggregation Engine, Schema & Security Rules',
+        items: [
+          'Extended AssetItem with parentGroupId, parentGroupName, manufacturer, modelNumber, serialNumber, installDate, warrantyExpiry, expectedLifeYears, midLifeOverhaulDate, and replacementCost, and extended ComplianceDocument with commissioning/warranty categories plus verifiedAt/verifiedBy stamps across src/types.ts, documentVaultService.ts, and firestore.rules.',
+          'Built src/utils/asset360.ts (tenant-scoped resolveAssetGroups, resolveGroupForAsset, and buildAsset360Data) to sum additive spend and call-out counts while always surfacing worst-case compliance risks (oldest unit lifespan, oldest overdue statutory PPM, soonest expiring certificate, and open remedials).',
+        ],
+      },
+      {
+        category: 'Unified Asset 360° Screen, Group Editor & PDF Audit Bundle',
+        items: [
+          'Created Asset360View with Group View / Single Asset mode switching, breadcrumb trail, clickable sub-asset chips with exception dots, a 4-strip summary row (Lifecycle bar with warranty & mid-life overhaul markers, SFG20 Red/Pink vs Optimal PPM split, Reactives & Call-Outs, Cost & POs), 5-tab Unified Activity Timeline, Paperwork & Compliance Vault (View, Verify, Update, Upload), and horizontal stacked Cost Breakdown & PO Allocation.',
+          'Built AssetGroupEditorDrawer slide-over for creating/editing plant groups and managing member sub-assets, plus exportAsset360AuditBundlePdf for 1-click pre-scoped Audit Bundle PDF downloads with company audit logging.',
+          'Wired 1-click Asset 360° entry points across AssetTable, AssetVisualCardGrid, AssetPassportModal, AssetEditWindowModal, and App.tsx.',
+        ],
+      },
+      {
+        category: 'Marketing Homepage Showcase & Real Screenshots',
+        items: [
+          'Added an Asset 360° tab to the homepage hero preview switcher, a dedicated 3-tab #asset-360-lifecycle showcase section with a 1-click Try Asset 360° Live sandbox launch, and a Module 02 Asset Register showcase card backed by 3 real 1440×900 Light Mode screenshots.',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
