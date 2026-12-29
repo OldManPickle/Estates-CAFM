@@ -143,6 +143,7 @@ import type {
   SeedDemoCompaniesResult,
 } from './data/demoCompaniesSeeder';
 import type { AllCompaniesCompletionSyncResult } from './utils/companyJobsCompletionSync';
+import type { AllCompaniesWorkingYearSyncResult } from './utils/workingCompanyYearSync';
 import { INITIAL_GOODENOUGH_CALLOUTS } from './data/defaultCallouts';
 import {
   checkAndTriggerDailyAutoSnapshot,
@@ -1448,12 +1449,12 @@ export default function App() {
           hasTriggeredAutoStatusSyncRef.current = true;
           try {
             const {
-              hasAutoSyncedAllCompaniesStatus,
-              syncAllCompaniesCompletionStatus,
-            } = await import('./utils/companyJobsCompletionSync');
+              hasAutoSyncedWorkingYearAllCompanies,
+              syncAllCompaniesWorkingYear,
+            } = await import('./utils/workingCompanyYearSync');
 
-            if (!hasAutoSyncedAllCompaniesStatus()) {
-              const syncRes = await syncAllCompaniesCompletionStatus({
+            if (!hasAutoSyncedWorkingYearAllCompanies()) {
+              const syncRes = await syncAllCompaniesWorkingYear({
                 currentUser: user,
                 actorIdentity: currentIdentity,
               });
@@ -1463,10 +1464,13 @@ export default function App() {
                   const refreshedAssets = loadStoredAssets(currentCid);
                   lastPersistedAssetsRef.current = refreshedAssets;
                   setAssets(refreshedAssets);
+                  setContractors(loadStoredContractors(currentCid));
                   setCallouts(loadCalloutsFromStorage(currentCid));
                   setReactiveJobs(loadLocalReactiveJobs(currentCid));
-                  setTenantPublicReports(loadLocalTenantPublicReports(currentCid));
-                  setPersonalJobs(loadPersonalJobsForUser(user.uid, currentCid));
+                  setPpmRegimes(loadLocalPpmRegimes(currentCid));
+                  setPurchaseOrders(loadLocalPurchaseOrders(currentCid));
+                  setCostCodes(loadLocalCostCodes(currentCid));
+                  setComplianceDocuments(loadLocalComplianceDocuments(currentCid));
                   setSessionChanges(loadSessionChanges(currentCid));
                 }
                 setDemoShowcaseRefreshTick((n) => n + 1);
@@ -1478,7 +1482,7 @@ export default function App() {
               if (!isUnsubscribed) setCloudSyncStatus('quota_exceeded');
               return;
             }
-            console.warn('Could not auto-sync PPMs & jobs across all companies:', err);
+            console.warn('Could not auto-sync full-year working data across all companies:', err);
           }
         }
       })
@@ -3442,6 +3446,37 @@ export default function App() {
       setReactiveJobs(loadLocalReactiveJobs(currentCid));
       setTenantPublicReports(loadLocalTenantPublicReports(currentCid));
       setPersonalJobs(loadPersonalJobsForUser(user.uid, currentCid));
+      setSessionChanges(loadSessionChanges(currentCid));
+    }
+    setDemoShowcaseRefreshTick((n) => n + 1);
+    return result;
+  };
+
+  const handleSyncWorkingYearAllCompanies = async (
+    onProgress?: (companyName: string, index: number, total: number) => void
+  ): Promise<AllCompaniesWorkingYearSyncResult> => {
+    if (!user || !isSuperAdmin) {
+      throw new Error('Only the Platform Super Admin can populate full-year working company data.');
+    }
+    const { syncAllCompaniesWorkingYear } = await import('./utils/workingCompanyYearSync');
+    const result = await syncAllCompaniesWorkingYear({
+      currentUser: user,
+      actorIdentity: currentIdentity,
+      companies,
+      onProgress,
+    });
+    const currentCid = getActiveCompanyId();
+    if (result.updatedCompanyIds.includes(currentCid)) {
+      const refreshedAssets = loadStoredAssets(currentCid);
+      lastPersistedAssetsRef.current = refreshedAssets;
+      setAssets(refreshedAssets);
+      setContractors(loadStoredContractors(currentCid));
+      setCallouts(loadCalloutsFromStorage(currentCid));
+      setReactiveJobs(loadLocalReactiveJobs(currentCid));
+      setPpmRegimes(loadLocalPpmRegimes(currentCid));
+      setPurchaseOrders(loadLocalPurchaseOrders(currentCid));
+      setCostCodes(loadLocalCostCodes(currentCid));
+      setComplianceDocuments(loadLocalComplianceDocuments(currentCid));
       setSessionChanges(loadSessionChanges(currentCid));
     }
     setDemoShowcaseRefreshTick((n) => n + 1);
@@ -10553,6 +10588,7 @@ export default function App() {
               onSeedDemoCompanies={handleSeedDemoCompanies}
               onProvisionPinUsers={handleProvisionPinUsers}
               onSyncAllCompaniesStatus={handleSyncAllCompaniesStatus}
+              onSyncWorkingYearAllCompanies={handleSyncWorkingYearAllCompanies}
               provisionedPinUsers={provisionedPinUsers}
             />
           ) : activeView === 'customize-nav' ? (

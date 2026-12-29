@@ -195,37 +195,22 @@ function groupSortPriority(kind: ServicingGroupKind): number {
   }
 }
 
-/**
- * Generates a rolling 12-month PPM schedule starting from the current calendar month,
- * grouping every scheduled asset (or multi-frequency regime) under its linked servicing company.
- */
-export function buildRolling12MonthPpmSchedule(
+interface MonthSlot {
+  year: number;
+  month: number; // 1-12
+  id: string; // YYYY-MM
+  isCurrentMonth: boolean;
+}
+
+function buildPpmScheduleForSlots(
+  slots: MonthSlot[],
   assets: AssetItem[],
   contractors: ContractorSupplier[],
   referenceDate: Date = new Date(),
   regimes: import('../types').AssetPpmRegime[] = []
 ): RollingMonthBucket[] {
-  const startYear = referenceDate.getFullYear();
-  const startMonthIndex = referenceDate.getMonth(); // 0-11
   const todayIso = toLocalIsoDate(referenceDate);
-
-  // Build the 12 consecutive { year, month } slots
-  const slots: Array<{ year: number; month: number; id: string; isCurrentMonth: boolean }> = [];
-  const distinctYears = new Set<number>();
-
-  for (let offset = 0; offset < 12; offset++) {
-    const slotDate = new Date(startYear, startMonthIndex + offset, 1);
-    const year = slotDate.getFullYear();
-    const month = slotDate.getMonth() + 1; // 1-12
-    const id = `${year}-${String(month).padStart(2, '0')}`;
-    distinctYears.add(year);
-    slots.push({
-      year,
-      month,
-      id,
-      isCurrentMonth: offset === 0,
-    });
-  }
+  const distinctYears = new Set<number>(slots.map((s) => s.year));
 
   // Index assets for fast O(1) lookup
   const assetById = new Map<string, AssetItem>();
@@ -233,7 +218,7 @@ export function buildRolling12MonthPpmSchedule(
     assetById.set(asset.id, asset);
   }
 
-  // Generate annual schedules for each distinct calendar year touched by the rolling window
+  // Generate annual schedules for each distinct calendar year touched by the window
   const tasksByMonthId = new Map<string, PPMTaskRecord[]>();
   for (const slot of slots) {
     tasksByMonthId.set(slot.id, []);
@@ -443,6 +428,63 @@ export function buildRolling12MonthPpmSchedule(
       totalEstimatedHours: Math.round(monthHours * 10) / 10,
     };
   });
+}
+
+/**
+ * Generates a rolling 12-month PPM schedule starting from the current calendar month,
+ * grouping every scheduled asset (or multi-frequency regime) under its linked servicing company.
+ */
+export function buildRolling12MonthPpmSchedule(
+  assets: AssetItem[],
+  contractors: ContractorSupplier[],
+  referenceDate: Date = new Date(),
+  regimes: import('../types').AssetPpmRegime[] = []
+): RollingMonthBucket[] {
+  const startYear = referenceDate.getFullYear();
+  const startMonthIndex = referenceDate.getMonth(); // 0-11
+  const slots: MonthSlot[] = [];
+
+  for (let offset = 0; offset < 12; offset++) {
+    const slotDate = new Date(startYear, startMonthIndex + offset, 1);
+    const year = slotDate.getFullYear();
+    const month = slotDate.getMonth() + 1;
+    slots.push({
+      year,
+      month,
+      id: `${year}-${String(month).padStart(2, '0')}`,
+      isCurrentMonth: offset === 0,
+    });
+  }
+
+  return buildPpmScheduleForSlots(slots, assets, contractors, referenceDate, regimes);
+}
+
+/**
+ * Generates a full calendar-year (Jan–Dec) PPM schedule for `targetYear` (defaults to current year),
+ * showing all completed year-to-date PPMs, active current-month visits, and remaining upcoming months.
+ */
+export function buildCalendarYearPpmSchedule(
+  assets: AssetItem[],
+  contractors: ContractorSupplier[],
+  targetYear?: number,
+  referenceDate: Date = new Date(),
+  regimes: import('../types').AssetPpmRegime[] = []
+): RollingMonthBucket[] {
+  const year = targetYear ?? referenceDate.getFullYear();
+  const currentYear = referenceDate.getFullYear();
+  const currentMonth = referenceDate.getMonth() + 1;
+  const slots: MonthSlot[] = [];
+
+  for (let month = 1; month <= 12; month++) {
+    slots.push({
+      year,
+      month,
+      id: `${year}-${String(month).padStart(2, '0')}`,
+      isCurrentMonth: year === currentYear && month === currentMonth,
+    });
+  }
+
+  return buildPpmScheduleForSlots(slots, assets, contractors, referenceDate, regimes);
 }
 
 /**

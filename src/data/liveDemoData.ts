@@ -39,6 +39,7 @@ import {
   normalizeReactiveJobsList,
 } from '../utils/jobCompletionRules';
 import { isSuperAdminChangeLogEntry } from '../utils/releaseChangelogHelpers';
+import { buildWorkingYearEnrichmentForCompany } from '../utils/workingCompanyYearData';
 
 export const DEMO_USER_ID = 'demo-visitor-jam-college';
 export const DEMO_USER_DISPLAY_NAME = 'Estates Director (JAM College Tour)';
@@ -1540,17 +1541,33 @@ export function buildGoodenoughDemoBundle(
     },
   ];
 
+  // Enrich the public Interactive Live Demo with a full working calendar year of PPMs,
+  // year-round call-outs & reactive jobs, grouped Asset 360 lifecycle data, and contractor contracts
+  const enrichedDemo = buildWorkingYearEnrichmentForCompany({
+    company: DEMO_COMPANY_RECORD,
+    existingUsers: [],
+    existingContractors: contractors,
+    existingAssets: enrichedAssets,
+    existingCallouts: normalizedCallouts,
+    existingReactiveJobs: normalizedReactiveJobs,
+    existingPpmRegimes: demoPpmRegimes,
+    existingPurchaseOrders: demoPurchaseOrders,
+    existingCostCodes: demoCostCodes,
+    existingDocuments: demoDocuments,
+    existingChangeLogs: changeLogs,
+  });
+
   return {
-    assets: enrichedAssets,
-    contractors,
-    callouts: normalizedCallouts,
-    reactiveJobs: normalizedReactiveJobs,
+    assets: enrichedDemo.assets,
+    contractors: enrichedDemo.contractors,
+    callouts: enrichedDemo.callouts,
+    reactiveJobs: enrichedDemo.reactiveJobs,
     personalJobs,
-    changeLogs,
-    documents: demoDocuments,
-    ppmRegimes: demoPpmRegimes,
-    purchaseOrders: demoPurchaseOrders,
-    costCodes: demoCostCodes,
+    changeLogs: enrichedDemo.changeLogs,
+    documents: enrichedDemo.documents,
+    ppmRegimes: enrichedDemo.ppmRegimes,
+    purchaseOrders: enrichedDemo.purchaseOrders,
+    costCodes: enrichedDemo.costCodes,
     contractorLinks: demoContractorLinks,
     contractorSubmissions: demoContractorSubmissions,
   };

@@ -17,6 +17,7 @@ import {
   Lock,
   RefreshCw,
   GitCommit,
+  CalendarCheck2,
 } from 'lucide-react';
 import type {
   CompanyRecord,
@@ -32,6 +33,7 @@ import type {
   ProvisionPinUsersResult,
 } from '../../data/demoCompaniesSeeder';
 import type { AllCompaniesCompletionSyncResult } from '../../utils/companyJobsCompletionSync';
+import type { AllCompaniesWorkingYearSyncResult } from '../../utils/workingCompanyYearSync';
 import {
   generateCompanyCodeFromName,
   normalizeCompanyCode,
@@ -127,6 +129,9 @@ interface CompaniesManagementViewProps {
   onProvisionPinUsers?: (forceCreateNew?: boolean) => Promise<ProvisionPinUsersResult>;
   onExpandNonJamAssets?: (forceExpand?: boolean) => Promise<ExpandNonJamAssetsResult>;
   onSyncAllCompaniesStatus?: () => Promise<AllCompaniesCompletionSyncResult>;
+  onSyncWorkingYearAllCompanies?: (
+    onProgress?: (companyName: string, index: number, total: number) => void
+  ) => Promise<AllCompaniesWorkingYearSyncResult>;
   provisionedPinUsers?: ProvisionedCompanyPinUser[];
 }
 
@@ -177,6 +182,7 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
   onCreateCompany,
   onUpdateCompany,
   onProvisionPinUsers,
+  onSyncWorkingYearAllCompanies,
   provisionedPinUsers = [],
 }) => {
   const [internalModule, setInternalModule] = useState<PlatformAdminModuleId>('overview');
@@ -197,6 +203,8 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
   const [isLoadingSnapshot, setIsLoadingSnapshot] = useState(false);
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
   const [syncingSeatsCompanyId, setSyncingSeatsCompanyId] = useState<string | null>(null);
+  const [isSyncingWorkingYear, setIsSyncingWorkingYear] = useState(false);
+  const [workingYearProgress, setWorkingYearProgress] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Manual Provisioning (Create Tenant) Drawer state
@@ -272,6 +280,53 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
   }, [adminName, hasEditedAdminUsername]);
 
   const kpis = useMemo(() => computePlatformKpis(companies, snapshot), [companies, snapshot]);
+
+  const handleSyncWorkingYearClick = async () => {
+    if (!onSyncWorkingYearAllCompanies || isSyncingWorkingYear) return;
+    setIsSyncingWorkingYear(true);
+    setWorkingYearProgress('Scanning companies…');
+    setFeedback(null);
+    try {
+      const res = await onSyncWorkingYearAllCompanies((name, idx, total) => {
+        setWorkingYearProgress(`Updating ${name} (${idx}/${total})…`);
+      });
+      await logAdminAction({
+        action: 'SYNC_WORKING_YEAR_ALL_COMPANIES',
+        targetType: 'system',
+        targetId: `working-year-${res.year}`,
+        metadata: {
+          year: res.year,
+          companiesScanned: res.companiesScanned,
+          companiesUpdated: res.companiesUpdated,
+          totalPpmLogsAdded: res.totalPpmLogsAdded,
+          totalCalloutsAdded: res.totalCalloutsAdded,
+          totalReactiveJobsAdded: res.totalReactiveJobsAdded,
+          totalPurchaseOrdersAdded: res.totalPurchaseOrdersAdded,
+          totalDocumentsAdded: res.totalDocumentsAdded,
+          totalUsersAdded: res.totalUsersAdded,
+        },
+      }).catch(() => {});
+      setFeedback({
+        type: 'success',
+        message:
+          res.companiesUpdated === 0
+            ? `All ${res.companiesScanned} companies are already up to date with full-year ${res.year} PPMs, users, assets, call-outs, POs, and certificates.`
+            : `Updated ${res.companiesUpdated} of ${res.companiesScanned} companies for ${res.year}: +${res.totalPpmLogsAdded} PPM logs, +${res.totalPpmRegimesAdded} regimes, +${res.totalCalloutsAdded} call-outs, +${res.totalReactiveJobsAdded} reactive jobs, +${res.totalPurchaseOrdersAdded} POs, +${res.totalDocumentsAdded} certificates, +${res.totalUsersAdded} users.`,
+      });
+      await loadPlatformSnapshot(true);
+    } catch (err: unknown) {
+      setFeedback({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to populate full-year working data across companies right now.',
+      });
+    } finally {
+      setIsSyncingWorkingYear(false);
+      setWorkingYearProgress(null);
+    }
+  };
 
   const handleSyncCompanySeats = async (company: CompanyRecord) => {
     setSyncingSeatsCompanyId(company.id);
@@ -646,11 +701,31 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
           </div>
 
           <div className="flex items-center gap-2 flex-wrap shrink-0">
+            {onSyncWorkingYearAllCompanies && (
+              <button
+                id="super-admin-sync-working-year-btn"
+                type="button"
+                disabled={isSyncingWorkingYear}
+                onClick={() => void handleSyncWorkingYearClick()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 rounded-lg transition cursor-pointer disabled:opacity-60"
+                title={`Populate & sync full-year ${new Date().getFullYear()} PPMs, users, grouped assets, call-outs, POs, and certificates across all companies`}
+              >
+                <CalendarCheck2
+                  className={`w-3.5 h-3.5 ${isSyncingWorkingYear ? 'animate-pulse' : ''}`}
+                />
+                <span>
+                  {isSyncingWorkingYear
+                    ? workingYearProgress || 'Syncing companies…'
+                    : `Sync ${new Date().getFullYear()} Working Data`}
+                </span>
+              </button>
+            )}
+
             <button
               id="super-admin-refresh-snapshot-btn"
               type="button"
               disabled={isLoadingSnapshot}
-              onClick={() => void loadPlatformSnapshot()}
+              onClick={() => void loadPlatformSnapshot(true)}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg transition cursor-pointer disabled:opacity-60"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoadingSnapshot ? 'animate-spin' : ''}`} />
