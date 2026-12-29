@@ -49,6 +49,9 @@ import {
 } from '../../services/documentVaultService';
 import { EntityChip } from '../shared/EntityChip';
 import { LoadMoreBar } from '../shared/LoadMoreBar';
+import { StatusHairline, ExceptionDot } from '../shared/StatusHairline';
+import { CostBreakdownBar } from '../shared/CostBreakdownBar';
+import { UniversalVisualTimeline } from '../shared/UniversalVisualTimeline';
 import { DocumentUploadModal, type DocumentUploadPayload } from '../documents/DocumentUploadModal';
 import {
   AssetGroupEditorDrawer,
@@ -848,34 +851,38 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
                 )}
               </div>
 
-              {/* Horizontal Lifespan Bar with Warranty & Mid-Life Overhaul Markers */}
+              {/* Standardized Lifespan StatusHairline with Warranty & Mid-Life Overhaul Markers */}
               <div className="space-y-1.5">
-                <div className="relative h-2.5 w-full rounded-full bg-[#F3F4F6] dark:bg-slate-800 overflow-visible">
-                  <div
-                    className={`h-full rounded-full transition-all ${
-                      data.lifecycle.isPastEndOfLife
-                        ? 'bg-rose-600'
-                        : data.lifecycle.isNearEndOfLife
-                        ? 'bg-amber-500'
-                        : 'bg-[#111827] dark:bg-slate-200'
-                    }`}
-                    style={{ width: `${data.lifecycle.elapsedPct}%` }}
-                  />
-                  {data.lifecycle.warrantyMarkerPct !== null && (
-                    <span
-                      title={`Warranty End: ${data.lifecycle.warrantyExpiry}`}
-                      className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-3.5 rounded-xs bg-white dark:bg-slate-900 border-2 border-[#6B7280] dark:border-slate-400"
-                      style={{ left: `${data.lifecycle.warrantyMarkerPct}%` }}
-                    />
-                  )}
-                  {data.lifecycle.midLifeMarkerPct !== null && (
-                    <span
-                      title={`Mid-Life Overhaul: ${data.lifecycle.midLifeOverhaulDate}`}
-                      className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-white dark:bg-slate-900 border-2 border-[#111827] dark:border-slate-200"
-                      style={{ left: `${data.lifecycle.midLifeMarkerPct}%` }}
-                    />
-                  )}
-                </div>
+                <StatusHairline
+                  valuePct={data.lifecycle.elapsedPct}
+                  warningThresholdPct={80}
+                  isWarning={data.lifecycle.isNearEndOfLife}
+                  isBreached={data.lifecycle.isPastEndOfLife}
+                  thickness="4px"
+                  markers={[
+                    ...(data.lifecycle.warrantyMarkerPct !== null
+                      ? [
+                          {
+                            pct: data.lifecycle.warrantyMarkerPct,
+                            label: `Warranty End: ${data.lifecycle.warrantyExpiry}`,
+                            tone: (data.lifecycle.warrantyActive === false ? 'warning' : 'neutral') as
+                              | 'warning'
+                              | 'neutral',
+                          },
+                        ]
+                      : []),
+                    ...(data.lifecycle.midLifeMarkerPct !== null
+                      ? [
+                          {
+                            pct: data.lifecycle.midLifeMarkerPct,
+                            label: `Mid-Life Overhaul: ${data.lifecycle.midLifeOverhaulDate}`,
+                            tone: 'neutral' as const,
+                          },
+                        ]
+                      : []),
+                  ]}
+                  title={`Installed ${data.lifecycle.installDate} → Expected End ${data.lifecycle.expectedEndDate}`}
+                />
                 <div className="flex items-center justify-between text-[11px] font-mono text-[#6B7280] dark:text-slate-400">
                   <span>{data.lifecycle.installDate}</span>
                   <span>{data.lifecycle.expectedEndDate}</span>
@@ -1123,6 +1130,23 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
           </div>
         </div>
       </section>
+
+      {/* =================================================================== */}
+      {/* 2B. Universal Visual Timeline (Single Asset / Grouped Plant Track)  */}
+      {/* =================================================================== */}
+      <UniversalVisualTimeline
+        scopeType={data.mode === 'group' ? 'group' : 'asset'}
+        scopeId={
+          data.mode === 'group'
+            ? resolvedSelection.activeGroup?.id
+            : resolvedSelection.activeAsset?.id
+        }
+        dataset={dataset}
+        tenantId={tenantId}
+        changeLogs={changeLogs}
+        defaultZoom="quarter"
+        onNavigateEntity={onNavigateEntity}
+      />
 
       {/* =================================================================== */}
       {/* 3, 4 & 5. Main Split Layout: Timeline (Left) + Vault & Cost (Right) */}
@@ -1597,73 +1621,17 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
             </div>
 
             <div className="p-4 sm:p-5 space-y-4">
-              {/* Horizontal Stacked Breakdown Bar */}
-              <div className="space-y-2.5">
-                <div
-                  id="asset-360-cost-stacked-bar"
-                  className="h-3 w-full rounded-full bg-[#F3F4F6] dark:bg-slate-800 overflow-hidden flex"
-                >
-                  {data.costing.allocation.totalAllocated > 0 && (
-                    <>
-                      {data.costing.allocation.ppmMaintenance.pct > 0 && (
-                        <div
-                          className="h-full bg-[#111827] dark:bg-slate-200 transition-all"
-                          style={{ width: `${data.costing.allocation.ppmMaintenance.pct}%` }}
-                          title={`PPM Maintenance: ${formatGbp(data.costing.allocation.ppmMaintenance.amount)} (${data.costing.allocation.ppmMaintenance.pct}%)`}
-                        />
-                      )}
-                      {data.costing.allocation.reactiveRepairs.pct > 0 && (
-                        <div
-                          className="h-full bg-slate-500 dark:bg-slate-400 transition-all"
-                          style={{ width: `${data.costing.allocation.reactiveRepairs.pct}%` }}
-                          title={`Reactive Repairs: ${formatGbp(data.costing.allocation.reactiveRepairs.amount)} (${data.costing.allocation.reactiveRepairs.pct}%)`}
-                        />
-                      )}
-                      {data.costing.allocation.sparesAndParts.pct > 0 && (
-                        <div
-                          className="h-full bg-slate-300 dark:bg-slate-600 transition-all"
-                          style={{ width: `${data.costing.allocation.sparesAndParts.pct}%` }}
-                          title={`Spares & Parts: ${formatGbp(data.costing.allocation.sparesAndParts.amount)} (${data.costing.allocation.sparesAndParts.pct}%)`}
-                        />
-                      )}
-                    </>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-3 gap-2 text-[11px]">
-                  {[
-                    {
-                      item: data.costing.allocation.ppmMaintenance,
-                      swatch: 'bg-[#111827] dark:bg-slate-200',
-                    },
-                    {
-                      item: data.costing.allocation.reactiveRepairs,
-                      swatch: 'bg-slate-500 dark:bg-slate-400',
-                    },
-                    {
-                      item: data.costing.allocation.sparesAndParts,
-                      swatch: 'bg-slate-300 dark:bg-slate-600',
-                    },
-                  ].map(({ item, swatch }) => (
-                    <div
-                      key={item.bucket}
-                      className="rounded-lg bg-[#F8F9FA] dark:bg-slate-800/50 border border-[#E5E7EB] dark:border-slate-800 px-2.5 py-2"
-                    >
-                      <div className="flex items-center gap-1.5 text-[#6B7280] dark:text-slate-400">
-                        <span className={`w-2 h-2 rounded-xs shrink-0 ${swatch}`} />
-                        <span className="truncate">{item.label}</span>
-                      </div>
-                      <div className="mt-1 flex items-baseline justify-between gap-1 font-mono">
-                        <span className="font-semibold text-[#111827] dark:text-white">
-                          {formatGbp(item.amount)}
-                        </span>
-                        <span className="text-[10px] text-[#6B7280] dark:text-slate-400">
-                          {item.pct}%
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+              {/* Standardized Horizontal Stacked Breakdown Bar */}
+              <div id="asset-360-cost-stacked-bar">
+                <CostBreakdownBar
+                  ppmAmount={data.costing.allocation.ppmMaintenance.amount}
+                  ppmPct={data.costing.allocation.ppmMaintenance.pct}
+                  reactiveAmount={data.costing.allocation.reactiveRepairs.amount}
+                  reactivePct={data.costing.allocation.reactiveRepairs.pct}
+                  sparesAmount={data.costing.allocation.sparesAndParts.amount}
+                  sparesPct={data.costing.allocation.sparesAndParts.pct}
+                  totalAmount={data.costing.allocation.totalAllocated}
+                />
               </div>
 
               {/* Compact Clickable PO Roll-Up Rows */}

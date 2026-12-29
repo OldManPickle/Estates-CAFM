@@ -2,6 +2,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { Asset360Data } from './asset360';
 import { DOCUMENT_CATEGORY_LABELS } from '../services/documentVaultService';
+import { buildTamperEvidentBundleManifest } from './auditBundleChecksum';
 
 function sanitize(value: string | number | undefined | null): string {
   if (value === undefined || value === null) return '';
@@ -299,16 +300,35 @@ export function exportAsset360AuditBundlePdf(
     columnStyles: { 0: { cellWidth: 24 }, 1: { cellWidth: 22 } },
   });
 
-  // Running footer on every page
+  // Tamper-evident SHA-256 bundle manifest digest
+  const manifest = buildTamperEvidentBundleManifest({
+    scopeType: data.mode === 'group' ? 'group' : 'asset',
+    scopeLabel: data.code,
+    companyName: orgName,
+    exportedBy: options.exportedBy || 'Estates Admin',
+    exportedAtIso: new Date().toISOString(),
+    recordIds: [
+      ...data.scopedAssets.map((a) => a.id),
+      ...data.vault.items.map((v) => v.doc.id),
+      ...data.costing.poRows.map((p) => p.id),
+      ...data.timeline.map((t) => t.id),
+    ],
+  });
+
+  // Running footer on every page with tamper-evident integrity seal
   const totalPages = doc.getNumberOfPages();
   for (let p = 1; p <= totalPages; p += 1) {
     doc.setPage(p);
     doc.setDrawColor(229, 231, 235);
     doc.line(14, pageHeight - 11, pageWidth - 14, pageHeight - 11);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
+    doc.setFontSize(7);
     doc.setTextColor(107, 114, 128);
-    doc.text(sanitize(`${orgName} | Asset 360 Audit Bundle | ${data.code}`), 14, pageHeight - 6.5);
+    doc.text(
+      sanitize(`${orgName} | Asset 360 Audit Bundle | ${data.code} | ${manifest.fingerprintShort}`),
+      14,
+      pageHeight - 6.5
+    );
     doc.text(`Page ${p} of ${totalPages}`, pageWidth - 14, pageHeight - 6.5, { align: 'right' });
   }
 

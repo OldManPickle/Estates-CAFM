@@ -12,12 +12,15 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { RelationalEntityType } from '../../utils/relationalGraph';
+import { ExceptionDot, type ExceptionSeverity } from './StatusHairline';
 
 export interface EntityChipProps {
   type: RelationalEntityType;
   id: string;
   label: string;
   sublabel?: string;
+  statusDot?: ExceptionSeverity;
+  hoverSummary?: string;
   size?: 'xs' | 'sm';
   maxWidthClass?: string;
   onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
@@ -43,13 +46,15 @@ const TYPE_META: Record<
 
 /**
  * Calm, scannable inline reference chip for cross-entity navigation across all 10 CAFM modules.
- * Uses muted neutral surfaces (#F3F4F6 with #111827 text, subtle icon, crisp hover).
+ * Uses muted neutral surfaces (#F3F4F6 with #111827 text, subtle icon, optional exception status dot, crisp hover).
  */
 export const EntityChip: React.FC<EntityChipProps> = ({
   type,
   id,
   label,
   sublabel,
+  statusDot,
+  hoverSummary,
   size = 'sm',
   maxWidthClass = 'max-w-[220px]',
   onClick,
@@ -77,6 +82,7 @@ export const EntityChip: React.FC<EntityChipProps> = ({
           size === 'xs' ? 'w-3 h-3' : 'w-3.5 h-3.5'
         } text-[#6B7280] dark:text-slate-400 shrink-0`}
       />
+      {statusDot && <ExceptionDot status={statusDot} size="xs" />}
       <span className="truncate">{label}</span>
       {sublabel && (
         <span className="text-[#6B7280] dark:text-slate-400 font-normal truncate hidden sm:inline">
@@ -86,7 +92,8 @@ export const EntityChip: React.FC<EntityChipProps> = ({
     </>
   );
 
-  const tooltip = title || `${meta.prefix}: ${label}${sublabel ? ` (${sublabel})` : ''}`;
+  const tooltip =
+    hoverSummary || title || `${meta.prefix}: ${label}${sublabel ? ` (${sublabel})` : ''}`;
 
   if (onClick) {
     return (

@@ -74,6 +74,10 @@ import {
   getCalloutStepperStatus,
   isReactiveJobSlaOverdue,
 } from '../shared/JobStatusStepper';
+import { EntityChip } from '../shared/EntityChip';
+import { ExceptionDot, StatusHairline } from '../shared/StatusHairline';
+import { UniversalVisualTimeline } from '../shared/UniversalVisualTimeline';
+import { evaluateTradeMatch } from '../../utils/universalTimeline';
 
 const BrandedPublicPortalPage = lazyWithRetry(() =>
   import('../portal/BrandedPublicPortalPage').then((m) => ({
@@ -81,9 +85,57 @@ const BrandedPublicPortalPage = lazyWithRetry(() =>
   }))
 );
 
-export type ReactiveSubTab = 'board' | 'list' | 'qr-page';
+export type ReactiveSubTab = 'board' | 'list' | 'timeline' | 'qr-page';
 type AssignmentScopeFilter = 'all' | 'in_house' | 'contractor';
 type UnifiedStage = 'reported' | 'ongoing' | 'completed';
+type FlowStageFilter = 'all' | 'new' | 'assigned' | 'in_progress' | 'on_hold' | 'completed_today';
+
+function computeDualSlaMetrics(
+  item: { urgency: ReactiveJobUrgency; createdAtMs: number; stage: UnifiedStage; isUnassigned: boolean },
+  nowMs: number
+) {
+  const triageTargetMin =
+    item.urgency === 'Emergency'
+      ? 15
+      : item.urgency === 'Urgent'
+      ? 60
+      : 240;
+  const fixTargetMin =
+    item.urgency === 'Emergency'
+      ? 240
+      : item.urgency === 'Urgent'
+      ? 480
+      : 2880;
+
+  const elapsedMin = Math.max(1, Math.floor((nowMs - (item.createdAtMs || nowMs)) / 60000));
+  const triageCompleted = !item.isUnassigned || item.stage !== 'reported';
+  const triagePct = triageCompleted ? 100 : Math.min(100, Math.round((elapsedMin / triageTargetMin) * 100));
+  const triageBreached = !triageCompleted && elapsedMin > triageTargetMin;
+  const fixCompleted = item.stage === 'completed';
+  const fixPct = fixCompleted ? 100 : Math.min(100, Math.round((elapsedMin / fixTargetMin) * 100));
+  const fixBreached = !fixCompleted && elapsedMin > fixTargetMin;
+
+  const fmtRemain = (targetMin: number, done: boolean) => {
+    if (done) return 'Met';
+    const diff = targetMin - elapsedMin;
+    if (diff <= 0) {
+      const over = Math.abs(diff);
+      return over >= 60 ? `+${Math.round(over / 60)}h over` : `+${over}m over`;
+    }
+    return diff >= 60 ? `${Math.round(diff / 60)}h left` : `${diff}m left`;
+  };
+
+  return {
+    triagePct,
+    triageBreached,
+    triageCompleted,
+    triageLabel: fmtRemain(triageTargetMin, triageCompleted),
+    fixPct,
+    fixBreached,
+    fixCompleted,
+    fixLabel: fmtRemain(fixTargetMin, fixCompleted),
+  };
+}
 
 interface UnifiedReactiveItem {
   id: string;
@@ -293,6 +345,8 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   const [studioInitialAssetId, setStudioInitialAssetId] = useState<string | null>(initialQrAssetId);
   const [assignmentScope, setAssignmentScope] = useState<AssignmentScopeFilter>('all');
   const [stageFilter, setStageFilter] = useState<'all' | UnifiedStage>('all');
+  const [flowStageFilter, setFlowStageFilter] = useState<FlowStageFilter>('all');
+  const [assignPopoverJobId, setAssignPopoverJobId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [buildingFilter, setBuildingFilter] = useState<string>('all');
   const [urgencyFilter, setUrgencyFilter] = useState<'all' | ReactiveJobUrgency>('all');
@@ -528,13 +582,70 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
     };
   }, [breakdownPortalUrl, engineerMobileUrl]);
 
+  // 5-Stage Clickable Flow Bar Counts (New -> Assigned -> In Progress -> On Hold / Parts -> Completed Today)
+  const flowStageCounts = useMemo(() => {
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    let newCount = 0;
+    let assignedCount = 0;
+    let inProgressCount = 0;
+    let onHoldCount = 0;
+    let completedTodayCount = 0;
+
+    for (const item of unifiedItems) {
+      if (item.stage === 'reported' && item.isUnassigned) newCount++;
+      else if (item.stage === 'reported' && !item.isUnassigned) assignedCount++;
+      else if (item.stage === 'ongoing' && !item.isPaused) inProgressCount++;
+      else if (item.stage === 'ongoing' && item.isPaused) onHoldCount++;
+      else if (item.stage === 'completed') {
+        const compIso = item.reactiveJob?.completedAt || item.callout?.resolvedDateTime || item.createdAt;
+        if ((compIso || '').startsWith(todayPrefix)) completedTodayCount++;
+      }
+    }
+    return { newCount, assignedCount, inProgressCount, onHoldCount, completedTodayCount };
+  }, [unifiedItems]);
+
+  // Engineer Capacity Strip (active jobs vs 5-job shift load ceiling)
+  const engineerCapacityCards = useMemo(() => {
+    const activeMembers = teamMembers.filter((m) => m.status !== 'suspended');
+    return activeMembers.slice(0, 6).map((member) => {
+      const assignedActive = jobs.filter(
+        (j) =>
+          j.status !== 'completed' &&
+          !j.id.startsWith('callout-') &&
+          (j.assignedEngineerId === member.id ||
+            (j.assignedEngineerName || '').trim().toLowerCase() ===
+              member.name.trim().toLowerCase())
+      );
+      const liveTimers = assignedActive.filter((j) => j.status === 'ongoing' && !j.isPaused).length;
+      const capacityMax = 5;
+      const loadPct = Math.min(100, Math.round((assignedActive.length / capacityMax) * 100));
+      return {
+        member,
+        activeCount: assignedActive.length,
+        liveTimers,
+        capacityMax,
+        loadPct,
+        isOverloaded: assignedActive.length >= capacityMax,
+      };
+    });
+  }, [teamMembers, jobs]);
+
   // Filtered Unified Items
   const filteredItems = useMemo(() => {
     const combinedQ = (searchQuery.trim() || globalSearchQuery.trim()).toLowerCase();
+    const todayPrefix = new Date().toISOString().slice(0, 10);
 
     return unifiedItems.filter((item) => {
       if (assignmentScope !== 'all' && item.kind !== assignmentScope) return false;
       if (stageFilter !== 'all' && item.stage !== stageFilter) return false;
+      if (flowStageFilter === 'new' && !(item.stage === 'reported' && item.isUnassigned)) return false;
+      if (flowStageFilter === 'assigned' && !(item.stage === 'reported' && !item.isUnassigned)) return false;
+      if (flowStageFilter === 'in_progress' && !(item.stage === 'ongoing' && !item.isPaused)) return false;
+      if (flowStageFilter === 'on_hold' && !(item.stage === 'ongoing' && item.isPaused)) return false;
+      if (flowStageFilter === 'completed_today') {
+        const compIso = item.reactiveJob?.completedAt || item.callout?.resolvedDateTime || item.createdAt;
+        if (item.stage !== 'completed' || !(compIso || '').startsWith(todayPrefix)) return false;
+      }
       if (buildingFilter !== 'all' && item.site !== buildingFilter) return false;
       if (urgencyFilter !== 'all' && item.urgency !== urgencyFilter) return false;
 
@@ -595,6 +706,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
     unifiedItems,
     assignmentScope,
     stageFilter,
+    flowStageFilter,
     buildingFilter,
     urgencyFilter,
     assigneeFilter,
@@ -928,18 +1040,20 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
               </span>
             </div>
             {item.assetCode && (
-              <div>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (onOpenAsset) onOpenAsset(item.assetId || item.assetCode!);
+              <div className="pt-0.5">
+                <EntityChip
+                  type="asset"
+                  id={item.assetId || item.assetCode}
+                  label={item.assetCode}
+                  size="xs"
+                  onClick={() => {
+                    if (onNavigateEntity && item.assetId) {
+                      onNavigateEntity('asset', item.assetId, item.assetCode!);
+                    } else if (onOpenAsset) {
+                      onOpenAsset(item.assetId || item.assetCode!);
+                    }
                   }}
-                  className="text-[11px] font-mono font-semibold text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <span>{item.assetCode}</span>
-                  <ExternalLink className="w-2.5 h-2.5" />
-                </button>
+                />
               </div>
             )}
           </div>
@@ -953,6 +1067,31 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
           )}
         </div>
 
+        {/* Dual SLA Progress Hairlines (Triage SLA & Fix SLA) */}
+        {(() => {
+          const sla = computeDualSlaMetrics(item, nowMs);
+          return (
+            <div className="grid grid-cols-2 gap-2.5 pt-1" data-dual-sla="true">
+              <StatusHairline
+                valuePct={sla.triagePct}
+                warningThresholdPct={75}
+                isBreached={sla.triageBreached}
+                tone={sla.triageCompleted ? 'ok' : 'auto'}
+                labelLeft="Triage SLA"
+                labelRight={sla.triageLabel}
+              />
+              <StatusHairline
+                valuePct={sla.fixPct}
+                warningThresholdPct={75}
+                isBreached={sla.fixBreached}
+                tone={sla.fixCompleted ? 'ok' : 'auto'}
+                labelLeft="Fix SLA"
+                labelRight={sla.fixLabel}
+              />
+            </div>
+          );
+        })()}
+
         {/* Status Pill / Pause Notice if applicable */}
         {item.isPaused && item.stage === 'ongoing' && (
           <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 border border-amber-200/80 dark:border-amber-800/60 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
@@ -961,8 +1100,8 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
           </div>
         )}
 
-        {/* Footer: Assignee Initials Avatar / Live Timer + Quick Action */}
-        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2">
+        {/* Footer: Assignee Initials Avatar / Live Timer + 1-Click Assign Popover & Quick Action */}
+        <div className="relative pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2">
           <div className="min-w-0 flex items-center gap-2">
             {job && job.status === 'ongoing' ? (
               <div className="flex items-center gap-1.5 text-xs">
@@ -1019,38 +1158,122 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
             )}
           </div>
 
-          {job && job.status === 'reported' && !job.assignedEngineerName && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                void onClaimAndStart(job);
-              }}
-              className="h-7 px-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition"
-            >
-              <Play className="w-3 h-3 fill-current" />
-              <span>Claim &amp; Start</span>
-            </button>
-          )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {job && job.status !== 'completed' && canManageJobs && teamMembers.length > 0 && (
+              <button
+                type="button"
+                data-quick-assign-btn={job.id}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setAssignPopoverJobId((prev) => (prev === job.id ? null : job.id));
+                }}
+                className="h-7 px-2 rounded-lg border border-[#E5E7EB] dark:border-slate-700 bg-[#F8F9FA] dark:bg-slate-800 hover:bg-[#F3F4F6] dark:hover:bg-slate-700 text-[#111827] dark:text-slate-200 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition"
+                title="1-click engineer assignment with trade-match hints"
+              >
+                <UserCheck className="w-3 h-3 text-[#6B7280]" />
+                <span>Assign</span>
+              </button>
+            )}
 
-          {job && job.status === 'reported' && job.assignedEngineerName && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                void onStartJob(job);
-              }}
-              className="h-7 px-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition"
-            >
-              <Play className="w-3 h-3 fill-current" />
-              <span>Start</span>
-            </button>
-          )}
+            {job && job.status === 'reported' && !job.assignedEngineerName && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void onClaimAndStart(job);
+                }}
+                className="h-7 px-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition"
+              >
+                <Play className="w-3 h-3 fill-current" />
+                <span>Claim &amp; Start</span>
+              </button>
+            )}
 
-          {job && job.status === 'ongoing' && job.assignedEngineerName && (
-            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate max-w-[115px]">
-              {job.assignedEngineerName}
-            </span>
+            {job && job.status === 'reported' && job.assignedEngineerName && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void onStartJob(job);
+                }}
+                className="h-7 px-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition"
+              >
+                <Play className="w-3 h-3 fill-current" />
+                <span>Start</span>
+              </button>
+            )}
+
+            {job && job.status === 'ongoing' && job.assignedEngineerName && (
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate max-w-[115px]">
+                {job.assignedEngineerName}
+              </span>
+            )}
+          </div>
+
+          {/* 1-Click Engineer Assignment Popover with Trade-Match Hints */}
+          {job && assignPopoverJobId === job.id && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute right-0 bottom-9 z-40 w-64 rounded-xl bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-700 shadow-lg p-2 space-y-1"
+            >
+              <div className="px-2 py-1 flex items-center justify-between border-b border-[#E5E7EB] dark:border-slate-800">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                  Assign Engineer ({item.category})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAssignPopoverJobId(null)}
+                  className="text-[#6B7280] hover:text-[#111827] cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+              <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                {teamMembers
+                  .filter((m) => m.status !== 'suspended')
+                  .map((member) => {
+                    const tradeMatch = evaluateTradeMatch(member.role, item.category);
+                    const cap = engineerCapacityCards.find((c) => c.member.id === member.id);
+                    return (
+                      <button
+                        key={member.id}
+                        type="button"
+                        onClick={() => {
+                          setAssignPopoverJobId(null);
+                          void onAssignJob(job, {
+                            id: member.id,
+                            username: member.username,
+                            name: member.name,
+                          });
+                        }}
+                        className="w-full px-2 py-1.5 text-left hover:bg-[#F8F9FA] dark:hover:bg-slate-800 rounded-md flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer"
+                      >
+                        <div className="min-w-0 flex items-center gap-1.5">
+                          <ExceptionDot
+                            status={tradeMatch === 'matched' ? 'ok' : 'neutral'}
+                            size="xs"
+                            title={tradeMatch === 'matched' ? 'Trade Match' : 'General Assignment'}
+                          />
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[#111827] dark:text-white truncate">
+                              {member.name}
+                            </div>
+                            <div className="text-[10px] text-[#6B7280] truncate">
+                              {member.role}
+                              {tradeMatch === 'matched' ? ' · Trade Match' : ''}
+                            </div>
+                          </div>
+                        </div>
+                        {cap && (
+                          <span className="font-mono text-[10px] text-[#6B7280] shrink-0">
+                            {cap.activeCount}/{cap.capacityMax}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
           )}
 
           {callout && callout.status !== 'closed' && onOpenUpdateCallout && (
@@ -1258,6 +1481,119 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
             </div>
           </button>
         </div>
+
+        {/* Clickable 5-Stage Flow Bar: New -> Assigned -> In Progress -> On Hold / Parts -> Completed Today */}
+        <div
+          id="reactive-stage-flow-bar"
+          className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label="Reactive job stage flow filter"
+        >
+          {(
+            [
+              { id: 'new' as const, label: 'New', count: flowStageCounts.newCount, dot: 'warning' as const },
+              { id: 'assigned' as const, label: 'Assigned', count: flowStageCounts.assignedCount, dot: 'neutral' as const },
+              { id: 'in_progress' as const, label: 'In Progress', count: flowStageCounts.inProgressCount, dot: 'ok' as const },
+              { id: 'on_hold' as const, label: 'On Hold / Parts', count: flowStageCounts.onHoldCount, dot: 'warning' as const },
+              { id: 'completed_today' as const, label: 'Completed Today', count: flowStageCounts.completedTodayCount, dot: 'ok' as const },
+            ]
+          ).map((step, idx) => {
+            const active = flowStageFilter === step.id;
+            return (
+              <React.Fragment key={step.id}>
+                {idx > 0 && (
+                  <ArrowRight className="w-3 h-3 text-slate-300 dark:text-slate-700 shrink-0 hidden sm:inline" />
+                )}
+                <button
+                  type="button"
+                  data-flow-stage={step.id}
+                  onClick={() => {
+                    setStageFilter('all');
+                    setFlowStageFilter((prev) => (prev === step.id ? 'all' : step.id));
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#111827] dark:bg-white text-white dark:text-slate-900 border-[#111827] dark:border-white'
+                      : 'bg-[#F8F9FA] dark:bg-slate-950/50 text-[#111827] dark:text-slate-200 border-[#E5E7EB] dark:border-slate-800 hover:bg-[#F3F4F6] dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <ExceptionDot status={step.count > 0 ? step.dot : 'neutral'} size="xs" />
+                  <span>{step.label}</span>
+                  <span
+                    className={`font-mono text-[11px] font-bold tabular-nums ${
+                      active ? 'text-slate-300 dark:text-slate-600' : 'text-[#6B7280] dark:text-slate-400'
+                    }`}
+                  >
+                    {step.count}
+                  </span>
+                </button>
+              </React.Fragment>
+            );
+          })}
+          {flowStageFilter !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setFlowStageFilter('all')}
+              className="ml-1 text-[11px] font-semibold text-[#6B7280] hover:text-[#111827] dark:hover:text-white underline cursor-pointer"
+            >
+              Clear stage
+            </button>
+          )}
+        </div>
+
+        {/* Engineer Capacity Cards Strip (clickable to filter by engineer) */}
+        {engineerCapacityCards.length > 0 && subTab !== 'qr-page' && (
+          <div
+            id="reactive-engineer-capacity-strip"
+            className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2"
+          >
+            <div className="flex items-center justify-between text-[11px] text-[#6B7280] dark:text-slate-400">
+              <span className="font-semibold text-[#111827] dark:text-slate-200">
+                Engineer Shift Capacity
+              </span>
+              <span>Click any engineer card to filter dispatch queue</span>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              {engineerCapacityCards.map((cap) => {
+                const filterKey = `eng:${cap.member.id}`;
+                const isSelected = assigneeFilter === filterKey;
+                return (
+                  <button
+                    key={cap.member.id}
+                    type="button"
+                    onClick={() => setAssigneeFilter(isSelected ? 'all' : filterKey)}
+                    className={`text-left p-2.5 rounded-xl border transition-colors cursor-pointer space-y-1.5 ${
+                      isSelected
+                        ? 'bg-[#111827]/5 dark:bg-slate-800 border-[#111827] dark:border-slate-400'
+                        : 'bg-[#F8F9FA] dark:bg-slate-950/60 border-[#E5E7EB] dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="w-5 h-5 rounded-full bg-white dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 text-[9px] font-bold text-[#111827] dark:text-slate-100 flex items-center justify-center shrink-0">
+                          {getAssigneeInitials(cap.member.name)}
+                        </span>
+                        <span className="text-xs font-semibold text-[#111827] dark:text-white truncate">
+                          {cap.member.name}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[10px] font-bold text-[#6B7280] shrink-0">
+                        {cap.activeCount}/{cap.capacityMax}
+                      </span>
+                    </div>
+                    <StatusHairline
+                      valuePct={cap.loadPct}
+                      warningThresholdPct={75}
+                      isBreached={cap.isOverloaded}
+                      labelLeft={cap.member.role}
+                      labelRight={cap.liveTimers > 0 ? `${cap.liveTimers} live` : 'Idle'}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Incoming QR Portal Submissions Inbox (when open public reports exist) */}
@@ -1367,6 +1703,19 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
             >
               <List className="w-3.5 h-3.5" />
               <span>Table View</span>
+            </button>
+            <button
+              id="reactive-subtab-timeline-btn"
+              type="button"
+              onClick={() => setSubTab('timeline')}
+              className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                subTab === 'timeline'
+                  ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Dispatch Timeline</span>
             </button>
             <button
               type="button"
@@ -1564,6 +1913,27 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                 <X className="w-3.5 h-3.5" />
                 <span>Clear Month</span>
               </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* VIEW 0: Global Dispatch & Plant Visual Timeline (People & Contractors + Assets & Groups) */}
+      {subTab === 'timeline' && (
+        <div id="reactive-dispatch-timeline-view" className="space-y-4">
+          {relationalDataset ? (
+            <UniversalVisualTimeline
+              scopeType="global"
+              dataset={relationalDataset}
+              tenantId={activeCompany.id}
+              teamMembers={teamMembers}
+              defaultZoom="day"
+              defaultGlobalMode="people"
+              onNavigateEntity={onNavigateEntity}
+            />
+          ) : (
+            <div className="rounded-xl border border-[#E5E7EB] bg-white p-8 text-center text-xs text-[#6B7280]">
+              Loading dispatch timeline dataset...
             </div>
           )}
         </div>

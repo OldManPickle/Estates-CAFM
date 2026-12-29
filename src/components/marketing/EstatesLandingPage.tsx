@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Building2,
+  CalendarRange,
   CheckCircle2,
   ChevronDown,
   Compass,
@@ -124,10 +125,18 @@ const HERO_PREVIEW_TABS = [
   },
   {
     id: 'reactive',
-    label: 'Reactive Kanban',
-    src: '/screenshots/reactive-dispatch.png',
-    url: 'estatescafm.com/app/reactive',
-    caption: '3-column visual dispatch board with priority stripes, fault photo previews & live engineer timers',
+    label: 'Dispatch Desk',
+    src: '/screenshots/unified-dispatch-desk.png',
+    url: 'estatescafm.com/app/reactive — Dispatch & SLA Desk',
+    caption: '5-stage flow bar, live Engineer Shift Capacity load bars, Dual SLA hairlines & 1-click Trade-Match assignment',
+    route: { kind: 'module-detail', slug: 'reactive-qr' } as MarketingRoute,
+  },
+  {
+    id: 'dispatch-timeline',
+    label: 'Universal Timeline',
+    src: '/screenshots/unified-dispatch-timeline.png',
+    url: 'estatescafm.com/app/reactive — Universal Dispatch & Plant Timeline',
+    caption: 'Switch between People/Contractors shifts and collapsible Assets & Groups with Today divider & automatic clash detection',
     route: { kind: 'module-detail', slug: 'reactive-qr' } as MarketingRoute,
   },
   {
@@ -161,6 +170,77 @@ const HERO_PREVIEW_TABS = [
     url: 'estatescafm.com/app/users — Company Backups',
     caption: '3 rolling full-database cloud backups with 1-click JSON download & Safe Rollback',
     route: { kind: 'compliance' } as MarketingRoute,
+  },
+] as const;
+
+const UNIFIED_VISUAL_ARCHITECTURE_SCREENSHOTS = [
+  {
+    id: 'dispatch-desk',
+    label: 'Reactive & SLA Dispatch',
+    badge: 'Live Capacity & Dual SLAs',
+    src: '/screenshots/unified-dispatch-desk.png',
+    url: 'estatescafm.com/app/reactive — In-House Reactive & Dispatch Desk',
+    alt: 'Estates CAFM Reactive and Dispatch Desk showing 4 KPI cards, clickable 5-stage workflow bar (New, Assigned, In Progress, On Hold / Parts, Completed Today), Engineer Shift Capacity load bars, Dual Triage and Fix SLA progress hairlines, and 1-click Assign Engineer popover with Trade Match indicator',
+    headline: 'Dispatch engineers in 1 click with live shift capacity, Dual SLAs & trade-match hints',
+    caption:
+      'Give your estates helpdesk instant calm clarity over every open fault. Filter the entire queue with the clickable 5-stage flow bar, check engineer workload at a glance, monitor separate Triage and Fix SLA hairlines, and assign the right trade-matched engineer without leaving the board.',
+    points: [
+      'Clickable 5-stage workflow bar (New → Assigned → In Progress → On Hold / Parts → Completed Today) with live counts',
+      'Engineer Shift Capacity cards show active workload bars (e.g. 2/5 live) and filter the queue in 1 click',
+      'Dual SLA progress hairlines (Triage SLA & Fix SLA) turn amber near breach and red on overdue exceptions',
+      '1-click Assign Engineer popover surfaces automatic Trade Match indicators so plumbing, electrical & HVAC jobs go to the right specialist',
+    ],
+  },
+  {
+    id: 'dispatch-timeline',
+    label: 'Universal Plant Timeline',
+    badge: '4 Scopes · Clash Detection',
+    src: '/screenshots/unified-dispatch-timeline.png',
+    url: 'estatescafm.com/app/reactive — Universal Dispatch & Plant Timeline (Assets & Groups)',
+    alt: 'Estates CAFM Universal Visual Timeline in Assets and Groups mode at Quarter zoom showing 22 scheduled items, 3 Schedule Clashes warning pill, vertical TODAY divider separating past history from upcoming work, collapsible parent heating plant group with sub-assets, and clickable timeline bars',
+    headline: 'One Universal Timeline across Shifts, Plant Groups, Single Assets & Contractors',
+    caption:
+      'Stop jumping between disconnected calendars. One shared visual timeline powers your Global Dispatch Desk (08:00–18:00 shift view + collapsible plant groups), Asset 360° (with repeat-fault ↻ 3x in 30d cues), and Contractor Profiles—with a crisp vertical TODAY divider separating completed history from upcoming work.',
+    points: [
+      'Zoom effortlessly across Day (08:00–18:00 shift), Week, Month, Quarter, and Year windows with 1-click Today jump',
+      'Automatic overlapping-work clash detection highlights double-booked plant or engineers in exception red',
+      'Collapsible parent plant groups roll up worst-case exceptions across every boiler, AHU, chiller, or lift in the bank',
+      'Click any timeline bar or chip to open its full slide-over drawer without losing your place',
+    ],
+  },
+  {
+    id: 'contractor-profile',
+    label: 'Contractor Profile & Spend',
+    badge: 'Expiry Gates & PO Breakdown',
+    src: '/screenshots/unified-contractor-profile.png',
+    url: 'estatescafm.com/app/contractors — Contractor Passport, History Timeline & PO Spend',
+    alt: 'Estates CAFM Contractor Profile slide-over drawer for Apex HVAC showing History and Schedule Timeline grouped by Site and Asset with amber accreditation expiry warning before scheduled visits, side-by-side Compliance Certificates and Accreditations list, and PO Spend Breakdown bar splitting PPM Maintenance, Reactive Repairs, and Spares and Parts with clickable PO rows',
+    headline: 'Catch expiring accreditations before a contractor arrives—and track every pound spent',
+    caption:
+      'Every supplier profile combines their History & Schedule Timeline (grouped by Site & Asset), automated insurance/accreditation expiry warnings before upcoming visits, a unified PPM vs. Reactive vs. Spares cost breakdown bar, and 1-click SHA-256 Contractor Audit Bundle exports.',
+    points: [
+      'Amber accreditation expiry gates alert you automatically if a contract, insurance, or RAMS expires before a booked visit',
+      'Side-by-side Compliance Certificates & PO Spend Breakdown split every contractor’s spend across PPM, Reactive & Spares',
+      'Click any PO row to open its full Quote-to-PO Lifecycle Chain (Asset → Job → Quote → PO → Invoice) with Client-Facing redaction toggle',
+      'Export a SHA-256 stamped Contractor Audit Bundle PDF directly from the drawer header',
+    ],
+  },
+  {
+    id: 'compliance-bundles',
+    label: 'SHA-256 Compliance Bundles',
+    badge: 'Tamper-Evident Audits',
+    src: '/screenshots/unified-compliance-bundles.png',
+    url: 'estatescafm.com/app/data-hub — Compliance Audit Bundle Builder (SFG20 & SHA-256)',
+    alt: 'Estates CAFM Compliance Audit Bundle Builder in Data Hub showing deterministic SHA-256 manifest digest seal, clickable SFG20 Red Statutory, Pink Mandatory, Amber Optimal, and Green Discretionary filter pills, live preview KPI counters for Assets Included, Certificates, Overdue items, and Linked Call-Outs, plus One-Click Statutory SFG20 Compliance Packs',
+    headline: 'Inspect SFG20 Red/Pink/Amber/Green scope live—and export SHA-256 tamper-evident audit packs',
+    caption:
+      'When insurers, Ofsted, CQC, or statutory auditors ask for proof, toggle SFG20 criticality tiers to preview exact asset, certificate, and overdue counts in real time—then generate a cryptographically sealed PDF audit bundle from Data Hub, any Asset 360°, or any Contractor Profile.',
+    points: [
+      'Interactive SFG20 criticality pills (Red Statutory, Pink Mandatory, Amber Optimal, Green Discretionary) update preview counts live',
+      'Deterministic SHA-256 tamper-evident manifest digest stamped onto every page footer of exported audit bundles',
+      'One-click Statutory SFG20 Compliance Packs, Overdue ≤30d Exception Packs, and Certificate Vault CSV indexes',
+      'Zero heavy upfront load—PDF & Excel generators stay deferred until clicked so everyday navigation stays instant',
+    ],
   },
 ] as const;
 
@@ -386,6 +466,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [modulesDropdownOpen, setModulesDropdownOpen] = useState(false);
   const [activeHeroPreviewId, setActiveHeroPreviewId] = useState<string>('home');
+  const [activeUnifiedArchShotId, setActiveUnifiedArchShotId] = useState<string>('dispatch-desk');
   const [activeConnectedMapShotId, setActiveConnectedMapShotId] = useState<string>('po-hub');
   const [activeAsset360ShotId, setActiveAsset360ShotId] = useState<string>('group-overview');
   const [activeBoardPackShotId, setActiveBoardPackShotId] = useState<string>('presentation');
@@ -1439,6 +1520,222 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   </div>
                 </div>
               </div>
+            </section>
+
+            {/* 4A. UNIFIED VISUAL & CONNECTED-RECORDS ARCHITECTURE — Interactive 4-Tab Showcase */}
+            <section
+              id="unified-visual-architecture"
+              className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950"
+            >
+              {(() => {
+                const activeShot =
+                  UNIFIED_VISUAL_ARCHITECTURE_SCREENSHOTS.find(
+                    (s) => s.id === activeUnifiedArchShotId
+                  ) || UNIFIED_VISUAL_ARCHITECTURE_SCREENSHOTS[0];
+                return (
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+                    {/* Header */}
+                    <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+                      <div className="max-w-3xl space-y-3">
+                        <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
+                          <CalendarRange className="w-4 h-4" />
+                          <span>Unified Visual Architecture · One Design Language Across Every Module</span>
+                        </p>
+                        <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
+                          One visual timeline, SLA language &amp; audit trail—from reactive dispatch to SHA-256 compliance packs.
+                        </h2>
+                        <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                          New companies don’t need months of training to run a high-compliance estate. Every module in <strong className="text-slate-900 dark:text-white">Estates CAFM</strong> shares the same calm, exception-first visual components—<strong className="text-slate-900 dark:text-white">Universal Timelines</strong>, <strong className="text-slate-900 dark:text-white">Dual SLA Hairlines</strong>, <strong className="text-slate-900 dark:text-white">Clickable Lifecycle Chains</strong>, and <strong className="text-slate-900 dark:text-white">PO Spend Breakdown Bars</strong>—so engineers, admins, and finance teams speak one clear visual language from Day 1.
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 shrink-0">
+                        <button
+                          id="landing-try-unified-timeline-live-btn"
+                          type="button"
+                          onClick={() => handleLaunchTour('reactive')}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-[#EA580C] dark:hover:bg-[#C2410C] transition-colors cursor-pointer"
+                        >
+                          <CalendarRange className="w-4 h-4" />
+                          <span>Try Dispatch &amp; Timeline Live</span>
+                        </button>
+                        <button
+                          id="landing-unified-start-company-btn"
+                          type="button"
+                          onClick={onOpenOnboardingWizard || onOpenRequestAccess}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+                        >
+                          <span>Launch Company Workspace</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Interactive Screenshot Tabs */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {UNIFIED_VISUAL_ARCHITECTURE_SCREENSHOTS.map((shot, idx) => {
+                        const isSelected = shot.id === activeShot.id;
+                        return (
+                          <button
+                            key={shot.id}
+                            id={`unified-arch-shot-tab-${shot.id}`}
+                            type="button"
+                            onClick={() => setActiveUnifiedArchShotId(shot.id)}
+                            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-slate-900 dark:bg-orange-600 text-white border-slate-900 dark:border-orange-600 shadow-xs'
+                                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <span className="font-mono text-[11px] opacity-75">0{idx + 1}</span>
+                            <span>{shot.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Interactive Screenshot Frame + Highlights */}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                      <div className="lg:col-span-8">
+                        <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 shadow-xl">
+                          <div className="h-9 px-3.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
+                            </div>
+                            <span className="text-[11px] font-mono text-slate-400 truncate">
+                              {activeShot.url}
+                            </span>
+                            <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0">
+                              {activeShot.badge}
+                            </span>
+                          </div>
+                          <img
+                            src={activeShot.src}
+                            alt={activeShot.alt}
+                            loading="lazy"
+                            className="w-full h-auto block bg-slate-950"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="lg:col-span-4 space-y-5">
+                        <div className="space-y-2.5">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-slate-900/5 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700">
+                            {activeShot.badge}
+                          </span>
+                          <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-950 dark:text-white leading-snug">
+                            {activeShot.headline}
+                          </h3>
+                          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {activeShot.caption}
+                          </p>
+                        </div>
+
+                        <ul className="space-y-2.5">
+                          {activeShot.points.map((pt) => (
+                            <li
+                              key={pt}
+                              className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-200"
+                            >
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                              <span>{pt}</span>
+                            </li>
+                          ))}
+                        </ul>
+
+                        <div className="pt-2 grid grid-cols-4 gap-2">
+                          {UNIFIED_VISUAL_ARCHITECTURE_SCREENSHOTS.map((thumb) => {
+                            const selected = thumb.id === activeShot.id;
+                            return (
+                              <button
+                                key={thumb.id}
+                                type="button"
+                                onClick={() => setActiveUnifiedArchShotId(thumb.id)}
+                                className={`rounded-lg overflow-hidden border transition cursor-pointer ${
+                                  selected
+                                    ? 'border-[#EA580C] ring-2 ring-[#EA580C]/25'
+                                    : 'border-slate-200 dark:border-slate-700 opacity-70 hover:opacity-100'
+                                }`}
+                                title={thumb.label}
+                              >
+                                <img
+                                  src={thumb.src}
+                                  alt={thumb.label}
+                                  loading="lazy"
+                                  className="w-full aspect-video object-cover object-top"
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* How This Works for New Companies — 3-Step Day-1 Rollout Strip */}
+                    <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 sm:p-7 shadow-xs">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-5 border-b border-slate-200 dark:border-slate-800">
+                        <div>
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-[#EA580C] dark:text-orange-400">
+                            Built for Fast Company Rollouts
+                          </p>
+                          <h3 className="text-base sm:text-lg font-bold text-slate-950 dark:text-white mt-0.5">
+                            How the Unified Connected Architecture works for new companies from Day 1
+                          </h3>
+                        </div>
+                        <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                          Isolated tenant DB · Zero manual glue
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-5">
+                        <div className="space-y-2">
+                          <div className="inline-flex items-center gap-2">
+                            <span className="w-6 h-6 rounded-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-[11px] font-mono font-bold flex items-center justify-center">
+                              01
+                            </span>
+                            <h4 className="text-sm font-bold text-slate-950 dark:text-white">
+                              Onboard sites, plant &amp; contractors in minutes
+                            </h4>
+                          </div>
+                          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                            Create your private workspace with your buildings, engineers, and PINs, import your Excel asset list, and attach UK SFG20 statutory regimes and contractor insurance expiry dates automatically.
+                          </p>
+                        </div>
+
+                        <div className="space-y-2">
+                          <div className="inline-flex items-center gap-2">
+                            <span className="w-6 h-6 rounded-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-[11px] font-mono font-bold flex items-center justify-center">
+                              02
+                            </span>
+                            <h4 className="text-sm font-bold text-slate-950 dark:text-white">
+                              Every job, timeline &amp; PO stays auto-linked
+                            </h4>
+                          </div>
+                          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                            When a fault is scanned via QR or raised by staff, it flows straight into the 5-stage Dispatch Desk, Engineer Shift Capacity bars, Universal Timeline, Contractor Quotes, and PO Cost Splits—with zero duplicate entry.
+                          </p>
+                        </div>
+
+                        <div className="space-y-2">
+                          <div className="inline-flex items-center gap-2">
+                            <span className="w-6 h-6 rounded-full bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-[11px] font-mono font-bold flex items-center justify-center">
+                              03
+                            </span>
+                            <h4 className="text-sm font-bold text-slate-950 dark:text-white">
+                              Surface exceptions &amp; export SHA-256 proof
+                            </h4>
+                          </div>
+                          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                            Amber and red highlights appear only when something needs attention—an SLA timer nearing breach, a scheduling clash, or a contractor certificate expiring before a booked visit—and 1 click exports tamper-evident SHA-256 audit packs.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </section>
 
             {/* 4B. CONNECTED CAFM & VISUAL CONNECTION MAP — Interactive 3-Tab Showcase */}

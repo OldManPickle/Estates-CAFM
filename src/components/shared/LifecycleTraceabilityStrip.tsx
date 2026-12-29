@@ -14,27 +14,33 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { RelationalEntityType } from '../../utils/relationalGraph';
+import { ExceptionDot, type ExceptionSeverity } from './StatusHairline';
 
 export interface TraceabilityNode {
-  slot: 'asset' | 'work' | 'quotes' | 'contractor' | 'po';
+  slot: 'asset' | 'work' | 'quotes' | 'contractor' | 'po' | 'certificate' | 'invoice';
   title: string;
   entityType: RelationalEntityType;
   entityId?: string;
   label?: string;
   sublabel?: string;
+  statusDot?: ExceptionSeverity;
+  hoverSummary?: string;
   isCurrent?: boolean;
   missingLabel?: string;
   onClick?: () => void;
   onLinkMissing?: () => void;
 }
 
-interface LifecycleTraceabilityStripProps {
+export interface LifecycleTraceabilityStripProps {
   nodes: TraceabilityNode[];
+  heading?: string;
   onNavigate?: (type: RelationalEntityType, id: string, label: string) => void;
+  className?: string;
 }
 
 function getSlotIcon(node: Pick<TraceabilityNode, 'slot' | 'entityType'>) {
   if (node.slot === 'quotes') return FileText;
+  if (node.slot === 'certificate' || node.slot === 'invoice') return FileBadge2;
   switch (node.entityType) {
     case 'asset':
       return Box;
@@ -60,32 +66,39 @@ function getSlotIcon(node: Pick<TraceabilityNode, 'slot' | 'entityType'>) {
 }
 
 /**
- * Compact horizontal lifecycle traceability strip for Jobs, PPMs, Quotes, and POs:
- * Asset -> Breakdown / PPM -> Quotes (count) -> PO (status)
+ * Compact horizontal lifecycle chain for Assets, Jobs, PPMs, Quotes, POs, and Certificates:
+ * Site / Asset -> PPM / Breakdown -> Quote -> PO -> Invoice / Cert
  * Every linked node pivots the drawer stack; missing relationships show a calm "+ Link" trigger.
  */
 export const LifecycleTraceabilityStrip: React.FC<LifecycleTraceabilityStripProps> = ({
   nodes,
+  heading = 'Lifecycle Chain',
   onNavigate,
+  className = '',
 }) => {
   return (
     <div
       id="lifecycle-traceability-strip"
-      className="p-3 rounded-xl bg-[#F8F9FA] dark:bg-slate-800/40 border border-[#E5E7EB] dark:border-slate-700/80"
+      data-lifecycle-chain="true"
+      className={`p-3 rounded-xl bg-[#F8F9FA] dark:bg-slate-800/40 border border-[#E5E7EB] dark:border-slate-700/80 ${className}`.trim()}
     >
       <div className="flex items-center justify-between mb-2">
         <span className="text-[11px] font-semibold text-[#6B7280] dark:text-slate-400">
-          Lifecycle Traceability
+          {heading}
         </span>
         <span className="text-[10px] text-[#6B7280] dark:text-slate-500">
           Click any linked node to inspect
         </span>
       </div>
 
-      <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 pb-0.5">
         {nodes.map((node, idx) => {
           const Icon = getSlotIcon(node);
-          const isLinked = Boolean((node.entityId && node.label) || (node.slot === 'quotes' && node.label));
+          const isLinked = Boolean(
+            (node.entityId && node.label) ||
+              ((node.slot === 'quotes' || node.slot === 'certificate' || node.slot === 'invoice') &&
+                node.label)
+          );
           const canClick =
             !node.isCurrent &&
             Boolean(node.onClick || (node.entityId && node.label && onNavigate));
@@ -116,9 +129,10 @@ export const LifecycleTraceabilityStrip: React.FC<LifecycleTraceabilityStripProp
                       : 'bg-white dark:bg-slate-900 text-[#111827] dark:text-slate-100 border-[#E5E7EB] dark:border-slate-700 cursor-default'
                   }`}
                   title={
-                    node.isCurrent
+                    node.hoverSummary ||
+                    (node.isCurrent
                       ? `Viewing ${node.title}: ${node.label}`
-                      : `Open ${node.title}: ${node.label}`
+                      : `Open ${node.title}: ${node.label}`)
                   }
                 >
                   <Icon
@@ -130,13 +144,14 @@ export const LifecycleTraceabilityStrip: React.FC<LifecycleTraceabilityStripProp
                   />
                   <div className="min-w-0">
                     <div
-                      className={`text-[10px] leading-none ${
+                      className={`text-[10px] leading-none flex items-center gap-1 ${
                         node.isCurrent
                           ? 'text-slate-300 dark:text-slate-600'
                           : 'text-[#6B7280] dark:text-slate-400'
                       }`}
                     >
-                      {node.title}
+                      <span>{node.title}</span>
+                      {node.statusDot && <ExceptionDot status={node.statusDot} size="xs" />}
                     </div>
                     <div className="text-[11px] font-semibold truncate mt-0.5">
                       {node.label}
@@ -176,3 +191,5 @@ export const LifecycleTraceabilityStrip: React.FC<LifecycleTraceabilityStripProp
     </div>
   );
 };
+
+export const LifecycleChain = LifecycleTraceabilityStrip;
