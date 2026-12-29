@@ -4,9 +4,12 @@ import {
   Box,
   Building2,
   CalendarClock,
+  ClipboardCheck,
+  FileBadge2,
   FileText,
   PhoneCall,
   Plus,
+  PoundSterling,
   Receipt,
   Wrench,
 } from 'lucide-react';
@@ -43,8 +46,16 @@ function getSlotIcon(node: Pick<TraceabilityNode, 'slot' | 'entityType'>) {
       return PhoneCall;
     case 'reactive':
       return Wrench;
+    case 'personal_job':
+      return ClipboardCheck;
+    case 'quote':
+      return FileText;
     case 'po':
       return Receipt;
+    case 'cost_code':
+      return PoundSterling;
+    case 'document':
+      return FileBadge2;
   }
 }
 

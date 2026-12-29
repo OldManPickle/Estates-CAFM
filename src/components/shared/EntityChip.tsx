@@ -3,9 +3,13 @@ import {
   Box,
   Building2,
   CalendarClock,
-  Wrench,
+  ClipboardCheck,
+  FileBadge2,
+  FileText,
   PhoneCall,
+  PoundSterling,
   Receipt,
+  Wrench,
 } from 'lucide-react';
 import type { RelationalEntityType } from '../../utils/relationalGraph';
 
@@ -30,11 +34,15 @@ const TYPE_META: Record<
   ppm: { prefix: 'PPM', icon: CalendarClock },
   callout: { prefix: 'Call-Out', icon: PhoneCall },
   reactive: { prefix: 'Breakdown', icon: Wrench },
+  personal_job: { prefix: 'In-House Job', icon: ClipboardCheck },
+  quote: { prefix: 'Quote', icon: FileText },
   po: { prefix: 'PO', icon: Receipt },
+  cost_code: { prefix: 'Cost Code', icon: PoundSterling },
+  document: { prefix: 'Certificate', icon: FileBadge2 },
 };
 
 /**
- * Calm, scannable inline reference chip for cross-entity navigation.
+ * Calm, scannable inline reference chip for cross-entity navigation across all 10 CAFM modules.
  * Uses muted neutral surfaces (#F3F4F6 with #111827 text, subtle icon, crisp hover).
  */
 export const EntityChip: React.FC<EntityChipProps> = ({

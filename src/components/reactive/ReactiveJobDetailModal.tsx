@@ -87,6 +87,7 @@ interface ReactiveJobDetailModalProps {
   onStackJumpTo?: (index: number) => void;
   onStackCloseAll?: () => void;
   onNavigateEntity?: (type: RelationalEntityType, id: string, label: string) => void;
+  onOpenConnectionMap?: (type: RelationalEntityType, id: string, label: string) => void;
   canLinkRecords?: boolean;
   onLinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
   onUnlinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
@@ -152,6 +153,7 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
   onStackJumpTo,
   onStackCloseAll,
   onNavigateEntity,
+  onOpenConnectionMap,
   canLinkRecords = false,
   onLinkRecord,
   onUnlinkRecord,
@@ -1040,6 +1042,7 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
               tenantId={tenantId}
               canLinkRecords={canLinkRecords}
               onNavigate={onNavigateEntity}
+              onOpenConnectionMap={onOpenConnectionMap}
               onLinkRecord={onLinkRecord}
               onUnlinkRecord={onUnlinkRecord}
               initialLinkTargetType={linkTargetRequest}

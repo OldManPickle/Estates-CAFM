@@ -441,6 +441,15 @@ export interface PersonalJob {
   linkedAssetId?: string;
   linkedAssetCode?: string;
   linkedBuilding?: string;
+  linkedCalloutId?: string;
+  linkedCalloutRef?: string;
+  linkedReactiveJobId?: string;
+  linkedReactiveJobRef?: string;
+  linkedPoId?: string;
+  linkedPoNumber?: string;
+  linkedQuoteId?: string;
+  linkedContractorId?: string;
+  linkedContractorName?: string;
   createdAt: string; // ISO 8601 timestamp
   updatedAt: string; // ISO 8601 timestamp
   completedAt?: string; // ISO 8601 timestamp
@@ -805,6 +814,15 @@ export interface CommercialVisibilitySettings {
   updatedAt: string;
 }
 
+export interface PurchaseOrderAssetAllocation {
+  assetId: string;
+  assetCode: string;
+  assetDescription?: string;
+  building?: string;
+  percent: number; // 0-100
+  amountGbp: number; // Allocated gross GBP
+}
+
 export interface PurchaseOrderRecord {
   id: string;
   orgId: string;
@@ -820,6 +838,8 @@ export interface PurchaseOrderRecord {
   quoteNumber?: string;
   quoteVersion?: number;
   acceptedQuoteSnapshot?: AcceptedQuoteSnapshot;
+  personalJobId?: string; // Linked In-House PersonalJob.id when escalated or linked
+  personalJobTitle?: string;
   calloutId?: string;
   calloutRef?: string;
   reactiveJobId?: string;
@@ -829,6 +849,7 @@ export interface PurchaseOrderRecord {
   assetId?: string;
   assetCode?: string;
   additionalAssetIds?: string[];
+  assetCostAllocations?: PurchaseOrderAssetAllocation[];
   building?: string;
   contractorId?: string;
   contractorName: string;

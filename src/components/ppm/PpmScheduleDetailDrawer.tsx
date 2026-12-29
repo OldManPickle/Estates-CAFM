@@ -42,6 +42,7 @@ interface PpmScheduleDetailDrawerProps {
   onStackCloseAll?: () => void;
   onClose: () => void;
   onNavigateEntity?: (type: RelationalEntityType, id: string, label: string) => void;
+  onOpenConnectionMap?: (type: RelationalEntityType, id: string, label?: string) => void;
   canLinkRecords?: boolean;
   onLinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
   onUnlinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
@@ -61,6 +62,7 @@ export const PpmScheduleDetailDrawer: React.FC<PpmScheduleDetailDrawerProps> = (
   onStackCloseAll,
   onClose,
   onNavigateEntity,
+  onOpenConnectionMap,
   canLinkRecords = false,
   onLinkRecord,
   onUnlinkRecord,
@@ -308,6 +310,7 @@ export const PpmScheduleDetailDrawer: React.FC<PpmScheduleDetailDrawerProps> = (
           tenantId={tenantId}
           canLinkRecords={canLinkRecords}
           onNavigate={onNavigateEntity}
+          onOpenConnectionMap={onOpenConnectionMap}
           onLinkRecord={onLinkRecord}
           onUnlinkRecord={onUnlinkRecord}
           initialLinkTargetType={linkTargetRequest}

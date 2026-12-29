@@ -83,6 +83,7 @@ interface ContractorPassportModalProps {
   onStackJumpTo?: (index: number) => void;
   onStackCloseAll?: () => void;
   onNavigateEntity?: (type: RelationalEntityType, id: string, label: string) => void;
+  onOpenConnectionMap?: (type: RelationalEntityType, id: string, label: string) => void;
   canLinkRecords?: boolean;
   onLinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
   onUnlinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
@@ -170,6 +171,7 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
   onStackJumpTo,
   onStackCloseAll,
   onNavigateEntity,
+  onOpenConnectionMap,
   canLinkRecords = false,
   onLinkRecord,
   onUnlinkRecord,
@@ -952,6 +954,7 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
             tenantId={tenantId}
             canLinkRecords={canLinkRecords}
             onNavigate={onNavigateEntity}
+            onOpenConnectionMap={onOpenConnectionMap}
             onLinkRecord={onLinkRecord}
             onUnlinkRecord={onUnlinkRecord}
           />

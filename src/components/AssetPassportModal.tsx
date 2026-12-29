@@ -115,6 +115,7 @@ interface AssetPassportModalProps {
   onStackJumpTo?: (index: number) => void;
   onStackCloseAll?: () => void;
   onNavigateEntity?: (type: RelationalEntityType, id: string, label: string) => void;
+  onOpenConnectionMap?: (type: RelationalEntityType, id: string, label: string) => void;
   canLinkRecords?: boolean;
   onLinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
   onUnlinkRecord?: (payload: EntityLinkActionPayload) => void | Promise<void>;
@@ -212,6 +213,7 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
   onStackJumpTo,
   onStackCloseAll,
   onNavigateEntity,
+  onOpenConnectionMap,
   canLinkRecords = false,
   onLinkRecord,
   onUnlinkRecord,
@@ -1966,6 +1968,7 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
                 tenantId={orgId}
                 canLinkRecords={canLinkRecords}
                 onNavigate={onNavigateEntity}
+                onOpenConnectionMap={onOpenConnectionMap}
                 onLinkRecord={onLinkRecord}
                 onUnlinkRecord={onUnlinkRecord}
               />

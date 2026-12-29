@@ -479,6 +479,8 @@ const PersonalJobModal = lazyWithRetry(() => import('./components/personal-jobs/
 const CloudSyncModal = lazyWithRetry(() => import('./components/CloudSyncModal').then((m) => ({ default: m.CloudSyncModal })));
 const RestoreBackupModal = lazyWithRetry(() => import('./components/RestoreBackupModal').then((m) => ({ default: m.RestoreBackupModal })));
 const CommandPaletteModal = lazyWithRetry(() => import('./components/shared/CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal })));
+const VisualConnectionMapDrawer = lazyWithRetry(() => import('./components/shared/VisualConnectionMapDrawer').then((m) => ({ default: m.VisualConnectionMapDrawer })));
+import type { ConnectionMapFocusTarget } from './components/shared/VisualConnectionMapDrawer';
 
 const hasLocalFlag = (key: string): boolean => {
   try {
@@ -7378,6 +7380,15 @@ export default function App() {
         linkedAssetId: jobData.linkedAssetId,
         linkedAssetCode: jobData.linkedAssetCode,
         linkedBuilding: jobData.linkedBuilding,
+        linkedCalloutId: existing?.linkedCalloutId,
+        linkedCalloutRef: existing?.linkedCalloutRef,
+        linkedReactiveJobId: existing?.linkedReactiveJobId,
+        linkedReactiveJobRef: existing?.linkedReactiveJobRef,
+        linkedPoId: existing?.linkedPoId,
+        linkedPoNumber: existing?.linkedPoNumber,
+        linkedQuoteId: existing?.linkedQuoteId,
+        linkedContractorId: existing?.linkedContractorId,
+        linkedContractorName: existing?.linkedContractorName,
         createdAt: existing ? existing.createdAt : nowIso,
         updatedAt: nowIso,
         completedAt:
@@ -7478,6 +7489,15 @@ export default function App() {
       linkedAssetId: jobData.linkedAssetId,
       linkedAssetCode: jobData.linkedAssetCode,
       linkedBuilding: jobData.linkedBuilding,
+      linkedCalloutId: existing?.linkedCalloutId,
+      linkedCalloutRef: existing?.linkedCalloutRef,
+      linkedReactiveJobId: existing?.linkedReactiveJobId,
+      linkedReactiveJobRef: existing?.linkedReactiveJobRef,
+      linkedPoId: existing?.linkedPoId,
+      linkedPoNumber: existing?.linkedPoNumber,
+      linkedQuoteId: existing?.linkedQuoteId,
+      linkedContractorId: existing?.linkedContractorId,
+      linkedContractorName: existing?.linkedContractorName,
       createdAt: existing ? existing.createdAt : nowIso,
       updatedAt: nowIso,
       completedAt:
@@ -7530,6 +7550,54 @@ export default function App() {
       }
     );
   };
+
+  const patchPersonalJobLinks = useCallback(
+    (jobId: string, patch: Partial<PersonalJob>) => {
+      const actorUid = effectivePersonalJobsOwnerUid;
+      const existing =
+        personalJobs.find((j) => j.id === jobId) ||
+        assignedByMeJobs.find((j) => j.id === jobId);
+      if (!existing) return;
+      const updated: PersonalJob = {
+        ...existing,
+        ...patch,
+        updatedAt: new Date().toISOString(),
+      };
+      setPersonalJobs((prev) => {
+        if (!prev.some((j) => j.id === jobId)) return prev;
+        const sorted = sortPersonalJobs(prev.map((j) => (j.id === jobId ? updated : j)));
+        if (!isDemoMode && actorUid) {
+          savePersonalJobsForUser(actorUid, sorted, activeCompanyId, activePersonalJobsMemberId);
+        }
+        return sorted;
+      });
+      setAssignedByMeJobs((prev) => {
+        if (!prev.some((j) => j.id === jobId)) return prev;
+        const sorted = sortPersonalJobs(prev.map((j) => (j.id === jobId ? updated : j)));
+        if (!isDemoMode && actorUid) {
+          saveAssignedPersonalJobsByManager(actorUid, sorted, activeCompanyId);
+        }
+        return sorted;
+      });
+      setPersonalJobToEdit((prev) => (prev?.id === jobId ? updated : prev));
+      if (!isDemoMode && !isImpersonating && user && cloudSyncStatus !== 'quota_exceeded') {
+        savePersonalJobToCloud(updated, updated.ownerUid, activeCompanyId).catch((err) => {
+          console.error('Cloud patch personal job links error:', err);
+        });
+      }
+    },
+    [
+      activeCompanyId,
+      activePersonalJobsMemberId,
+      assignedByMeJobs,
+      cloudSyncStatus,
+      effectivePersonalJobsOwnerUid,
+      isDemoMode,
+      isImpersonating,
+      personalJobs,
+      user,
+    ]
+  );
 
   const handleMovePersonalJobStage = (jobId: string, nextStage: PersonalJobStage) => {
     const actorUid = effectivePersonalJobsOwnerUid;
@@ -8059,6 +8127,14 @@ export default function App() {
         companyId: effectiveOrgId,
       });
       setPurchaseOrders((prev) => [saved, ...prev.filter((item) => item.id !== saved.id)]);
+      if (saved.personalJobId) {
+        patchPersonalJobLinks(saved.personalJobId, {
+          linkedPoId: saved.id,
+          linkedPoNumber: saved.poNumber,
+          ...(saved.contractorId ? { linkedContractorId: saved.contractorId } : {}),
+          ...(saved.contractorName ? { linkedContractorName: saved.contractorName } : {}),
+        });
+      }
       const logged = recordSessionChange(
         purchaseOrders.some((p) => p.id === saved.id) ? 'update' : 'create',
         `Purchase Order ${saved.poNumber}: ${saved.title}`.slice(0, 290),
@@ -8067,7 +8143,7 @@ export default function App() {
       );
       setSessionChanges((prev) => [logged, ...prev]);
     },
-    [activeCompanyId, currentIdentity, isDemoMode, purchaseOrders]
+    [activeCompanyId, currentIdentity, isDemoMode, patchPersonalJobLinks, purchaseOrders]
   );
 
   const handleDeletePurchaseOrder = useCallback(
@@ -9355,14 +9431,26 @@ export default function App() {
 
   const handleOpenSingleQrSticker = useCallback((asset: AssetItem) => setQrStickerAssets([asset]), []);
   const handleOpenBatchQrStickers = useCallback((batch: AssetItem[]) => setQrStickerAssets(batch), []);
-  // Unified Relational Drawer Stack & Bidirectional Linking State
+  // Unified Relational Drawer Stack, Visual Connection Map & Bidirectional Linking State
   const drawerStackCtrl = useDrawerStack({ syncUrl: true });
   const [viewingPpmSchedule, setViewingPpmSchedule] = useState<AssetPpmRegime | null>(null);
   const [viewingStackReactiveJob, setViewingStackReactiveJob] =
     useState<ReactiveBreakdownJob | null>(null);
+  const [connectionMapTarget, setConnectionMapTarget] =
+    useState<ConnectionMapFocusTarget | null>(null);
+  const [escalatingPersonalJobId, setEscalatingPersonalJobId] = useState<string | null>(null);
   const deepLinkCompletedRef = useRef<boolean>(false);
 
   const relationalTenantId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+
+  const allPersonalJobs = useMemo<PersonalJob[]>(() => {
+    const map = new Map<string, PersonalJob>();
+    for (const j of personalJobs) map.set(j.id, j);
+    for (const j of assignedByMeJobs) {
+      if (!map.has(j.id)) map.set(j.id, j);
+    }
+    return Array.from(map.values());
+  }, [personalJobs, assignedByMeJobs]);
 
   const relationalDataset = useMemo<RelationalDataset>(
     () => ({
@@ -9371,9 +9459,24 @@ export default function App() {
       ppmRegimes,
       callouts: linkedCallouts,
       reactiveJobs: effectiveReactiveJobs,
+      personalJobs: allPersonalJobs,
+      quotes,
       purchaseOrders,
+      costCodes,
+      documents: complianceDocuments,
     }),
-    [assets, contractors, ppmRegimes, linkedCallouts, effectiveReactiveJobs, purchaseOrders]
+    [
+      assets,
+      contractors,
+      ppmRegimes,
+      linkedCallouts,
+      effectiveReactiveJobs,
+      allPersonalJobs,
+      quotes,
+      purchaseOrders,
+      costCodes,
+      complianceDocuments,
+    ]
   );
 
   const clearAllEntityDrawers = useCallback(() => {
@@ -9385,7 +9488,76 @@ export default function App() {
     setIsPurchaseOrderModalOpen(false);
     setEditingPurchaseOrder(null);
     setPurchaseOrderPrefill(null);
+    setIsPersonalJobModalOpen(false);
+    setPersonalJobToEdit(null);
+    setIsQuoteEditorOpen(false);
+    setEditingQuote(null);
+    setRevisionBaseQuote(null);
+    setQuoteEditorSeed(null);
   }, []);
+
+  const openConnectionMap = useCallback(
+    (type: RelationalEntityType, id: string, label?: string) => {
+      clearAllEntityDrawers();
+      drawerStackCtrl.closeAll();
+      setConnectionMapTarget({ type, id, label: label || id });
+    },
+    [clearAllEntityDrawers, drawerStackCtrl]
+  );
+
+  const handleEscalatePersonalJobToCallout = useCallback(
+    (jobOrId: PersonalJob | string) => {
+      const job =
+        typeof jobOrId === 'string'
+          ? allPersonalJobs.find((j) => j.id === jobOrId)
+          : jobOrId;
+      if (!job) return;
+      setConnectionMapTarget(null);
+      setIsPersonalJobModalOpen(false);
+      setPersonalJobToEdit(null);
+      setEscalatingPersonalJobId(job.id);
+      setPreselectedAssetIdForCallout(job.linkedAssetId);
+      setNewJobDefaultType('contractor');
+      setNewJobInitialContext({
+        description: job.notes ? `${job.title} — ${job.notes}` : job.title,
+        site: job.linkedBuilding,
+        priority:
+          job.priority === 'Urgent'
+            ? 'Emergency'
+            : job.priority === 'High'
+            ? 'Urgent'
+            : 'Routine',
+      });
+      setIsNewCalloutOpen(true);
+    },
+    [allPersonalJobs]
+  );
+
+  const handleRaisePoFromPersonalJob = useCallback(
+    (jobOrId: PersonalJob | string) => {
+      const job =
+        typeof jobOrId === 'string'
+          ? allPersonalJobs.find((j) => j.id === jobOrId)
+          : jobOrId;
+      if (!job) return;
+      setConnectionMapTarget(null);
+      setIsPersonalJobModalOpen(false);
+      setPersonalJobToEdit(null);
+      handleOpenCreatePo({
+        title: job.title,
+        assetId: job.linkedAssetId,
+        assetCode: job.linkedAssetCode,
+        building: job.linkedBuilding,
+        calloutId: job.linkedCalloutId,
+        calloutRef: job.linkedCalloutRef,
+        personalJobId: job.id,
+        personalJobTitle: job.title,
+        contractorId: job.linkedContractorId,
+        contractorName: job.linkedContractorName,
+      });
+    },
+    [allPersonalJobs, handleOpenCreatePo]
+  );
 
   const applyDrawerEntry = useCallback(
     (entry: DrawerStackEntry | null) => {
@@ -9419,12 +9591,41 @@ export default function App() {
       } else if (entry.type === 'reactive') {
         const found = effectiveReactiveJobs.find((j) => j.id === entry.id);
         if (found) setViewingStackReactiveJob(found);
+      } else if (entry.type === 'personal_job') {
+        const found = allPersonalJobs.find((j) => j.id === entry.id);
+        if (found) {
+          setPersonalJobToEdit(found);
+          setPersonalJobDefaultStage(found.stage);
+          setIsPersonalJobModalOpen(true);
+        }
+      } else if (entry.type === 'quote') {
+        const found = quotes.find((q) => q.id === entry.id);
+        if (found) {
+          setEditingQuote(found);
+          setRevisionBaseQuote(null);
+          setQuoteEditorSeed(null);
+          setIsQuoteEditorOpen(true);
+        }
       } else if (entry.type === 'po') {
         const found = purchaseOrders.find((p) => p.id === entry.id);
         if (found) {
           setEditingPurchaseOrder(found);
           setPurchaseOrderPrefill(null);
           setIsPurchaseOrderModalOpen(true);
+        }
+      } else if (entry.type === 'cost_code') {
+        const found = costCodes.find((c) => c.id === entry.id);
+        if (found) {
+          setActiveView('job-costing');
+        }
+      } else if (entry.type === 'document') {
+        const found = complianceDocuments.find((d) => d.id === entry.id);
+        if (found) {
+          if (found.downloadUrl && found.downloadUrl.startsWith('http')) {
+            window.open(found.downloadUrl, '_blank', 'noopener,noreferrer');
+          } else {
+            setActiveView('document-vault');
+          }
         }
       }
     },
@@ -9435,7 +9636,11 @@ export default function App() {
       ppmRegimes,
       linkedCallouts,
       effectiveReactiveJobs,
+      allPersonalJobs,
+      quotes,
       purchaseOrders,
+      costCodes,
+      complianceDocuments,
       relationalTenantId,
     ]
   );
@@ -9446,6 +9651,20 @@ export default function App() {
         type: 'po',
         id: editingPurchaseOrder.id,
         label: editingPurchaseOrder.poNumber,
+      };
+    }
+    if (isQuoteEditorOpen && editingQuote) {
+      return {
+        type: 'quote',
+        id: editingQuote.id,
+        label: editingQuote.quoteNumber,
+      };
+    }
+    if (isPersonalJobModalOpen && personalJobToEdit) {
+      return {
+        type: 'personal_job',
+        id: personalJobToEdit.id,
+        label: personalJobToEdit.title,
       };
     }
     if (viewingPpmSchedule) {
@@ -9487,6 +9706,10 @@ export default function App() {
   }, [
     isPurchaseOrderModalOpen,
     editingPurchaseOrder,
+    isQuoteEditorOpen,
+    editingQuote,
+    isPersonalJobModalOpen,
+    personalJobToEdit,
     viewingPpmSchedule,
     viewingStackReactiveJob,
     viewingCalloutDetail,
@@ -9628,9 +9851,12 @@ export default function App() {
       const ppmSide = findSide('ppm');
       const calloutSide = findSide('callout');
       const reactiveSide = findSide('reactive');
+      const personalJobSide = findSide('personal_job');
+      const quoteSide = findSide('quote');
+      const costCodeSide = findSide('cost_code');
       const poSide = findSide('po');
 
-      // PO linking to Contractor / Asset / Callout / Reactive / PPM
+      // PO linking to Contractor / Asset / Callout / Reactive / PPM / Personal Job / Cost Code / Quote
       if (poSide) {
         const po = purchaseOrders.find((p) => p.id === poSide.id);
         if (!po) return;
@@ -9674,12 +9900,80 @@ export default function App() {
           updatedPo.ppmRegimeId = ppm.id;
           updatedPo.ppmRegimeName = ppm.regimeName;
           detail = `Linked PPM "${ppm.regimeName}" to ${po.poNumber}`;
+        } else if (personalJobSide) {
+          const pj = allPersonalJobs.find((x) => x.id === personalJobSide.id);
+          if (!pj) return;
+          updatedPo.personalJobId = pj.id;
+          updatedPo.personalJobTitle = pj.title;
+          detail = `Linked in-house job "${pj.title}" to ${po.poNumber}`;
+        } else if (costCodeSide) {
+          const cc = costCodes.find((x) => x.id === costCodeSide.id);
+          if (!cc) return;
+          updatedPo.costCodeId = cc.id;
+          updatedPo.costCodeLabel = `${cc.code} · ${cc.name}`;
+          detail = `Linked cost code ${cc.code} (${cc.name}) to ${po.poNumber}`;
+        } else if (quoteSide) {
+          const q = quotes.find((x) => x.id === quoteSide.id);
+          if (!q) return;
+          updatedPo.quoteId = q.id;
+          updatedPo.quoteNumber = q.quoteNumber;
+          updatedPo.quoteVersion = q.version;
+          updatedPo.quotedAmount = q.grossAmount;
+          detail = `Linked quote ${q.quoteNumber} to ${po.poNumber}`;
         }
 
         if (detail) {
           await handleSavePurchaseOrder(updatedPo);
           setEditingPurchaseOrder((prev) => (prev?.id === updatedPo.id ? updatedPo : prev));
           logLinkAudit(`Linked Record: ${po.poNumber}`, detail);
+        }
+        return;
+      }
+
+      // Personal Job (In-House Job) linking to Asset / Callout / Reactive / Contractor / Quote
+      if (personalJobSide) {
+        const pj = allPersonalJobs.find((x) => x.id === personalJobSide.id);
+        if (!pj) return;
+        const patch: Partial<PersonalJob> = {};
+        let detail = '';
+
+        if (assetSide) {
+          const a = assets.find((x) => x.id === assetSide.id);
+          if (!a) return;
+          patch.linkedAssetId = a.id;
+          patch.linkedAssetCode = a.assetCode;
+          patch.linkedBuilding = a.building;
+          detail = `Linked asset ${a.assetCode} to in-house job "${pj.title}"`;
+        } else if (calloutSide) {
+          const co = linkedCallouts.find((x) => x.id === calloutSide.id);
+          if (!co) return;
+          patch.linkedCalloutId = co.id;
+          patch.linkedCalloutRef = co.referenceNumber;
+          if (co.contractorId) patch.linkedContractorId = co.contractorId;
+          if (co.contractorName) patch.linkedContractorName = co.contractorName;
+          detail = `Linked call-out ${co.referenceNumber} to in-house job "${pj.title}"`;
+        } else if (reactiveSide) {
+          const rj = effectiveReactiveJobs.find((x) => x.id === reactiveSide.id);
+          if (!rj) return;
+          patch.linkedReactiveJobId = rj.id;
+          patch.linkedReactiveJobRef = rj.referenceNumber;
+          detail = `Linked breakdown ${rj.referenceNumber} to in-house job "${pj.title}"`;
+        } else if (contractorSide) {
+          const c = contractors.find((x) => x.id === contractorSide.id);
+          if (!c) return;
+          patch.linkedContractorId = c.id;
+          patch.linkedContractorName = c.companyName;
+          detail = `Linked contractor ${c.companyName} to in-house job "${pj.title}"`;
+        } else if (quoteSide) {
+          const q = quotes.find((x) => x.id === quoteSide.id);
+          if (!q) return;
+          patch.linkedQuoteId = q.id;
+          detail = `Linked quote ${q.quoteNumber} to in-house job "${pj.title}"`;
+        }
+
+        if (detail) {
+          patchPersonalJobLinks(pj.id, patch);
+          logLinkAudit(`Linked Record: ${pj.title}`, detail);
         }
         return;
       }
@@ -9814,9 +10108,13 @@ export default function App() {
       ppmRegimes,
       linkedCallouts,
       effectiveReactiveJobs,
+      allPersonalJobs,
+      quotes,
+      costCodes,
       purchaseOrders,
       relationalTenantId,
       handleSavePurchaseOrder,
+      patchPersonalJobLinks,
       handleSaveCallout,
       handleSavePpmRegime,
     ]
@@ -10689,6 +10987,7 @@ export default function App() {
               assets={assets}
               relationalDataset={relationalDataset}
               onNavigateEntity={handleNavigateRelationalEntity}
+              onOpenConnectionMap={openConnectionMap}
               canLinkRecords={isDemoMode || canManageJobs || isAdmin}
               onLinkRecord={handleLinkEntityRelation}
               onUnlinkRecord={handleUnlinkEntityRelation}
@@ -10851,6 +11150,7 @@ export default function App() {
               onCustomerApproveQuote={handleCustomerApproveQuote}
               onCustomerRequestRevision={handleCustomerRequestRevision}
               onNavigateEntity={handleNavigateRelationalEntity}
+              onOpenConnectionMap={openConnectionMap}
               onInspectAssetByCode={(code) => {
                 const found = assets.find(
                   (a) => a.assetCode.trim().toLowerCase() === code.trim().toLowerCase()
@@ -11393,6 +11693,7 @@ export default function App() {
             onStackJumpTo={handleDrawerStackJumpTo}
             onStackCloseAll={handleDrawerStackCloseAll}
             onNavigateEntity={handleNavigateRelationalEntity}
+            onOpenConnectionMap={openConnectionMap}
             canLinkRecords={isDemoMode || canManageJobs || isAdmin}
             onLinkRecord={handleLinkEntityRelation}
             onUnlinkRecord={handleUnlinkEntityRelation}
@@ -11605,6 +11906,7 @@ export default function App() {
             onStackJumpTo={handleDrawerStackJumpTo}
             onStackCloseAll={handleDrawerStackCloseAll}
             onNavigateEntity={handleNavigateRelationalEntity}
+            onOpenConnectionMap={openConnectionMap}
             canLinkRecords={isDemoMode || canManageJobs || isAdmin}
             onLinkRecord={handleLinkEntityRelation}
             onUnlinkRecord={handleUnlinkEntityRelation}
@@ -11799,8 +12101,22 @@ export default function App() {
               setPreselectedAssetIdForCallout(undefined);
               setNewJobDefaultType(undefined);
               setNewJobInitialContext(null);
+              setEscalatingPersonalJobId(null);
             }}
-            onSave={handleSaveCallout}
+            onSave={(callout) => {
+              handleSaveCallout(callout);
+              if (escalatingPersonalJobId) {
+                patchPersonalJobLinks(escalatingPersonalJobId, {
+                  linkedCalloutId: callout.id,
+                  linkedCalloutRef: callout.referenceNumber,
+                  ...(callout.contractorId ? { linkedContractorId: callout.contractorId } : {}),
+                  ...(callout.contractorName
+                    ? { linkedContractorName: callout.contractorName }
+                    : {}),
+                });
+                setEscalatingPersonalJobId(null);
+              }
+            }}
             onCreateReactiveJob={handleCreateReactiveJob}
             contractors={contractors}
             assets={assets}
@@ -11859,6 +12175,7 @@ export default function App() {
             onStackJumpTo={handleDrawerStackJumpTo}
             onStackCloseAll={handleDrawerStackCloseAll}
             onNavigateEntity={handleNavigateRelationalEntity}
+            onOpenConnectionMap={openConnectionMap}
             canLinkRecords={isDemoMode || canManageJobs || isAdmin}
             onLinkRecord={handleLinkEntityRelation}
             onUnlinkRecord={handleUnlinkEntityRelation}
@@ -11911,6 +12228,7 @@ export default function App() {
               setViewingPpmSchedule(null);
             }}
             onNavigateEntity={handleNavigateRelationalEntity}
+            onOpenConnectionMap={openConnectionMap}
             canLinkRecords={isDemoMode || canManageJobs || isAdmin}
             onLinkRecord={handleLinkEntityRelation}
             onUnlinkRecord={handleUnlinkEntityRelation}
@@ -11942,6 +12260,7 @@ export default function App() {
             onStackJumpTo={handleDrawerStackJumpTo}
             onStackCloseAll={handleDrawerStackCloseAll}
             onNavigateEntity={handleNavigateRelationalEntity}
+            onOpenConnectionMap={openConnectionMap}
             canLinkRecords={isDemoMode || canManageJobs || isAdmin}
             onLinkRecord={handleLinkEntityRelation}
             onUnlinkRecord={handleUnlinkEntityRelation}
@@ -12030,6 +12349,7 @@ export default function App() {
             onStackJumpTo={handleDrawerStackJumpTo}
             onStackCloseAll={handleDrawerStackCloseAll}
             onNavigateEntity={handleNavigateRelationalEntity}
+            onOpenConnectionMap={openConnectionMap}
             onOpenQuote={(quote) => {
               setEditingQuote(quote);
               setRevisionBaseQuote(null);
@@ -12219,6 +12539,31 @@ export default function App() {
             currentMemberId={activePersonalJobsMemberId || currentEngineerActor.id}
             defaultAssignToOthers={personalJobDefaultAssignMode}
             defaultAssigneeMemberId={personalJobDefaultAssigneeMemberId}
+            orgId={relationalTenantId}
+            relationalDataset={relationalDataset}
+            onNavigateEntity={handleNavigateRelationalEntity}
+            onOpenConnectionMap={openConnectionMap}
+            onEscalateToCallout={handleEscalatePersonalJobToCallout}
+            onRaisePurchaseOrder={handleRaisePoFromPersonalJob}
+          />
+        )}
+
+        {/* Interactive 10-Module Visual Connection Map Explorer */}
+        {connectionMapTarget && (
+          <VisualConnectionMapDrawer
+            isOpen={Boolean(connectionMapTarget)}
+            onClose={() => setConnectionMapTarget(null)}
+            initialTarget={connectionMapTarget}
+            dataset={relationalDataset}
+            tenantId={relationalTenantId}
+            canLinkRecords={isDemoMode || canManageJobs || isAdmin}
+            onOpenEntityDrawer={(type, id, label) => {
+              setConnectionMapTarget(null);
+              handleNavigateRelationalEntity(type, id, label);
+            }}
+            onLinkRecord={handleLinkEntityRelation}
+            onEscalatePersonalJobToCallout={handleEscalatePersonalJobToCallout}
+            onRaisePoFromPersonalJob={handleRaisePoFromPersonalJob}
           />
         )}
       </Suspense>

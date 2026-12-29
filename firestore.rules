@@ -652,7 +652,8 @@ service cloud.firestore {
           'id', 'orgId', 'poNumber', 'isExternalPo', 'externalPoReference', 'title', 'description',
           'internalNotes', 'status', 'sourceType',
           'quoteId', 'quoteNumber', 'quoteVersion', 'acceptedQuoteSnapshot',
-          'assetId', 'assetCode', 'additionalAssetIds', 'building',
+          'personalJobId', 'personalJobTitle',
+          'assetId', 'assetCode', 'additionalAssetIds', 'assetCostAllocations', 'building',
           'calloutId', 'calloutRef', 'reactiveJobId', 'reactiveJobRef', 'ppmRegimeId', 'ppmRegimeName',
           'contractorId', 'contractorName',
           'costCodeId', 'costCodeLabel', 'lineItems', 'netAmount', 'vatAmount',
@@ -686,9 +687,12 @@ service cloud.firestore {
         && (!('quoteNumber' in data) || (data.quoteNumber is string && data.quoteNumber.size() <= 64))
         && (!('quoteVersion' in data) || (data.quoteVersion is number && data.quoteVersion >= 1 && data.quoteVersion <= 100))
         && (!('acceptedQuoteSnapshot' in data) || data.acceptedQuoteSnapshot is map)
+        && (!('personalJobId' in data) || (data.personalJobId is string && data.personalJobId.size() <= 128))
+        && (!('personalJobTitle' in data) || (data.personalJobTitle is string && data.personalJobTitle.size() <= 200))
         && (!('assetId' in data) || (data.assetId is string && data.assetId.size() <= 128))
         && (!('assetCode' in data) || (data.assetCode is string && data.assetCode.size() <= 64))
         && (!('additionalAssetIds' in data) || (data.additionalAssetIds is list && data.additionalAssetIds.size() <= 50))
+        && (!('assetCostAllocations' in data) || (data.assetCostAllocations is list && data.assetCostAllocations.size() <= 50))
         && (!('building' in data) || (data.building is string && data.building.size() <= 128))
         && (!('calloutId' in data) || (data.calloutId is string && data.calloutId.size() <= 128))
         && (!('calloutRef' in data) || (data.calloutRef is string && data.calloutRef.size() <= 64))
@@ -989,6 +993,8 @@ service cloud.firestore {
           'id', 'companyId', 'ownerUid', 'ownerName', 'ownerMemberId', 'ownerUsername',
           'assignedByUid', 'assignedByName', 'title', 'stage', 'priority',
           'dueDate', 'notes', 'linkedAssetId', 'linkedAssetCode', 'linkedBuilding',
+          'linkedCalloutId', 'linkedCalloutRef', 'linkedReactiveJobId', 'linkedReactiveJobRef',
+          'linkedPoId', 'linkedPoNumber', 'linkedQuoteId', 'linkedContractorId', 'linkedContractorName',
           'createdAt', 'updatedAt', 'completedAt'
         ])
         && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
@@ -1009,6 +1015,15 @@ service cloud.firestore {
         && (!('linkedAssetId' in data) || (data.linkedAssetId is string && data.linkedAssetId.size() <= 128))
         && (!('linkedAssetCode' in data) || (data.linkedAssetCode is string && data.linkedAssetCode.size() <= 64))
         && (!('linkedBuilding' in data) || (data.linkedBuilding is string && data.linkedBuilding.size() <= 128))
+        && (!('linkedCalloutId' in data) || (data.linkedCalloutId is string && data.linkedCalloutId.size() <= 128))
+        && (!('linkedCalloutRef' in data) || (data.linkedCalloutRef is string && data.linkedCalloutRef.size() <= 64))
+        && (!('linkedReactiveJobId' in data) || (data.linkedReactiveJobId is string && data.linkedReactiveJobId.size() <= 128))
+        && (!('linkedReactiveJobRef' in data) || (data.linkedReactiveJobRef is string && data.linkedReactiveJobRef.size() <= 64))
+        && (!('linkedPoId' in data) || (data.linkedPoId is string && data.linkedPoId.size() <= 128))
+        && (!('linkedPoNumber' in data) || (data.linkedPoNumber is string && data.linkedPoNumber.size() <= 64))
+        && (!('linkedQuoteId' in data) || (data.linkedQuoteId is string && data.linkedQuoteId.size() <= 128))
+        && (!('linkedContractorId' in data) || (data.linkedContractorId is string && data.linkedContractorId.size() <= 128))
+        && (!('linkedContractorName' in data) || (data.linkedContractorName is string && data.linkedContractorName.size() <= 200))
         && (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() <= 64));
     }
 
