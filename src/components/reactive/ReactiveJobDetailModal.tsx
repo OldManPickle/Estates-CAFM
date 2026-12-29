@@ -18,7 +18,7 @@ import {
   FileText,
   ExternalLink,
 } from 'lucide-react';
-import { AssetItem, CompanyMemberRole, ComplianceDocument, ManagedTeamMember, PurchaseOrderRecord } from '../../types';
+import { AssetItem, CompanyMemberRole, ComplianceDocument, ContractorQuote, ManagedTeamMember, PurchaseOrderRecord } from '../../types';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import {
   EngineerActor,
@@ -30,6 +30,7 @@ import { EntityDocumentsPanel } from '../documents/EntityDocumentsPanel';
 import type { DocumentUploadPayload } from '../documents/DocumentUploadModal';
 import { EntityCostingPanel } from '../finance/EntityCostingPanel';
 import type { PurchaseOrderPrefillContext } from '../finance/PurchaseOrderModal';
+import type { QuoteEditorSeed } from '../finance/QuoteEditorDrawer';
 import {
   computeElapsedWorkSeconds,
   doesJobBelongToEngineer,
@@ -78,6 +79,7 @@ interface ReactiveJobDetailModalProps {
   assets: AssetItem[];
   documents?: ComplianceDocument[];
   purchaseOrders?: PurchaseOrderRecord[];
+  quotes?: ContractorQuote[];
   relationalDataset?: RelationalDataset;
   tenantId?: string;
   drawerStack?: DrawerStackEntry[];
@@ -94,6 +96,14 @@ interface ReactiveJobDetailModalProps {
   onEditPurchaseOrder?: (po: PurchaseOrderRecord) => void;
   onDownloadPurchaseOrderPdf?: (po: PurchaseOrderRecord) => void;
   onApprovePurchaseOrder?: (po: PurchaseOrderRecord) => void;
+  onCreateQuote?: (seed: QuoteEditorSeed) => void;
+  onRequestContractorQuote?: (job: ReactiveBreakdownJob) => void;
+  onConvertQuoteToPo?: (quote: ContractorQuote) => void;
+  onOpenCustomerCommercialView?: (scope: {
+    title: string;
+    quotes: ContractorQuote[];
+    purchaseOrders: PurchaseOrderRecord[];
+  }) => void;
   currentActor: EngineerActor;
   isAdmin: boolean;
   canManageJobs: boolean;
@@ -134,6 +144,7 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
   assets,
   documents = [],
   purchaseOrders = [],
+  quotes = [],
   relationalDataset,
   tenantId,
   drawerStack = [],
@@ -150,6 +161,10 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
   onEditPurchaseOrder,
   onDownloadPurchaseOrderPdf,
   onApprovePurchaseOrder,
+  onCreateQuote,
+  onRequestContractorQuote,
+  onConvertQuoteToPo,
+  onOpenCustomerCommercialView,
   currentActor,
   isAdmin,
   canManageJobs,
@@ -785,11 +800,13 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
             {(onCreatePurchaseOrder || purchaseOrders.some((po) => po.reactiveJobId === job.id)) && (
               <div className="pt-2">
                 <EntityCostingPanel
-                  title="Job Costing & Purchase Orders"
-                  subtitle="Log contractor quotes, parts POs, or final invoices for this breakdown"
+                  title="Job Costing, Quotes & Purchase Orders"
+                  subtitle="Contractor quotes, POs, 3-way invoice variance & Customer Commercial View"
                   purchaseOrders={purchaseOrders}
+                  quotes={quotes}
                   documents={documents}
                   reactiveJobId={job.id}
+                  building={job.site || undefined}
                   prefill={{
                     sourceType: 'reactive',
                     title: `${job.reference}: ${job.title}`,
@@ -805,6 +822,12 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
                   onEditPo={(po) => onEditPurchaseOrder?.(po)}
                   onDownloadPoPdf={onDownloadPurchaseOrderPdf}
                   onApprovePo={onApprovePurchaseOrder}
+                  onCreateQuote={onCreateQuote}
+                  onRequestContractorQuote={
+                    onRequestContractorQuote ? () => onRequestContractorQuote(job) : undefined
+                  }
+                  onConvertQuoteToPo={onConvertQuoteToPo}
+                  onOpenCustomerCommercialView={onOpenCustomerCommercialView}
                 />
               </div>
             )}

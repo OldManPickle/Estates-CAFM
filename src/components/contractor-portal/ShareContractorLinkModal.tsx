@@ -36,17 +36,26 @@ export interface ShareContractorLinkTarget {
   contractorId?: string;
   contractorName: string;
   contractorEmail?: string;
+  rfqGroupId?: string;
   purchaseOrderId?: string;
   poNumber?: string;
   poGrossAmount?: number;
   calloutId?: string;
   calloutRef?: string;
+  reactiveJobId?: string;
+  reactiveJobRef?: string;
+  ppmRegimeId?: string;
+  ppmRegimeName?: string;
   assetId?: string;
   assetCode?: string;
   assetDescription?: string;
   building?: string;
   location?: string;
   defaultInstructions?: string;
+  defaultJobBrief?: string;
+  defaultSiteRules?: string;
+  photoThumbnails?: string[];
+  complianceWarnings?: string[];
 }
 
 interface ShareContractorLinkModalProps {
@@ -83,6 +92,9 @@ export const ShareContractorLinkModal: React.FC<ShareContractorLinkModalProps> =
 }) => {
   const [expiryDays, setExpiryDays] = useState<number>(14);
   const [contractorEmail, setContractorEmail] = useState<string>('');
+  const [rfqGroupId, setRfqGroupId] = useState<string>('');
+  const [jobBrief, setJobBrief] = useState<string>('');
+  const [siteRules, setSiteRules] = useState<string>('');
   const [instructions, setInstructions] = useState<string>('');
   const [allowedSubmissions, setAllowedSubmissions] = useState<ContractorSubmissionType[]>([
     'attendance_eta',
@@ -98,6 +110,19 @@ export const ShareContractorLinkModal: React.FC<ShareContractorLinkModalProps> =
     if (!isOpen || !target) return;
     setExpiryDays(target.scopeType === 'compliance_renewal' ? 30 : 14);
     setContractorEmail(target.contractorEmail || '');
+    setRfqGroupId(
+      target.rfqGroupId ||
+        (target.scopeType === 'rfq_quote'
+          ? `RFQ-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`
+          : '')
+    );
+    setJobBrief(target.defaultJobBrief || '');
+    setSiteRules(
+      target.defaultSiteRules ||
+        (target.scopeType === 'rfq_quote'
+          ? 'Sign in at Main Reception with photo ID. Site permit-to-work & task-specific RAMS must be approved before isolation.'
+          : '')
+    );
     setInstructions(target.defaultInstructions || '');
     setAllowedSubmissions(getDefaultAllowedSubmissions(target.scopeType));
     setJustCreatedLink(null);
@@ -107,10 +132,12 @@ export const ShareContractorLinkModal: React.FC<ShareContractorLinkModalProps> =
   const matchingLinks = useMemo(() => {
     if (!target) return [];
     return existingLinks.filter((l) => {
+      if (target.rfqGroupId && l.rfqGroupId === target.rfqGroupId) return true;
       if (target.purchaseOrderId) return l.purchaseOrderId === target.purchaseOrderId;
       if (target.calloutId) return l.calloutId === target.calloutId;
+      if (target.reactiveJobId) return l.reactiveJobId === target.reactiveJobId;
       if (target.contractorId) {
-        return l.scopeType === 'compliance_renewal' && l.contractorId === target.contractorId;
+        return l.scopeType === target.scopeType && l.contractorId === target.contractorId;
       }
       return false;
     });
@@ -153,17 +180,28 @@ export const ShareContractorLinkModal: React.FC<ShareContractorLinkModalProps> =
         contractorId: target.contractorId,
         contractorName: target.contractorName,
         contractorEmail: contractorEmail.trim() || undefined,
+        rfqGroupId: rfqGroupId.trim() || undefined,
         purchaseOrderId: target.purchaseOrderId,
         poNumber: target.poNumber,
         poGrossAmount: target.poGrossAmount,
         calloutId: target.calloutId,
         calloutRef: target.calloutRef,
+        reactiveJobId: target.reactiveJobId,
+        reactiveJobRef: target.reactiveJobRef,
+        ppmRegimeId: target.ppmRegimeId,
+        ppmRegimeName: target.ppmRegimeName,
         assetId: target.assetId,
         assetCode: target.assetCode,
         assetDescription: target.assetDescription,
         building: target.building,
         location: target.location,
         title: target.title,
+        jobBrief: jobBrief.trim() || undefined,
+        siteRules: siteRules.trim() || undefined,
+        photoThumbnails: target.photoThumbnails?.length ? target.photoThumbnails : undefined,
+        complianceWarnings: target.complianceWarnings?.length
+          ? target.complianceWarnings
+          : undefined,
         instructions: instructions.trim() || undefined,
         allowedSubmissions,
         createdBy: currentUserName,
@@ -414,16 +452,71 @@ export const ShareContractorLinkModal: React.FC<ShareContractorLinkModalProps> =
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Site Access / Permit Instructions for Contractor
+                Job Brief / Scope of Works (shown to contractor)
               </label>
               <textarea
                 rows={2}
-                value={instructions}
-                onChange={(e) => setInstructions(e.target.value)}
-                placeholder="Sign in at Reception, collect Plant Room key, attach CP15 & RAMS before invoicing..."
+                value={jobBrief}
+                onChange={(e) => setJobBrief(e.target.value)}
+                placeholder="Describe fault symptoms, required spares/scope, and statutory test deliverables..."
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
               />
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Site Rules &amp; Permit Requirements
+                </label>
+                <textarea
+                  rows={2}
+                  value={siteRules}
+                  onChange={(e) => setSiteRules(e.target.value)}
+                  placeholder="Reception sign-in, LOTO/Hot Work permit, working hours..."
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Additional Access / Submission Instructions
+                </label>
+                <textarea
+                  rows={2}
+                  value={instructions}
+                  onChange={(e) => setInstructions(e.target.value)}
+                  placeholder="Attach itemised PDF quote & task-specific RAMS..."
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+            </div>
+
+            {target.scopeType === 'rfq_quote' && (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Multi-Bid RFQ Group Ref (use the same ref across contractors to compare bids side-by-side)
+                </label>
+                <input
+                  type="text"
+                  value={rfqGroupId}
+                  onChange={(e) => setRfqGroupId(e.target.value)}
+                  placeholder="e.g. RFQ-2026-0042"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
+                />
+              </div>
+            )}
+
+            {target.complianceWarnings && target.complianceWarnings.length > 0 && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900 space-y-1">
+                <div className="font-bold">
+                  Compliance warnings that will be surfaced on the contractor portal:
+                </div>
+                <ul className="list-disc pl-4 space-y-0.5">
+                  {target.complianceWarnings.map((w, idx) => (
+                    <li key={idx}>{w}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             <button
               type="submit"

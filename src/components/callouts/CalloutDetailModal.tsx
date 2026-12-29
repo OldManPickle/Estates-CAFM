@@ -19,11 +19,12 @@ import {
   Maximize2,
   Minimize2,
 } from 'lucide-react';
-import { AssetItem, CalloutRecord, ComplianceDocument, PurchaseOrderRecord } from '../../types';
+import { AssetItem, CalloutRecord, ComplianceDocument, ContractorQuote, PurchaseOrderRecord } from '../../types';
 import { isInHouseCallout } from '../../utils/calloutStorage';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import { EntityCostingPanel } from '../finance/EntityCostingPanel';
 import type { PurchaseOrderPrefillContext } from '../finance/PurchaseOrderModal';
+import type { QuoteEditorSeed } from '../finance/QuoteEditorDrawer';
 import {
   JobStatusStepper,
   getCalloutStepperStatus,
@@ -55,6 +56,7 @@ interface CalloutDetailModalProps {
   onOpenAssetCard?: (asset: AssetItem) => void;
   onOpenAssetMaintenanceLog?: (asset: AssetItem, callout: CalloutRecord) => void;
   purchaseOrders?: PurchaseOrderRecord[];
+  quotes?: ContractorQuote[];
   documents?: ComplianceDocument[];
   relationalDataset?: RelationalDataset;
   tenantId?: string;
@@ -72,6 +74,14 @@ interface CalloutDetailModalProps {
   onEditPurchaseOrder?: (po: PurchaseOrderRecord) => void;
   onDownloadPurchaseOrderPdf?: (po: PurchaseOrderRecord) => void;
   onApprovePurchaseOrder?: (po: PurchaseOrderRecord) => void;
+  onCreateQuote?: (seed: QuoteEditorSeed) => void;
+  onRequestContractorQuote?: (callout: CalloutRecord) => void;
+  onConvertQuoteToPo?: (quote: ContractorQuote) => void;
+  onOpenCustomerCommercialView?: (scope: {
+    title: string;
+    quotes: ContractorQuote[];
+    purchaseOrders: PurchaseOrderRecord[];
+  }) => void;
   onShareContractorLink?: (callout: CalloutRecord) => void;
 }
 
@@ -93,6 +103,7 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
   onOpenAssetCard,
   onOpenAssetMaintenanceLog,
   purchaseOrders = [],
+  quotes = [],
   documents = [],
   relationalDataset,
   tenantId,
@@ -110,6 +121,10 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
   onEditPurchaseOrder,
   onDownloadPurchaseOrderPdf,
   onApprovePurchaseOrder,
+  onCreateQuote,
+  onRequestContractorQuote,
+  onConvertQuoteToPo,
+  onOpenCustomerCommercialView,
   onShareContractorLink,
 }) => {
   const [isMaximized, setIsMaximized] = useState(false);
@@ -687,11 +702,13 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
         {(onCreatePurchaseOrder || purchaseOrders.some((po) => po.calloutId === callout.id)) && (
           <div className="print:hidden">
             <EntityCostingPanel
-              title="Callout Purchase Orders & Costings"
-              subtitle="Raise a PO or upload contractor quotes & final invoices for this callout"
+              title="Callout Quotes, Purchase Orders & Costings"
+              subtitle="Quotes, POs, 3-way invoice variance & Customer Commercial View"
               purchaseOrders={purchaseOrders}
+              quotes={quotes}
               documents={documents}
               calloutId={callout.id}
+              building={callout.building || linkedAsset?.building || undefined}
               prefill={{
                 sourceType: 'callout',
                 title: `${callout.referenceNumber}: ${callout.defectDescription.slice(0, 72)}`,
@@ -709,6 +726,12 @@ export const CalloutDetailModal: React.FC<CalloutDetailModalProps> = ({
               onEditPo={(po) => onEditPurchaseOrder?.(po)}
               onDownloadPoPdf={onDownloadPurchaseOrderPdf}
               onApprovePo={onApprovePurchaseOrder}
+              onCreateQuote={onCreateQuote}
+              onRequestContractorQuote={
+                onRequestContractorQuote ? () => onRequestContractorQuote(callout) : undefined
+              }
+              onConvertQuoteToPo={onConvertQuoteToPo}
+              onOpenCustomerCommercialView={onOpenCustomerCommercialView}
             />
           </div>
         )}

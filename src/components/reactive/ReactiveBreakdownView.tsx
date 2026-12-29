@@ -173,10 +173,19 @@ interface ReactiveBreakdownViewProps {
   onDeleteDocument?: (doc: import('../../types').ComplianceDocument) => Promise<void> | void;
   /** Phase 3 Job Costing & PO integration */
   purchaseOrders?: import('../../types').PurchaseOrderRecord[];
+  quotes?: import('../../types').ContractorQuote[];
   onCreatePurchaseOrder?: (prefill: import('../finance/PurchaseOrderModal').PurchaseOrderPrefillContext) => void;
   onEditPurchaseOrder?: (po: import('../../types').PurchaseOrderRecord) => void;
   onDownloadPurchaseOrderPdf?: (po: import('../../types').PurchaseOrderRecord) => void;
   onApprovePurchaseOrder?: (po: import('../../types').PurchaseOrderRecord) => void;
+  onCreateQuote?: (seed: import('../finance/QuoteEditorDrawer').QuoteEditorSeed) => void;
+  onRequestContractorQuote?: (job: ReactiveBreakdownJob) => void;
+  onConvertQuoteToPo?: (quote: import('../../types').ContractorQuote) => void;
+  onOpenCustomerCommercialView?: (scope: {
+    title: string;
+    quotes: import('../../types').ContractorQuote[];
+    purchaseOrders: import('../../types').PurchaseOrderRecord[];
+  }) => void;
   /** Bidirectional relational navigation & linking */
   relationalDataset?: import('../../utils/relationalGraph').RelationalDataset;
   onNavigateEntity?: (
@@ -226,7 +235,12 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   onUploadDocument,
   onDeleteDocument,
   purchaseOrders = [],
+  quotes = [],
   onCreatePurchaseOrder,
+  onCreateQuote,
+  onRequestContractorQuote,
+  onConvertQuoteToPo,
+  onOpenCustomerCommercialView,
   relationalDataset,
   onNavigateEntity,
   canLinkRecords = false,
@@ -2245,6 +2259,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
         assets={assets}
         documents={documents}
         purchaseOrders={purchaseOrders}
+        quotes={quotes}
         relationalDataset={relationalDataset}
         tenantId={activeCompany.id}
         onNavigateEntity={(type, id, label) => {
@@ -2260,6 +2275,10 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
         onEditPurchaseOrder={onEditPurchaseOrder}
         onDownloadPurchaseOrderPdf={onDownloadPurchaseOrderPdf}
         onApprovePurchaseOrder={onApprovePurchaseOrder}
+        onCreateQuote={onCreateQuote}
+        onRequestContractorQuote={onRequestContractorQuote}
+        onConvertQuoteToPo={onConvertQuoteToPo}
+        onOpenCustomerCommercialView={onOpenCustomerCommercialView}
         currentActor={currentActor}
         isAdmin={isAdmin}
         canManageJobs={canManageJobs}
