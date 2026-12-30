@@ -1181,6 +1181,38 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  ad50288: {
+    version: 'v2.21.0',
+    phase: 'UK SEO & Growth',
+    badge: 'UK SEO · 6 Dedicated Landing Pages · JSON-LD · Sitemap',
+    type: 'enhancement',
+    title: 'UK Search Engine Optimisation (SEO), 6 Dedicated Landing Pages, Dynamic Metadata, JSON-LD & Technical Crawler Files',
+    summary:
+      'Completed a full UK facilities management SEO audit and upgrade for Estates CAFM (https://estatescafm.com)—standardising brand spelling and British English throughout, introducing clean History API paths, dynamic per-route metadata and Schema.org JSON-LD (SoftwareApplication + FAQPage + BreadcrumbList), 6 dedicated high-intent landing pages (including /vs/legacy-cafm and /pricing), a visible homepage UK Buyer FAQ, and robots.txt + sitemap.xml.',
+    keyChanges: [
+      {
+        category: 'On-Page Metadata, Social Previews & Schema.org JSON-LD',
+        items: [
+          'Created src/utils/marketingSeo.ts enforcing unique <title> (< 60 chars), <meta name="description"> (< 155 chars), canonical URLs (https://estatescafm.com/...), Open Graph (en_GB), Twitter Card tags, and dynamic Schema.org JSON-LD on every route.',
+          'Updated index.html with lang="en-GB", concise UK CAFM metadata, canonical tag, Open Graph/Twitter previews, and static SoftwareApplication (GBP currency) + FAQPage JSON-LD blocks.',
+        ],
+      },
+      {
+        category: '6 Dedicated UK SEO Pages & Clean Crawlable Internal Linking',
+        items: [
+          'Built src/components/marketing/SeoLandingPages.tsx implementing /features/ppm-scheduling, /features/reactive-maintenance, /features/compliance-asset-register, /solutions/small-maintenance-teams, /vs/legacy-cafm (7-criteria objective comparison table with zero competitor names), and /pricing (transparent GBP per-seat & portfolio plans).',
+          'Upgraded marketing navigation and footer links to semantic crawlable <a href="/..."> paths using History API routing (preserving legacy #/... hash compatibility), refined homepage Hero copy for UK search intent, added the visible #faq section, and standardised Estates CAFM brand spelling and descriptive alt texts.',
+        ],
+      },
+      {
+        category: 'Technical SEO Files & Automated Verification',
+        items: [
+          'Added public/robots.txt (disallowing private /app/, /admin/, /super-admin/, /api/, /portal/, and /mobile/ paths) and public/sitemap.xml listing all 23 public marketing URLs, plus Workbox navigateFallbackDenylist in vite.config.ts.',
+          'Expanded marketingPages.test.ts with automated SEO validation checks across all 23 routes, JSON-LD schemas, robots.txt, and sitemap.xml (130/130 unit tests passing, 0 lint errors, live browser QA verified).',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
