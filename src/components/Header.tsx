@@ -46,6 +46,7 @@ import {
   Receipt,
   X,
   GitCommit,
+  Network,
   Presentation,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
@@ -70,6 +71,7 @@ import {
   getNavSectionLabel,
   isNavSectionAvailable,
 } from '../utils/navigationLayout';
+import { canActorAccessNavSection, RbacActorContext } from '../utils/rbac';
 
 interface HeaderProps {
   onOpenNewAsset: () => void;
@@ -97,8 +99,8 @@ interface HeaderProps {
   onCloneSelected?: () => void;
   onCompleteSelectedPpms?: () => void;
   selectedCount: number;
-  activeView: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav';
-  setActiveView: (view: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav') => void;
+  activeView: 'home' | 'connected-hub' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav';
+  setActiveView: (view: 'home' | 'connected-hub' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav') => void;
   navigationLayout?: NavigationLayoutConfig;
   lastSaved?: Date;
   saveStatus?: 'saved' | 'saving';
@@ -148,6 +150,7 @@ interface HeaderProps {
   onOpenNewPersonalJob?: () => void;
   onOpenEmergencyDirectory?: () => void;
   onOpenCommandPalette?: () => void;
+  rbacActor?: RbacActorContext;
 }
 
 export const Header: React.FC<HeaderProps> = React.memo(({
@@ -227,6 +230,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   onOpenNewPersonalJob,
   onOpenEmergencyDirectory,
   onOpenCommandPalette,
+  rbacActor,
 }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCompanySwitcherOpen, setIsCompanySwitcherOpen] = useState(false);
@@ -314,11 +318,17 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     hasOccupantPortal: Boolean(onOpenOccupantPortal),
   };
 
-  const visibleMainIds = effectiveNavLayout.main.filter((id) =>
-    isNavSectionAvailable(id, navAvailabilityCtx)
+  const isRbacAdmin = !rbacActor || rbacActor.baseRole === 'admin' || rbacActor.isSuperAdmin;
+
+  const visibleMainIds = effectiveNavLayout.main.filter(
+    (id) =>
+      isNavSectionAvailable(id, navAvailabilityCtx) &&
+      (!rbacActor || canActorAccessNavSection(id, rbacActor))
   );
-  const visibleDropdownIds = effectiveNavLayout.dropdown.filter((id) =>
-    isNavSectionAvailable(id, navAvailabilityCtx)
+  const visibleDropdownIds = effectiveNavLayout.dropdown.filter(
+    (id) =>
+      isNavSectionAvailable(id, navAvailabilityCtx) &&
+      (!rbacActor || canActorAccessNavSection(id, rbacActor))
   );
 
   const getSectionCount = (id: NavSectionId): number => {
@@ -361,6 +371,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     switch (id) {
       case 'home':
         return <LayoutDashboard className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : activeOrange}`} />;
+      case 'connected-hub':
+        return <Network className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : isActive ? 'text-indigo-300' : 'text-indigo-400'}`} />;
       case 'table':
         return <TableProperties className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : activeOrange}`} />;
       case 'ppm-schedule':
@@ -404,6 +416,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
 
   const getDropdownIconBgClass = (id: NavSectionId): string => {
     switch (id) {
+      case 'connected-hub':
+        return 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-400';
       case 'reactive':
       case 'document-vault':
         return 'bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-400';
@@ -867,6 +881,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               })}
 
               {/* Grouped More Dropdown (Customizable secondary sections + Customize Navigation link) */}
+              {(isRbacAdmin || visibleDropdownIds.length > 0) && (
               <div className="relative" ref={moreMenuRef}>
                 <button
                   id="view-more-menu-btn"
@@ -875,7 +890,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   onClick={() => {
                     setIsDropdownOpen(false);
                     setIsCompanySwitcherOpen(false);
-                    if (visibleDropdownIds.length === 0 && !isMoreMenuOpen) {
+                    if (visibleDropdownIds.length === 0 && !isMoreMenuOpen && isRbacAdmin) {
                       setActiveView('customize-nav');
                       return;
                     }
@@ -996,7 +1011,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                       )}
                     </div>
 
-                    {/* Pinned Customize Navigation Bar Entry Point */}
+                    {/* Pinned Customize Navigation Bar Entry Point (Admin only) */}
+                    {isRbacAdmin && (
                     <div className="px-1.5 pt-1.5 pb-0.5">
                       <button
                         id="open-customize-nav-btn"
@@ -1030,14 +1046,16 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                         )}
                       </button>
                     </div>
+                    )}
                   </div>
                 )}
               </div>
+              )}
             </div>
             )}
 
-            {/* Batch Edit, Complete PPM & Clone when items selected */}
-            {selectedCount > 0 && (
+            {/* Batch Edit, Complete PPM & Clone when items selected (Admin only) */}
+            {selectedCount > 0 && isRbacAdmin && (
               <div className="flex items-center gap-1.5 bg-slate-800 border border-slate-700 rounded-lg p-0.5">
                 {onCompleteSelectedPpms && (
                   <button
@@ -1147,28 +1165,30 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                     Quick Create
                   </div>
 
-                  <button
-                    id="new-asset-btn"
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setIsQuickCreateOpen(false);
-                      onOpenNewAsset();
-                    }}
-                    className="w-full text-left flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-orange-50/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                  >
-                    <div className="p-1.5 rounded-md bg-orange-50 dark:bg-orange-950/70 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5">
-                      <TableProperties className="w-3.5 h-3.5" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-slate-900 dark:text-white">
-                        New Plant Asset
+                  {isRbacAdmin && (
+                    <button
+                      id="new-asset-btn"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsQuickCreateOpen(false);
+                        onOpenNewAsset();
+                      }}
+                      className="w-full text-left flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-orange-50/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                    >
+                      <div className="p-1.5 rounded-md bg-orange-50 dark:bg-orange-950/70 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5">
+                        <TableProperties className="w-3.5 h-3.5" />
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                        Register equipment with SFG20 &amp; QR passport
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                          New Plant Asset
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                          Register equipment with SFG20 &amp; QR passport
+                        </div>
                       </div>
-                    </div>
-                  </button>
+                    </button>
+                  )}
 
                   {onOpenNewCallout && (
                     <button

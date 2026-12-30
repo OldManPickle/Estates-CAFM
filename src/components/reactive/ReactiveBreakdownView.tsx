@@ -75,6 +75,7 @@ import {
   isReactiveJobSlaOverdue,
 } from '../shared/JobStatusStepper';
 import { EntityChip } from '../shared/EntityChip';
+import { EntityCompletenessBadges } from '../shared/PaperworkCompletenessBadges';
 import { ExceptionDot, StatusHairline } from '../shared/StatusHairline';
 import { UniversalVisualTimeline } from '../shared/UniversalVisualTimeline';
 import { evaluateTradeMatch } from '../../utils/universalTimeline';
@@ -89,6 +90,13 @@ export type ReactiveSubTab = 'board' | 'list' | 'timeline' | 'qr-page';
 type AssignmentScopeFilter = 'all' | 'in_house' | 'contractor';
 type UnifiedStage = 'reported' | 'ongoing' | 'completed';
 type FlowStageFilter = 'all' | 'new' | 'assigned' | 'in_progress' | 'on_hold' | 'completed_today';
+type AdminExceptionFocus =
+  | 'all'
+  | 'exceptions'
+  | 'unassigned'
+  | 'sla_at_risk'
+  | 'on_hold'
+  | 'awaiting_sign_off';
 
 function computeDualSlaMetrics(
   item: { urgency: ReactiveJobUrgency; createdAtMs: number; stage: UnifiedStage; isUnassigned: boolean },
@@ -350,6 +358,9 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   const [assignmentScope, setAssignmentScope] = useState<AssignmentScopeFilter>('all');
   const [stageFilter, setStageFilter] = useState<'all' | UnifiedStage>('all');
   const [flowStageFilter, setFlowStageFilter] = useState<FlowStageFilter>('all');
+  const [adminExceptionFocus, setAdminExceptionFocus] = useState<AdminExceptionFocus>(() =>
+    isAdmin ? 'exceptions' : 'all'
+  );
   const [assignPopoverJobId, setAssignPopoverJobId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [buildingFilter, setBuildingFilter] = useState<string>('all');
@@ -608,6 +619,37 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
     return { newCount, assignedCount, inProgressCount, onHoldCount, completedTodayCount };
   }, [unifiedItems]);
 
+  // Admin Exception Focus Counts (Unassigned, SLA At Risk, On Hold, Awaiting Sign-Off)
+  const adminExceptionCounts = useMemo(() => {
+    let unassigned = 0;
+    let slaAtRisk = 0;
+    let onHold = 0;
+    let awaitingSignOff = 0;
+    let anyException = 0;
+
+    for (const item of unifiedItems) {
+      const sla = computeDualSlaMetrics(item, nowMs);
+      const isUnassignedEx = item.stage !== 'completed' && item.isUnassigned;
+      const isSlaEx =
+        item.stage !== 'completed' &&
+        (sla.triageBreached || sla.fixBreached || sla.fixPct >= 75 || item.urgency === 'Emergency');
+      const isOnHoldEx = item.stage === 'ongoing' && item.isPaused;
+      const isAwaitingSignOffEx =
+        item.stage === 'completed' &&
+        Boolean(item.reactiveJob) &&
+        (!item.reactiveJob?.requesterConfirmation ||
+          item.reactiveJob?.requesterConfirmation === 'still_an_issue');
+
+      if (isUnassignedEx) unassigned++;
+      if (isSlaEx) slaAtRisk++;
+      if (isOnHoldEx) onHold++;
+      if (isAwaitingSignOffEx) awaitingSignOff++;
+      if (isUnassignedEx || isSlaEx || isOnHoldEx || isAwaitingSignOffEx) anyException++;
+    }
+
+    return { unassigned, slaAtRisk, onHold, awaitingSignOff, anyException };
+  }, [unifiedItems, nowMs]);
+
   // Engineer Capacity Strip (active jobs vs 5-job shift load ceiling)
   const engineerCapacityCards = useMemo(() => {
     const activeMembers = teamMembers.filter((m) => m.status !== 'suspended');
@@ -650,6 +692,33 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
         const compIso = item.reactiveJob?.completedAt || item.callout?.resolvedDateTime || item.createdAt;
         if (item.stage !== 'completed' || !(compIso || '').startsWith(todayPrefix)) return false;
       }
+
+      if (adminExceptionFocus !== 'all' && flowStageFilter === 'all' && stageFilter === 'all') {
+        const sla = computeDualSlaMetrics(item, nowMs);
+        const isUnassignedEx = item.stage !== 'completed' && item.isUnassigned;
+        const isSlaEx =
+          item.stage !== 'completed' &&
+          (sla.triageBreached || sla.fixBreached || sla.fixPct >= 75 || item.urgency === 'Emergency');
+        const isOnHoldEx = item.stage === 'ongoing' && item.isPaused;
+        const isAwaitingSignOffEx =
+          item.stage === 'completed' &&
+          Boolean(item.reactiveJob) &&
+          (!item.reactiveJob?.requesterConfirmation ||
+            item.reactiveJob?.requesterConfirmation === 'still_an_issue');
+
+        if (adminExceptionFocus === 'unassigned' && !isUnassignedEx) return false;
+        if (adminExceptionFocus === 'sla_at_risk' && !isSlaEx) return false;
+        if (adminExceptionFocus === 'on_hold' && !isOnHoldEx) return false;
+        if (adminExceptionFocus === 'awaiting_sign_off' && !isAwaitingSignOffEx) return false;
+        if (
+          adminExceptionFocus === 'exceptions' &&
+          adminExceptionCounts.anyException > 0 &&
+          !(isUnassignedEx || isSlaEx || isOnHoldEx || isAwaitingSignOffEx)
+        ) {
+          return false;
+        }
+      }
+
       if (buildingFilter !== 'all' && item.site !== buildingFilter) return false;
       if (urgencyFilter !== 'all' && item.urgency !== urgencyFilter) return false;
 
@@ -711,6 +780,8 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
     assignmentScope,
     stageFilter,
     flowStageFilter,
+    adminExceptionFocus,
+    adminExceptionCounts.anyException,
     buildingFilter,
     urgencyFilter,
     assigneeFilter,
@@ -1043,8 +1114,8 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                 {item.site} · {item.location}
               </span>
             </div>
-            {item.assetCode && (
-              <div className="pt-0.5">
+            <div className="pt-0.5 flex flex-wrap items-center gap-1.5">
+              {item.assetCode && (
                 <EntityChip
                   type="asset"
                   id={item.assetId || item.assetCode}
@@ -1058,8 +1129,13 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                     }
                   }}
                 />
-              </div>
-            )}
+              )}
+              <EntityCompletenessBadges
+                entityType={item.kind === 'contractor' ? 'callout' : 'reactive'}
+                entityId={item.id}
+                compact
+              />
+            </div>
           </div>
 
           {photoThumb && (
@@ -1485,6 +1561,95 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
             </div>
           </button>
         </div>
+
+        {/* Admin Exception Focus Strip (defaults to exception states: Unassigned, SLA At Risk, On Hold, Awaiting Sign-Off) */}
+        {isAdmin && (
+          <div
+            id="admin-reactive-exception-focus-bar"
+            className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2"
+            role="group"
+            aria-label="Admin exception focus filters"
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mr-1">
+                Exception Queue:
+              </span>
+              {(
+                [
+                  {
+                    id: 'exceptions' as const,
+                    label: 'All Exceptions',
+                    count: adminExceptionCounts.anyException,
+                    tone: 'amber' as const,
+                  },
+                  {
+                    id: 'unassigned' as const,
+                    label: 'Unassigned',
+                    count: adminExceptionCounts.unassigned,
+                    tone: 'amber' as const,
+                  },
+                  {
+                    id: 'sla_at_risk' as const,
+                    label: 'SLA At Risk',
+                    count: adminExceptionCounts.slaAtRisk,
+                    tone: 'red' as const,
+                  },
+                  {
+                    id: 'on_hold' as const,
+                    label: 'On Hold',
+                    count: adminExceptionCounts.onHold,
+                    tone: 'amber' as const,
+                  },
+                  {
+                    id: 'awaiting_sign_off' as const,
+                    label: 'Awaiting Sign-Off',
+                    count: adminExceptionCounts.awaitingSignOff,
+                    tone: 'neutral' as const,
+                  },
+                  {
+                    id: 'all' as const,
+                    label: 'Show All Jobs',
+                    count: unifiedItems.length,
+                    tone: 'neutral' as const,
+                  },
+                ] as const
+              ).map((pill) => {
+                const isActive =
+                  adminExceptionFocus === pill.id && flowStageFilter === 'all' && stageFilter === 'all';
+                return (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    data-admin-exception-filter={pill.id}
+                    onClick={() => {
+                      setFlowStageFilter('all');
+                      setStageFilter('all');
+                      setAdminExceptionFocus(pill.id);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-[#111827] text-white border-[#111827]'
+                        : pill.tone === 'red' && pill.count > 0
+                        ? 'bg-red-50 text-red-800 border-red-200 hover:bg-red-100'
+                        : pill.tone === 'amber' && pill.count > 0
+                        ? 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'
+                        : 'bg-white text-[#111827] border-[#E5E7EB] hover:bg-[#F8F9FA]'
+                    }`}
+                  >
+                    <span>{pill.label}</span>
+                    <span
+                      className={`font-mono text-[11px] font-bold tabular-nums ${
+                        isActive ? 'text-gray-300' : 'text-[#6B7280]'
+                      }`}
+                    >
+                      {pill.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Clickable 5-Stage Flow Bar: New -> Assigned -> In Progress -> On Hold / Parts -> Completed Today */}
         <div

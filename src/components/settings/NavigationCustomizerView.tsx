@@ -21,6 +21,7 @@ import {
   LayoutPanelTop,
   Lock,
   Menu,
+  Network,
   Receipt,
   SlidersHorizontal,
   Smartphone,
@@ -95,6 +96,8 @@ export function renderNavSectionIcon(id: NavSectionId, className = 'w-3.5 h-3.5 
   switch (id) {
     case 'home':
       return <LayoutDashboard className={className} />;
+    case 'connected-hub':
+      return <Network className={className} />;
     case 'table':
       return <TableProperties className={className} />;
     case 'ppm-schedule':
@@ -128,6 +131,8 @@ export function renderNavSectionIcon(id: NavSectionId, className = 'w-3.5 h-3.5 
 
 function getIconTintClass(id: NavSectionId): string {
   switch (id) {
+    case 'connected-hub':
+      return 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400';
     case 'reactive':
     case 'document-vault':
       return 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400';

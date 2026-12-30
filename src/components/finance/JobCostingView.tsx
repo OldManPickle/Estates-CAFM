@@ -57,6 +57,7 @@ import type { PurchaseOrderPrefillContext } from './PurchaseOrderModal';
 import type { QuoteEditorSeed } from './QuoteEditorDrawer';
 import { CustomerCommercialPanel } from './CustomerCommercialDrawer';
 import { EntityChip } from '../shared/EntityChip';
+import { EntityCompletenessBadges } from '../shared/PaperworkCompletenessBadges';
 import { LoadMoreBar } from '../shared/LoadMoreBar';
 import {
   resolveContractorFromFields,
@@ -1509,6 +1510,11 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
                             }
                           />
                         )}
+                        <EntityCompletenessBadges
+                          entityType="po"
+                          entityId={po.id}
+                          compact
+                        />
                         {po.costCodeLabel && (
                           <span className="inline-flex items-center gap-1 text-slate-600">
                             <Filter className="w-3 h-3 text-slate-400" />

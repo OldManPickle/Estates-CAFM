@@ -545,42 +545,96 @@ export async function uploadComplianceDocument(
 }
 
 export async function fetchAllCompanyDocuments(
-  companyId?: string
+  companyId?: string,
+  actor?: import('../utils/rbac').RbacActorContext
 ): Promise<ComplianceDocument[]> {
   const cid = sanitizeCompanyId(companyId || getActiveCompanyId());
   const local = loadLocalComplianceDocuments(cid);
-  if (isQuotaCooldownActive()) {
-    return local;
-  }
-  try {
-    const cloud = await fetchComplianceDocumentsFromCloud(cid);
-    const mergedMap = new Map<string, ComplianceDocument>();
-    for (const docItem of cloud) {
-      mergedMap.set(docItem.id, docItem);
+  let records = local;
+  if (!isQuotaCooldownActive()) {
+    try {
+      const cloud = await fetchComplianceDocumentsFromCloud(cid);
+      const mergedMap = new Map<string, ComplianceDocument>();
+      for (const docItem of cloud) {
+        mergedMap.set(docItem.id, docItem);
+      }
+      // Preserve any local-only fallback uploads not yet in cloud
+      for (const localItem of local) {
+        if (localItem.isLocalFallback && !mergedMap.has(localItem.id)) {
+          mergedMap.set(localItem.id, localItem);
+        }
+      }
+      const merged = Array.from(mergedMap.values()).sort((a, b) =>
+        (b.uploadedAt || '').localeCompare(a.uploadedAt || '')
+      );
+      saveLocalComplianceDocuments(merged, cid);
+      records = merged;
+    } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        markQuotaExceededNow();
+      }
+      records = local;
     }
-    // Preserve any local-only fallback uploads not yet in cloud
-    for (const localItem of local) {
-      if (localItem.isLocalFallback && !mergedMap.has(localItem.id)) {
-        mergedMap.set(localItem.id, localItem);
+  }
+  if (actor) {
+    const { scopeComplianceDocumentsForActor } = await import('../utils/rbac');
+    return scopeComplianceDocumentsForActor(records, actor);
+  }
+  return records;
+}
+
+/**
+ * Audit Guardrail: Archive or void a verified/statutory compliance document
+ * with a mandatory reason instead of hard-deleting it.
+ */
+export async function archiveComplianceDocument(
+  docItem: ComplianceDocument,
+  reason: string,
+  actorName: string,
+  options?: { isDemoMode?: boolean; companyId?: string; mode?: 'archived' | 'voided' }
+): Promise<ComplianceDocument> {
+  const { validateVoidArchiveReason } = await import('../utils/rbac');
+  const check = validateVoidArchiveReason(reason);
+  if (!check.valid) {
+    throw new Error(check.error || 'A valid audit reason is required.');
+  }
+  const cid = sanitizeCompanyId(options?.companyId || docItem.orgId || getActiveCompanyId());
+  const nowIso = new Date().toISOString();
+  const updated: ComplianceDocument = {
+    ...docItem,
+    recordStatus: options?.mode || 'archived',
+    archivedAt: nowIso,
+    archivedBy: actorName,
+    archiveReason: reason.trim().slice(0, 500),
+    updatedAt: nowIso,
+  };
+  if (!options?.isDemoMode) {
+    const existing = loadLocalComplianceDocuments(cid).filter((d) => d.id !== updated.id);
+    saveLocalComplianceDocuments([updated, ...existing], cid);
+    if (!isQuotaCooldownActive()) {
+      try {
+        await saveComplianceDocumentToCloud(updated, cid);
+      } catch (err) {
+        if (isFirestoreQuotaError(err)) markQuotaExceededNow();
+        console.warn('Firestore compliance document archive warning:', err);
       }
     }
-    const merged = Array.from(mergedMap.values()).sort((a, b) =>
-      (b.uploadedAt || '').localeCompare(a.uploadedAt || '')
-    );
-    saveLocalComplianceDocuments(merged, cid);
-    return merged;
-  } catch (err) {
-    if (isFirestoreQuotaError(err)) {
-      markQuotaExceededNow();
-    }
-    return local;
   }
+  return updated;
 }
 
 export async function deleteComplianceDocument(
   docItem: ComplianceDocument,
   options?: { isDemoMode?: boolean; companyId?: string }
 ): Promise<void> {
+  const { canHardDeleteRecord } = await import('../utils/rbac');
+  const guard = canHardDeleteRecord('compliance_document', docItem);
+  if (!guard.allowed) {
+    throw new Error(
+      guard.reason ||
+        'Verified or statutory compliance documents cannot be hard-deleted. Use Archive / Void with a reason instead.'
+    );
+  }
   const cid = sanitizeCompanyId(options?.companyId || docItem.orgId || getActiveCompanyId());
 
   if (!options?.isDemoMode) {

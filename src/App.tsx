@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue, Suspense, useCallback } from 'react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
-import { AssetAuditReviewStatus, AssetItem, AssetPpmRegime, BackupSectionKey, CalloutAssignmentType, CalloutPriority, ChecklistTemplate, CommercialVisibilitySettings, CompanyBackupDataset, CompanyBackupRecord, CompanyFullBackupPayload, CompanyMemberRole, CompanyRecord, ComplianceDocument, ContractorContract, ContractorMagicLink, ContractorPortalSubmission, ContractorQuote, CostCodeBudget, FilterState, PlatformAdminModuleId, PPMFrequency, PurchaseOrderRecord, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord } from './types';
+import { AssetAuditReviewStatus, AssetItem, AssetPpmRegime, BackupSectionKey, CalloutAssignmentType, CalloutPriority, ChecklistTemplate, CommercialVisibilitySettings, CompanyBackupDataset, CompanyBackupRecord, CompanyFullBackupPayload, CompanyMemberRole, CompanyRecord, ComplianceDocument, ContractorContract, ContractorMagicLink, ContractorPortalSubmission, ContractorQuote, CostCodeBudget, FilterState, PlatformAdminModuleId, PPMFrequency, PurchaseOrderRecord, RbacBaseRole, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord, UserSubRoleFlags } from './types';
 import { syncContractorWithContracts } from './utils/contractorContracts';
 import {
   resolveAssetFromFields,
@@ -16,6 +16,7 @@ import {
 } from './hooks/useDrawerStack';
 import type { EntityLinkActionPayload } from './components/shared/ConnectedRecordsPanel';
 import {
+  archiveComplianceDocument,
   deleteComplianceDocument,
   fetchAllCompanyDocuments,
   loadLocalComplianceDocuments,
@@ -75,6 +76,7 @@ import {
   saveLocalPurchaseOrders,
   upsertCompanyCostCode,
   upsertCompanyPurchaseOrder,
+  voidOrArchivePurchaseOrder,
 } from './services/jobCostingService';
 import {
   buildQuoteFromPortalSubmission,
@@ -90,6 +92,23 @@ import {
   evaluateContractorComplianceWarnings,
 } from './utils/commercialQuotes';
 import type { QuoteEditorSeed } from './components/finance/QuoteEditorDrawer';
+import {
+  canHardDeleteRecord,
+  findAnonymousDuplicateAlert,
+  formatRbacBaseRoleLabel,
+  getDefaultViewForActor,
+  getRbacPermissions,
+  resolveGuardedView,
+  resolveRbacActor,
+  scopeAssetsForActor,
+  scopeComplianceDocumentsForActor,
+  scopePurchaseOrdersForActor,
+  scopeQuotesForActor,
+  scopeReactiveJobsForActor,
+  validateVoidArchiveReason,
+  type AppViewId,
+  type RbacActorContext,
+} from './utils/rbac';
 import {
   buildComplianceDocumentFromSubmission,
   fetchAllCompanyContractorLinksAndSubmissions,
@@ -307,6 +326,9 @@ import {
   buildReactiveJobFromCallout,
   claimAndStartReactiveJob,
   completeReactiveJob,
+  attachBeforeAfterPhotoOnJob,
+  claimOpenPoolJobAtomically,
+  confirmCompletedJobByRequester,
   createReactiveBreakdownJob,
   createSeedReactiveJobsForCompany,
   deleteReactiveJob,
@@ -316,6 +338,7 @@ import {
   pauseReactiveJob,
   persistReconciledReactiveJobsToCloud,
   reconcileReactiveJobEngineers,
+  recordBarcodeConsumptionOnJob,
   reopenReactiveJob,
   resumeReactiveJob,
   saveLocalReactiveJobs,
@@ -343,6 +366,7 @@ import {
   subscribeToCompanies,
   createCompanyInCloud,
   updateCompanyInCloud,
+  updateCompanySelfAssignSetting,
   deleteCompanyInCloud,
   subscribeToUserMembership,
   upsertUserMembership,
@@ -445,6 +469,8 @@ const SummaryCards = lazyWithRetry(() => import('./components/SummaryCards').the
 const MonthlyPpmScheduleView = lazyWithRetry(() => import('./components/ppm/MonthlyPpmScheduleView').then((m) => ({ default: m.MonthlyPpmScheduleView })));
 const ContractorsView = lazyWithRetry(() => import('./components/contractors/ContractorsView').then((m) => ({ default: m.ContractorsView })));
 const ReactiveBreakdownView = lazyWithRetry(() => import('./components/reactive/ReactiveBreakdownView').then((m) => ({ default: m.ReactiveBreakdownView })));
+const EngineerExecutionWorkspace = lazyWithRetry(() => import('./components/reactive/EngineerExecutionWorkspace').then((m) => ({ default: m.EngineerExecutionWorkspace })));
+const StandardUserPortalView = lazyWithRetry(() => import('./components/portal/StandardUserPortalView').then((m) => ({ default: m.StandardUserPortalView })));
 const NavigationCustomizerView = lazyWithRetry(() => import('./components/settings/NavigationCustomizerView').then((m) => ({ default: m.NavigationCustomizerView })));
 const EngineerMobilePage = lazyWithRetry(() => import('./components/reactive/EngineerMobilePage').then((m) => ({ default: m.EngineerMobilePage })));
 const MaintenanceAuditTrailView = lazyWithRetry(() => import('./components/audit/MaintenanceAuditTrailView').then((m) => ({ default: m.MaintenanceAuditTrailView })));
@@ -463,6 +489,8 @@ const DataHubView = lazyWithRetry(() => import('./components/DataHubView').then(
 const UserManagementView = lazyWithRetry(() => import('./components/admin/UserManagementView').then((m) => ({ default: m.UserManagementView })));
 const CompaniesManagementView = lazyWithRetry(() => import('./components/admin/CompaniesManagementView').then((m) => ({ default: m.CompaniesManagementView })));
 const BoardCompliancePackDrawer = lazyWithRetry(() => import('./components/reports/BoardCompliancePackDrawer').then((m) => ({ default: m.BoardCompliancePackDrawer })));
+const UnifiedConnectedHubView = lazyWithRetry(() => import('./components/connected-hub/UnifiedConnectedHubView').then((m) => ({ default: m.UnifiedConnectedHubView })));
+import { EntityPeekProvider } from './components/shared/EntityPeekContext';
 
 const AssetEditWindowModal = lazyWithRetry(() => import('./components/AssetEditWindowModal').then((m) => ({ default: m.AssetEditWindowModal })));
 const BatchEditModal = lazyWithRetry(() => import('./components/BatchEditModal').then((m) => ({ default: m.BatchEditModal })));
@@ -574,25 +602,22 @@ export default function App() {
   const [assets, setAssets] = useState<AssetItem[]>(() => loadStoredAssets(activeCompanyId));
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
-  const [activeView, setActiveView] = useState<
-    | 'home'
-    | 'table'
-    | 'asset-360'
-    | 'ppm-schedule'
-    | 'risk-intelligence'
-    | 'contractors'
-    | 'reactive'
-    | 'callouts'
-    | 'audit-trail'
-    | 'document-vault'
-    | 'job-costing'
-    | 'my-jobs'
-    | 'data-hub'
-    | 'changelog'
-    | 'users'
-    | 'companies'
-    | 'customize-nav'
-  >('home');
+  const [activeView, setActiveView] = useState<AppViewId>('home');
+  const [demoRbacPreview, setDemoRbacPreview] = useState<
+    'admin' | 'engineer' | 'standard_user' | 'client_approver'
+  >('admin');
+  const [demoAllowSelfAssign, setDemoAllowSelfAssign] = useState<boolean>(false);
+  const [rbacRedirectNotice, setRbacRedirectNotice] = useState<string | null>(null);
+  const [voidArchivePrompt, setVoidArchivePrompt] = useState<{
+    kind: 'purchase_order' | 'compliance_document';
+    recordTitle: string;
+    guardReason: string;
+    po?: PurchaseOrderRecord;
+    docItem?: ComplianceDocument;
+  } | null>(null);
+  const [voidArchiveReasonInput, setVoidArchiveReasonInput] = useState<string>('');
+  const [voidArchiveError, setVoidArchiveError] = useState<string | null>(null);
+  const [isVoidArchiving, setIsVoidArchiving] = useState<boolean>(false);
   const [asset360Target, setAsset360Target] = useState<Asset360Target>({ mode: 'group' });
   const [explicitAssetGroups, setExplicitAssetGroups] = useState<ExplicitAssetGroup[]>(() =>
     loadLocalExplicitAssetGroups(activeCompanyId)
@@ -602,7 +627,7 @@ export default function App() {
   );
   const [isAliasMergeDrawerOpen, setIsAliasMergeDrawerOpen] = useState<boolean>(false);
   const [superAdminModule, setSuperAdminModule] = useState<PlatformAdminModuleId>('overview');
-  const lastWorkspaceViewRef = useRef<Exclude<typeof activeView, 'customize-nav'>>('home');
+  const lastWorkspaceViewRef = useRef<Exclude<AppViewId, 'customize-nav'>>('home');
   const [complianceDocuments, setComplianceDocuments] = useState<ComplianceDocument[]>(() =>
     loadLocalComplianceDocuments(activeCompanyId)
   );
@@ -1097,7 +1122,12 @@ export default function App() {
   currentUserDisplayNameRef.current = currentUserDisplayName;
 
   const activeCompany: CompanyRecord | null = useMemo(() => {
-    if (isDemoMode) return DEMO_COMPANY_RECORD;
+    if (isDemoMode) {
+      return {
+        ...DEMO_COMPANY_RECORD,
+        allowEngineerSelfAssign: demoAllowSelfAssign,
+      };
+    }
     const fromList = companies.find((c) => c.id === activeCompanyId);
     if (fromList) return fromList;
     if (activeCompanyRecord && activeCompanyRecord.id === activeCompanyId) {
@@ -1109,12 +1139,117 @@ export default function App() {
         name: DEFAULT_COMPANY_NAME,
         code: DEFAULT_COMPANY_CODE,
         status: 'active',
+        allowEngineerSelfAssign: false,
         createdAt: new Date(0).toISOString(),
         createdBy: 'System',
       };
     }
     return null;
-  }, [isDemoMode, companies, activeCompanyRecord, activeCompanyId]);
+  }, [isDemoMode, demoAllowSelfAssign, companies, activeCompanyRecord, activeCompanyId]);
+
+  const currentTeamMemberRecord = useMemo<ManagedTeamMember | null>(() => {
+    if (activeImpersonatedMember) return activeImpersonatedMember;
+    if (isDemoMode) return null;
+    const pinHandle = user && isPinUser(user) ? extractPinUsername(user) : null;
+    return (
+      teamMembers.find(
+        (m) =>
+          (user?.uid && m.authUid === user.uid) ||
+          (pinHandle && m.username.toLowerCase().trim() === pinHandle) ||
+          (userMembership?.memberId && m.id === userMembership.memberId)
+      ) || null
+    );
+  }, [activeImpersonatedMember, isDemoMode, user, teamMembers, userMembership]);
+
+  // 3-Tier RBAC Actor Context (Admin | Engineer | Standard User + optional sub-role flags)
+  const rbacActor = useMemo<RbacActorContext>(() => {
+    const demoEngineerMember =
+      teamMembers.find((m) => m.role === 'engineer') ||
+      teamMembers.find((m) => m.role === 'standard') ||
+      null;
+    const demoReporterJob = effectiveReactiveJobs.find((j) => Boolean(j.reporterName?.trim())) || null;
+
+    const demoRoleOverride = isDemoMode
+      ? demoRbacPreview === 'engineer'
+        ? {
+            baseRole: 'engineer' as RbacBaseRole,
+            displayName: demoEngineerMember?.name || 'Alex Morgan (Field Engineer)',
+            username: demoEngineerMember?.username || 'alex.morgan',
+            memberId: demoEngineerMember?.id || 'demo-eng-1',
+            tradeTags:
+              demoEngineerMember?.tradeTags && demoEngineerMember.tradeTags.length > 0
+                ? demoEngineerMember.tradeTags
+                : ['HVAC', 'Mechanical', 'Electrical', 'Plumbing'],
+            siteIds: demoEngineerMember?.siteIds || [],
+          }
+        : demoRbacPreview === 'standard_user'
+        ? {
+            baseRole: 'standard_user' as RbacBaseRole,
+            displayName: demoReporterJob?.reporterName || 'Sarah Jenkins (Building Occupant)',
+            email: demoReporterJob?.reporterEmail || 'sarah.jenkins@jamcollege.ac.uk',
+            memberId: 'demo-standard-user-1',
+            isReadOnlyClientApprover: false,
+          }
+        : demoRbacPreview === 'client_approver'
+        ? {
+            baseRole: 'standard_user' as RbacBaseRole,
+            displayName: demoReporterJob?.reporterName || 'Claire Davies (Client Bursar)',
+            email: demoReporterJob?.reporterEmail || 'claire.davies@jamcollege.ac.uk',
+            memberId: 'demo-client-approver-1',
+            isReadOnlyClientApprover: true,
+          }
+        : null
+      : null;
+
+    return resolveRbacActor({
+      rawRole: portalRole,
+      isSuperAdmin,
+      isDemoMode,
+      uid: user?.uid,
+      member: currentTeamMemberRecord,
+      membership: userMembership,
+      displayName: currentUserDisplayName,
+      email: user?.email || undefined,
+      company: activeCompany,
+      demoRoleOverride,
+    });
+  }, [
+    teamMembers,
+    effectiveReactiveJobs,
+    isDemoMode,
+    demoRbacPreview,
+    portalRole,
+    isSuperAdmin,
+    user,
+    currentTeamMemberRecord,
+    userMembership,
+    currentUserDisplayName,
+    activeCompany,
+  ]);
+
+  const rbacPermissions = useMemo(() => getRbacPermissions(rbacActor), [rbacActor]);
+
+  // Query-layer RBAC scoping & field redaction (strips internalNotes, internalMargin, costCentreNotes, supplierRawQuotes)
+  const scopedAssetsForRole = useMemo(
+    () => scopeAssetsForActor(assets, rbacActor),
+    [assets, rbacActor]
+  );
+  const scopedReactiveJobsForRole = useMemo(
+    () => scopeReactiveJobsForActor(effectiveReactiveJobs, rbacActor),
+    [effectiveReactiveJobs, rbacActor]
+  );
+  const scopedPurchaseOrdersForRole = useMemo(
+    () => scopePurchaseOrdersForActor(purchaseOrders, rbacActor),
+    [purchaseOrders, rbacActor]
+  );
+  const scopedQuotesForRole = useMemo(
+    () => scopeQuotesForActor(quotes, rbacActor),
+    [quotes, rbacActor]
+  );
+  const scopedDocumentsForRole = useMemo(
+    () => scopeComplianceDocumentsForActor(complianceDocuments, rbacActor),
+    [complianceDocuments, rbacActor]
+  );
 
   // Strict tenant readiness gate: prevents any non-SuperAdmin user from subscribing to or
   // briefly seeing another company's cached data before their authoritative companyId is bound.
@@ -1689,6 +1824,8 @@ export default function App() {
         activeView === 'callouts' ||
         activeView === 'audit-trail' ||
         activeView === 'data-hub' ||
+        activeView === 'engineer-workspace' ||
+        activeView === 'standard-portal' ||
         isEngineerMobileOpen)
   );
   const wantChangeLogsNow = Boolean(
@@ -1706,10 +1843,13 @@ export default function App() {
     user?.uid &&
       !isDemoMode &&
       isCompanyScopeReady &&
-      (activeView === 'documents' ||
+      (rbacPermissions.canViewComplianceVault || rbacPermissions.canViewRelevantRamsAndAttachSiteCerts) &&
+      (activeView === 'document-vault' ||
+        activeView === 'connected-hub' ||
         activeView === 'asset-360' ||
         activeView === 'home' ||
         activeView === 'data-hub' ||
+        activeView === 'engineer-workspace' ||
         isBoardPackOpen ||
         Boolean(viewingPassportAsset) ||
         Boolean(editingAsset))
@@ -1718,12 +1858,15 @@ export default function App() {
     user?.uid &&
       !isDemoMode &&
       isCompanyScopeReady &&
+      (rbacPermissions.canConfigurePpm || rbacPermissions.canViewAndCompleteAssignedPpm) &&
       (activeView === 'ppm-schedule' ||
+        activeView === 'connected-hub' ||
         activeView === 'asset-360' ||
         activeView === 'home' ||
         activeView === 'table' ||
         activeView === 'audit-trail' ||
         activeView === 'data-hub' ||
+        activeView === 'engineer-workspace' ||
         isBoardPackOpen ||
         Boolean(viewingPassportAsset) ||
         Boolean(editingAsset))
@@ -1732,12 +1875,17 @@ export default function App() {
     user?.uid &&
       !isDemoMode &&
       isCompanyScopeReady &&
-      (activeView === 'finance' ||
+      (rbacPermissions.canManageContractorsAndCommercial ||
+        rbacPermissions.canApprovePOs ||
+        rbacPermissions.canViewReadOnlyClientCommercial) &&
+      (activeView === 'job-costing' ||
+        activeView === 'connected-hub' ||
         activeView === 'asset-360' ||
         activeView === 'contractors' ||
         activeView === 'reactive' ||
         activeView === 'ppm-schedule' ||
         activeView === 'data-hub' ||
+        (activeView === 'standard-portal' && rbacPermissions.canViewReadOnlyClientCommercial) ||
         isBoardPackOpen ||
         isPurchaseOrderModalOpen ||
         Boolean(editingPurchaseOrder) ||
@@ -1750,10 +1898,12 @@ export default function App() {
     user?.uid &&
       !isDemoMode &&
       isCompanyScopeReady &&
+      rbacPermissions.canManageContractorsAndCommercial &&
       (activeView === 'contractors' ||
+        activeView === 'connected-hub' ||
         activeView === 'reactive' ||
         activeView === 'ppm-schedule' ||
-        activeView === 'finance' ||
+        activeView === 'job-costing' ||
         isContractorReviewQueueOpen ||
         Boolean(shareContractorTarget) ||
         Boolean(previewContractorLink))
@@ -1825,7 +1975,7 @@ export default function App() {
     wantContractorPortalNow,
   ]);
 
-  // Demand-gated, SWR-cached Compliance Documents cloud fetch
+  // Demand-gated, SWR-cached Compliance Documents cloud fetch (RBAC query-layer scoped)
   const shouldFetchDocuments = Boolean(
     !isDemoMode &&
       user?.uid &&
@@ -1838,8 +1988,8 @@ export default function App() {
     let cancelled = false;
     const targetCompanyId = activeCompanyId;
     fetchWithCache(
-      makeTenantCacheKey(targetCompanyId, 'compliance_documents'),
-      () => fetchAllCompanyDocuments(targetCompanyId),
+      makeTenantCacheKey(targetCompanyId, `compliance_documents_${rbacActor.baseRole}`),
+      () => fetchAllCompanyDocuments(targetCompanyId, rbacActor),
       { ttlMs: DEFAULT_COLLECTION_TTL_MS }
     )
       .then((docs) => {
@@ -1853,7 +2003,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [shouldFetchDocuments, activeCompanyId]);
+  }, [shouldFetchDocuments, activeCompanyId, rbacActor]);
 
   // Demand-gated, SWR-cached Multi-Frequency PPM Regimes & Checklist Templates cloud fetch
   const shouldFetchPpmRegimes = Boolean(
@@ -1893,7 +2043,7 @@ export default function App() {
     };
   }, [shouldFetchPpmRegimes, activeCompanyId]);
 
-  // Demand-gated, SWR-cached Purchase Orders & Cost Codes cloud fetch
+  // Demand-gated, SWR-cached Purchase Orders & Cost Codes cloud fetch (RBAC query-layer redacted)
   const shouldFetchPurchaseOrders = Boolean(
     !isDemoMode &&
       user?.uid &&
@@ -1905,10 +2055,11 @@ export default function App() {
     if (!shouldFetchPurchaseOrders) return;
     let cancelled = false;
     const targetCompanyId = activeCompanyId;
+    const commercialScopeTag = `${rbacActor.baseRole}_${rbacActor.isReadOnlyClientApprover ? 'client' : 'std'}_${rbacActor.canApprovePOs ? 'po' : 'nopo'}`;
     Promise.all([
       fetchWithCache(
-        makeTenantCacheKey(targetCompanyId, 'purchase_orders'),
-        () => fetchAllCompanyPurchaseOrders(targetCompanyId),
+        makeTenantCacheKey(targetCompanyId, `purchase_orders_${commercialScopeTag}`),
+        () => fetchAllCompanyPurchaseOrders(targetCompanyId, rbacActor),
         { ttlMs: DEFAULT_COLLECTION_TTL_MS }
       ),
       fetchWithCache(
@@ -1917,8 +2068,8 @@ export default function App() {
         { ttlMs: REFERENCE_COLLECTION_TTL_MS }
       ),
       fetchWithCache(
-        makeTenantCacheKey(targetCompanyId, 'quotes_and_visibility'),
-        () => fetchAllCompanyQuotesAndSettings(targetCompanyId),
+        makeTenantCacheKey(targetCompanyId, `quotes_and_visibility_${commercialScopeTag}`),
+        () => fetchAllCompanyQuotesAndSettings(targetCompanyId, rbacActor),
         { ttlMs: DEFAULT_COLLECTION_TTL_MS }
       ),
     ])
@@ -1936,7 +2087,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [shouldFetchPurchaseOrders, activeCompanyId]);
+  }, [shouldFetchPurchaseOrders, activeCompanyId, rbacActor]);
 
   // Cached cloud fetch for Explicit Asset Groups (`asset_groups`) & Smart Name Alias Rules
   useEffect(() => {
@@ -2413,13 +2564,20 @@ export default function App() {
     currentUserDisplayName,
   ]);
 
-  // Enforce route guards, self-heal legacy PIN membership on default company, and live access revocation
+  // Enforce 3-tier RBAC route guards, self-heal legacy PIN membership on default company, and live access revocation
   useEffect(() => {
-    if ((!user || !isSuperAdmin) && activeView === 'companies') {
-      setActiveView('table');
-    }
-    if (!isDemoMode && (!user || !isAdmin) && activeView === 'users') {
-      setActiveView('table');
+    const guarded = resolveGuardedView(activeView, rbacActor);
+    if (guarded.redirected && guarded.view !== activeView) {
+      setActiveView(guarded.view);
+      setRbacRedirectNotice(
+        `Redirected to ${
+          guarded.view === 'standard-portal'
+            ? 'Self-Service Portal'
+            : guarded.view === 'engineer-workspace'
+            ? 'Engineer Workspace'
+            : 'Workspace Home'
+        } — "${guarded.deniedView}" is restricted for ${formatRbacBaseRoleLabel(rbacActor.baseRole)} access.`
+      );
     }
 
     if (!user || !isPinUser(user) || !hasLoadedTeamMembersFromCloud) {
@@ -2461,6 +2619,7 @@ export default function App() {
     user,
     isAdmin,
     isSuperAdmin,
+    rbacActor,
     teamMembers,
     hasLoadedTeamMembersFromCloud,
     hasLoadedMembership,
@@ -2468,6 +2627,12 @@ export default function App() {
     activeCompanyId,
     activeView,
   ]);
+
+  useEffect(() => {
+    if (!rbacRedirectNotice) return;
+    const timer = window.setTimeout(() => setRbacRedirectNotice(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [rbacRedirectNotice]);
 
   // 1. Core Asset Register real-time listener (active whenever signed in & tenant-verified, scoped to activeCompanyId)
   useEffect(() => {
@@ -2669,14 +2834,15 @@ export default function App() {
           return;
         }
         console.warn('Firestore reactive_jobs subscription error:', err);
-      }
+      },
+      rbacActor
     );
 
     return () => {
       isUnsubscribed = true;
       unsubReactive();
     };
-  }, [shouldSyncReactiveJobs, activeCompanyId]);
+  }, [shouldSyncReactiveJobs, activeCompanyId, rbacActor]);
 
   // Reconcile persisted reactive_jobs whenever any job is assigned to an engineer not listed
   // under the company's Authorized Company Users, reassigning cleanly to listed company engineers
@@ -3310,10 +3476,107 @@ export default function App() {
     const logged = recordSessionChange(
       'update',
       `User Role Updated: ${member.name}`,
-      `Changed access level for "${member.name}" (@${member.username}) to ${
-        nextRole === 'company_admin' ? 'Company Admin' : 'Standard User'
+      `Changed access level for "${member.name}" (@${member.username}) to ${formatCompanyMemberRoleLabel(nextRole)}.`,
+      { userName: currentIdentity, skipPersistence: isDemoMode }
+    );
+    setSessionChanges((prev) => [logged, ...prev]);
+  };
+
+  const handleUpdateMemberRbacFlags = async (
+    member: ManagedTeamMember,
+    patch: UserSubRoleFlags
+  ): Promise<void> => {
+    if (!isDemoMode && (!user || !isAdmin)) {
+      throw new Error('Only a Company Administrator or Super Admin can update permission flags.');
+    }
+
+    const nowIso = new Date().toISOString();
+    const updatedMember: ManagedTeamMember = {
+      ...member,
+      canApprovePOs: Boolean(patch.canApprovePOs),
+      canManageCompliance: Boolean(patch.canManageCompliance),
+      isReadOnlyClientApprover: Boolean(patch.isReadOnlyClientApprover),
+      tradeTags: patch.tradeTags && patch.tradeTags.length > 0 ? patch.tradeTags : undefined,
+      siteIds: patch.siteIds && patch.siteIds.length > 0 ? patch.siteIds : undefined,
+      companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+      updatedAt: nowIso,
+    };
+
+    if (!isDemoMode) {
+      await saveTeamMemberToCloud(updatedMember, activeCompanyId);
+      if (member.authUid) {
+        await upsertUserMembership({
+          uid: member.authUid,
+          companyId: activeCompanyId,
+          memberId: member.id,
+          username: member.username,
+          displayName: member.name,
+          role: member.role,
+          status: member.status === 'suspended' ? 'revoked' : 'active',
+          canApprovePOs: updatedMember.canApprovePOs,
+          canManageCompliance: updatedMember.canManageCompliance,
+          isReadOnlyClientApprover: updatedMember.isReadOnlyClientApprover,
+          tradeTags: updatedMember.tradeTags,
+          siteIds: updatedMember.siteIds,
+          createdAt: member.createdAt || nowIso,
+          updatedAt: nowIso,
+        }).catch((err) => {
+          console.warn('Could not sync RBAC flags to user_memberships:', err);
+        });
+      }
+    }
+
+    setTeamMembers((prev) => {
+      const next = sortTeamMembers(prev.map((m) => (m.id === member.id ? updatedMember : m)));
+      if (!isDemoMode) {
+        saveTeamMembersToStorage(next, activeCompanyId);
+      }
+      return next;
+    });
+
+    const summaryBits = [
+      updatedMember.canApprovePOs ? 'Approve POs' : null,
+      updatedMember.canManageCompliance ? 'Manage Compliance' : null,
+      updatedMember.isReadOnlyClientApprover ? 'Read-Only Client Approver' : null,
+      updatedMember.tradeTags?.length ? `Trades: ${updatedMember.tradeTags.join(', ')}` : null,
+      updatedMember.siteIds?.length ? `Sites: ${updatedMember.siteIds.join(', ')}` : null,
+    ].filter(Boolean);
+
+    const logged = recordSessionChange(
+      'update',
+      `RBAC Flags Updated: ${member.name}`,
+      `Updated sub-role flags & scope for "${member.name}" (@${member.username}): ${
+        summaryBits.length > 0 ? summaryBits.join(' · ') : 'Default base role permissions only'
       }.`,
-      { userName: currentIdentity }
+      { userName: currentIdentity, skipPersistence: isDemoMode }
+    );
+    setSessionChanges((prev) => [logged, ...prev]);
+  };
+
+  const handleToggleEngineerSelfAssign = async (allow: boolean): Promise<void> => {
+    if (!isDemoMode && (!user || !isAdmin)) {
+      throw new Error('Only a Company Administrator or Super Admin can change Engineer Self-Assignment.');
+    }
+
+    if (isDemoMode) {
+      setDemoAllowSelfAssign(allow);
+    } else {
+      await updateCompanySelfAssignSetting(activeCompanyId, allow);
+      setCompanies((prev) =>
+        prev.map((c) => (c.id === activeCompanyId ? { ...c, allowEngineerSelfAssign: allow } : c))
+      );
+      setActiveCompanyRecord((prev) =>
+        prev && prev.id === activeCompanyId
+          ? { ...prev, allowEngineerSelfAssign: allow }
+          : prev
+      );
+    }
+
+    const logged = recordSessionChange(
+      'update',
+      `Engineer Self-Assign ${allow ? 'Enabled' : 'Disabled'}`,
+      `Tenant setting allowEngineerSelfAssign set to ${allow ? 'true (Routine, trade/site-scoped Open Pool enabled)' : 'false (Admin dispatch only)'}.`,
+      { userName: currentIdentity, skipPersistence: isDemoMode }
     );
     setSessionChanges((prev) => [logged, ...prev]);
   };
@@ -6902,6 +7165,190 @@ export default function App() {
     [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, currentIdentity, isDemoMode, activeCompanyId]
   );
 
+  // Atomic Open Pool claim (enforces allowEngineerSelfAssign, Routine, non-statutory, tradeTags & siteIds)
+  const handleClaimOpenPoolJob = useCallback(
+    async (job: ReactiveBreakdownJob, startImmediately = false) => {
+      if (!requireAuthOrDemo('claim an Open Pool job')) return;
+      const updated = await claimOpenPoolJobAtomically(job, rbacActor, {
+        syncToCloud: shouldCloudSyncReactive,
+        startImmediately,
+      });
+      applyLocalReactiveJobUpdate(updated);
+      const logged = recordSessionChange(
+        'update',
+        `Open Pool Job ${updated.referenceNumber} Claimed`,
+        `${updated.site} — ${updated.location} • Atomically claimed by ${rbacActor.displayName} at ${updated.claimedByEngineerAt || updated.updatedAt}.`,
+        {
+          assetCode: updated.assetCode,
+          userName: rbacActor.displayName,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [requireAuthOrDemo, rbacActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, isDemoMode, activeCompanyId]
+  );
+
+  // Standard User 1-tap post-completion confirmation ("Fixed" / "Still an issue")
+  const handleConfirmRequesterResolution = useCallback(
+    async (
+      job: ReactiveBreakdownJob,
+      confirmation: 'fixed' | 'still_an_issue',
+      note?: string
+    ) => {
+      if (!requireAuthOrDemo('confirm job resolution')) return;
+      const updated = await confirmCompletedJobByRequester(
+        job,
+        confirmation,
+        { uid: rbacActor.uid, name: rbacActor.displayName },
+        note,
+        { syncToCloud: shouldCloudSyncReactive }
+      );
+      applyLocalReactiveJobUpdate(updated);
+      const logged = recordSessionChange(
+        'update',
+        `Requester Feedback on ${updated.referenceNumber}: ${confirmation === 'fixed' ? 'Confirmed Fixed' : 'Still an Issue'}`,
+        `${updated.site} — ${updated.location} • Reported by ${rbacActor.displayName}${note ? ` · "${note}"` : ''}`,
+        {
+          assetCode: updated.assetCode,
+          userName: rbacActor.displayName,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [requireAuthOrDemo, rbacActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, isDemoMode, activeCompanyId]
+  );
+
+  // Engineer barcode scan to consume spares/consumables on assigned job
+  const handleConsumeBarcodeOnJob = useCallback(
+    async (
+      job: ReactiveBreakdownJob,
+      entry: { code: string; label: string; quantity: number }
+    ) => {
+      if (!requireAuthOrDemo('consume parts barcode on job')) return;
+      const updated = await recordBarcodeConsumptionOnJob(
+        job,
+        entry,
+        {
+          uid: rbacActor.uid,
+          id: rbacActor.memberId,
+          username: rbacActor.username,
+          name: rbacActor.displayName,
+        },
+        { syncToCloud: shouldCloudSyncReactive }
+      );
+      applyLocalReactiveJobUpdate(updated);
+      const logged = recordSessionChange(
+        'update',
+        `Consumable Scanned on ${updated.referenceNumber}: ${entry.code}`,
+        `${entry.quantity}x ${entry.label} (${entry.code}) consumed by ${rbacActor.displayName}.`,
+        {
+          assetCode: updated.assetCode,
+          userName: rbacActor.displayName,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [requireAuthOrDemo, rbacActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, isDemoMode, activeCompanyId]
+  );
+
+  // Engineer before/after photo capture on assigned job
+  const handleAttachBeforeAfterPhoto = useCallback(
+    async (
+      job: ReactiveBreakdownJob,
+      slot: 'before' | 'after',
+      dataUrl: string
+    ) => {
+      if (!requireAuthOrDemo('attach job photo')) return;
+      const updated = await attachBeforeAfterPhotoOnJob(
+        job,
+        slot,
+        dataUrl,
+        {
+          uid: rbacActor.uid,
+          id: rbacActor.memberId,
+          username: rbacActor.username,
+          name: rbacActor.displayName,
+        },
+        { syncToCloud: shouldCloudSyncReactive }
+      );
+      applyLocalReactiveJobUpdate(updated);
+    },
+    [requireAuthOrDemo, rbacActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+  );
+
+  // Standard User fault submission (returns created job for instant stepper display)
+  const handleSubmitStandardUserFault = useCallback(
+    async (
+      input: Omit<CreateReactiveJobInput, 'tenantId' | 'tenantSlug' | 'source'>
+    ): Promise<ReactiveBreakdownJob> => {
+      const effectiveTenantId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const { job } = await createReactiveBreakdownJob(
+        {
+          ...input,
+          tenantId: effectiveTenantId,
+          tenantSlug: activeCompany?.code?.toLowerCase() || effectiveTenantId,
+          source: 'qr_portal',
+          reporterUid: rbacActor.uid || rbacActor.memberId,
+          reporterName: input.reporterName || rbacActor.displayName,
+          reporterEmail: input.reporterEmail || rbacActor.email,
+        },
+        { syncToCloud: shouldCloudSyncReactive }
+      );
+      applyLocalReactiveJobUpdate(job);
+      const logged = recordSessionChange(
+        'create',
+        `Self-Service Fault Logged: ${job.referenceNumber}`,
+        `${job.site} — ${job.location} • ${job.category} • Submitted by ${rbacActor.displayName}`,
+        {
+          assetCode: job.assetCode,
+          userName: rbacActor.displayName,
+          companyId: effectiveTenantId,
+          skipPersistence: isDemoMode,
+        }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+      return job;
+    },
+    [isDemoMode, activeCompanyId, activeCompany, rbacActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+  );
+
+  const handleLogEngineerFault = useCallback(
+    async (input: Omit<CreateReactiveJobInput, 'tenantId' | 'tenantSlug' | 'source'>) => {
+      const effectiveTenantId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const { job } = await createReactiveBreakdownJob(
+        {
+          ...input,
+          tenantId: effectiveTenantId,
+          tenantSlug: activeCompany?.code?.toLowerCase() || effectiveTenantId,
+          source: 'manual',
+          reporterUid: rbacActor.uid || rbacActor.memberId,
+          reporterName: input.reporterName || rbacActor.displayName,
+        },
+        { syncToCloud: shouldCloudSyncReactive }
+      );
+      applyLocalReactiveJobUpdate(job);
+      const logged = recordSessionChange(
+        'create',
+        `Site Defect Logged: ${job.referenceNumber}`,
+        `${job.site} — ${job.location} • ${job.category} (${job.urgency}) • Logged by ${rbacActor.displayName}`,
+        {
+          assetCode: job.assetCode,
+          userName: rbacActor.displayName,
+          companyId: effectiveTenantId,
+          skipPersistence: isDemoMode,
+        }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [isDemoMode, activeCompanyId, activeCompany, rbacActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+  );
+
   const handleStartReactiveJob = useCallback(
     async (job: ReactiveBreakdownJob) => {
       if (!requireAuthOrDemo('start reactive job')) return;
@@ -7968,7 +8415,21 @@ export default function App() {
 
   const handleDeleteComplianceDocument = useCallback(
     async (docItem: ComplianceDocument): Promise<void> => {
-      if (!isDemoMode && !canManageJobs && !isAdmin) return;
+      if (!isDemoMode && !rbacPermissions.canManageComplianceVault) return;
+      const guard = canHardDeleteRecord('compliance_document', docItem);
+      if (!guard.allowed && guard.requireVoidArchive) {
+        setVoidArchiveReasonInput('');
+        setVoidArchiveError(null);
+        setVoidArchivePrompt({
+          kind: 'compliance_document',
+          recordTitle: `${docItem.title} (${docItem.fileName})`,
+          guardReason:
+            guard.reason ||
+            'Verified or statutory compliance records cannot be hard-deleted. Archive with a mandatory audit reason instead.',
+          docItem,
+        });
+        return;
+      }
       await deleteComplianceDocument(docItem, {
         isDemoMode,
         companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
@@ -7982,7 +8443,7 @@ export default function App() {
       );
       setSessionChanges((prev) => [logged, ...prev]);
     },
-    [activeCompanyId, canManageJobs, currentIdentity, isAdmin, isDemoMode]
+    [activeCompanyId, rbacPermissions.canManageComplianceVault, currentIdentity, isDemoMode]
   );
 
   const handleVerifyComplianceDocument = useCallback(
@@ -8343,11 +8804,26 @@ export default function App() {
 
   const handleDeletePurchaseOrder = useCallback(
     async (po: PurchaseOrderRecord): Promise<void> => {
-      if (!isDemoMode && !canManageJobs && !isAdmin) return;
+      if (!isDemoMode && !rbacPermissions.canApprovePOs && !isAdmin) return;
+      const guard = canHardDeleteRecord('purchase_order', po);
+      if (!guard.allowed && guard.requireVoidArchive) {
+        setVoidArchiveReasonInput('');
+        setVoidArchiveError(null);
+        setVoidArchivePrompt({
+          kind: 'purchase_order',
+          recordTitle: `${po.poNumber} — ${po.title}`,
+          guardReason:
+            guard.reason ||
+            'Approved, issued, invoiced, or paid Purchase Orders cannot be hard-deleted. Void with a mandatory audit reason instead.',
+          po,
+        });
+        return;
+      }
       const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
       await removeCompanyPurchaseOrder(po.id, {
         isDemoMode,
         companyId: effectiveOrgId,
+        existingStatus: po.status,
       });
       setPurchaseOrders((prev) => prev.filter((item) => item.id !== po.id));
       const logged = recordSessionChange(
@@ -8358,8 +8834,73 @@ export default function App() {
       );
       setSessionChanges((prev) => [logged, ...prev]);
     },
-    [activeCompanyId, canManageJobs, currentIdentity, isAdmin, isDemoMode]
+    [activeCompanyId, rbacPermissions.canApprovePOs, currentIdentity, isAdmin, isDemoMode]
   );
+
+  const handleConfirmVoidArchive = useCallback(async () => {
+    if (!voidArchivePrompt) return;
+    const validation = validateVoidArchiveReason(voidArchiveReasonInput);
+    if (!validation.valid) {
+      setVoidArchiveError(validation.error || 'Please enter a brief audit reason.');
+      return;
+    }
+    const cleanReason = voidArchiveReasonInput.trim();
+
+    setIsVoidArchiving(true);
+    setVoidArchiveError(null);
+    try {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const actorName = currentIdentity || currentUserDisplayName || 'Estates Admin';
+
+      if (voidArchivePrompt.kind === 'purchase_order' && voidArchivePrompt.po) {
+        const voided = await voidOrArchivePurchaseOrder(
+          voidArchivePrompt.po,
+          cleanReason,
+          actorName,
+          { isDemoMode, companyId: effectiveOrgId }
+        );
+        setPurchaseOrders((prev) => prev.map((item) => (item.id === voided.id ? voided : item)));
+        const logged = recordSessionChange(
+          'update',
+          `Purchase Order Voided (Audit Guardrail): ${voided.poNumber}`.slice(0, 290),
+          `Voided ${voided.poNumber} (${voided.title}) instead of hard-delete. Reason: ${cleanReason}`,
+          { assetCode: voided.assetCode, count: 1, userName: actorName, skipPersistence: isDemoMode }
+        );
+        setSessionChanges((prev) => [logged, ...prev]);
+      } else if (voidArchivePrompt.kind === 'compliance_document' && voidArchivePrompt.docItem) {
+        const archived = await archiveComplianceDocument(
+          voidArchivePrompt.docItem,
+          cleanReason,
+          actorName,
+          { isDemoMode, companyId: effectiveOrgId }
+        );
+        setComplianceDocuments((prev) => prev.map((d) => (d.id === archived.id ? archived : d)));
+        const logged = recordSessionChange(
+          'update',
+          `Compliance Record Archived (Audit Guardrail): ${archived.title}`.slice(0, 290),
+          `Archived ${archived.fileName} (${archived.category}) instead of hard-delete. Reason: ${cleanReason}`,
+          { assetCode: archived.assetCode, count: 1, userName: actorName, skipPersistence: isDemoMode }
+        );
+        setSessionChanges((prev) => [logged, ...prev]);
+      }
+
+      setVoidArchivePrompt(null);
+      setVoidArchiveReasonInput('');
+    } catch (err) {
+      setVoidArchiveError(
+        err instanceof Error ? err.message : 'Could not complete void/archive action.'
+      );
+    } finally {
+      setIsVoidArchiving(false);
+    }
+  }, [
+    voidArchivePrompt,
+    voidArchiveReasonInput,
+    isDemoMode,
+    activeCompanyId,
+    currentIdentity,
+    currentUserDisplayName,
+  ]);
 
   const handleApprovePurchaseOrder = useCallback(
     async (po: PurchaseOrderRecord): Promise<void> => {
@@ -9501,14 +10042,20 @@ export default function App() {
   }, [assets, selectedIds]);
 
   const handleHeaderSetActiveView = useCallback(
-    (rawNextView: typeof activeView) => {
-      const nextView: typeof activeView = rawNextView === 'callouts' ? 'reactive' : rawNextView;
-      if (isDemoMode && nextView === 'companies') return;
-      if (nextView === 'companies') {
+    (rawNextView: AppViewId) => {
+      const normalized: AppViewId = rawNextView === 'callouts' ? 'reactive' : rawNextView;
+      if (isDemoMode && normalized === 'companies') return;
+      if (normalized === 'companies') {
         if (!user || !isRealSuperAdmin) return;
         setImpersonatedMember(null);
       }
-      if (!isDemoMode && nextView === 'users' && (!user || !isAdmin)) return;
+      const guarded = resolveGuardedView(normalized, rbacActor);
+      const nextView = guarded.view;
+      if (guarded.redirected) {
+        setRbacRedirectNotice(
+          `Access to "${guarded.deniedView}" is restricted for ${formatRbacBaseRoleLabel(rbacActor.baseRole)} role.`
+        );
+      }
       if (nextView !== 'customize-nav') {
         lastWorkspaceViewRef.current = nextView;
       }
@@ -9520,7 +10067,7 @@ export default function App() {
         }
       }
     },
-    [isDemoMode, isDemoTourOpen, user, isRealSuperAdmin, isAdmin]
+    [isDemoMode, isDemoTourOpen, user, isRealSuperAdmin, rbacActor]
   );
 
   // Per-User Navigation Bar Customization State (persisted locally per user/demo scope)
@@ -10749,6 +11296,17 @@ export default function App() {
   }
 
   return (
+    <EntityPeekProvider
+      dataset={relationalDataset}
+      canViewCommercial={Boolean(
+        isDemoMode
+          ? rbacActor.baseRole === 'admin' || rbacActor.canApprovePOs || rbacActor.isReadOnlyClientApprover
+          : rbacPermissions.canManageContractorsAndCommercial ||
+              rbacPermissions.canApprovePOs ||
+              rbacPermissions.canViewReadOnlyClientCommercial
+      )}
+      onNavigateEntity={handleNavigateRelationalEntity}
+    >
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col antialiased transition-colors duration-150">
       {/* Live Demo Banner (top bar when exploring the interactive sandbox) */}
       {isDemoMode && (
@@ -10765,7 +11323,105 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Classic Top Navigation Header */}
+      {/* Demo 3-Tier RBAC Role Preview Bar (Sandbox only — lets evaluators test Admin / Engineer / Standard User live) */}
+      {isDemoMode && (
+        <div
+          id="demo-rbac-role-bar"
+          className="bg-white border-b border-[#E5E7EB] text-[#111827] px-3 sm:px-5 lg:px-8 py-1.5"
+        >
+          <div className="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mr-1">
+                RBAC Role Preview:
+              </span>
+              {(
+                [
+                  { id: 'admin', label: 'Admin', view: 'home' as AppViewId },
+                  { id: 'engineer', label: 'Engineer', view: 'engineer-workspace' as AppViewId },
+                  { id: 'standard_user', label: 'Standard User', view: 'standard-portal' as AppViewId },
+                  {
+                    id: 'client_approver',
+                    label: 'Standard + Client Approver',
+                    view: 'standard-portal' as AppViewId,
+                  },
+                ] as const
+              ).map((opt) => {
+                const isSelected = demoRbacPreview === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    id={`demo-rbac-switch-${opt.id}`}
+                    type="button"
+                    onClick={() => {
+                      setDemoRbacPreview(opt.id);
+                      setActiveView(opt.view);
+                      setRbacRedirectNotice(null);
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#111827] text-white border-[#111827]'
+                        : 'bg-[#F8F9FA] text-[#111827] border-[#E5E7EB] hover:bg-gray-100'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                id="demo-rbac-toggle-self-assign"
+                type="button"
+                onClick={() => void handleToggleEngineerSelfAssign(!demoAllowSelfAssign)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
+                  demoAllowSelfAssign
+                    ? 'bg-amber-50 text-amber-900 border-amber-300'
+                    : 'bg-[#F8F9FA] text-[#6B7280] border-[#E5E7EB] hover:text-[#111827]'
+                }`}
+                title="Toggle tenant-level allowEngineerSelfAssign setting (default OFF)"
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    demoAllowSelfAssign ? 'bg-amber-500' : 'bg-gray-400'
+                  }`}
+                />
+                <span>
+                  Engineer Self-Assign: <strong>{demoAllowSelfAssign ? 'ON' : 'OFF'}</strong>
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Route Guard Redirect Notice */}
+      {rbacRedirectNotice && (
+        <div
+          id="rbac-redirect-notice"
+          role="status"
+          aria-live="polite"
+          className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2 text-xs"
+        >
+          <div className="max-w-[1920px] mx-auto flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0" />
+              <span className="font-medium">{rbacRedirectNotice}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setRbacRedirectNotice(null)}
+              className="text-amber-800 hover:text-amber-950 p-0.5 rounded cursor-pointer"
+              aria-label="Dismiss redirect notice"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Classic Top Navigation Header (Omitted completely for Standard User zero-training self-service portal) */}
+      {!(rbacActor.baseRole === 'standard_user' && activeView === 'standard-portal') && (
       <Header
         onOpenNewAsset={handleOpenNewAssetModal}
         onOpenUpload={handleOpenUploadModal}
@@ -10774,7 +11430,7 @@ export default function App() {
         onExport={handleExport}
         onExportCsv={handleExportCsv}
         onExportPdf={handleExportPdf}
-        onOpenBoardPack={canAccessBoardPack ? handleOpenBoardPack : undefined}
+        onOpenBoardPack={canAccessBoardPack && rbacActor.baseRole === 'admin' ? handleOpenBoardPack : undefined}
         onExportPpmSchedule={handleExportPpmSchedule}
         onExportStatutoryPack={() => handleExportCompliancePack('statutory', 'xlsx')}
         onExportOverduePack={() => handleExportCompliancePack('overdue-30d', 'xlsx')}
@@ -10792,20 +11448,28 @@ export default function App() {
         onCloneSelected={handleCloneSelectedAssets}
         onCompleteSelectedPpms={handleCompleteHeaderSelectedPpms}
         selectedCount={selectedIds.length}
-        activeView={activeView === 'asset-360' ? 'table' : activeView}
+        activeView={
+          activeView === 'asset-360'
+            ? 'table'
+            : activeView === 'engineer-workspace'
+            ? 'reactive'
+            : activeView === 'standard-portal'
+            ? 'home'
+            : activeView
+        }
         setActiveView={handleHeaderSetActiveView}
         navigationLayout={navigationLayout}
         lastSaved={lastSaved}
         saveStatus={saveStatus}
         currentMonthPpmCount={currentMonthPpmCount}
         contractorsCount={contractors.length}
-        documentVaultCount={complianceDocuments.length}
-        purchaseOrdersCount={purchaseOrders.length}
+        documentVaultCount={scopedDocumentsForRole.length}
+        purchaseOrdersCount={scopedPurchaseOrdersForRole.length}
         calloutsCount={linkedCallouts.length}
         statutoryAssetsCount={summaryStats.statutoryAssets}
         overdueAndSoonCount={summaryStats.overduePPMs + summaryStats.dueSoonPPMs}
         filteredAssetsCount={filteredAssets.length}
-        totalAssetsCount={assets.length}
+        totalAssetsCount={scopedAssetsForRole.length}
         activeCalloutsCount={activeCalloutsCount}
         openReactiveCount={openReactiveCount}
         personalJobsOpenCount={personalJobsOpenCount}
@@ -10848,7 +11512,11 @@ export default function App() {
         onExitDemo={handleExitDemoMode}
         highlightedTourView={highlightedTourView}
         onOpenOccupantPortal={handleOpenOccupantPortalFromHeader}
-        onOpenEngineerMobile={() => setIsEngineerMobileOpen(true)}
+        onOpenEngineerMobile={() =>
+          rbacActor.baseRole === 'engineer'
+            ? setActiveView('engineer-workspace')
+            : setIsEngineerMobileOpen(true)
+        }
         onOpenNewCallout={() => {
           setPreselectedAssetIdForCallout(undefined);
           setNewJobDefaultType(undefined);
@@ -10858,7 +11526,9 @@ export default function App() {
         onOpenNewPersonalJob={() => handleOpenNewPersonalJob('aware')}
         onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+        rbacActor={rbacActor}
       />
+      )}
 
       {/* Persistent High-Contrast Impersonation Safety Banner */}
       {isRealSuperAdmin && !isDemoMode && activeView !== 'companies' && (
@@ -11324,14 +11994,86 @@ export default function App() {
               onConvertQuoteToPo={(quote) => void handleConvertQuoteToPo(quote)}
               onOpenCustomerCommercialView={(scope) => setCustomerCommercialScope(scope)}
             />
+          ) : activeView === 'connected-hub' ? (
+            <UnifiedConnectedHubView
+              key={`connected-hub-${activeCompanyId}`}
+              dataset={relationalDataset}
+              canViewCommercial={Boolean(
+                isDemoMode
+                  ? rbacActor.baseRole === 'admin' ||
+                      rbacActor.canApprovePOs ||
+                      rbacActor.isReadOnlyClientApprover
+                  : rbacPermissions.canManageContractorsAndCommercial ||
+                      rbacPermissions.canApprovePOs ||
+                      rbacPermissions.canViewReadOnlyClientCommercial
+              )}
+              canApprovePos={Boolean(
+                isDemoMode
+                  ? rbacActor.baseRole === 'admin' || rbacActor.canApprovePOs
+                  : rbacPermissions.canApprovePOs
+              )}
+              onNavigateEntity={handleNavigateRelationalEntity}
+              onOpenAsset360={handleOpenAsset360}
+              onCreatePoForThread={(thread) =>
+                handleOpenCreatePo({
+                  title: thread.title,
+                  assetId: thread.asset?.id,
+                  assetCode: thread.asset?.assetCode,
+                  building: thread.building,
+                  calloutId: thread.callout?.id,
+                  calloutRef: thread.callout?.referenceNumber,
+                  reactiveJobId: thread.reactiveJob?.id,
+                  reactiveJobRef: thread.reactiveJob?.referenceNumber,
+                  ppmRegimeId: thread.ppmRegime?.id,
+                  ppmRegimeName: thread.ppmRegime?.regimeName,
+                  contractorId: thread.contractor?.id,
+                  contractorName: thread.contractorName,
+                })
+              }
+              onReviewQuotesForThread={(thread) => {
+                const rfqId = thread.quotes.find((q) => q.rfqGroupId)?.rfqGroupId;
+                if (rfqId) {
+                  setComparingRfqGroupId(rfqId);
+                } else if (thread.bestQuote) {
+                  handleNavigateRelationalEntity(
+                    'quote',
+                    thread.bestQuote.id,
+                    thread.bestQuote.quoteNumber
+                  );
+                } else {
+                  setActiveView('job-costing');
+                }
+              }}
+              onUploadPaperworkForThread={(thread) => {
+                if (thread.asset) {
+                  handleOpenAssetPassport(thread.asset, 'documents');
+                } else {
+                  setActiveView('document-vault');
+                }
+              }}
+              onRequestCertViaMagicLink={(thread) => {
+                if (thread.po) {
+                  handleOpenShareLinkForPo(thread.po);
+                } else if (thread.callout) {
+                  handleOpenShareLinkForCallout(thread.callout);
+                } else {
+                  setActiveView('document-vault');
+                }
+              }}
+              onApprovePoPayment={async (thread) => {
+                if (thread.po) {
+                  await handleApprovePurchaseOrder(thread.po);
+                }
+              }}
+            />
           ) : activeView === 'document-vault' ? (
             <DocumentVaultView
               key={`document-vault-${activeCompanyId}`}
-              documents={complianceDocuments}
-              assets={assets}
+              documents={scopedDocumentsForRole}
+              assets={scopedAssetsForRole}
               contractors={contractors}
               activeCompanyName={activeCompanyDisplayName}
-              canDelete={isDemoMode || canManageJobs || isAdmin}
+              canDelete={isDemoMode || rbacPermissions.canManageComplianceVault}
               isDemoMode={isDemoMode}
               onUploadDocument={handleUploadComplianceDocument}
               onDeleteDocument={handleDeleteComplianceDocument}
@@ -11341,18 +12083,18 @@ export default function App() {
           ) : activeView === 'job-costing' ? (
             <JobCostingView
               key={`job-costing-${activeCompanyId}`}
-              purchaseOrders={purchaseOrders}
-              quotes={quotes}
+              purchaseOrders={scopedPurchaseOrdersForRole}
+              quotes={scopedQuotesForRole}
               commercialVisibilitySettings={commercialVisibilitySettings}
               costCodes={costCodes}
-              documents={complianceDocuments}
+              documents={scopedDocumentsForRole}
               contractors={contractors}
               buildings={buildings}
               companyName={activeCompanyDisplayName}
               orgId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
               approvalThresholdGbp={poApprovalThresholdGbp}
-              canEdit={isDemoMode || Boolean(user)}
-              canApprove={isDemoMode || canManageJobs || isAdmin}
+              canEdit={isDemoMode || rbacPermissions.canManageContractorsAndCommercial}
+              canApprove={isDemoMode || rbacPermissions.canApprovePOs}
               onChangeApprovalThreshold={handleChangePoApprovalThreshold}
               onCreatePo={handleOpenCreatePo}
               onEditPo={handleOpenEditPo}
@@ -11564,10 +12306,13 @@ export default function App() {
               onImpersonateUser={isRealSuperAdmin ? handleStartImpersonation : undefined}
               onExitImpersonation={isRealSuperAdmin ? handleExitImpersonation : undefined}
               activeCompany={activeCompany}
+              availableSites={buildings}
               teamMembers={teamMembers}
               onAddUser={handleAddTeamMember}
               onRemoveUser={handleRemoveTeamMember}
               onUpdateUserRole={handleUpdateTeamMemberRole}
+              onUpdateMemberRbacFlags={handleUpdateMemberRbacFlags}
+              onToggleEngineerSelfAssign={handleToggleEngineerSelfAssign}
               onRestoreDefaults={
                 activeCompanyId === DEFAULT_COMPANY_ID ? handleRestoreDefaultTeamMembers : undefined
               }
@@ -11616,14 +12361,14 @@ export default function App() {
               onChangeTarget={setAsset360Target}
               onBackToRegister={() => setActiveView('table')}
               dataset={relationalDataset}
-              documents={complianceDocuments}
+              documents={scopedDocumentsForRole}
               changeLogs={sessionChanges}
               explicitGroups={explicitAssetGroups}
               aliasRules={assetAliasRules}
               tenantId={relationalTenantId}
               companyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
               currentIdentity={currentIdentity || currentUserDisplayName || 'Estates Team'}
-              canEdit={isDemoMode || canManageJobs || isAdmin}
+              canEdit={isDemoMode || rbacPermissions.canEditAssetsAndGroups}
               onNavigateEntity={handleNavigateRelationalEntity}
               onOpenAssetEdit={handleEditAssetFromTable}
               onOpenAssetPassport={handleOpenAssetPassport}
@@ -11634,6 +12379,54 @@ export default function App() {
               onVerifyDocument={handleVerifyComplianceDocument}
               onUpdateDocument={handleUpdateComplianceDocument}
               onAuditBundleExported={handleAsset360AuditBundleExported}
+            />
+          ) : activeView === 'engineer-workspace' && activeCompany ? (
+            <EngineerExecutionWorkspace
+              activeCompany={activeCompany}
+              actor={rbacActor}
+              reactiveJobs={scopedReactiveJobsForRole}
+              assets={scopedAssetsForRole}
+              ppmRegimes={ppmRegimes}
+              documents={scopedDocumentsForRole}
+              onClaimOpenPoolJob={handleClaimOpenPoolJob}
+              onStartJob={handleStartReactiveJob}
+              onPauseJob={handlePauseReactiveJob}
+              onResumeJob={handleResumeReactiveJob}
+              onCompleteJob={handleCompleteReactiveJob}
+              onLogFault={handleLogEngineerFault}
+              onConsumeBarcode={handleConsumeBarcodeOnJob}
+              onAttachBeforeAfterPhoto={handleAttachBeforeAfterPhoto}
+              onCompletePpmRegime={(asset, regime) => {
+                setPpmCompletionTarget({
+                  mode: 'single',
+                  assets: [asset],
+                  title: `Mark PPM Done · ${asset.assetCode} (${regime.regimeName})`,
+                  subtitle: `${regime.frequency} regime · ${asset.assetDescription || asset.assetSystem}`,
+                  defaultPerformedBy: rbacActor.displayName,
+                  regime,
+                });
+              }}
+              onOpenAssetSpecs={(asset) => handleOpenAssetPassport(asset, 'overview')}
+              onOpenPinSwitch={!isDemoMode ? () => void handleSignOutUser() : undefined}
+            />
+          ) : activeView === 'standard-portal' && activeCompany ? (
+            <StandardUserPortalView
+              activeCompany={activeCompany}
+              actor={rbacActor}
+              myRequests={scopedReactiveJobsForRole}
+              basicAssets={scopedAssetsForRole}
+              checkDuplicateAlert={(query) =>
+                findAnonymousDuplicateAlert(effectiveReactiveJobs, query)
+              }
+              clientPurchaseOrders={
+                rbacActor.isReadOnlyClientApprover ? scopedPurchaseOrdersForRole : undefined
+              }
+              clientQuotes={
+                rbacActor.isReadOnlyClientApprover ? scopedQuotesForRole : undefined
+              }
+              onSubmitFault={handleSubmitStandardUserFault}
+              onConfirmResolution={handleConfirmRequesterResolution}
+              onSignOut={isDemoMode ? handleExitDemoMode : () => void handleSignOutUser()}
             />
           ) : (
             <div className="space-y-4">
@@ -13041,6 +13834,98 @@ export default function App() {
         </div>
       )}
 
+      {/* Audit Guardrail: Void / Archive with Mandatory Reason (blocks hard-delete on verified statutory docs & approved POs) */}
+      {voidArchivePrompt && (
+        <div
+          id="audit-guardrail-void-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="audit-guardrail-modal-title"
+          className="fixed inset-0 z-[70] bg-black/40 flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-[#E5E7EB] rounded-xl shadow-xl max-w-md w-full p-5 text-[#111827]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 shrink-0">
+                  <ShieldCheck className="w-4 h-4" />
+                </span>
+                <div>
+                  <h3
+                    id="audit-guardrail-modal-title"
+                    className="text-sm font-semibold text-[#111827]"
+                  >
+                    Audit Guardrail — Void / Archive Required
+                  </h3>
+                  <p className="text-xs text-[#6B7280] mt-0.5 truncate max-w-[300px]">
+                    {voidArchivePrompt.recordTitle}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVoidArchivePrompt(null)}
+                className="p-1 text-[#6B7280] hover:text-[#111827] rounded cursor-pointer"
+                aria-label="Close audit guardrail dialog"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="mt-3 p-3 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] text-xs text-[#111827] leading-relaxed">
+              {voidArchivePrompt.guardReason}
+            </div>
+
+            <div className="mt-4">
+              <label
+                htmlFor="audit-guardrail-reason-input"
+                className="block text-xs font-medium text-[#111827] mb-1.5"
+              >
+                Mandatory Audit Reason (logged to immutable trail)
+              </label>
+              <textarea
+                id="audit-guardrail-reason-input"
+                rows={3}
+                value={voidArchiveReasonInput}
+                onChange={(e) => {
+                  setVoidArchiveReasonInput(e.target.value);
+                  if (voidArchiveError) setVoidArchiveError(null);
+                }}
+                placeholder="e.g. Superseded by revised contractor certificate ref CERT-2026-09 or duplicate PO raised in error"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs text-[#111827] placeholder:text-[#6B7280] focus:outline-none focus:ring-2 focus:ring-[#111827]"
+              />
+              {voidArchiveError && (
+                <p className="mt-1.5 text-xs font-medium text-red-600">{voidArchiveError}</p>
+              )}
+            </div>
+
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setVoidArchivePrompt(null)}
+                disabled={isVoidArchiving}
+                className="px-3.5 py-2 rounded-lg border border-[#E5E7EB] bg-white text-xs font-medium text-[#111827] hover:bg-[#F8F9FA] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                id="audit-guardrail-confirm-btn"
+                type="button"
+                onClick={() => void handleConfirmVoidArchive()}
+                disabled={isVoidArchiving}
+                className="px-4 py-2 rounded-lg bg-[#111827] hover:bg-black text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {isVoidArchiving
+                  ? 'Logging...'
+                  : voidArchivePrompt.kind === 'purchase_order'
+                  ? 'Void PO & Log Reason'
+                  : 'Archive Record & Log Reason'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
+    </EntityPeekProvider>
   );
 }

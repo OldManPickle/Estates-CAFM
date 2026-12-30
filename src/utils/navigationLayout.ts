@@ -1,5 +1,6 @@
 export type NavSectionId =
   | 'home'
+  | 'connected-hub'
   | 'table'
   | 'ppm-schedule'
   | 'reactive'
@@ -48,6 +49,14 @@ export const NAV_SECTIONS: NavSectionDefinition[] = [
     buttonId: 'view-home-btn',
     accentTone: 'orange',
     lockedVisible: true,
+  },
+  {
+    id: 'connected-hub',
+    defaultLabel: 'Connected Hub',
+    description: 'Visual Workstreams, Hover-to-Illuminate Connector Map & 3-Way Paperwork Gate',
+    category: 'Operations',
+    buttonId: 'view-connected-hub-btn',
+    accentTone: 'indigo',
   },
   {
     id: 'table',
@@ -177,6 +186,7 @@ export const NAV_SECTION_MAP: Record<NavSectionId, NavSectionDefinition> = NAV_S
 
 export const DEFAULT_MAIN_BAR_IDS: NavSectionId[] = [
   'home',
+  'connected-hub',
   'table',
   'ppm-schedule',
   'reactive',
@@ -199,7 +209,7 @@ export const DEFAULT_DROPDOWN_IDS: NavSectionId[] = [
 export const DEFAULT_HIDDEN_IDS: NavSectionId[] = [];
 
 const VALID_NAV_IDS = new Set<NavSectionId>(NAV_SECTIONS.map((s) => s.id));
-const STORAGE_PREFIX = 'estates_cafm_nav_layout_v2_';
+const STORAGE_PREFIX = 'estates_cafm_nav_layout_v3_';
 
 export function createDefaultNavigationLayout(): NavigationLayoutConfig {
   return {
@@ -213,7 +223,7 @@ export function createDefaultNavigationLayout(): NavigationLayoutConfig {
 
 export function createCompactNavigationLayout(): NavigationLayoutConfig {
   return {
-    main: ['home', 'table', 'ppm-schedule', 'reactive'],
+    main: ['home', 'connected-hub', 'table', 'ppm-schedule', 'reactive'],
     dropdown: [
       'document-vault',
       'job-costing',

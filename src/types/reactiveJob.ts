@@ -22,6 +22,14 @@ export interface ReactiveJobNote {
   createdAt: string; // ISO 8601 timestamp
 }
 
+export interface ReactiveConsumedBarcode {
+  code: string;
+  label: string;
+  quantity: number;
+  scannedAt: string;
+  scannedBy: string;
+}
+
 export interface ReactiveBreakdownJob {
   id: string; // Firestore document ID, e.g. BRK-4821-lx9a2
   referenceNumber: string; // Human-readable ref, e.g. BRK-4821
@@ -39,20 +47,26 @@ export interface ReactiveBreakdownJob {
   // Breakdown Description
   category: PublicFaultCategory;
   urgency: ReactiveJobUrgency;
+  isStatutory?: boolean; // Statutory/safety jobs excluded from engineer Open Pool self-assign
   description: string;
+  reporterUid?: string;
   reporterName?: string;
   reporterEmail?: string;
   photoThumbnail?: string; // Compressed JPEG data URL (<= 90KB)
+  beforePhotoThumbnail?: string;
+  afterPhotoThumbnail?: string;
 
   // Three-Stage Workflow Status
   status: ReactiveJobStatus;
 
-  // Engineer Assignment (Manager-assigned or Engineer self-claimed)
+  // Engineer Assignment (Manager-assigned or Engineer atomic self-claim)
   assignedEngineerId?: string;
   assignedEngineerUsername?: string;
   assignedEngineerName?: string;
   assignedAt?: string;
   assignedBy?: string;
+  claimedByEngineerAt?: string; // ISO timestamp logged on atomic Open Pool self-claim
+  claimedByEngineerId?: string;
 
   // Live Work Timer & Pause State
   isPaused: boolean;
@@ -63,6 +77,20 @@ export interface ReactiveBreakdownJob {
   pausedAt?: string;
   completedAt?: string;
   completionSummary?: string;
+
+  // Standard-User Post-Completion 1-Tap Confirmation Window
+  requesterConfirmation?: 'fixed' | 'still_an_issue';
+  requesterConfirmedAt?: string;
+  requesterConfirmationNote?: string;
+
+  // Engineer Barcode Stock Consumption on Job
+  consumedBarcodes?: ReactiveConsumedBarcode[];
+
+  // Staff-Only Internal / Commercial Fields (stripped at API/query layer for standard_user)
+  internalNotes?: string;
+  internalMargin?: number;
+  costCentreNotes?: string;
+  supplierRawQuotes?: unknown[];
 
   // Optional Escalation to External Contractor Callout & Source PPM
   escalatedCalloutId?: string;
@@ -91,10 +119,13 @@ export interface CreateReactiveJobInput {
   assetDescription?: string;
   category: PublicFaultCategory;
   urgency: ReactiveJobUrgency;
+  isStatutory?: boolean;
   description: string;
+  reporterUid?: string;
   reporterName?: string;
   reporterEmail?: string;
   photoThumbnail?: string;
+  internalNotes?: string;
   assignedEngineer?: {
     id?: string;
     username?: string;

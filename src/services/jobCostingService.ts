@@ -608,19 +608,27 @@ export function saveApprovalThresholdGbp(amount: number, companyId?: string): vo
 }
 
 export async function fetchAllCompanyPurchaseOrders(
-  companyId?: string
+  companyId?: string,
+  actor?: import('../utils/rbac').RbacActorContext
 ): Promise<PurchaseOrderRecord[]> {
   const cid = sanitizeCompanyId(companyId || getActiveCompanyId());
   const local = loadLocalPurchaseOrders(cid);
-  if (isQuotaCooldownActive()) return local;
-  try {
-    const cloud = await fetchPurchaseOrdersFromCloud(cid);
-    saveLocalPurchaseOrders(cloud, cid);
-    return cloud;
-  } catch (err) {
-    if (isFirestoreQuotaError(err)) markQuotaExceededNow();
-    return local;
+  let records = local;
+  if (!isQuotaCooldownActive()) {
+    try {
+      const cloud = await fetchPurchaseOrdersFromCloud(cid);
+      saveLocalPurchaseOrders(cloud, cid);
+      records = cloud;
+    } catch (err) {
+      if (isFirestoreQuotaError(err)) markQuotaExceededNow();
+      records = local;
+    }
   }
+  if (actor) {
+    const { scopePurchaseOrdersForActor } = await import('../utils/rbac');
+    return scopePurchaseOrdersForActor(records, actor);
+  }
+  return records;
 }
 
 export async function upsertCompanyPurchaseOrder(
@@ -648,11 +656,49 @@ export async function upsertCompanyPurchaseOrder(
   return normalized;
 }
 
+/**
+ * Audit Guardrail: Void / Archive an approved, issued, invoiced, or paid Purchase Order
+ * with a mandatory reason instead of hard-deleting it.
+ */
+export async function voidOrArchivePurchaseOrder(
+  po: PurchaseOrderRecord,
+  reason: string,
+  actorName: string,
+  options?: { isDemoMode?: boolean; companyId?: string; mode?: 'void' | 'archive' }
+): Promise<PurchaseOrderRecord> {
+  const { validateVoidArchiveReason } = await import('../utils/rbac');
+  const check = validateVoidArchiveReason(reason);
+  if (!check.valid) {
+    throw new Error(check.error || 'A valid audit reason is required.');
+  }
+  const nowIso = new Date().toISOString();
+  const mode = options?.mode || 'void';
+  const cleanedReason = reason.trim().slice(0, 500);
+  const updated: PurchaseOrderRecord = {
+    ...po,
+    status: 'cancelled',
+    ...(mode === 'void'
+      ? { voidedAt: nowIso, voidedBy: actorName, voidReason: cleanedReason }
+      : { archivedAt: nowIso, archivedBy: actorName, archiveReason: cleanedReason }),
+    updatedAt: nowIso,
+  };
+  return upsertCompanyPurchaseOrder(updated, options);
+}
+
 export async function removeCompanyPurchaseOrder(
   poId: string,
-  options?: { isDemoMode?: boolean; companyId?: string }
+  options?: { isDemoMode?: boolean; companyId?: string; existingStatus?: PurchaseOrderRecord['status'] }
 ): Promise<void> {
   const cid = sanitizeCompanyId(options?.companyId || getActiveCompanyId());
+  const localExisting = loadLocalPurchaseOrders(cid).find((item) => item.id === poId);
+  const statusToCheck = options?.existingStatus || localExisting?.status;
+  if (statusToCheck) {
+    const { canHardDeleteRecord } = await import('../utils/rbac');
+    const guard = canHardDeleteRecord('purchase_order', { status: statusToCheck });
+    if (!guard.allowed) {
+      throw new Error(guard.reason || 'Approved Purchase Orders cannot be hard-deleted; void or archive with a reason instead.');
+    }
+  }
   if (!options?.isDemoMode) {
     const remaining = loadLocalPurchaseOrders(cid).filter((item) => item.id !== poId);
     saveLocalPurchaseOrders(remaining, cid);
