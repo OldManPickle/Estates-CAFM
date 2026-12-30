@@ -1213,6 +1213,31 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  '59d93bb': {
+    version: 'v2.21.1',
+    phase: 'UK SEO & Growth',
+    badge: 'Dedicated /faq Page · Verbatim FAQPage JSON-LD · Sitemap',
+    type: 'enhancement',
+    title: 'Dedicated /faq Page for UK Facilities Managers with Accessible Q&As, Route-Scoped FAQPage JSON-LD & Sitemap Sync',
+    summary:
+      'Added a dedicated, crawlable /faq page matching Estates CAFM’s minimalist light-mode design system—featuring the 5 UK-focused facilities management questions and answers expanded by default with accessible ARIA accordions, dynamic per-route metadata and verbatim FAQPage JSON-LD synchronisation, navigation/footer links, and sitemap.xml inclusion.',
+    keyChanges: [
+      {
+        category: 'Dedicated /faq Route & Accessible UI',
+        items: [
+          'Added { kind: "seo-faq" } to marketingRoutes.ts (/faq, #/faq, #faq) and built the dedicated /faq view in SeoLandingPages.tsx with Breadcrumbs, <h1> Estates CAFM FAQ, expanded-by-default accessible ARIA accordion panels keeping all answer text in the DOM, Expand/Collapse all control, and bottom CTAs to /pricing and /vs/legacy-cafm.',
+          'Linked /faq cleanly from the desktop top navigation bar, mobile drawer, homepage #faq section, footer Solutions & Compare column, and cross-page SEO guide cards.',
+        ],
+      },
+      {
+        category: 'Route-Scoped Metadata, Verbatim FAQPage JSON-LD & Sitemap',
+        items: [
+          'Added DEDICATED_FAQ_PAGE_ITEMS and /faq metadata in marketingSeo.ts (unique 53-char title, 140-char British English description, canonical https://estatescafm.com/faq, Open Graph & Twitter Card tags) and upgraded upsertDynamicJsonLd to keep #estates-cafm-jsonld-faq strictly synced to the active route without duplicate FAQPage scripts.',
+          'Added https://estatescafm.com/faq to public/sitemap.xml and expanded marketingPages.test.ts to verify /faq routing, metadata limits, verbatim 5-question FAQPage JSON-LD, and sitemap presence.',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
