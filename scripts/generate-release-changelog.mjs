@@ -1055,6 +1055,41 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  '14e3747': {
+    version: 'v2.18.0',
+    phase: 'Brand & Marketing Pages',
+    prNumber: 38,
+    badge: 'Asset 360° & Visual Map Brand Pillars · Dedicated Pages',
+    type: 'feature',
+    title: 'EstatesCAFM Asset 360° & Visual Map Flagship Brand Pillars, Dedicated Pages & Live Screenshots',
+    summary:
+      'Elevated Asset 360° and Visual Map as signature brand pillars of EstatesCAFM for managing assets, lifecycles, and commercial costing—adding dedicated #/asset-360 and #/visual-map pages, fresh 1440×900 Light Mode live screenshots, a prominent homepage Signature Brand Pillars showcase, top navigation links, and direct live Visual Map sandbox launch.',
+    keyChanges: [
+      {
+        category: 'Dedicated Branded Pages (#/asset-360 & #/visual-map)',
+        items: [
+          'Added top-level marketing routes (#/asset-360 and #/visual-map) plus exported 4-screenshot galleries (ASSET_360_PAGE_SCREENSHOTS & VISUAL_MAP_PAGE_SCREENSHOTS) in marketingRoutes.ts.',
+          'Built full dedicated flagship pages in MarketingFeaturePage.tsx featuring brand heroes, 4-pillar summary strips, 4 zoomable live screenshots each, 6 asset/costing capability cards, 3-step workflows, cross-brand bridges, and direct sandbox launch CTAs.',
+          'Added both signature brand pillars to the top of the Modules Hub (#/modules), primary top navigation bar, Modules dropdown header, mobile menu, and Footer.',
+        ],
+      },
+      {
+        category: 'Homepage Brand Elevation & Fresh Live Screenshots',
+        items: [
+          'Captured crisp 1440×900 Light Mode live screenshots of Automatic Same-Name Grouping (asset-360-auto-grouping.png) and the Side-by-Side Quote-to-PO Comparison Matrix (visual-map-quote-comparison.png).',
+          'Updated the Hero headline/copy and defaulted the interactive Hero preview to Asset 360° with Visual Map alongside it, each linking straight to its dedicated page.',
+          'Added a new Signature to EstatesCAFM: Asset 360° & Visual Map 2-column showcase directly beneath the Hero KPI strip plus a unifying brand architecture loop bar, and expanded both deep-dive showcases (#asset-360-lifecycle & #connected-cafm-map) to 4 interactive tabs.',
+        ],
+      },
+      {
+        category: 'Direct Live Visual Map Launch & Verification',
+        items: [
+          'Extended handleEnterDemoMode in App.tsx to support targetView "visual-map", opening the interactive JAM College sandbox directly into the Visual Connection Map overlay centered on multi-asset PO-2026-0002.',
+          'Expanded marketingPages.test.ts with route parsing, serialization, and on-disk screenshot checks for both flagship pages (116/116 unit tests passing, 0 lint errors, 4/4 live browser QA checks passing).',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
