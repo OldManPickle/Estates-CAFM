@@ -1050,6 +1050,7 @@ export async function updateCompanyInCloud(
     status?: CompanyStatus;
     industry?: string;
     notes?: string;
+    allowEngineerSelfAssign?: boolean;
   }
 ): Promise<CompanyRecord> {
   const nextName = (updates.name !== undefined ? updates.name : existing.name).trim().slice(0, 128);
@@ -1079,6 +1080,10 @@ export async function updateCompanyInCloud(
     status: nextStatus,
     industry: updates.industry !== undefined ? updates.industry.trim().slice(0, 128) || undefined : existing.industry,
     notes: updates.notes !== undefined ? updates.notes.trim().slice(0, 500) || undefined : existing.notes,
+    allowEngineerSelfAssign:
+      updates.allowEngineerSelfAssign !== undefined
+        ? Boolean(updates.allowEngineerSelfAssign)
+        : existing.allowEngineerSelfAssign,
     updatedAt: nowIso,
   };
 
@@ -1097,6 +1102,28 @@ export async function updateCompanyInCloud(
 
   try {
     await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `${COMPANIES_PATH}/${existing.id}`);
+  }
+  return updated;
+}
+
+/**
+ * Tenant-level Company Admin toggle for controlled Engineer Self-Assignment (Open Pool).
+ * Writes only to /companies/{companyId} without touching billing fields or /company_codes.
+ */
+export async function updateCompanySelfAssignSetting(
+  existing: CompanyRecord,
+  allowEngineerSelfAssign: boolean
+): Promise<CompanyRecord> {
+  const nowIso = new Date().toISOString();
+  const updated: CompanyRecord = {
+    ...existing,
+    allowEngineerSelfAssign: Boolean(allowEngineerSelfAssign),
+    updatedAt: nowIso,
+  };
+  try {
+    await setDoc(doc(db, COMPANIES_PATH, existing.id), cleanForFirestore(updated));
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${COMPANIES_PATH}/${existing.id}`);
   }
@@ -1173,6 +1200,13 @@ export function subscribeToUserMembership(
 }
 
 export async function upsertUserMembership(record: UserMembershipRecord): Promise<void> {
+  const cleanTags = (vals?: string[]) =>
+    Array.isArray(vals)
+      ? vals
+          .map((v) => String(v || '').trim().slice(0, 64))
+          .filter(Boolean)
+          .slice(0, 20)
+      : undefined;
   const payload = cleanForFirestore({
     uid: record.uid.slice(0, 128),
     companyId: resolveCompanyId(record.companyId),
@@ -1184,6 +1218,15 @@ export async function upsertUserMembership(record: UserMembershipRecord): Promis
     email: record.email
       ? normalizeLegacyBrandText(record.email).trim().toLowerCase().slice(0, 200)
       : undefined,
+    canApprovePOs: typeof record.canApprovePOs === 'boolean' ? record.canApprovePOs : undefined,
+    canManageCompliance:
+      typeof record.canManageCompliance === 'boolean' ? record.canManageCompliance : undefined,
+    isReadOnlyClientApprover:
+      typeof record.isReadOnlyClientApprover === 'boolean'
+        ? record.isReadOnlyClientApprover
+        : undefined,
+    tradeTags: cleanTags(record.tradeTags),
+    siteIds: cleanTags(record.siteIds),
     createdAt: (record.createdAt || new Date().toISOString()).slice(0, 64),
     updatedAt: (record.updatedAt || new Date().toISOString()).slice(0, 64),
   });
@@ -1228,6 +1271,11 @@ export async function ensurePinUserMembership(
     role: normalizeCompanyMemberRole(member.role),
     status: 'active',
     email: user.email || buildPinSyntheticEmail(member.username, cid),
+    canApprovePOs: member.canApprovePOs,
+    canManageCompliance: member.canManageCompliance,
+    isReadOnlyClientApprover: member.isReadOnlyClientApprover,
+    tradeTags: member.tradeTags,
+    siteIds: member.siteIds,
     createdAt: existing?.createdAt || nowIso,
     updatedAt: nowIso,
   };
@@ -2769,6 +2817,14 @@ function buildTeamMemberPayload(
   const cleanAuthUid = member.authUid?.trim();
   const cleanEmail = member.email?.trim().toLowerCase();
 
+  const cleanStringList = (vals?: string[]) =>
+    Array.isArray(vals)
+      ? vals
+          .map((v) => String(v || '').trim().slice(0, 64))
+          .filter(Boolean)
+          .slice(0, 20)
+      : undefined;
+
   return cleanForFirestore({
     id: safeId,
     username: cleanUsername,
@@ -2781,6 +2837,16 @@ function buildTeamMemberPayload(
     jobTitle: cleanJobTitle ? cleanJobTitle.slice(0, 128) : undefined,
     hasPinConfigured:
       typeof member.hasPinConfigured === 'boolean' ? member.hasPinConfigured : undefined,
+    canApprovePOs:
+      typeof member.canApprovePOs === 'boolean' ? member.canApprovePOs : undefined,
+    canManageCompliance:
+      typeof member.canManageCompliance === 'boolean' ? member.canManageCompliance : undefined,
+    isReadOnlyClientApprover:
+      typeof member.isReadOnlyClientApprover === 'boolean'
+        ? member.isReadOnlyClientApprover
+        : undefined,
+    tradeTags: cleanStringList(member.tradeTags),
+    siteIds: cleanStringList(member.siteIds),
     createdAt: (member.createdAt || nowIso).slice(0, 64),
     createdBy: cleanCreatedBy ? cleanCreatedBy.slice(0, 128) : undefined,
     updatedAt: (member.updatedAt || nowIso).slice(0, 64),
