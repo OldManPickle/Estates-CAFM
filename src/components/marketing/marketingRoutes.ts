@@ -91,14 +91,14 @@ export const MARKETING_MODULE_PAGES: MarketingModulePageData[] = [
     screenshots: [
       {
         src: '/screenshots/home-overview.png',
-        alt: 'Estates CAFM Visual Home Overview showing 4 visual KPI tiles, Campus Building Health cards with circular compliance rings, and Needs Attention Today feed',
-        caption: 'Redesigned Visual Home Overview with 4 KPI tiles, 2-column Campus Building Health cards, and a calm Needs Attention Today feed.',
+        alt: 'Estates CAFM Command Home with collapsible Left Workspace Rail, minimal ⌘K top bar, 4 visual KPI tiles, Campus Building Health cards with circular compliance rings, Needs Attention Today feed, and Exceptions Only toggle',
+        caption: 'Collapsible Left Workspace Rail + Command Home with 4 KPI tiles, Campus Building Health rings, Needs Attention Today feed, and 1-click Exceptions Only focus mode.',
         urlLabel: 'estatescafm.com/app/home',
         device: 'desktop',
         highlights: [
-          'Scannable 4-tile KPI strip (Compliance Score, Due This Week, Overdue, Open Faults) with 1-click drilldown',
-          '2-column Campus Building Health cards with circular compliance rings and clean overdue/fault indicators',
-          'Prioritized Needs Attention Today feed with 1-click Overview | Work Queue | Insights toggle',
+          'Collapsible 4-group Left Workspace Rail (Command, Plant & Compliance, Commercial, Governance) with Classic Top Bar switch',
+          'Calm Exceptions Only toggle filters Campus Building Health and Needs Attention Today to live compliance & job risks',
+          'Scannable 4-tile KPI strip (Compliance Health, Overdue PPMs, Open Faults, Expiring Certs) with 1-click drilldown',
         ],
       },
       {
@@ -282,14 +282,14 @@ export const MARKETING_MODULE_PAGES: MarketingModulePageData[] = [
     screenshots: [
       {
         src: '/screenshots/ppm-schedule.png',
-        alt: 'Visual 3-column PPM Action Board showing monthly compliance progress bar and Overdue, Due This Week, and Upcoming This Month columns with 1-click Sign Off buttons',
-        caption: 'Calm 3-column PPM Action Board (Overdue → Due This Week → Upcoming This Month) with monthly compliance progress bar and 1-click Sign Off.',
+        alt: 'Visual 12-Month PPM Compliance Matrix showing Statutory On-Time, Overdue SFG20, Due Next 30 Days, and Scheduled Remaining KPIs above expandable Building and SFG20 Red/Mandatory/Discretionary heatmap rows with Export Board Pack',
+        caption: 'Visual 12-Month PPM Compliance Matrix grouped by Building, Asset Group, or Contractor with Statutory SFG20 Only & Exceptions Only filters and 1-click Board Pack export.',
         urlLabel: 'estatescafm.com/app/ppm-schedule',
         device: 'desktop',
         highlights: [
-          'Visual 3-column Action Board surfaces Overdue, Due This Week, and Upcoming tasks at a glance',
-          'Monthly compliance progress bar tracks completed vs remaining scheduled visits live',
-          'Switch in one click to Contractor Board, Monthly Calendar Grid, or 12-Month Matrix views',
+          'Scannable 12-month SFG20 heatmap surfaces overdue statutory visits, 30-day due alerts, and completed checks at a glance',
+          'Group dynamically by Building, Asset Group, or Contractor with collapsible SFG20 Red / Mandatory / Discretionary sub-rows',
+          'Click any cell to Mark PPM Done or open Asset 360°, or switch to Action Board, Contractor Board, and Monthly Calendar views',
         ],
       },
       {
@@ -473,26 +473,26 @@ export const MARKETING_MODULE_PAGES: MarketingModulePageData[] = [
     screenshots: [
       {
         src: '/screenshots/reactive-dispatch.png',
-        alt: 'Visual 3-column Reactive Kanban Dispatch Board showing New & Reported, In Progress / Dispatched, and Completed / Closed columns with priority pills and stripes',
-        caption: 'Visual 3-column Kanban Dispatch Board (New & Reported → In Progress → Completed) with priority stripes, fault photos, and live timers.',
+        alt: 'Split-Pane Inbox-Zero Reactive Triage Desk showing keyboard-navigable triage queue alongside live 360° inspector, Lifecycle Chain, Dual Triage and Fix SLA hairlines, 1-Click Assign Engineer with Trade Match pills and shift load bars, and Client-Visible vs Internal Staff Notes tabs',
+        caption: 'Split-Pane "Inbox Zero" Reactive Triage Desk with ↑/↓ keyboard navigation, Dual 2px Triage & Fix SLA hairlines, Lifecycle Chain, and 1-Click Trade-Match Engineer assignment.',
         urlLabel: 'estatescafm.com/app/reactive',
         device: 'desktop',
         highlights: [
-          'Default 3-column visual Kanban board with Emergency/Urgent/Routine filter pills and 4px priority stripes',
-          'Inline fault photo thumbnails, SLA warning pills, circular assignee avatars, and 1-click Table toggle',
-          'Built-in QR Portal Studio generates branded company & room fault-reporting posters',
+          '35% / 65% Split-Pane Triage Desk lets coordinators review and assign urgent breakdowns without modal hopping',
+          'Dual 2px Triage SLA & Fix SLA progress hairlines paired with 1-Click Assign Engineer ranked by Trade Match and shift load',
+          'Switch seamlessly between Split Triage, Kanban Dispatch Board, Table View, Universal Timeline, and QR Portal Studio',
         ],
       },
       {
         src: '/screenshots/engineer-mobile.png',
-        alt: 'Mobile 390x844 view of the Estates CAFM Engineer Breakdown Console PWA',
-        caption: 'Installable Engineer Mobile PWA designed for plant rooms—fast 6-digit PIN access, live stopwatch, pause reasons, and photo evidence.',
+        alt: 'Mobile 390x844 view of the Estates CAFM Guided Mobile My Shift Engineer Execution workspace with UP NEXT Hero Card, 48px thumb-zone Complete Job, Hold / Parts, and Add Photo buttons, Quick Job Tools dock, and pinned Bottom Thumb Dock',
+        caption: 'Guided Mobile "My Shift" Engineer PWA built for plant rooms—UP NEXT Hero Card, 48px thumb-zone buttons, Barcode & O&M Quick Job Tools, and pinned Bottom Thumb Dock.',
         urlLabel: 'estatescafm.com/mobile',
         device: 'mobile',
         highlights: [
-          'Zero-friction 6-digit PIN sign-in designed for phone screens in basements and risers',
-          'Live work stopwatch tracks labour time with Pause for Parts / Access hold states',
-          'Upload site photos and close jobs straight into the Asset Passport audit trail',
+          'Single UP NEXT Hero Card with live work timer, RAMS Verified badge, and 48px Complete Job / Hold / Add Photo buttons',
+          '2-card Quick Job Tools dock gives 1-tap camera access for Scan Spare Part Barcode and View Asset Specs & O&M',
+          'Pinned mobile Bottom Thumb Dock (My Jobs, Scan QR, Log Fault) with offline IndexedDB sync indicator',
         ],
       },
     ],

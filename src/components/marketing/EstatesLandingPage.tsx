@@ -85,6 +85,30 @@ interface EstatesLandingPageProps {
 
 const HERO_PREVIEW_TABS = [
   {
+    id: 'left-rail-home',
+    label: 'Command Home',
+    src: '/screenshots/ux-left-rail-home.png',
+    url: 'estatescafm.com/app/home — Collapsible Left Rail & Command Home',
+    caption: 'Collapsible Left Workspace Rail, minimal ⌘K top bar, Building Health rings & calm Exceptions Only toggle',
+    route: { kind: 'module-detail', slug: 'home-overview' } as MarketingRoute,
+  },
+  {
+    id: 'split-pane-triage',
+    label: 'Split-Pane Triage',
+    src: '/screenshots/ux-split-pane-triage.png',
+    url: 'estatescafm.com/app/reactive — Inbox-Zero Split-Pane Triage Desk',
+    caption: 'Keyboard ↑/↓ triage queue + live 360° inspector, Dual SLA hairlines, Lifecycle Chain & 1-Click Trade-Match Assign',
+    route: { kind: 'module-detail', slug: 'reactive-qr' } as MarketingRoute,
+  },
+  {
+    id: 'ppm-matrix',
+    label: '12-Month PPM Matrix',
+    src: '/screenshots/ux-ppm-compliance-matrix.png',
+    url: 'estatescafm.com/app/ppm-schedule — Visual 12-Month Compliance Heatmap',
+    caption: 'Full-year SFG20 compliance matrix grouped by Building, Asset Group or Contractor with 1-click Board Pack export',
+    route: { kind: 'module-detail', slug: 'ppm-schedule' } as MarketingRoute,
+  },
+  {
     id: 'asset-360',
     label: 'Asset 360°',
     src: '/screenshots/asset-360-group-overview.png',
@@ -101,36 +125,12 @@ const HERO_PREVIEW_TABS = [
     route: { kind: 'visual-map' } as MarketingRoute,
   },
   {
-    id: 'home',
-    label: 'Home Overview',
-    src: '/screenshots/home-overview.png',
-    url: 'estatescafm.com/app/home',
-    caption: 'Visual KPI tiles, campus building health rings & prioritized Needs Attention Today feed',
-    route: { kind: 'module-detail', slug: 'home-overview' } as MarketingRoute,
-  },
-  {
     id: 'assets',
     label: 'Smart Grouping',
     src: '/screenshots/asset-360-auto-grouping.png',
     url: 'estatescafm.com/app/assets — Same-Name & Explicit Asset Groups',
     caption: 'Automatic Same-Name (Site-Scoped) & Explicit Asset Grouping with YTD spend, linked POs & worst-case statutory risk',
     route: { kind: 'asset-360' } as MarketingRoute,
-  },
-  {
-    id: 'ppm-board',
-    label: 'PPM Action Board',
-    src: '/screenshots/ppm-schedule.png',
-    url: 'estatescafm.com/app/ppm-schedule',
-    caption: 'Calm 3-column Overdue → Due This Week → Upcoming board with monthly compliance bar & 1-click Sign Off',
-    route: { kind: 'module-detail', slug: 'ppm-schedule' } as MarketingRoute,
-  },
-  {
-    id: 'reactive',
-    label: 'Dispatch Desk',
-    src: '/screenshots/unified-dispatch-desk.png',
-    url: 'estatescafm.com/app/reactive — Dispatch & SLA Desk',
-    caption: '5-stage flow bar, live Engineer Shift Capacity load bars, Dual SLA hairlines & 1-click Trade-Match assignment',
-    route: { kind: 'module-detail', slug: 'reactive-qr' } as MarketingRoute,
   },
   {
     id: 'dispatch-timeline',
@@ -171,6 +171,85 @@ const HERO_PREVIEW_TABS = [
     url: 'estatescafm.com/app/users — Company Backups',
     caption: '3 rolling full-database cloud backups with 1-click JSON download & Safe Rollback',
     route: { kind: 'compliance' } as MarketingRoute,
+  },
+] as const;
+
+const UX_WORKSPACE_SCREENSHOTS = [
+  {
+    id: 'left-rail-home',
+    label: 'Left Rail & Command Home',
+    badge: 'Minimalist Light Shell',
+    src: '/screenshots/ux-left-rail-home.png',
+    url: 'estatescafm.com/app/home — Collapsible Left Workspace Rail & Exceptions Toggle',
+    alt: 'EstatesCAFM Command Home with the collapsible 228px Left Workspace Rail organized into COMMAND, PLANT & COMPLIANCE, COMMERCIAL, and GOVERNANCE groups, minimal 56px top search bar, Campus Building Health rings, Needs Attention Today feed, and Exceptions Only toggle',
+    headline: 'Zero-clutter Left Workspace Rail + 1-click Exceptions Only focus mode',
+    caption:
+      'Replace crowded multi-row menus with a calm, Linear-inspired collapsible Left Workspace Rail grouped cleanly into Command, Plant & Compliance, Commercial, and Governance—paired with a 56px ⌘K top bar and a 1-click Classic Top Bar fallback.',
+    targetView: 'home' as LandingDemoTargetView,
+    isMobileFrame: false,
+    points: [
+      '4 role-aware navigation groups collapse smoothly from 228px to a crisp 64px icon rail',
+      'Calm "Exceptions Only" toggle filters Campus Building Health and Needs Attention Today to live risks',
+      'Strict 3-Tier RBAC: Standard Users never see the admin sidebar—only their zero-training fault portal',
+      'Instant 1-click switch to Classic Top Bar whenever teams prefer horizontal navigation',
+    ],
+  },
+  {
+    id: 'split-pane-triage',
+    label: 'Split-Pane Reactive Triage',
+    badge: 'Inbox-Zero Helpdesk',
+    src: '/screenshots/ux-split-pane-triage.png',
+    url: 'estatescafm.com/app/reactive — Split-Pane Reactive Triage Desk',
+    alt: 'EstatesCAFM Split-Pane Reactive Triage Desk showing the left priority queue with keyboard ↑/↓ navigation alongside the live 360° inspector with clickable Lifecycle Chain, Dual 2px Triage and Fix SLA hairlines, 1-Click Assign Engineer ranked by Trade Match and shift load bars, and Client-Visible vs Internal Staff Notes tabs',
+    headline: 'Triage reactive breakdowns 3x faster—no modal hopping required',
+    caption:
+      'Review urgent faults like a modern inbox. Step through tickets with ↑ / ↓ keys on the left while the live 360° inspector on the right surfaces the full Asset → Breakdown → Quote → PO chain, Dual SLA hairlines, and 1-Click Trade-Match Engineer assignment.',
+    targetView: 'reactive' as LandingDemoTargetView,
+    isMobileFrame: false,
+    points: [
+      '35% / 65% split workspace with keyboard ↑ / ↓ triage and zero blocking modal popups',
+      'Dual 2px Triage SLA and Fix SLA progress hairlines with live remaining-time countdowns',
+      '1-Click Assign Engineer automatically ranks technicians by Trade Match and live shift capacity (e.g. 0/5, 1/5)',
+      'Clear Client-Visible Updates vs Internal Staff Notes (Redacted from Occupants) switcher',
+    ],
+  },
+  {
+    id: 'ppm-matrix',
+    label: '12-Month PPM Matrix',
+    badge: 'Boardroom Compliance Grid',
+    src: '/screenshots/ux-ppm-compliance-matrix.png',
+    url: 'estatescafm.com/app/ppm-schedule — Visual 12-Month PPM Compliance Matrix',
+    alt: 'EstatesCAFM Visual 12-Month PPM Compliance Matrix showing Statutory On-Time, Overdue SFG20, Due Next 30 Days, and Scheduled Remaining KPI cards above an expandable Building & SFG20 Regimes heatmap grid with green completed checkmarks, amber due-soon badges, red overdue exceptions, and Export Board Pack button',
+    headline: 'See an entire year of SFG20 statutory compliance in one scannable matrix',
+    caption:
+      'Spot overdue statutory risks and upcoming 30-day bottlenecks across every building, plant group, or contractor in seconds. Expand any building to inspect SFG20 Red, Mandatory, and Discretionary sub-rows and sign off group visits in one click.',
+    targetView: 'ppm-schedule' as LandingDemoTargetView,
+    isMobileFrame: false,
+    points: [
+      'Pivot instantly across Building, Asset Group, or Contractor with Statutory SFG20 Only & Exceptions Only filters',
+      'Risk-honest roll-up never averages away an overdue statutory certificate inside a compliant group',
+      'Click any month cell to open the quick popover for Mark PPM Done or Open Asset 360°',
+      'Direct Export Board Pack button turns live compliance metrics into a governor-ready presentation',
+    ],
+  },
+  {
+    id: 'mobile-my-shift',
+    label: 'Mobile "My Shift" Flow',
+    badge: 'Field-First Execution',
+    src: '/screenshots/ux-mobile-my-shift.png',
+    url: 'estatescafm.com/app — Guided Mobile Engineer "My Shift" Execution',
+    alt: 'EstatesCAFM Guided Mobile My Shift screen at 390x844 showing Assigned Active, Assigned PPMs, and Closed Today counters, an IN PROGRESS UP NEXT Hero Card with Urgent badge, Asset and RAMS Verified chips, live work timer, 48px thumb-zone Complete Job, Hold / Parts, and Add Photo buttons, Quick Job Tools dock for Scan Spare Part Barcode and View Asset Specs & O&M, and pinned Bottom Thumb Dock for My Jobs, Scan QR, and Log Fault',
+    headline: 'Built for gloved thumbs in basement plant rooms—online or offline',
+    caption:
+      'Field engineers never wade through desktop tables. Their mobile view opens directly onto a single UP NEXT Hero Card with 48px thumb-zone controls, live timer, one-tap barcode stock scanning, O&M spec lookup, and a pinned Bottom Thumb Dock.',
+    targetView: 'reactive' as LandingDemoTargetView,
+    isMobileFrame: true,
+    points: [
+      'Single UP NEXT Hero Card shows Asset code, RAMS Verified status, live elapsed timer & 48px primary actions',
+      '2-card Quick Job Tools dock gives instant camera access for Scan Spare Part Barcode and View Asset Specs & O&M',
+      'Pinned mobile Bottom Thumb Dock keeps My Jobs, Scan QR, and Log Fault permanently in thumb reach',
+      'Compact green Synced pill flips cleanly to amber Pending Sync when working offline in plant rooms',
+    ],
   },
 ] as const;
 
@@ -498,7 +577,8 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
   });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [modulesDropdownOpen, setModulesDropdownOpen] = useState(false);
-  const [activeHeroPreviewId, setActiveHeroPreviewId] = useState<string>('asset-360');
+  const [activeHeroPreviewId, setActiveHeroPreviewId] = useState<string>('left-rail-home');
+  const [activeUxSprintShotId, setActiveUxSprintShotId] = useState<string>('left-rail-home');
   const [activeUnifiedArchShotId, setActiveUnifiedArchShotId] = useState<string>('dispatch-desk');
   const [activeConnectedMapShotId, setActiveConnectedMapShotId] = useState<string>('po-hub');
   const [activeAsset360ShotId, setActiveAsset360ShotId] = useState<string>('group-overview');
@@ -1849,6 +1929,179 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   </div>
                 </div>
               </div>
+            </section>
+
+            {/* 4. REDESIGNED WORKSPACE UX — 4-Tab Interactive Showcase */}
+            <section
+              id="redesigned-workspace-ux"
+              className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+            >
+              {(() => {
+                const activeUxShot =
+                  UX_WORKSPACE_SCREENSHOTS.find((s) => s.id === activeUxSprintShotId) ||
+                  UX_WORKSPACE_SCREENSHOTS[0];
+                return (
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+                    {/* Header */}
+                    <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+                      <div className="max-w-3xl space-y-3">
+                        <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
+                          <Sparkles className="w-4 h-4" />
+                          <span>New Workspace UX · Calm High-Contrast Light Mode</span>
+                        </p>
+                        <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
+                          Built for everyday speed: Left Rail navigation, Inbox-Zero triage, 12-Month PPM Matrix &amp; Mobile My Shift.
+                        </h2>
+                        <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                          Every screen in <strong className="text-slate-900 dark:text-white">Estates CAFM</strong> is engineered to cut clicks and surface exceptions immediately—whether an Estates Director is reviewing annual SFG20 compliance, a coordinator is triaging urgent breakdowns with <code className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-xs font-mono">↑ / ↓</code> keys, or an engineer is closing a job in a basement plant room.
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 shrink-0">
+                        <button
+                          id="landing-try-new-ux-live-btn"
+                          type="button"
+                          onClick={() => handleLaunchTour(activeUxShot.targetView)}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-[#EA580C] dark:hover:bg-[#C2410C] transition-colors cursor-pointer"
+                        >
+                          <Play className="w-4 h-4 fill-current" />
+                          <span>Try New Workspace Live</span>
+                        </button>
+                        <button
+                          id="landing-ux-start-company-btn"
+                          type="button"
+                          onClick={onOpenOnboardingWizard || onOpenRequestAccess}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-slate-900 dark:text-white bg-[#F8FAFC] dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+                        >
+                          <span>Start Company Setup</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 4 Interactive UX Upgrade Tabs */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {UX_WORKSPACE_SCREENSHOTS.map((shot, idx) => {
+                        const isSelected = shot.id === activeUxShot.id;
+                        return (
+                          <button
+                            key={shot.id}
+                            id={`ux-sprint-shot-tab-${shot.id}`}
+                            type="button"
+                            onClick={() => setActiveUxSprintShotId(shot.id)}
+                            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-slate-900 dark:bg-orange-600 text-white border-slate-900 dark:border-orange-600 shadow-xs'
+                                : 'bg-[#F8FAFC] dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                            }`}
+                          >
+                            <span className="font-mono text-[11px] opacity-75">0{idx + 1}</span>
+                            <span>{shot.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Interactive Screenshot Frame + Feature Highlights */}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                      <div className="lg:col-span-8">
+                        {activeUxShot.isMobileFrame ? (
+                          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F8F9FA] dark:bg-slate-950 p-6 sm:p-8 flex flex-col items-center justify-center shadow-lg">
+                            <div className="w-full max-w-[330px] rounded-[28px] overflow-hidden border-[6px] border-slate-900 dark:border-slate-700 bg-white shadow-2xl">
+                              <div className="h-5 bg-slate-900 flex items-center justify-center">
+                                <span className="w-16 h-1.5 rounded-full bg-slate-700" />
+                              </div>
+                              <img
+                                src={activeUxShot.src}
+                                alt={activeUxShot.alt}
+                                loading="lazy"
+                                className="w-full h-auto block"
+                              />
+                            </div>
+                            <p className="mt-4 text-xs font-mono text-slate-500 dark:text-slate-400 text-center">
+                              {activeUxShot.url} · 390×844 Mobile Execution View
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-xl">
+                            <div className="h-9 px-3.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3">
+                              <div className="flex items-center gap-1.5">
+                                <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
+                                <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
+                                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
+                              </div>
+                              <span className="text-[11px] font-mono text-slate-400 truncate">
+                                {activeUxShot.url}
+                              </span>
+                              <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0">
+                                {activeUxShot.badge}
+                              </span>
+                            </div>
+                            <img
+                              src={activeUxShot.src}
+                              alt={activeUxShot.alt}
+                              loading="lazy"
+                              className="w-full h-auto block bg-white"
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="lg:col-span-4 space-y-5">
+                        <div className="space-y-2.5">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-slate-900/5 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700">
+                            {activeUxShot.badge}
+                          </span>
+                          <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-950 dark:text-white leading-snug">
+                            {activeUxShot.headline}
+                          </h3>
+                          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {activeUxShot.caption}
+                          </p>
+                        </div>
+
+                        <ul className="space-y-2.5">
+                          {activeUxShot.points.map((pt) => (
+                            <li
+                              key={pt}
+                              className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-200"
+                            >
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                              <span>{pt}</span>
+                            </li>
+                          ))}
+                        </ul>
+
+                        <div className="pt-2 grid grid-cols-4 gap-2">
+                          {UX_WORKSPACE_SCREENSHOTS.map((thumb) => {
+                            const selected = thumb.id === activeUxShot.id;
+                            return (
+                              <button
+                                key={thumb.id}
+                                type="button"
+                                onClick={() => setActiveUxSprintShotId(thumb.id)}
+                                className={`rounded-lg overflow-hidden border transition cursor-pointer bg-[#F8F9FA] ${
+                                  selected
+                                    ? 'border-[#EA580C] ring-2 ring-[#EA580C]/25'
+                                    : 'border-slate-200 dark:border-slate-700 opacity-70 hover:opacity-100'
+                                }`}
+                                title={thumb.label}
+                              >
+                                <img
+                                  src={thumb.src}
+                                  alt={thumb.label}
+                                  loading="lazy"
+                                  className="w-full aspect-video object-cover object-top"
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </section>
 
             {/* 4A. UNIFIED VISUAL & CONNECTED-RECORDS ARCHITECTURE — Interactive 4-Tab Showcase */}
