@@ -7,6 +7,32 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.21.3",
+    "date": "2026-12-30",
+    "title": "Standalone Mobile Engineer PWA IndexedDB Offline Queue & 10-Module End-to-End Verification",
+    "badge": "Standalone Mobile PWA Offline Queue · Pending Sync",
+    "type": "enhancement",
+    "summary": "Wired the IndexedDB offline action queue and live Pending Sync header badge directly into the standalone Mobile Engineer PWA (/?engineer=1) so field engineers working in zero-signal plant rooms can queue Start, Pause, Resume, and Complete transitions offline and auto-sync on reconnect—alongside full live end-to-end verification of all 10 core Estates CAFM modules.",
+    "phase": "Field Mobile & Reliability",
+    "commitHash": "67e5b7e",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "Standalone Mobile Engineer PWA Offline Queueing",
+        "items": [
+          "Integrated offlineEngineerQueue (listPendingEngineerActions, enqueueEngineerOfflineAction, flushEngineerOfflineQueue) into src/components/reactive/EngineerMobilePage.tsx for Start, Pause, Resume, and Complete actions when offline.",
+          "Added a live Offline / Pending Sync (N) badge in the sticky mobile header bar with automatic queue flushing on browser online reconnect and manual 1-tap sync."
+        ]
+      },
+      {
+        "category": "Full 10-Capability Live Production Verification",
+        "items": [
+          "Verified all 10 standard workspace capabilities end-to-end on the production build with 0 localhost console errors and 130/130 passing unit tests: 10 Connected Modules, SFG20 PPM & 52-Week Matrix, Reactive Kanban + Zero-Login QR Portal, Asset Register + Asset 360° + Same-Name Grouping, Visual Map + Multi-Asset PO Splits, Certificate Vault 30-Day Alerts, Contractor Magic Link + Quote Comparison, Installable Mobile PWA + 6-Digit PIN + Offline Queue, 3 Rolling Cloud Backups + 1-Click JSON Export, and Multi-Tenant Isolation + Immutable Audit Trail."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.21.2",
     "date": "2026-12-30",
     "title": "Simplified /pricing Page to Single Transparent GBP Per-Seat Plan",
