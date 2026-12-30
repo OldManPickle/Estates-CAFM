@@ -3,6 +3,7 @@ import {
   AssetPpmRegime,
   ChecklistStepResult,
   MaintenanceLogEntry,
+  PerAssetInspectionSignOff,
   PPMFrequency,
 } from '../types';
 
@@ -35,6 +36,8 @@ export interface CompletePpmPayload {
   checklistTemplateId?: string; // Linked SFG20 ChecklistTemplate ID
   checklistResults?: ChecklistStepResult[]; // Recorded pass/fail & numeric test readings
   failedStepCount?: number; // Number of failed checklist items
+  /** Optional per-asset Pass / Fail / N/A sign-offs & serial snapshots for grouped inspections */
+  perAssetSignOffs?: Record<string, PerAssetInspectionSignOff>;
 }
 
 export interface PpmCompletionTarget {
@@ -319,12 +322,29 @@ export function applyPpmCompletionToAsset(
           payload.scheduleMode
         );
 
+  const unitSignOff = payload.perAssetSignOffs?.[asset.id];
   const cleanPerformedBy = payload.performedBy.trim().slice(0, 120);
   const cleanWorkOrder = payload.workOrderNumber?.trim().slice(0, 64) || undefined;
-  const cleanCondition = payload.conditionFound.trim().slice(0, 64) || 'Satisfactory';
-  const cleanNotes =
+  const baseCondition = payload.conditionFound.trim().slice(0, 64) || 'Satisfactory';
+  const cleanCondition =
+    unitSignOff?.outcome === 'Fail'
+      ? 'Remedial Action Required'
+      : unitSignOff?.outcome === 'N/A'
+      ? 'N/A — Not Inspected'
+      : baseCondition;
+
+  const serialSnapshot =
+    (unitSignOff?.serialNumber || asset.serialNumber || asset.assetCode || '').trim().slice(0, 128) ||
+    undefined;
+  const unitNote = unitSignOff?.note?.trim().slice(0, 300) || undefined;
+  const unitPrefix = unitSignOff
+    ? `[Unit ${unitSignOff.outcome}${serialSnapshot ? ` · Serial/Tag: ${serialSnapshot}` : ''}]${unitNote ? ` ${unitNote}` : ''}`
+    : '';
+
+  const baseNotes =
     payload.notes.trim().slice(0, 600) ||
     `Planned preventative maintenance (${payload.regimeName || asset.ppmFrequency}) completed.`;
+  const cleanNotes = [unitPrefix, baseNotes].filter(Boolean).join(' — ').slice(0, 600);
   const cleanScheduledMonth =
     payload.scheduledMonth && /^\d{4}-\d{2}$/.test(payload.scheduledMonth)
       ? payload.scheduledMonth
@@ -358,6 +378,9 @@ export function applyPpmCompletionToAsset(
     ...(payload.checklistTemplateId ? { checklistTemplateId: payload.checklistTemplateId } : {}),
     ...(cleanChecklistResults ? { checklistResults: cleanChecklistResults } : {}),
     ...(typeof failedStepCount === 'number' ? { failedStepCount } : {}),
+    ...(unitSignOff ? { inspectionOutcome: unitSignOff.outcome } : {}),
+    ...(unitSignOff && serialSnapshot ? { serialNumberSnapshot: serialSnapshot } : {}),
+    ...(unitNote ? { unitInspectionNote: unitNote } : {}),
     createdAt: nowIso,
   };
 
@@ -367,7 +390,7 @@ export function applyPpmCompletionToAsset(
   return {
     ...asset,
     lastCompletedDate: completedDate,
-    ...(!payload.regimeId && nextDueDate ? { nextDueDate } : {}),
+    ...(!payload.regimeId && nextDueDate && unitSignOff?.outcome !== 'Fail' ? { nextDueDate } : {}),
     maintenanceLogs: updatedLogs,
     updatedAt: nowIso,
   };

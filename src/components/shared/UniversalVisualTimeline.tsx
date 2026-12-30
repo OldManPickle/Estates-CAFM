@@ -12,8 +12,15 @@ import {
   ShieldAlert,
   Users,
 } from 'lucide-react';
-import type { ManagedTeamMember, SessionChangeLogEntry } from '../../types';
+import type {
+  AssetGroupKind,
+  AssetNameAliasRule,
+  ExplicitAssetGroup,
+  ManagedTeamMember,
+  SessionChangeLogEntry,
+} from '../../types';
 import type { RelationalDataset, RelationalEntityType } from '../../utils/relationalGraph';
+import type { AssetGroupSummary } from '../../utils/asset360';
 import {
   buildUniversalTimeline,
   type GlobalTimelineMode,
@@ -32,6 +39,10 @@ export interface UniversalVisualTimelineProps {
   tenantId?: string;
   teamMembers?: ManagedTeamMember[];
   changeLogs?: SessionChangeLogEntry[];
+  explicitGroups?: ExplicitAssetGroup[];
+  aliasRules?: AssetNameAliasRule[];
+  defaultAssetGroupKind?: AssetGroupKind;
+  activeGroupOverride?: AssetGroupSummary | null;
   defaultZoom?: TimelineZoomRange;
   defaultGlobalMode?: GlobalTimelineMode;
   heading?: string;
@@ -101,6 +112,10 @@ export const UniversalVisualTimeline: React.FC<UniversalVisualTimelineProps> = (
   tenantId,
   teamMembers = [],
   changeLogs = [],
+  explicitGroups = [],
+  aliasRules = [],
+  defaultAssetGroupKind = 'explicit',
+  activeGroupOverride = null,
   defaultZoom,
   defaultGlobalMode = 'people',
   heading,
@@ -115,6 +130,7 @@ export const UniversalVisualTimeline: React.FC<UniversalVisualTimelineProps> = (
 
   const [zoom, setZoom] = useState<TimelineZoomRange>(initialZoom);
   const [globalMode, setGlobalMode] = useState<GlobalTimelineMode>(defaultGlobalMode);
+  const [assetGroupKind, setAssetGroupKind] = useState<AssetGroupKind>(defaultAssetGroupKind);
   const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
   const [collapsedParentIds, setCollapsedParentIds] = useState<Record<string, boolean>>({});
 
@@ -125,13 +141,31 @@ export const UniversalVisualTimeline: React.FC<UniversalVisualTimelineProps> = (
         scopeId,
         zoom,
         globalMode,
+        assetGroupKind,
+        explicitGroups,
+        aliasRules,
+        activeGroupOverride,
         anchorDate,
         tenantId,
         dataset,
         teamMembers,
         changeLogs,
       }),
-    [scopeType, scopeId, zoom, globalMode, anchorDate, tenantId, dataset, teamMembers, changeLogs]
+    [
+      scopeType,
+      scopeId,
+      zoom,
+      globalMode,
+      assetGroupKind,
+      explicitGroups,
+      aliasRules,
+      activeGroupOverride,
+      anchorDate,
+      tenantId,
+      dataset,
+      teamMembers,
+      changeLogs,
+    ]
   );
 
   const toggleParentCollapse = (parentId: string) => {
@@ -246,6 +280,40 @@ export const UniversalVisualTimeline: React.FC<UniversalVisualTimelineProps> = (
                 <Layers className="w-3 h-3" />
                 <span>Assets &amp; Groups</span>
               </button>
+            </div>
+          )}
+
+          {/* Global Plant Timeline Grouping Selector (Explicit | Same Name Site | Category) */}
+          {scopeType === 'global' && globalMode === 'assets' && (
+            <div
+              id="timeline-plant-group-kind-toggle"
+              role="radiogroup"
+              aria-label="Plant Timeline Grouping Mode"
+              className="inline-flex items-center p-0.5 rounded-lg bg-[#F3F4F6] dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700"
+            >
+              {(
+                [
+                  { id: 'explicit' as const, label: 'Explicit' },
+                  { id: 'same_name_site' as const, label: 'Same Name' },
+                  { id: 'type_category' as const, label: 'Category' },
+                ] as const
+              ).map((gOpt) => (
+                <button
+                  key={gOpt.id}
+                  id={`timeline-plant-group-${gOpt.id}-btn`}
+                  type="button"
+                  role="radio"
+                  aria-checked={assetGroupKind === gOpt.id}
+                  onClick={() => setAssetGroupKind(gOpt.id)}
+                  className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                    assetGroupKind === gOpt.id
+                      ? 'bg-white dark:bg-slate-900 text-[#111827] dark:text-white shadow-2xs'
+                      : 'text-[#6B7280] dark:text-slate-400 hover:text-[#111827]'
+                  }`}
+                >
+                  {gOpt.label}
+                </button>
+              ))}
             </div>
           )}
 

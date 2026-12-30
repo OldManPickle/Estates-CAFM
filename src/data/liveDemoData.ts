@@ -1,5 +1,6 @@
 import {
   AssetItem,
+  AssetNameAliasRule,
   AssetPpmRegime,
   CalloutRecord,
   CommercialVisibilitySettings,
@@ -9,6 +10,7 @@ import {
   ContractorQuote,
   ContractorSupplier,
   CostCodeBudget,
+  ExplicitAssetGroup,
   PersonalJob,
   PurchaseOrderRecord,
   SessionChangeLogEntry,
@@ -454,6 +456,8 @@ export interface GoodenoughDemoBundle {
   costCodes: CostCodeBudget[];
   contractorLinks: ContractorMagicLink[];
   contractorSubmissions: ContractorPortalSubmission[];
+  explicitGroups: ExplicitAssetGroup[];
+  aliasRules: AssetNameAliasRule[];
 }
 
 function formatOffsetDate(daysOffset: number): string {
@@ -2143,8 +2147,157 @@ export function buildGoodenoughDemoBundle(
     existingChangeLogs: changeLogs,
   });
 
+  const demoExtinguishers: AssetItem[] = [
+    {
+      id: 'GC-LH-FE-01',
+      assetCode: 'GC-LH-FE-01',
+      assetDescription: '6kg CO2 Fire Extinguisher - Ground Floor Main Reception',
+      building: 'London House',
+      location: 'Ground Floor Main Reception',
+      assetSystem: 'Fire & Life Safety',
+      assetStatus: 'Active',
+      assetGroup: 'Physical Asset',
+      isVirtualParent: false,
+      assetQuantity: 1,
+      sfg20Tier: 'Statutory',
+      sfg20Code: 'FIRE',
+      bsriaRisk: 'High',
+      ppmFrequency: 'Annual',
+      lastCompletedDate: formatOffsetDate(-340),
+      nextDueDate: formatOffsetDate(25),
+      assignedTo: 'Chubb Fire & Security UK',
+      manufacturer: 'Chubb',
+      modelNumber: 'CO2-6KG-BSEN3',
+      serialNumber: 'SN-CHUBB-CO2-9101',
+      installDate: '2022-03-10',
+      expectedLifeYears: 10,
+      replacementCost: 145,
+      orgId: DEMO_COMPANY_RECORD.id,
+      updatedAt: '2026-01-10T09:00:00.000Z',
+    },
+    {
+      id: 'GC-LH-FE-02',
+      assetCode: 'GC-LH-FE-02',
+      assetDescription: '6kg CO2 Fire Extinguisher - Level 1 Comms & Riser Cupboard',
+      building: 'London House',
+      location: 'Level 1 Comms & Riser Cupboard',
+      assetSystem: 'Fire & Life Safety',
+      assetStatus: 'Active',
+      assetGroup: 'Physical Asset',
+      isVirtualParent: false,
+      assetQuantity: 1,
+      sfg20Tier: 'Statutory',
+      sfg20Code: 'FIRE',
+      bsriaRisk: 'High',
+      ppmFrequency: 'Annual',
+      lastCompletedDate: formatOffsetDate(-375),
+      nextDueDate: formatOffsetDate(-10), // Overdue SFG20 Statutory Red exception for group worst-case roll-up
+      assignedTo: 'Chubb Fire & Security UK',
+      manufacturer: 'Chubb',
+      modelNumber: 'CO2-6KG-BSEN3',
+      serialNumber: 'SN-CHUBB-CO2-9102',
+      installDate: '2022-03-10',
+      expectedLifeYears: 10,
+      replacementCost: 145,
+      orgId: DEMO_COMPANY_RECORD.id,
+      updatedAt: '2026-01-10T09:00:00.000Z',
+    },
+    {
+      id: 'GC-LH-FE-03',
+      assetCode: 'GC-LH-FE-03',
+      assetDescription: '6kg CO2 Fire Extinguisher - Basement Main Plantroom Entry',
+      building: 'London House',
+      location: 'Basement Main Plantroom Entry',
+      assetSystem: 'Fire & Life Safety',
+      assetStatus: 'Active',
+      assetGroup: 'Physical Asset',
+      isVirtualParent: false,
+      assetQuantity: 1,
+      sfg20Tier: 'Statutory',
+      sfg20Code: 'FIRE',
+      bsriaRisk: 'High',
+      ppmFrequency: 'Annual',
+      lastCompletedDate: formatOffsetDate(-340),
+      nextDueDate: formatOffsetDate(25),
+      assignedTo: 'Chubb Fire & Security UK',
+      manufacturer: 'Chubb',
+      modelNumber: 'CO2-6KG-BSEN3',
+      serialNumber: 'SN-CHUBB-CO2-9103',
+      installDate: '2022-03-10',
+      expectedLifeYears: 10,
+      replacementCost: 145,
+      orgId: DEMO_COMPANY_RECORD.id,
+      updatedAt: '2026-01-10T09:00:00.000Z',
+    },
+    {
+      id: 'GC-LH-FE-04',
+      assetCode: 'GC-LH-FE-04',
+      // Intentional subtle typo ("Extingusher") so admins can test 1-click Typo Alias Merge in Same-Name grouping
+      assetDescription: '6kg CO2 Fire Extingusher - Level 3 Plant Landing',
+      building: 'London House',
+      location: 'Level 3 Plant Landing',
+      assetSystem: 'Fire & Life Safety',
+      assetStatus: 'Active',
+      assetGroup: 'Physical Asset',
+      isVirtualParent: false,
+      assetQuantity: 1,
+      sfg20Tier: 'Statutory',
+      sfg20Code: 'FIRE',
+      bsriaRisk: 'High',
+      ppmFrequency: 'Annual',
+      lastCompletedDate: formatOffsetDate(-340),
+      nextDueDate: formatOffsetDate(25),
+      assignedTo: 'Chubb Fire & Security UK',
+      manufacturer: 'Chubb',
+      modelNumber: 'CO2-6KG-BSEN3',
+      serialNumber: 'SN-CHUBB-CO2-9104',
+      installDate: '2022-03-10',
+      expectedLifeYears: 10,
+      replacementCost: 145,
+      orgId: DEMO_COMPANY_RECORD.id,
+      updatedAt: '2026-01-10T09:00:00.000Z',
+    },
+  ];
+
+  const finalDemoAssets = [
+    ...enrichedDemo.assets,
+    ...demoExtinguishers.filter((fe) => !enrichedDemo.assets.some((a) => a.id === fe.id)),
+  ];
+
+  const boilerIds = finalDemoAssets
+    .filter((a) => !a.isVirtualParent && /hamworthy.*boiler/i.test(a.assetDescription))
+    .map((a) => a.id);
+
+  const demoExplicitGroups: ExplicitAssetGroup[] = [
+    {
+      id: 'GRP-LH-BOILER-BANK',
+      orgId: DEMO_COMPANY_RECORD.id,
+      name: 'London House Modular Boiler Bank',
+      code: 'GRP-BLR-LH',
+      building: 'London House',
+      location: 'Basement Main Plant Room',
+      assetSystem: 'Heating, Ventilation, Air Conditioning & Mechanical',
+      assetIds: boilerIds,
+      autoMatchRules: {
+        building: 'London House',
+        category: 'Heating, Ventilation, Air Conditioning & Mechanical',
+        normalizedName: 'hamworthy wessex modumax modular gas condensing boiler',
+      },
+      installDate: '2016-09-12',
+      expectedLifeYears: 15,
+      warrantyExpiry: '2026-09-12',
+      midLifeOverhaulDate: '2024-04-15',
+      notes: 'Auto-matches all London House Hamworthy ModuMax modular boilers alongside manual members.',
+      createdAt: '2025-01-15T09:00:00.000Z',
+      updatedAt: '2026-02-01T09:00:00.000Z',
+      createdBy: DEMO_USER_DISPLAY_NAME,
+    },
+  ];
+
+  const demoAliasRules: AssetNameAliasRule[] = [];
+
   return {
-    assets: enrichedDemo.assets,
+    assets: finalDemoAssets,
     contractors: enrichedDemo.contractors,
     callouts: enrichedDemo.callouts,
     reactiveJobs: enrichedDemo.reactiveJobs,
@@ -2158,6 +2311,8 @@ export function buildGoodenoughDemoBundle(
     costCodes: enrichedDemo.costCodes,
     contractorLinks: demoContractorLinks,
     contractorSubmissions: demoContractorSubmissions,
+    explicitGroups: demoExplicitGroups,
+    aliasRules: demoAliasRules,
   };
 }
 

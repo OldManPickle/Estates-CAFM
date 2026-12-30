@@ -1,6 +1,23 @@
 import React, { useState, useMemo } from 'react';
 import { SlideOverDrawer } from './shared/SlideOverDrawer';
-import { AssetItem, SFG20Tier, BSRIARisk, PPMFrequency, CalloutRecord } from '../types';
+import {
+  AssetItem,
+  AssetNameAliasRule,
+  AssetRegisterGroupByMode,
+  SFG20Tier,
+  BSRIARisk,
+  PPMFrequency,
+  CalloutRecord,
+  ComplianceDocument,
+  ExplicitAssetGroup,
+} from '../types';
+import type { RelationalDataset } from '../utils/relationalGraph';
+import {
+  resolveGroupedAssetSets,
+  suggestPotentialTypoAliases,
+  type AssetGroupRollupCard,
+} from '../utils/assetGrouping';
+import { AssetGroupedCardsView } from './assets/AssetGroupedCardsView';
 import { toNaturalLanguageSystem, getSystemCoverage, isUnassignedBuilding } from '../utils/assetSystems';
 import { getSFG20Meaning, getSFG20Code, inferSFG20Frequency, getSFG20FrequencyExplanation } from '../utils/sfg20Codes';
 import { buildAssetLookupIndex, findAssetForCallout } from '../utils/calloutAssetLink';
@@ -15,6 +32,7 @@ import {
   Copy, 
   Check, 
   CheckCircle2,
+  GitMerge,
   Layers, 
   LayoutGrid,
   MapPin, 
@@ -41,6 +59,7 @@ import {
 
 const TABLE_DENSITY_STORAGE_KEY = 'estates_cafm_asset_table_density_v1';
 const ASSET_VIEW_MODE_STORAGE_KEY = 'estates_cafm_asset_view_mode_v1';
+const ASSET_GROUP_BY_STORAGE_KEY = 'estates_cafm_asset_group_by_v1';
 type TableDensity = 'comfortable' | 'compact';
 type AssetRegisterViewMode = 'cards' | 'table';
 
@@ -77,6 +96,17 @@ interface AssetTableProps {
   bsriaRiskFilter?: BSRIARisk | '';
   onFilterBsriaRisk?: (risk: BSRIARisk | '') => void;
   allAssetsForRiskCounts?: AssetItem[];
+  explicitGroups?: ExplicitAssetGroup[];
+  aliasRules?: AssetNameAliasRule[];
+  tenantId?: string;
+  relationalDataset?: Partial<RelationalDataset>;
+  documents?: ComplianceDocument[];
+  onOpenGroupIn360?: (group: AssetGroupRollupCard) => void;
+  onInspectAssetGroup?: (group: AssetGroupRollupCard) => void;
+  onExportGroupAuditBundle?: (group: AssetGroupRollupCard) => void;
+  onPromoteVirtualGroup?: (group: AssetGroupRollupCard) => void;
+  onOpenAliasMergeDrawer?: () => void;
+  onOpenPoById?: (poId: string, poNumber: string) => void;
 }
 
 type SortField = 'assetCode' | 'assetDescription' | 'building' | 'assetSystem' | 'assignedTo' | 'sfg20Tier' | 'bsriaRisk' | 'nextDueDate' | 'assetQuantity';
@@ -115,6 +145,17 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
   bsriaRiskFilter = '',
   onFilterBsriaRisk,
   allAssetsForRiskCounts,
+  explicitGroups = [],
+  aliasRules = [],
+  tenantId,
+  relationalDataset,
+  documents = [],
+  onOpenGroupIn360,
+  onInspectAssetGroup,
+  onExportGroupAuditBundle,
+  onPromoteVirtualGroup,
+  onOpenAliasMergeDrawer,
+  onOpenPoById,
 }) => {
   const [sortField, setSortField] = useState<SortField>('sfg20Tier');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
@@ -138,7 +179,63 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
     }
     return 'cards';
   });
+  const [groupByMode, setGroupByMode] = useState<AssetRegisterGroupByMode>(() => {
+    try {
+      const saved = localStorage.getItem(ASSET_GROUP_BY_STORAGE_KEY);
+      if (
+        saved === 'none' ||
+        saved === 'type_category' ||
+        saved === 'same_name_site' ||
+        saved === 'explicit_groups'
+      ) {
+        return saved;
+      }
+    } catch {
+      // ignore storage read errors
+    }
+    return 'none';
+  });
   const [selectedSystemCategory, setSelectedSystemCategory] = useState<string>('ALL');
+
+  const handleSetGroupByMode = (mode: AssetRegisterGroupByMode) => {
+    setGroupByMode(mode);
+    try {
+      localStorage.setItem(ASSET_GROUP_BY_STORAGE_KEY, mode);
+    } catch {
+      // ignore storage write errors
+    }
+  };
+
+  const typoSuggestionsCount = useMemo(
+    () => suggestPotentialTypoAliases(allAssetsForRiskCounts || assets, aliasRules, tenantId).length,
+    [allAssetsForRiskCounts, assets, aliasRules, tenantId]
+  );
+
+  const groupedAssetCards = useMemo(() => {
+    if (groupByMode === 'none') return [];
+    const sourceAssets =
+      groupByMode === 'explicit_groups' && allAssetsForRiskCounts
+        ? allAssetsForRiskCounts
+        : assets;
+    return resolveGroupedAssetSets({
+      mode: groupByMode,
+      assets: sourceAssets,
+      explicitGroups,
+      aliasRules,
+      dataset: relationalDataset,
+      documents,
+      tenantId,
+    });
+  }, [
+    groupByMode,
+    assets,
+    allAssetsForRiskCounts,
+    explicitGroups,
+    aliasRules,
+    relationalDataset,
+    documents,
+    tenantId,
+  ]);
 
   const handleSetRowDensity = (density: TableDensity) => {
     setRowDensity(density);
@@ -776,9 +873,81 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
           )}
         </div>
       </div>
+
+      {/* Automatic Same-Name / Type / Explicit Grouping Toolbar */}
+      <div
+        id="asset-register-group-by-bar"
+        className="px-4 sm:px-5 py-2.5 bg-white dark:bg-slate-900 border-b border-[#E5E7EB] dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] dark:text-slate-400">
+            Group by:
+          </span>
+          <div
+            role="radiogroup"
+            aria-label="Asset grouping mode"
+            className="inline-flex flex-wrap items-center p-0.5 rounded-lg bg-[#F3F4F6] dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700"
+          >
+            {(
+              [
+                { id: 'none' as const, label: 'None' },
+                { id: 'same_name_site' as const, label: 'Same Name (Site-Scoped)' },
+                { id: 'type_category' as const, label: 'Type / Category' },
+                { id: 'explicit_groups' as const, label: 'Explicit Groups' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                id={`asset-groupby-${opt.id}-btn`}
+                type="button"
+                role="radio"
+                aria-checked={groupByMode === opt.id}
+                onClick={() => handleSetGroupByMode(opt.id)}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  groupByMode === opt.id
+                    ? 'bg-white dark:bg-slate-900 text-[#111827] dark:text-white shadow-2xs'
+                    : 'text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-slate-200'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {groupByMode !== 'none' && (
+            <span className="text-[11px] font-mono text-[#6B7280] dark:text-slate-400">
+              {groupedAssetCards.length} {groupedAssetCards.length === 1 ? 'group' : 'groups'}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {onOpenAliasMergeDrawer && (
+            <button
+              id="asset-register-merge-aliases-btn"
+              type="button"
+              onClick={onOpenAliasMergeDrawer}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+                typoSuggestionsCount > 0
+                  ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-800 hover:bg-amber-100'
+                  : 'bg-[#F8F9FA] dark:bg-slate-800 text-[#111827] dark:text-slate-200 border-[#E5E7EB] dark:border-slate-700 hover:bg-[#F3F4F6]'
+              }`}
+              title="Merge spelling variants & typos into smart asset groups without changing serial records"
+            >
+              <GitMerge className="w-3.5 h-3.5" />
+              <span>Merge Aliases</span>
+              {typoSuggestionsCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-amber-600 text-white font-mono text-[10px]">
+                  {typoSuggestionsCount}
+                </span>
+              )}
+            </button>
+          )}
+        </div>
+      </div>
       
       {/* Selected Items Action Bar (Cohesive Dark Slate Executive Toolbar) */}
-      {selectedIds.length > 0 && (
+      {selectedIds.length > 0 && groupByMode === 'none' && (
         <div className="bg-slate-900 dark:bg-slate-950 text-white px-4 sm:px-5 py-2.5 border-b border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 animate-fadeIn">
           <div className="flex items-center gap-2.5">
             <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-teal-600/20 border border-teal-500/40 text-teal-300 font-mono text-xs font-bold tabular-nums">
@@ -885,7 +1054,32 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
         </div>
       )}
 
-      {assetViewMode === 'cards' ? (
+      {groupByMode !== 'none' ? (
+        <AssetGroupedCardsView
+          groups={groupedAssetCards}
+          onOpenGroup360={(grp) => {
+            if (onOpenGroupIn360) {
+              onOpenGroupIn360(grp);
+            } else if (grp.memberAssets[0] && onOpenAsset360) {
+              onOpenAsset360(grp.memberAssets[0]);
+            }
+          }}
+          onInspectGroup={(grp) => {
+            if (onInspectAssetGroup) {
+              onInspectAssetGroup(grp);
+            } else if (onCompleteSelectedPpms && grp.memberAssets.length > 0) {
+              onCompleteSelectedPpms(grp.memberAssets);
+            }
+          }}
+          onExportGroupAuditBundle={(grp) => {
+            onExportGroupAuditBundle?.(grp);
+          }}
+          onPromoteToExplicitGroup={onPromoteVirtualGroup}
+          onOpenSingleAsset360={onOpenAsset360}
+          onOpenAssetPassport={onOpenPassport}
+          onOpenPo={onOpenPoById}
+        />
+      ) : assetViewMode === 'cards' ? (
         <AssetVisualCardGrid
           assets={paginatedAssets}
           selectedIdSet={selectedIdSet}
@@ -1484,6 +1678,7 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
       )}
 
       {/* Pagination Footer */}
+      {groupByMode === 'none' && (
       <div className="px-5 py-3.5 bg-slate-50/70 dark:bg-slate-900/80 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
         <div className="flex items-center gap-4 flex-wrap">
           <div className="tabular-nums">
@@ -1532,6 +1727,7 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
           </button>
         </div>
       </div>
+      )}
 
       {/* Asset Deletion Confirmation Drawer */}
       <SlideOverDrawer

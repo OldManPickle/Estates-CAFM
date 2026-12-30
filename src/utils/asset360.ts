@@ -1,10 +1,14 @@
 import type {
+  AssetGroupAutoMatchRules,
+  AssetGroupKind,
   AssetItem,
+  AssetNameAliasRule,
   AssetPpmRegime,
   CalloutRecord,
   ComplianceDocument,
   ContractorSupplier,
   DocumentExpiryStatus,
+  ExplicitAssetGroup,
   PurchaseOrderRecord,
   SessionChangeLogEntry,
   SFG20Tier,
@@ -19,6 +23,10 @@ import {
   type RelationalDataset,
   type RelationalEntityType,
 } from './relationalGraph';
+import {
+  matchesExplicitAutoMatchRules,
+  resolveGroupedAssetSets,
+} from './assetGrouping';
 
 export type Asset360ViewMode = 'group' | 'single';
 
@@ -49,6 +57,10 @@ export interface AssetGroupSummary {
   location: string;
   assetSystem: string;
   isExplicitParent: boolean;
+  groupKind?: AssetGroupKind;
+  explicitGroup?: ExplicitAssetGroup;
+  autoMatchRules?: AssetGroupAutoMatchRules;
+  autoMatchedAssetIds?: string[];
   parentAsset?: AssetItem;
   memberAssets: AssetItem[];
 }
@@ -368,12 +380,15 @@ function getRelativeExpiryCountdown(
 }
 
 /**
- * Discovers all explicit Virtual Parent Plant Groups and ad-hoc custom assetGroup clusters.
+ * Discovers all explicit `asset_groups` records (including autoMatchRules),
+ * legacy Virtual Parent Plant Groups, and ad-hoc custom assetGroup clusters.
  * Preserves empty explicit groups so admins can create/manage them before assigning units.
  */
 export function resolveAssetGroups(
   assets: AssetItem[],
-  tenantId?: string
+  tenantId?: string,
+  explicitGroups: ExplicitAssetGroup[] = [],
+  aliasRules: AssetNameAliasRule[] = []
 ): AssetGroupSummary[] {
   const scoped = assets.filter((a) => matchesTenant(a.orgId, tenantId));
   const physicalAssets = scoped.filter((a) => !a.isVirtualParent);
@@ -381,8 +396,51 @@ export function resolveAssetGroups(
 
   const groups: AssetGroupSummary[] = [];
   const explicitlyGroupedAssetIds = new Set<string>();
+  const seenGroupIds = new Set<string>();
 
+  // 1. Explicit `asset_groups` records (assetIds[] + optional autoMatchRules)
+  for (const grp of explicitGroups) {
+    if (!matchesTenant(grp.orgId, tenantId)) continue;
+    seenGroupIds.add(grp.id);
+    const directIdSet = new Set(grp.assetIds || []);
+    const autoMatchedAssetIds: string[] = [];
+    const memberMap = new Map<string, AssetItem>();
+
+    for (const a of physicalAssets) {
+      const isDirect = directIdSet.has(a.id) || a.parentGroupId === grp.id;
+      const isAuto =
+        !isDirect &&
+        matchesExplicitAutoMatchRules(a, grp.autoMatchRules, aliasRules, tenantId);
+      if (isDirect || isAuto) {
+        memberMap.set(a.id, a);
+        explicitlyGroupedAssetIds.add(a.id);
+        if (isAuto) autoMatchedAssetIds.push(a.id);
+      }
+    }
+
+    const matchingVirtualParent = parentAssets.find((p) => p.id === grp.id);
+    groups.push({
+      id: grp.id,
+      name: grp.name,
+      code: grp.code,
+      building: grp.building || 'Estate Wide',
+      location: grp.location || grp.building || 'Multiple Locations',
+      assetSystem: grp.assetSystem || 'General Building Services',
+      isExplicitParent: true,
+      groupKind: 'explicit',
+      explicitGroup: grp,
+      autoMatchRules: grp.autoMatchRules,
+      autoMatchedAssetIds,
+      parentAsset: matchingVirtualParent,
+      memberAssets: Array.from(memberMap.values()).sort((a, b) =>
+        a.assetCode.localeCompare(b.assetCode)
+      ),
+    });
+  }
+
+  // 2. Legacy Virtual Parent Assets (not already backed by an ExplicitAssetGroup record)
   for (const parent of parentAssets) {
+    if (seenGroupIds.has(parent.id)) continue;
     const explicitMembers = physicalAssets.filter(
       (a) => a.parentGroupId && a.parentGroupId === parent.id
     );
@@ -396,12 +454,13 @@ export function resolveAssetGroups(
       location: parent.location || parent.building || 'Estate Wide',
       assetSystem: parent.assetSystem || 'General Building Services',
       isExplicitParent: true,
+      groupKind: 'explicit',
       parentAsset: parent,
       memberAssets: explicitMembers,
     });
   }
 
-  // Ad-hoc named assetGroup clusters for physical assets without an explicit virtual parent
+  // 3. Ad-hoc named assetGroup clusters for physical assets without an explicit virtual parent
   const adHocMap = new Map<string, AssetItem[]>();
   for (const asset of physicalAssets) {
     if (explicitlyGroupedAssetIds.has(asset.id)) continue;
@@ -425,6 +484,7 @@ export function resolveAssetGroups(
       location: lead.location || lead.building || 'Multiple Locations',
       assetSystem: lead.assetSystem || 'General Building Services',
       isExplicitParent: false,
+      groupKind: 'explicit',
       memberAssets: members,
     });
   }
@@ -435,6 +495,57 @@ export function resolveAssetGroups(
     }
     return a.name.localeCompare(b.name);
   });
+}
+
+/**
+ * Resolves Asset 360 group options across Explicit Groups, Smart Same-Name (Site-Scoped) sets,
+ * and Smart Type/Category sets so Asset 360 and Plant Timeline can seamlessly inspect any grouping mode.
+ */
+export function resolveAsset360GroupsByMode(opts: {
+  assets: AssetItem[];
+  tenantId?: string;
+  explicitGroups?: ExplicitAssetGroup[];
+  aliasRules?: AssetNameAliasRule[];
+  mode: AssetGroupKind;
+  onlyMultiUnitForSmart?: boolean;
+}): AssetGroupSummary[] {
+  const {
+    assets,
+    tenantId,
+    explicitGroups = [],
+    aliasRules = [],
+    mode,
+    onlyMultiUnitForSmart = false,
+  } = opts;
+
+  if (mode === 'explicit') {
+    return resolveAssetGroups(assets, tenantId, explicitGroups, aliasRules);
+  }
+
+  const rollupCards = resolveGroupedAssetSets({
+    mode: mode === 'same_name_site' ? 'same_name_site' : 'type_category',
+    assets,
+    explicitGroups,
+    aliasRules,
+    tenantId,
+  });
+
+  return rollupCards
+    .filter((card) => (!onlyMultiUnitForSmart ? true : card.memberAssets.length >= 2))
+    .map((card) => ({
+      id: card.id,
+      name:
+        mode === 'same_name_site' && card.building
+          ? `${card.name} — ${card.building}`
+          : card.name,
+      code: card.code,
+      building: card.building,
+      location: card.location,
+      assetSystem: card.assetSystem,
+      isExplicitParent: false,
+      groupKind: mode,
+      memberAssets: card.memberAssets,
+    }));
 }
 
 export function resolveGroupForAsset(

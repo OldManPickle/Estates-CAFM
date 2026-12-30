@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   BadgeCheck,
   Building2,
+  CalendarCheck2,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -14,6 +15,7 @@ import {
   ExternalLink,
   FileCheck2,
   FileText,
+  GitMerge,
   Layers,
   MapPin,
   Pencil,
@@ -26,16 +28,19 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  AssetGroupKind,
   AssetItem,
+  AssetNameAliasRule,
   ComplianceDocument,
   DocumentCategory,
   DocumentOutcome,
+  ExplicitAssetGroup,
   SessionChangeLogEntry,
 } from '../../types';
 import type { RelationalDataset, RelationalEntityType } from '../../utils/relationalGraph';
 import {
   buildAsset360Data,
-  resolveAssetGroups,
+  resolveAsset360GroupsByMode,
   resolveGroupForAsset,
   type Asset360TimelineFilter,
   type Asset360ViewMode,
@@ -62,6 +67,7 @@ export interface Asset360Target {
   mode: Asset360ViewMode;
   assetId?: string;
   groupId?: string;
+  groupKind?: AssetGroupKind;
 }
 
 interface Asset360ViewProps {
@@ -71,6 +77,8 @@ interface Asset360ViewProps {
   dataset: RelationalDataset;
   documents: ComplianceDocument[];
   changeLogs: SessionChangeLogEntry[];
+  explicitGroups?: ExplicitAssetGroup[];
+  aliasRules?: AssetNameAliasRule[];
   tenantId?: string;
   companyName: string;
   currentIdentity: string;
@@ -81,6 +89,8 @@ interface Asset360ViewProps {
   onOpenAssetEdit?: (asset: AssetItem) => void;
   onOpenAssetPassport?: (asset: AssetItem) => void;
   onSaveGroup: (payload: AssetGroupSavePayload) => Promise<void> | void;
+  onInspectGroupAssets?: (assets: AssetItem[], groupLabel: string) => void;
+  onOpenAliasMergeDrawer?: () => void;
   onUploadDocument?: (payload: DocumentUploadPayload) => Promise<ComplianceDocument>;
   onVerifyDocument?: (doc: ComplianceDocument) => Promise<void> | void;
   onUpdateDocument?: (
@@ -119,6 +129,8 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
   dataset,
   documents,
   changeLogs,
+  explicitGroups = [],
+  aliasRules = [],
   tenantId,
   companyName,
   currentIdentity,
@@ -129,6 +141,8 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
   onOpenAssetEdit,
   onOpenAssetPassport,
   onSaveGroup,
+  onInspectGroupAssets,
+  onOpenAliasMergeDrawer,
   onUploadDocument,
   onVerifyDocument,
   onUpdateDocument,
@@ -163,9 +177,18 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
   const [exportStatusNotice, setExportStatusNotice] = useState<string | null>(null);
   const [previewDoc, setPreviewDoc] = useState<ComplianceDocument | null>(null);
 
+  const activeGroupKind: AssetGroupKind = target.groupKind || 'explicit';
+
   const groups = useMemo(
-    () => resolveAssetGroups(dataset.assets, tenantId),
-    [dataset.assets, tenantId]
+    () =>
+      resolveAsset360GroupsByMode({
+        assets: dataset.assets,
+        tenantId,
+        explicitGroups,
+        aliasRules,
+        mode: activeGroupKind,
+      }),
+    [dataset.assets, tenantId, explicitGroups, aliasRules, activeGroupKind]
   );
 
   const physicalAssets = useMemo(
@@ -244,6 +267,7 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
         mode: 'group',
         groupId: resolvedSelection.activeGroup.id,
         assetId: resolvedSelection.activeAsset?.id,
+        groupKind: activeGroupKind,
       });
     } else if (nextMode === 'single') {
       const targetAsset =
@@ -255,9 +279,30 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
           mode: 'single',
           assetId: targetAsset.id,
           groupId: resolvedSelection.activeGroup?.id,
+          groupKind: activeGroupKind,
         });
       }
     }
+  };
+
+  const handleGroupKindChange = (nextKind: AssetGroupKind) => {
+    setTimelineLimit(30);
+    const nextGroups = resolveAsset360GroupsByMode({
+      assets: dataset.assets,
+      tenantId,
+      explicitGroups,
+      aliasRules,
+      mode: nextKind,
+    });
+    const matched = resolvedSelection.activeAsset
+      ? resolveGroupForAsset(resolvedSelection.activeAsset, nextGroups)
+      : nextGroups[0] || null;
+    onChangeTarget({
+      mode: 'group',
+      groupKind: nextKind,
+      groupId: matched?.id || nextGroups[0]?.id,
+      assetId: resolvedSelection.activeAsset?.id,
+    });
   };
 
   const handleExportAuditBundle = async () => {
@@ -496,6 +541,38 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
 
           {/* Direct Action Controls */}
           <div className="flex flex-wrap items-center gap-2">
+            {/* Group Mode Selector (Explicit | Same Name Site | Type/Category) */}
+            <div
+              id="asset-360-group-kind-toggle"
+              role="radiogroup"
+              aria-label="Asset 360 Grouping Mode"
+              className="inline-flex items-center p-0.5 rounded-lg bg-[#F3F4F6] dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700"
+            >
+              {(
+                [
+                  { id: 'explicit' as const, label: 'Explicit' },
+                  { id: 'same_name_site' as const, label: 'Same Name (Site)' },
+                  { id: 'type_category' as const, label: 'Type / Category' },
+                ] as const
+              ).map((kindOpt) => (
+                <button
+                  key={kindOpt.id}
+                  id={`asset-360-kind-${kindOpt.id}-btn`}
+                  type="button"
+                  role="radio"
+                  aria-checked={activeGroupKind === kindOpt.id}
+                  onClick={() => handleGroupKindChange(kindOpt.id)}
+                  className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    activeGroupKind === kindOpt.id
+                      ? 'bg-white dark:bg-slate-900 text-[#111827] dark:text-white shadow-2xs'
+                      : 'text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-white'
+                  }`}
+                >
+                  {kindOpt.label}
+                </button>
+              ))}
+            </div>
+
             {/* Scope Jump Selector */}
             <select
               id="asset-360-scope-selector"
@@ -510,21 +587,29 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
               onChange={(e) => {
                 const val = e.target.value;
                 if (val.startsWith('group:')) {
-                  onChangeTarget({ mode: 'group', groupId: val.slice(6) });
+                  onChangeTarget({ mode: 'group', groupId: val.slice(6), groupKind: activeGroupKind });
                 } else if (val.startsWith('asset:')) {
                   const assetId = val.slice(6);
                   const found = physicalAssets.find((a) => a.id === assetId);
                   const grp = resolveGroupForAsset(found, groups);
-                  onChangeTarget({ mode: 'single', assetId, groupId: grp?.id });
+                  onChangeTarget({ mode: 'single', assetId, groupId: grp?.id, groupKind: activeGroupKind });
                 }
               }}
               className="px-2.5 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-slate-700 bg-[#F8F9FA] dark:bg-slate-800 text-xs font-medium text-[#111827] dark:text-slate-100 max-w-[230px]"
             >
               {groups.length > 0 && (
-                <optgroup label="Plant & System Groups">
+                <optgroup
+                  label={
+                    activeGroupKind === 'same_name_site'
+                      ? 'Same-Name Sets (Site-Scoped)'
+                      : activeGroupKind === 'type_category'
+                      ? 'Type / Category Sets'
+                      : 'Explicit Plant & System Groups'
+                  }
+                >
                   {groups.map((g) => (
                     <option key={g.id} value={`group:${g.id}`}>
-                      [Group · {g.memberAssets.length}] {g.name}
+                      [{g.memberAssets.length}] {g.name}
                     </option>
                   ))}
                 </optgroup>
@@ -538,6 +623,31 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
               </optgroup>
             </select>
 
+            {data.mode === 'group' && data.scopedAssets.length > 0 && onInspectGroupAssets && (
+              <button
+                id="asset-360-inspect-group-btn"
+                type="button"
+                onClick={() => onInspectGroupAssets(data.scopedAssets, data.title)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-[#111827] dark:text-slate-100 hover:bg-[#F3F4F6] dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                title="Run multi-asset PPM / inspection with per-unit Pass / Fail / N/A sign-offs"
+              >
+                <CalendarCheck2 className="w-3.5 h-3.5 text-[#6B7280] dark:text-slate-400" />
+                <span>Inspect Group ({data.scopedAssets.length})</span>
+              </button>
+            )}
+
+            {onOpenAliasMergeDrawer && activeGroupKind === 'same_name_site' && (
+              <button
+                id="asset-360-merge-aliases-btn"
+                type="button"
+                onClick={onOpenAliasMergeDrawer}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-[#111827] dark:text-slate-100 hover:bg-[#F3F4F6] dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              >
+                <GitMerge className="w-3.5 h-3.5 text-[#6B7280]" />
+                <span>Merge Aliases</span>
+              </button>
+            )}
+
             {canEdit && (
               <button
                 id="asset-360-edit-group-btn"
@@ -546,7 +656,13 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-[#111827] dark:text-slate-100 hover:bg-[#F3F4F6] dark:hover:bg-slate-700 transition-colors cursor-pointer"
               >
                 <Layers className="w-3.5 h-3.5 text-[#6B7280] dark:text-slate-400" />
-                <span>{resolvedSelection.activeGroup ? 'Edit Group' : 'Create Group'}</span>
+                <span>
+                  {resolvedSelection.activeGroup
+                    ? activeGroupKind === 'explicit'
+                      ? 'Edit Group'
+                      : 'Save Explicit Group'
+                    : 'Create Group'}
+                </span>
               </button>
             )}
 
@@ -1144,6 +1260,10 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
         dataset={dataset}
         tenantId={tenantId}
         changeLogs={changeLogs}
+        explicitGroups={explicitGroups}
+        aliasRules={aliasRules}
+        defaultAssetGroupKind={activeGroupKind}
+        activeGroupOverride={data.mode === 'group' ? resolvedSelection.activeGroup : null}
         defaultZoom="quarter"
         onNavigateEntity={onNavigateEntity}
       />
@@ -1743,6 +1863,8 @@ export const Asset360View: React.FC<Asset360ViewProps> = ({
         mode={groupEditorMode}
         group={groupEditorMode === 'edit' ? resolvedSelection.activeGroup : null}
         allAssets={dataset.assets}
+        aliasRules={aliasRules}
+        tenantId={tenantId}
         defaultBuilding={data.building}
         defaultSystem={data.assetSystem}
         initialMemberIds={

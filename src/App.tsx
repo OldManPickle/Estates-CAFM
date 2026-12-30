@@ -24,9 +24,21 @@ import {
   uploadComplianceDocument,
 } from './services/documentVaultService';
 import {
+  buildAsset360Data,
   resolveAssetGroups,
   resolveGroupForAsset,
+  type AssetGroupSummary,
 } from './utils/asset360';
+import type { AssetGroupRollupCard } from './utils/assetGrouping';
+import {
+  fetchAllCompanyAssetGroupsAndAliases,
+  loadLocalAssetGroupAliases,
+  loadLocalExplicitAssetGroups,
+  persistAssetGroupAliasRule,
+  persistExplicitAssetGroup,
+  removeAssetGroupAliasRule,
+} from './services/assetGroupService';
+import type { AssetNameAliasRule, ExplicitAssetGroup } from './types';
 import type { Asset360Target } from './components/assets/Asset360View';
 import type { AssetGroupSavePayload } from './components/assets/AssetGroupEditorDrawer';
 import {
@@ -460,6 +472,7 @@ const DeletePpmScheduleModal = lazyWithRetry(() => import('./components/DeletePp
 const CompletePpmModal = lazyWithRetry(() => import('./components/ppm/CompletePpmModal').then((m) => ({ default: m.CompletePpmModal })));
 const PpmScheduleDetailDrawer = lazyWithRetry(() => import('./components/ppm/PpmScheduleDetailDrawer').then((m) => ({ default: m.PpmScheduleDetailDrawer })));
 const Asset360View = lazyWithRetry(() => import('./components/assets/Asset360View').then((m) => ({ default: m.Asset360View })));
+const AssetAliasMergeDrawer = lazyWithRetry(() => import('./components/assets/AssetAliasMergeDrawer').then((m) => ({ default: m.AssetAliasMergeDrawer })));
 const ReactiveJobDetailModal = lazyWithRetry(() => import('./components/reactive/ReactiveJobDetailModal').then((m) => ({ default: m.ReactiveJobDetailModal })));
 const FrameworkGuideModal = lazyWithRetry(() => import('./components/FrameworkGuideModal').then((m) => ({ default: m.FrameworkGuideModal })));
 const UserGuideModal = lazyWithRetry(() => import('./components/UserGuideModal').then((m) => ({ default: m.UserGuideModal })));
@@ -581,6 +594,13 @@ export default function App() {
     | 'customize-nav'
   >('home');
   const [asset360Target, setAsset360Target] = useState<Asset360Target>({ mode: 'group' });
+  const [explicitAssetGroups, setExplicitAssetGroups] = useState<ExplicitAssetGroup[]>(() =>
+    loadLocalExplicitAssetGroups(activeCompanyId)
+  );
+  const [assetAliasRules, setAssetAliasRules] = useState<AssetNameAliasRule[]>(() =>
+    loadLocalAssetGroupAliases(activeCompanyId)
+  );
+  const [isAliasMergeDrawerOpen, setIsAliasMergeDrawerOpen] = useState<boolean>(false);
   const [superAdminModule, setSuperAdminModule] = useState<PlatformAdminModuleId>('overview');
   const lastWorkspaceViewRef = useRef<Exclude<typeof activeView, 'customize-nav'>>('home');
   const [complianceDocuments, setComplianceDocuments] = useState<ComplianceDocument[]>(() =>
@@ -1163,6 +1183,8 @@ export default function App() {
     setCostCodes(bundle.costCodes);
     setContractorLinks(bundle.contractorLinks);
     setContractorSubmissions(bundle.contractorSubmissions);
+    setExplicitAssetGroups(bundle.explicitGroups || []);
+    setAssetAliasRules(bundle.aliasRules || []);
     registerPublicContractorLinksInLocalCache(bundle.contractorLinks);
     registerPublicSubmissionsInLocalCache(bundle.contractorSubmissions);
   }, [isDemoMode, jamDemoShowcase]);
@@ -1182,6 +1204,8 @@ export default function App() {
     setPoApprovalThresholdGbp(loadApprovalThresholdGbp(activeCompanyId));
     setContractorLinks(loadLocalContractorLinks(activeCompanyId));
     setContractorSubmissions(loadLocalContractorSubmissions(activeCompanyId));
+    setExplicitAssetGroups(loadLocalExplicitAssetGroups(activeCompanyId));
+    setAssetAliasRules(loadLocalAssetGroupAliases(activeCompanyId));
   }, [activeCompanyId, isDemoMode]);
 
   // Mirror JAM College's complete live dataset to /public_demo_showcase/{shardId} when a JAM College admin is active
@@ -1913,6 +1937,32 @@ export default function App() {
       cancelled = true;
     };
   }, [shouldFetchPurchaseOrders, activeCompanyId]);
+
+  // Cached cloud fetch for Explicit Asset Groups (`asset_groups`) & Smart Name Alias Rules
+  useEffect(() => {
+    if (isDemoMode || !user?.uid || !isCompanyScopeReady || cloudSyncStatus === 'quota_exceeded') {
+      return;
+    }
+    let cancelled = false;
+    const targetCompanyId = activeCompanyId;
+    fetchWithCache(
+      makeTenantCacheKey(targetCompanyId, 'asset_groups_and_aliases'),
+      () => fetchAllCompanyAssetGroupsAndAliases(targetCompanyId),
+      { ttlMs: REFERENCE_COLLECTION_TTL_MS }
+    )
+      .then((res) => {
+        if (!cancelled) {
+          setExplicitAssetGroups(res.explicitGroups);
+          setAssetAliasRules(res.aliasRules);
+        }
+      })
+      .catch((err) => {
+        console.warn('Could not fetch asset groups / alias rules:', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isDemoMode, user?.uid, isCompanyScopeReady, cloudSyncStatus, activeCompanyId]);
 
   // Demand-gated, SWR-cached Magic-Link Contractor Portal links & submissions cloud fetch
   const shouldFetchContractorPortal = Boolean(
@@ -7795,6 +7845,8 @@ export default function App() {
       setCostCodes(bundle.costCodes);
       setContractorLinks(bundle.contractorLinks);
       setContractorSubmissions(bundle.contractorSubmissions);
+      setExplicitAssetGroups(bundle.explicitGroups || []);
+      setAssetAliasRules(bundle.aliasRules || []);
       registerPublicContractorLinksInLocalCache(bundle.contractorLinks);
       registerPublicSubmissionsInLocalCache(bundle.contractorSubmissions);
       setShareContractorTarget(null);
@@ -7803,9 +7855,14 @@ export default function App() {
       setSelectedIds([]);
       setFilters(INITIAL_FILTERS);
       if (targetView === 'asset-360') {
-        const demoGroups = resolveAssetGroups(bundle.assets, DEMO_COMPANY_RECORD.id);
+        const demoGroups = resolveAssetGroups(
+          bundle.assets,
+          DEMO_COMPANY_RECORD.id,
+          bundle.explicitGroups,
+          bundle.aliasRules
+        );
         if (demoGroups.length > 0) {
-          setAsset360Target({ mode: 'group', groupId: demoGroups[0].id });
+          setAsset360Target({ mode: 'group', groupId: demoGroups[0].id, groupKind: 'explicit' });
         } else {
           const firstPhysical = bundle.assets.find((a) => !a.isVirtualParent);
           setAsset360Target({ mode: 'single', assetId: firstPhysical?.id });
@@ -7850,6 +7907,8 @@ export default function App() {
     setCostCodes(bundle.costCodes);
     setContractorLinks(bundle.contractorLinks);
     setContractorSubmissions(bundle.contractorSubmissions);
+    setExplicitAssetGroups(bundle.explicitGroups || []);
+    setAssetAliasRules(bundle.aliasRules || []);
     registerPublicContractorLinksInLocalCache(bundle.contractorLinks);
     registerPublicSubmissionsInLocalCache(bundle.contractorSubmissions);
     setShareContractorTarget(null);
@@ -8005,9 +8064,41 @@ export default function App() {
       const memberSet = new Set(payload.memberAssetIds);
 
       const groupId =
-        payload.mode === 'edit' && payload.groupId && !payload.groupId.startsWith('group:')
+        payload.mode === 'edit' &&
+        payload.groupId &&
+        !payload.groupId.startsWith('group:') &&
+        !payload.groupId.startsWith('smart-')
           ? payload.groupId
-          : `PAR-${Date.now().toString(36).toUpperCase()}`;
+          : `GRP-${Date.now().toString(36).toUpperCase()}`;
+
+      const existingExplicit = explicitAssetGroups.find((g) => g.id === groupId);
+      const explicitRecord: ExplicitAssetGroup = {
+        id: groupId,
+        orgId: effectiveOrgId,
+        name: payload.name,
+        code: payload.code,
+        building: payload.building,
+        location: payload.location,
+        assetSystem: payload.assetSystem,
+        assetIds: Array.from(memberSet),
+        ...(payload.autoMatchRules ? { autoMatchRules: payload.autoMatchRules } : {}),
+        ...(payload.installDate ? { installDate: payload.installDate } : {}),
+        ...(typeof payload.expectedLifeYears === 'number'
+          ? { expectedLifeYears: payload.expectedLifeYears }
+          : {}),
+        ...(payload.warrantyExpiry ? { warrantyExpiry: payload.warrantyExpiry } : {}),
+        ...(payload.midLifeOverhaulDate ? { midLifeOverhaulDate: payload.midLifeOverhaulDate } : {}),
+        createdAt: existingExplicit?.createdAt || nowIso,
+        updatedAt: nowIso,
+        createdBy: existingExplicit?.createdBy || currentIdentity,
+      };
+
+      const nextExplicitGroups = await persistExplicitAssetGroup(
+        explicitRecord,
+        explicitAssetGroups,
+        { isDemoMode, companyId: effectiveOrgId }
+      );
+      setExplicitAssetGroups(nextExplicitGroups);
 
       const existingParent = assets.find((a) => a.id === groupId);
       const groupRecord: AssetItem = {
@@ -8081,16 +8172,99 @@ export default function App() {
         );
       }
 
-      setAsset360Target({ mode: 'group', groupId });
+      setAsset360Target({ mode: 'group', groupId, groupKind: 'explicit' });
       const logged = recordSessionChange(
         payload.mode === 'create' ? 'create' : 'update',
         `${payload.mode === 'create' ? 'Created' : 'Updated'} Plant Group: ${payload.name}`.slice(0, 290),
-        `Group ${payload.code} (${payload.building}) configured with ${payload.memberAssetIds.length} member sub-asset${payload.memberAssetIds.length === 1 ? '' : 's'}.`,
+        `Group ${payload.code} (${payload.building}) configured with ${payload.memberAssetIds.length} explicit member${payload.memberAssetIds.length === 1 ? '' : 's'}${payload.autoMatchRules ? ' + auto-match rules' : ''}.`,
         { assetCode: payload.code, count: payload.memberAssetIds.length, userName: currentIdentity, skipPersistence: isDemoMode }
       );
       setSessionChanges((prev) => [logged, ...prev]);
     },
-    [activeCompanyId, assets, canManageJobs, currentIdentity, isAdmin, isDemoMode, user]
+    [activeCompanyId, assets, canManageJobs, currentIdentity, explicitAssetGroups, isAdmin, isDemoMode, user]
+  );
+
+  const handleSaveAssetAliasRule = useCallback(
+    async (rule: AssetNameAliasRule) => {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const updated = await persistAssetGroupAliasRule(rule, assetAliasRules, {
+        isDemoMode,
+        companyId: effectiveOrgId,
+      });
+      setAssetAliasRules(updated);
+      const logged = recordSessionChange(
+        'update',
+        `Merged Asset Name Alias: ${rule.canonicalName}`.slice(0, 290),
+        `Mapped ${rule.aliases.length} spelling variant(s) (${rule.aliases.join(', ')}) into "${rule.canonicalName}"${rule.building ? ` (${rule.building})` : ''}.`,
+        { count: rule.aliases.length, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [activeCompanyId, assetAliasRules, currentIdentity, isDemoMode]
+  );
+
+  const handleDeleteAssetAliasRule = useCallback(
+    async (ruleId: string) => {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const updated = await removeAssetGroupAliasRule(ruleId, assetAliasRules, {
+        isDemoMode,
+        companyId: effectiveOrgId,
+      });
+      setAssetAliasRules(updated);
+    },
+    [activeCompanyId, assetAliasRules, isDemoMode]
+  );
+
+  const handleOpenGroupCardIn360 = useCallback((grp: AssetGroupRollupCard) => {
+    setAsset360Target({
+      mode: 'group',
+      groupId: grp.id,
+      groupKind: grp.groupKind,
+      assetId: grp.memberAssets[0]?.id,
+    });
+    setActiveView('asset-360');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
+  const handleInspectAssetGroup = useCallback(
+    (memberAssets: AssetItem[], groupLabel: string) => {
+      if (!memberAssets || memberAssets.length === 0) return;
+      setPpmCompletionTarget({
+        mode: memberAssets.length === 1 ? 'single' : 'bulk',
+        assets: memberAssets,
+        initialSelectedAssetIds: memberAssets.map((a) => a.id),
+        title: `Grouped Inspection · ${groupLabel}`,
+        subtitle: `${memberAssets.length} serial-level unit${memberAssets.length === 1 ? '' : 's'} — record per-asset Pass / Fail / N/A sign-offs`,
+        groupLabel,
+      });
+    },
+    []
+  );
+
+  const handlePromoteVirtualGroupToExplicit = useCallback(
+    async (grp: AssetGroupRollupCard) => {
+      await handleSaveAssetGroup({
+        mode: 'create',
+        name: grp.building && grp.groupKind === 'same_name_site' ? `${grp.name} — ${grp.building}` : grp.name,
+        code: grp.code.replace(/^(SET|CAT)-/, 'GRP-'),
+        building: grp.building,
+        location: grp.location,
+        assetSystem: grp.assetSystem,
+        memberAssetIds: grp.memberAssets.map((m) => m.id),
+        autoMatchRules:
+          grp.groupKind === 'same_name_site'
+            ? {
+                building: grp.building,
+                normalizedName: grp.normalizedKey,
+              }
+            : {
+                category: grp.assetSystem,
+              },
+      });
+    },
+    [handleSaveAssetGroup]
   );
 
   const handleAsset360AuditBundleExported = useCallback(
@@ -9476,6 +9650,52 @@ export default function App() {
       purchaseOrders,
       costCodes,
       complianceDocuments,
+    ]
+  );
+
+  const handleExportGroupAuditBundlePdf = useCallback(
+    async (groupInput: AssetGroupSummary | AssetGroupRollupCard) => {
+      const summary: AssetGroupSummary = {
+        id: groupInput.id,
+        name: groupInput.name,
+        code: groupInput.code,
+        building: groupInput.building,
+        location: groupInput.location,
+        assetSystem: groupInput.assetSystem,
+        isExplicitParent: 'isExplicitParent' in groupInput ? groupInput.isExplicitParent : groupInput.groupKind === 'explicit',
+        groupKind: groupInput.groupKind,
+        memberAssets: groupInput.memberAssets,
+      };
+      const a360 = buildAsset360Data({
+        mode: 'group',
+        activeGroup: summary,
+        dataset: relationalDataset,
+        documents: complianceDocuments,
+        changeLogs: sessionChanges,
+        tenantId: relationalTenantId,
+      });
+      const { exportAsset360AuditBundlePdf } = await import('./utils/asset360AuditBundlePdf');
+      const fileName = exportAsset360AuditBundlePdf(a360, {
+        companyName: activeCompany?.name || DEFAULT_COMPANY_NAME,
+        exportedBy: currentIdentity || currentUserDisplayName || 'Estates Team',
+      });
+      const logged = recordSessionChange(
+        'export',
+        `Group Audit Bundle Exported (${summary.name})`.slice(0, 290),
+        `Exported SHA-256 tamper-evident PDF (${summary.memberAssets.length} assets): ${fileName}`,
+        { assetCode: summary.code, count: summary.memberAssets.length, userName: currentIdentity, skipPersistence: isDemoMode }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [
+      activeCompany?.name,
+      complianceDocuments,
+      currentIdentity,
+      currentUserDisplayName,
+      isDemoMode,
+      relationalDataset,
+      relationalTenantId,
+      sessionChanges,
     ]
   );
 
@@ -10985,6 +11205,8 @@ export default function App() {
               callouts={linkedCallouts}
               contractors={contractors}
               assets={assets}
+              explicitGroups={explicitAssetGroups}
+              aliasRules={assetAliasRules}
               relationalDataset={relationalDataset}
               onNavigateEntity={handleNavigateRelationalEntity}
               onOpenConnectionMap={openConnectionMap}
@@ -11261,6 +11483,9 @@ export default function App() {
               callouts={linkedCallouts}
               reactiveJobs={effectiveReactiveJobs}
               documents={complianceDocuments}
+              explicitGroups={explicitAssetGroups}
+              aliasRules={assetAliasRules}
+              tenantId={relationalTenantId}
               isDemoMode={isDemoMode}
               initialTab={dataHubInitialTab}
               onOpenAssetImport={handleOpenUploadModal}
@@ -11268,6 +11493,7 @@ export default function App() {
               onOpenContractorImport={handleOpenContractorImportModal}
               onExportAssetsScoped={handleExportAssetsScoped}
               onExportCompliancePack={handleExportCompliancePack}
+              onExportGroupAuditBundlePdf={handleExportGroupAuditBundlePdf}
               onExportContractors={handleExportContractors}
               onExportCallouts={handleExportCallouts}
               onOpenQRStickerSheet={handleOpenQRStickerSheet}
@@ -11371,6 +11597,8 @@ export default function App() {
               dataset={relationalDataset}
               documents={complianceDocuments}
               changeLogs={sessionChanges}
+              explicitGroups={explicitAssetGroups}
+              aliasRules={assetAliasRules}
               tenantId={relationalTenantId}
               companyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
               currentIdentity={currentIdentity || currentUserDisplayName || 'Estates Team'}
@@ -11379,6 +11607,8 @@ export default function App() {
               onOpenAssetEdit={handleEditAssetFromTable}
               onOpenAssetPassport={handleOpenAssetPassport}
               onSaveGroup={handleSaveAssetGroup}
+              onInspectGroupAssets={handleInspectAssetGroup}
+              onOpenAliasMergeDrawer={() => setIsAliasMergeDrawerOpen(true)}
               onUploadDocument={handleUploadComplianceDocument}
               onVerifyDocument={handleVerifyComplianceDocument}
               onUpdateDocument={handleUpdateComplianceDocument}
@@ -11587,6 +11817,18 @@ export default function App() {
                 onCompletePpm={handleOpenSinglePpmComplete}
                 onCompleteSelectedPpms={handleCompleteTableSelectedPpms}
                 onLogNewCallout={(asset) => handleOpenNewCalloutForAsset(asset.id)}
+                allAssetsForRiskCounts={assets}
+                explicitGroups={explicitAssetGroups}
+                aliasRules={assetAliasRules}
+                tenantId={relationalTenantId}
+                relationalDataset={relationalDataset}
+                documents={complianceDocuments}
+                onOpenGroupIn360={handleOpenGroupCardIn360}
+                onInspectAssetGroup={(grp) => handleInspectAssetGroup(grp.memberAssets, grp.name)}
+                onExportGroupAuditBundle={(grp) => void handleExportGroupAuditBundlePdf(grp)}
+                onPromoteVirtualGroup={handlePromoteVirtualGroupToExplicit}
+                onOpenAliasMergeDrawer={() => setIsAliasMergeDrawerOpen(true)}
+                onOpenPoById={(poId, poNum) => handleNavigateRelationalEntity('po', poId, poNum)}
               />
             </div>
           )}
@@ -11973,6 +12215,19 @@ export default function App() {
             onConfirm={handleConfirmPpmCompletion}
             onEscalateAfterComplete={handleEscalatePpmAsset}
             onUploadDocument={handleUploadComplianceDocument}
+          />
+        )}
+
+        {isAliasMergeDrawerOpen && (
+          <AssetAliasMergeDrawer
+            isOpen={isAliasMergeDrawerOpen}
+            onClose={() => setIsAliasMergeDrawerOpen(false)}
+            assets={assets}
+            aliasRules={assetAliasRules}
+            tenantId={relationalTenantId}
+            currentIdentity={currentIdentity || currentUserDisplayName || 'Estates Team'}
+            onSaveAliasRule={handleSaveAssetAliasRule}
+            onDeleteAliasRule={handleDeleteAssetAliasRule}
           />
         )}
 

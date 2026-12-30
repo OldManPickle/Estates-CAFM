@@ -8,8 +8,12 @@ import {
   X,
 } from 'lucide-react';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
-import type { AssetItem } from '../../types';
+import type { AssetGroupAutoMatchRules, AssetItem, AssetNameAliasRule } from '../../types';
 import type { AssetGroupSummary } from '../../utils/asset360';
+import {
+  matchesExplicitAutoMatchRules,
+  normalizeAssetNameForGrouping,
+} from '../../utils/assetGrouping';
 
 export interface AssetGroupSavePayload {
   mode: 'create' | 'edit';
@@ -24,6 +28,7 @@ export interface AssetGroupSavePayload {
   warrantyExpiry?: string;
   midLifeOverhaulDate?: string;
   memberAssetIds: string[];
+  autoMatchRules?: AssetGroupAutoMatchRules;
 }
 
 interface AssetGroupEditorDrawerProps {
@@ -32,6 +37,8 @@ interface AssetGroupEditorDrawerProps {
   mode: 'create' | 'edit';
   group?: AssetGroupSummary | null;
   allAssets: AssetItem[];
+  aliasRules?: AssetNameAliasRule[];
+  tenantId?: string;
   defaultBuilding?: string;
   defaultSystem?: string;
   initialMemberIds?: string[];
@@ -44,6 +51,8 @@ export const AssetGroupEditorDrawer: React.FC<AssetGroupEditorDrawerProps> = ({
   mode,
   group,
   allAssets,
+  aliasRules = [],
+  tenantId,
   defaultBuilding = '',
   defaultSystem = 'Heating, Ventilation, Air Conditioning & Mechanical',
   initialMemberIds,
@@ -59,6 +68,11 @@ export const AssetGroupEditorDrawer: React.FC<AssetGroupEditorDrawerProps> = ({
   const [warrantyExpiry, setWarrantyExpiry] = useState('');
   const [midLifeOverhaulDate, setMidLifeOverhaulDate] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [enableAutoMatch, setEnableAutoMatch] = useState(false);
+  const [ruleBuilding, setRuleBuilding] = useState('');
+  const [ruleCategory, setRuleCategory] = useState('');
+  const [ruleNormalizedName, setRuleNormalizedName] = useState('');
+  const [ruleAliasesText, setRuleAliasesText] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [buildingFilter, setBuildingFilter] = useState('');
   const [saving, setSaving] = useState(false);
@@ -104,13 +118,23 @@ export const AssetGroupEditorDrawer: React.FC<AssetGroupEditorDrawerProps> = ({
       setBuilding(group.building || '');
       setLocation(group.location || '');
       setAssetSystem(group.assetSystem || defaultSystem);
-      setInstallDate(group.parentAsset?.installDate || '');
-      setExpectedLifeYears(
-        group.parentAsset?.expectedLifeYears ? String(group.parentAsset.expectedLifeYears) : ''
+      setInstallDate(group.explicitGroup?.installDate || group.parentAsset?.installDate || '');
+      const life = group.explicitGroup?.expectedLifeYears || group.parentAsset?.expectedLifeYears;
+      setExpectedLifeYears(life ? String(life) : '');
+      setWarrantyExpiry(group.explicitGroup?.warrantyExpiry || group.parentAsset?.warrantyExpiry || '');
+      setMidLifeOverhaulDate(
+        group.explicitGroup?.midLifeOverhaulDate || group.parentAsset?.midLifeOverhaulDate || ''
       );
-      setWarrantyExpiry(group.parentAsset?.warrantyExpiry || '');
-      setMidLifeOverhaulDate(group.parentAsset?.midLifeOverhaulDate || '');
-      setSelectedIds(group.memberAssets.map((m) => m.id));
+      const explicitOnlyIds = group.explicitGroup?.assetIds
+        ? group.explicitGroup.assetIds
+        : group.memberAssets.map((m) => m.id);
+      setSelectedIds(explicitOnlyIds);
+      const existingRules = group.autoMatchRules || group.explicitGroup?.autoMatchRules;
+      setEnableAutoMatch(Boolean(existingRules));
+      setRuleBuilding(existingRules?.building || existingRules?.siteId || '');
+      setRuleCategory(existingRules?.category || '');
+      setRuleNormalizedName(existingRules?.normalizedName || '');
+      setRuleAliasesText((existingRules?.aliases || []).join(', '));
     } else {
       setName('');
       setCode(`GRP-${Math.random().toString(36).slice(2, 6).toUpperCase()}`);
@@ -122,8 +146,39 @@ export const AssetGroupEditorDrawer: React.FC<AssetGroupEditorDrawerProps> = ({
       setWarrantyExpiry('');
       setMidLifeOverhaulDate('');
       setSelectedIds(initialMemberIds ? [...initialMemberIds] : []);
+      setEnableAutoMatch(false);
+      setRuleBuilding(defaultBuilding || '');
+      setRuleCategory('');
+      setRuleNormalizedName('');
+      setRuleAliasesText('');
     }
   }, [isOpen, mode, group, defaultBuilding, defaultSystem, initialMemberIds, availableBuildings]);
+
+  const draftAutoMatchRules = useMemo<AssetGroupAutoMatchRules | undefined>(() => {
+    if (!enableAutoMatch) return undefined;
+    const aliases = ruleAliasesText
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const rules: AssetGroupAutoMatchRules = {
+      ...(ruleBuilding.trim() ? { building: ruleBuilding.trim() } : {}),
+      ...(ruleCategory.trim() ? { category: ruleCategory.trim() } : {}),
+      ...(ruleNormalizedName.trim()
+        ? { normalizedName: normalizeAssetNameForGrouping(ruleNormalizedName) }
+        : {}),
+      ...(aliases.length > 0 ? { aliases } : {}),
+    };
+    return rules.category || rules.normalizedName || (rules.aliases && rules.aliases.length > 0)
+      ? rules
+      : undefined;
+  }, [enableAutoMatch, ruleBuilding, ruleCategory, ruleNormalizedName, ruleAliasesText]);
+
+  const autoMatchedPreview = useMemo(() => {
+    if (!draftAutoMatchRules) return [];
+    return physicalAssets.filter((a) =>
+      matchesExplicitAutoMatchRules(a, draftAutoMatchRules, aliasRules, tenantId)
+    );
+  }, [physicalAssets, draftAutoMatchRules, aliasRules, tenantId]);
 
   const filteredCandidates = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -184,6 +239,7 @@ export const AssetGroupEditorDrawer: React.FC<AssetGroupEditorDrawerProps> = ({
         warrantyExpiry: warrantyExpiry.trim() || undefined,
         midLifeOverhaulDate: midLifeOverhaulDate.trim() || undefined,
         memberAssetIds: selectedIds,
+        autoMatchRules: draftAutoMatchRules,
       });
       onClose();
     } catch (err) {
@@ -379,6 +435,107 @@ export const AssetGroupEditorDrawer: React.FC<AssetGroupEditorDrawerProps> = ({
                   </div>
                 </div>
               </div>
+            </div>
+
+            {/* Optional Auto-Match Rules (Site + Category / Normalized Name / Aliases) */}
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#E5E7EB] dark:border-slate-800 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#6B7280]" />
+                  <div>
+                    <div className="text-xs font-semibold text-[#111827] dark:text-slate-100">
+                      Auto-Match Rules (Optional)
+                    </div>
+                    <p className="text-[11px] text-[#6B7280] dark:text-slate-400">
+                      Automatically include future identical assets matching site + category or normalized name.
+                    </p>
+                  </div>
+                </div>
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#111827] dark:text-slate-200 cursor-pointer shrink-0">
+                  <input
+                    id="group-editor-enable-automatch"
+                    type="checkbox"
+                    checked={enableAutoMatch}
+                    onChange={(e) => setEnableAutoMatch(e.target.checked)}
+                    className="rounded border-slate-300 text-slate-900 focus:ring-slate-900 cursor-pointer"
+                  />
+                  <span>Enable</span>
+                </label>
+              </div>
+
+              {enableAutoMatch && (
+                <div className="pt-2 border-t border-[#E5E7EB] dark:border-slate-800 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-medium text-[#6B7280] mb-1">
+                        Match Site / Building
+                      </label>
+                      <select
+                        value={ruleBuilding}
+                        onChange={(e) => setRuleBuilding(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-[#111827] dark:text-white"
+                      >
+                        <option value="">Any Building</option>
+                        {availableBuildings.map((b) => (
+                          <option key={b} value={b}>
+                            {b}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-[#6B7280] mb-1">
+                        Match Category / System
+                      </label>
+                      <select
+                        value={ruleCategory}
+                        onChange={(e) => setRuleCategory(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-[#111827] dark:text-white"
+                      >
+                        <option value="">Any System</option>
+                        {availableSystems.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-medium text-[#6B7280] mb-1">
+                        Normalized Asset Name
+                      </label>
+                      <input
+                        id="group-editor-rule-name"
+                        type="text"
+                        value={ruleNormalizedName}
+                        onChange={(e) => setRuleNormalizedName(e.target.value)}
+                        placeholder="e.g., 6kg co2 fire extinguisher"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-[#111827] dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-[#6B7280] mb-1">
+                        Typo / Variant Aliases (comma-separated)
+                      </label>
+                      <input
+                        type="text"
+                        value={ruleAliasesText}
+                        onChange={(e) => setRuleAliasesText(e.target.value)}
+                        placeholder="e.g., 6kg co2 fire extingusher"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-[#111827] dark:text-white"
+                      />
+                    </div>
+                  </div>
+                  <div className="px-3 py-2 rounded-lg bg-[#F8F9FA] dark:bg-slate-950/50 border border-[#E5E7EB] dark:border-slate-800 text-[11px] text-[#6B7280] flex items-center justify-between">
+                    <span>Live auto-match preview:</span>
+                    <span className="font-mono font-semibold text-[#111827] dark:text-white">
+                      {autoMatchedPreview.length} matching asset{autoMatchedPreview.length === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Member Assets Selector */}
