@@ -1280,6 +1280,24 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  da93309: {
+    version: 'v2.21.4',
+    phase: 'Navigation & Governance',
+    badge: 'Main Navigation · Prominent Board Presentations',
+    type: 'enhancement',
+    title: 'Prominent Board Presentations Entry in Main Navigation Bar',
+    summary:
+      'Elevated the Governor & Board Compliance Pack Studio directly into the primary main navigation bar as a prominent Board Presentations button (Admin & Demo Sandbox) so executives and estates admins can launch live presentations and 16:9 PDF packs in one click.',
+    keyChanges: [
+      {
+        category: 'Main Navigation & Customisation',
+        items: [
+          'Added board-presentations ("Board Presentations") to DEFAULT_MAIN_BAR_IDS, NAV_SECTIONS, and createCompactNavigationLayout in src/utils/navigationLayout.ts (requiresAdmin: true, isAction: true), automatically appearing in the top bar for existing and new Admin layouts while staying hidden from Engineers and Standard Users.',
+          'Wired the prominent orange-tinted Board Presentations button (#view-board-presentations-btn) in src/components/Header.tsx, aligned the Data menu label, and added icon/tint support in src/components/settings/NavigationCustomizerView.tsx.',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
