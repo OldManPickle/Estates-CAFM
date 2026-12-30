@@ -3,6 +3,13 @@ import type { Request, Response } from 'express';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { GoogleGenAI } from '@google/genai';
+import {
+  buildGeminiGroundingContext,
+  buildLocalHelpdeskAnswer,
+  type HelpdeskLearnedQa,
+} from './src/utils/helpdeskEngine';
+import type { HelpdeskRoleTag } from './src/data/helpdeskKnowledgeBase';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,6 +23,122 @@ async function startServer() {
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true });
+  });
+
+  app.post('/api/helpdesk/ask', async (req: Request, res: Response) => {
+    try {
+      const body = req.body || {};
+      const question = typeof body.question === 'string' ? body.question.trim().slice(0, 800) : '';
+      if (!question) {
+        res.status(400).json({ error: 'Question is required.' });
+        return;
+      }
+
+      const validRoles: HelpdeskRoleTag[] = [
+        'admin',
+        'manager',
+        'engineer',
+        'standard_user',
+        'super_admin',
+      ];
+      const userRole: HelpdeskRoleTag = validRoles.includes(body.userRole)
+        ? body.userRole
+        : 'admin';
+      const currentView =
+        typeof body.currentView === 'string' && body.currentView.trim()
+          ? body.currentView.trim().slice(0, 60)
+          : 'home';
+      const learnedQas: HelpdeskLearnedQa[] = Array.isArray(body.learnedQas)
+        ? body.learnedQas.slice(0, 25)
+        : [];
+      const history: Array<{ role: 'user' | 'assistant'; text: string }> = Array.isArray(body.history)
+        ? body.history
+            .filter(
+              (h: unknown): h is { role: 'user' | 'assistant'; text: string } =>
+                Boolean(h) &&
+                typeof h === 'object' &&
+                ((h as { role?: string }).role === 'user' ||
+                  (h as { role?: string }).role === 'assistant') &&
+                typeof (h as { text?: string }).text === 'string'
+            )
+            .slice(-6)
+        : [];
+
+      const localFallback = buildLocalHelpdeskAnswer(question, {
+        role: userRole,
+        currentView,
+        learnedQas,
+      });
+
+      const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+      if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+        res.json(localFallback);
+        return;
+      }
+
+      const grounding = buildGeminiGroundingContext(question, {
+        role: userRole,
+        currentView,
+        learnedQas,
+      });
+
+      const ai = new GoogleGenAI({ apiKey });
+      const model = process.env.GEMINI_HELPDESK_MODEL || 'gemini-2.5-flash';
+
+      const conversationHistoryText =
+        history.length > 0
+          ? `\nRECENT CONVERSATION:\n${history
+              .map((h) => `${h.role === 'user' ? 'User' : 'Assistant'}: ${h.text.slice(0, 400)}`)
+              .join('\n')}`
+          : '';
+
+      const systemInstruction = [
+        'You are the Estates CAFM Helpdesk Assistant for UK facilities management and estates teams.',
+        'Always write in clear, concise British English (e.g. "customise", "optimise", "organisation", "programme").',
+        'Ground EVERY answer strictly in the provided ESTATES CAFM HELPDESK KNOWLEDGE BASE, APPROVED TEAM KNOWLEDGE, and RECENT PLATFORM RELEASES.',
+        'Always name the exact button labels, where they sit on screen, what happens when clicked, and which modules/records they connect to.',
+        'Respect the user role strictly: never instruct an Engineer or Standard User to click Admin/Manager-only buttons; if they ask about a restricted feature, explain politely that it requires Manager or Admin access.',
+        'If the user asks for something not yet built (a feature request), acknowledge it warmly, note that it has been logged for the platform team, and suggest the closest existing workflow.',
+        'Keep replies structured with short bullet points or numbered steps (under 220 words). Do not invent features or buttons that are not in the grounding context.',
+      ].join(' ');
+
+      const prompt = `${grounding}${conversationHistoryText}\n\nUSER QUESTION: ${question}`;
+
+      const result = await ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          systemInstruction,
+          temperature: 0.2,
+          maxOutputTokens: 550,
+        },
+      });
+
+      const geminiText = (result.text || '').trim();
+      if (!geminiText) {
+        res.json(localFallback);
+        return;
+      }
+
+      res.json({
+        ...localFallback,
+        answer: geminiText,
+        answeredBy: 'gemini',
+        model,
+      });
+    } catch (err) {
+      console.error('[api/helpdesk/ask] Gemini error, falling back to local knowledge:', err);
+      const body = req.body || {};
+      const fallback = buildLocalHelpdeskAnswer(
+        typeof body.question === 'string' ? body.question : '',
+        {
+          role: body.userRole || 'admin',
+          currentView: body.currentView || 'home',
+          learnedQas: Array.isArray(body.learnedQas) ? body.learnedQas : [],
+        }
+      );
+      res.json(fallback);
+    }
   });
 
   const httpServer = http.createServer(app);

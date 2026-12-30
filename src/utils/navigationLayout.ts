@@ -12,6 +12,7 @@ export type NavSectionId =
   | 'contractors'
   | 'occupant-portal'
   | 'board-presentations'
+  | 'helpdesk'
   | 'data-hub'
   | 'changelog'
   | 'users'
@@ -151,6 +152,14 @@ export const NAV_SECTIONS: NavSectionDefinition[] = [
     requiresManagerOrAdmin: true,
   },
   {
+    id: 'helpdesk',
+    defaultLabel: 'Helpdesk & Guides',
+    description: 'Full visual manual with screenshots, every button & connection, and Gemini AI help',
+    category: 'Governance & Admin',
+    buttonId: 'view-helpdesk-btn',
+    accentTone: 'orange',
+  },
+  {
     id: 'data-hub',
     defaultLabel: 'Data Hub',
     description: 'Smart ingestion, templates, scoped exports & compliance audit packs',
@@ -212,6 +221,7 @@ export const DEFAULT_DROPDOWN_IDS: NavSectionId[] = [
   'risk-intelligence',
   'contractors',
   'occupant-portal',
+  'helpdesk',
   'data-hub',
   'changelog',
   'users',
@@ -244,6 +254,7 @@ export function createCompactNavigationLayout(): NavigationLayoutConfig {
       'risk-intelligence',
       'contractors',
       'occupant-portal',
+      'helpdesk',
       'data-hub',
       'changelog',
       'users',

@@ -28,6 +28,7 @@ export type AppViewId =
   | 'job-costing'
   | 'my-jobs'
   | 'board-presentations'
+  | 'helpdesk'
   | 'data-hub'
   | 'changelog'
   | 'users'
@@ -340,6 +341,7 @@ export function getAllowedViews(actor: RbacActorContext): Set<AppViewId> {
       'job-costing',
       'my-jobs',
       'board-presentations',
+      'helpdesk',
       'data-hub',
       'changelog',
       'users',
@@ -361,6 +363,7 @@ export function getAllowedViews(actor: RbacActorContext): Set<AppViewId> {
       'ppm-schedule',
       'reactive',
       'my-jobs',
+      'helpdesk',
     ]);
     if (actor.canManageCompliance) {
       engineerViews.add('document-vault');
@@ -374,7 +377,7 @@ export function getAllowedViews(actor: RbacActorContext): Set<AppViewId> {
   }
 
   // standard_user
-  const standardViews = new Set<AppViewId>(['standard-portal']);
+  const standardViews = new Set<AppViewId>(['standard-portal', 'helpdesk']);
   if (actor.isReadOnlyClientApprover || actor.canApprovePOs) {
     standardViews.add('job-costing');
   }
@@ -407,6 +410,7 @@ export function canActorAccessNavSection(
   actor: RbacActorContext
 ): boolean {
   if (sectionId === 'companies') return actor.isSuperAdmin;
+  if (sectionId === 'helpdesk') return true;
   if (actor.baseRole === 'admin' || actor.isSuperAdmin) return true;
 
   if (actor.baseRole === 'engineer') {

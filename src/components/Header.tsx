@@ -99,8 +99,8 @@ interface HeaderProps {
   onCloneSelected?: () => void;
   onCompleteSelectedPpms?: () => void;
   selectedCount: number;
-  activeView: 'home' | 'connected-hub' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'board-presentations' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav';
-  setActiveView: (view: 'home' | 'connected-hub' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'board-presentations' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav') => void;
+  activeView: 'home' | 'connected-hub' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'board-presentations' | 'helpdesk' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav';
+  setActiveView: (view: 'home' | 'connected-hub' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'board-presentations' | 'helpdesk' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav') => void;
   navigationLayout?: NavigationLayoutConfig;
   lastSaved?: Date;
   saveStatus?: 'saved' | 'saving';
@@ -407,6 +407,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         return <Smartphone className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-orange-400'}`} />;
       case 'board-presentations':
         return <Presentation className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-orange-400'}`} />;
+      case 'helpdesk':
+        return <BookOpen className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-orange-400'}`} />;
       case 'data-hub':
         return <Database className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-blue-400'}`} />;
       case 'changelog':
@@ -442,6 +444,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         return 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-400';
       case 'occupant-portal':
       case 'board-presentations':
+      case 'helpdesk':
       case 'home':
       case 'table':
       case 'ppm-schedule':

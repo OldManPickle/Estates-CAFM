@@ -18,6 +18,7 @@ import {
   RefreshCw,
   GitCommit,
   CalendarCheck2,
+  Sparkles,
 } from 'lucide-react';
 import type {
   CompanyRecord,
@@ -86,6 +87,11 @@ const PlatformBroadcastsControlsPanel = lazyWithRetry(() =>
 const PlatformReleaseChangelogPanel = lazyWithRetry(() =>
   import('../changelog/PlatformReleaseChangelogPanel').then((m) => ({
     default: m.PlatformReleaseChangelogPanel,
+  }))
+);
+const PlatformHelpdeskLearningPanel = lazyWithRetry(() =>
+  import('./platform/PlatformHelpdeskLearningPanel').then((m) => ({
+    default: m.PlatformHelpdeskLearningPanel,
   }))
 );
 
@@ -170,6 +176,10 @@ const MODULE_META: Record<
   'software-changelog': {
     title: 'Software Change Log (Phase 1+)',
     subtitle: 'Complete engineering release history from Phase 1 onwards — automatically updated on every build',
+  },
+  'helpdesk-learning': {
+    title: 'Helpdesk AI & Learning Insights',
+    subtitle: 'Review anonymised user questions, spot feature requests (“what users want”), and teach Gemini curated answers',
   },
 };
 
@@ -612,6 +622,11 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
       icon: GitCommit,
       badge: APP_CHANGELOG.length,
     },
+    {
+      id: 'helpdesk-learning',
+      label: 'Helpdesk AI & Learning',
+      icon: Sparkles,
+    },
   ];
 
   const activeMeta = MODULE_META[activeModule];
@@ -853,6 +868,10 @@ export const CompaniesManagementView: React.FC<CompaniesManagementViewProps> = (
 
           {activeModule === 'software-changelog' && (
             <PlatformReleaseChangelogPanel isSuperAdmin={isSuperAdmin} />
+          )}
+
+          {activeModule === 'helpdesk-learning' && (
+            <PlatformHelpdeskLearningPanel isSuperAdmin={isSuperAdmin} />
           )}
         </Suspense>
       </div>

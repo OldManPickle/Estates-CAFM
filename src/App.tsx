@@ -490,8 +490,13 @@ const UserManagementView = lazyWithRetry(() => import('./components/admin/UserMa
 const CompaniesManagementView = lazyWithRetry(() => import('./components/admin/CompaniesManagementView').then((m) => ({ default: m.CompaniesManagementView })));
 const BoardCompliancePackDrawer = lazyWithRetry(() => import('./components/reports/BoardCompliancePackDrawer').then((m) => ({ default: m.BoardCompliancePackDrawer })));
 const BoardCompliancePackStudio = lazyWithRetry(() => import('./components/reports/BoardCompliancePackDrawer').then((m) => ({ default: m.BoardCompliancePackStudio })));
+const HelpdeskView = lazyWithRetry(() => import('./components/helpdesk/HelpdeskView').then((m) => ({ default: m.HelpdeskView })));
+const FloatingHelpdeskWidget = lazyWithRetry(() => import('./components/helpdesk/FloatingHelpdeskWidget').then((m) => ({ default: m.FloatingHelpdeskWidget })));
 const UnifiedConnectedHubView = lazyWithRetry(() => import('./components/connected-hub/UnifiedConnectedHubView').then((m) => ({ default: m.UnifiedConnectedHubView })));
 import { EntityPeekProvider } from './components/shared/EntityPeekContext';
+import { fetchApprovedLearnedQas } from './services/helpdeskAiService';
+import type { HelpdeskLearnedQa } from './utils/helpdeskEngine';
+import type { HelpdeskRoleTag } from './data/helpdeskKnowledgeBase';
 
 const AssetEditWindowModal = lazyWithRetry(() => import('./components/AssetEditWindowModal').then((m) => ({ default: m.AssetEditWindowModal })));
 const BatchEditModal = lazyWithRetry(() => import('./components/BatchEditModal').then((m) => ({ default: m.BatchEditModal })));
@@ -10006,8 +10011,43 @@ export default function App() {
     setQrStickerAssets(filteredAssets.length > 0 ? filteredAssets : assets);
   }, [filteredAssets, assets]);
 
+  const [helpdeskInitialSectionId, setHelpdeskInitialSectionId] = useState<string | null>(null);
+  const [floatingHelpdeskSignal, setFloatingHelpdeskSignal] = useState<{
+    nonce: number;
+    prefillQuestion?: string;
+  } | null>(null);
+  const [helpdeskLearnedQas, setHelpdeskLearnedQas] = useState<HelpdeskLearnedQa[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchApprovedLearnedQas(Boolean(user && !isDemoMode)).then((items) => {
+      if (!cancelled) setHelpdeskLearnedQas(items);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, isDemoMode]);
+
+  const helpdeskUserRole: HelpdeskRoleTag = useMemo(() => {
+    if (isSuperAdmin && !isDemoMode) return 'super_admin';
+    if (rbacActor.baseRole === 'engineer') return 'engineer';
+    if (rbacActor.baseRole === 'standard_user') return 'standard_user';
+    if (portalRole === 'manager') return 'manager';
+    return 'admin';
+  }, [isSuperAdmin, isDemoMode, rbacActor.baseRole, portalRole]);
+
   const handleOpenFrameworkGuideModal = useCallback(() => setIsFrameworkGuideOpen(true), []);
-  const handleOpenUserGuideModal = useCallback(() => setIsUserGuideOpen(true), []);
+  const handleOpenUserGuideModal = useCallback(() => {
+    setHelpdeskInitialSectionId(null);
+    setActiveView('helpdesk');
+  }, []);
+  const handleOpenHelpdeskSection = useCallback((sectionId?: string) => {
+    setHelpdeskInitialSectionId(sectionId || null);
+    setActiveView('helpdesk');
+  }, []);
+  const handleOpenFloatingHelpdesk = useCallback((prefillQuestion?: string) => {
+    setFloatingHelpdeskSignal({ nonce: Date.now(), prefillQuestion });
+  }, []);
 
   const handleOpenBatchEditModal = useCallback(() => {
     setIsBatchOpen(true);
@@ -12368,6 +12408,14 @@ export default function App() {
               costCodes={costCodes}
               onLogReportActivity={handleLogBoardPackActivity}
             />
+          ) : activeView === 'helpdesk' ? (
+            <HelpdeskView
+              initialSectionId={helpdeskInitialSectionId}
+              userRole={helpdeskUserRole}
+              learnedQas={helpdeskLearnedQas}
+              onNavigateToView={handleHeaderSetActiveView}
+              onOpenFloatingAssistant={handleOpenFloatingHelpdesk}
+            />
           ) : activeView === 'customize-nav' ? (
             <NavigationCustomizerView
               layout={navigationLayout}
@@ -13950,6 +13998,19 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Persistent Floating Natural-Language Gemini AI Helpdesk Button */}
+      <Suspense fallback={null}>
+        <FloatingHelpdeskWidget
+          currentView={activeView}
+          userRole={helpdeskUserRole}
+          isSignedIn={Boolean(user && !isDemoMode)}
+          learnedQas={helpdeskLearnedQas}
+          externalOpenSignal={floatingHelpdeskSignal}
+          onOpenFullHelpdesk={handleOpenHelpdeskSection}
+          onNavigateToView={handleHeaderSetActiveView}
+        />
+      </Suspense>
 
     </div>
     </EntityPeekProvider>

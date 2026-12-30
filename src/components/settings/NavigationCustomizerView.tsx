@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  BookOpen,
   Building2,
   CalendarRange,
   Check,
@@ -122,6 +123,8 @@ export function renderNavSectionIcon(id: NavSectionId, className = 'w-3.5 h-3.5 
       return <Smartphone className={className} />;
     case 'board-presentations':
       return <Presentation className={className} />;
+    case 'helpdesk':
+      return <BookOpen className={className} />;
     case 'data-hub':
       return <Database className={className} />;
     case 'changelog':
@@ -156,6 +159,7 @@ function getIconTintClass(id: NavSectionId): string {
       return 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400';
     case 'occupant-portal':
     case 'board-presentations':
+    case 'helpdesk':
     case 'home':
     case 'table':
     case 'ppm-schedule':

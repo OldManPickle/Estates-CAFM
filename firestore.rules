@@ -2840,6 +2840,20 @@ service cloud.firestore {
       allow write: if isSuperAdmin() && docId == 'global';
     }
 
+    // Helpdesk AI Learned Q&A Knowledge Entries (Signed-in users read; Super Admin manage)
+    match /helpdesk_learned_qa/{qaId} {
+      allow read: if isSignedIn();
+      allow write: if isSuperAdmin() && isValidId(qaId);
+    }
+
+    // Helpdesk AI Anonymised Query & Feedback Logs (Signed-in create & feedback update; Super Admin review)
+    match /helpdesk_queries/{queryId} {
+      allow create: if isSignedIn() && isValidId(queryId);
+      allow update: if isSignedIn() && isValidId(queryId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['feedback', 'feedbackNote']);
+      allow read, delete: if isSuperAdmin();
+    }
+
     // Connectivity test endpoint (read-only exact check; list and all writes denied)
     match /test/{testId} {
       allow get: if testId == 'connection';

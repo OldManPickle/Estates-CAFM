@@ -1076,7 +1076,8 @@ export type PlatformAdminModuleId =
   | 'master-libraries'
   | 'health-support'
   | 'broadcasts-controls'
-  | 'software-changelog';
+  | 'software-changelog'
+  | 'helpdesk-learning';
 
 export interface PlatformAuditLogEntry {
   id: string;
