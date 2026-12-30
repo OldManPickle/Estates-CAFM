@@ -7,6 +7,42 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.22.0",
+    "date": "2026-12-30",
+    "title": "Full-Depth Visual Helpdesk (16 Sections, 81 Buttons, 41 Screenshots), Floating Gemini AI Assistant & Learning Insights",
+    "badge": "Visual Helpdesk · Floating Gemini AI · Super Admin Learning Loop",
+    "type": "feature",
+    "summary": "Built a complete full-page Visual Operations Manual & Button Reference documenting every module, button, cross-module connection, workflow, and annotated screenshot across Estates CAFM — paired with a persistent floating Gemini AI natural-language Helpdesk button and a Super Admin Helpdesk AI & Learning panel to review user questions, spot feature requests, and teach curated answers.",
+    "phase": "Helpdesk & AI Learning",
+    "commitHash": "61ad2e1",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "Full-Page Visual Helpdesk & Master Button Directory",
+        "items": [
+          "Created structured 16-section Helpdesk Knowledge Graph in src/data/helpdeskKnowledgeBase.ts covering 81 documented buttons, exact screen locations, Connects To mappings, step-by-step workflows, RBAC visibility, and 41 live annotated screenshots (including newly captured Board Presentations Annual Studio, Data Hub, My Jobs, and Customize Navigation screenshots).",
+          "Built src/components/helpdesk/HelpdeskView.tsx with category sidebar, instant search, role filters, Visual Section Guides with click-to-zoom lightbox, and a searchable All Buttons A–Z directory.",
+          "Added helpdesk (\"Helpdesk & Guides\") across src/utils/rbac.ts (available to all roles), src/utils/navigationLayout.ts, src/components/Header.tsx, src/components/settings/NavigationCustomizerView.tsx, and src/App.tsx."
+        ]
+      },
+      {
+        "category": "Floating Gemini AI Assistant & Server-Side Grounding",
+        "items": [
+          "Added POST /api/helpdesk/ask in server.ts powered by @google/genai (Gemini 2.5 Flash) grounded dynamically on the Helpdesk Knowledge Graph, approved Super Admin learned Q&As, latest release changelog entries, and the user’s current view/RBAC role — with automatic local Knowledge Graph fallback when offline or unconfigured.",
+          "Built src/components/helpdesk/FloatingHelpdeskWidget.tsx persistent bottom-right launcher (\"Ask Helpdesk AI\") with context-aware starter prompts, matching button pills, screenshot preview cards, direct module jumps, and 👍/👎 feedback.",
+          "Added src/utils/helpdeskEngine.ts, src/services/helpdeskAiService.ts, and 6 new unit tests in src/utils/__tests__/helpdeskEngine.test.ts (137/137 tests passing)."
+        ]
+      },
+      {
+        "category": "Super Admin Helpdesk AI & Learning Insights + Firestore Rules",
+        "items": [
+          "Added PlatformHelpdeskLearningPanel.tsx inside Super Admin Console (CompaniesManagementView.tsx) showing anonymised user queries, helpfulness ratings, screen hotspots, auto-detected Feature Requests (\"What Users Want\"), and 1-click \"Teach Helpdesk\" CRUD audited via logAdminAction.",
+          "Added tenant-safe Firestore rules for helpdesk_learned_qa (signed-in read; Super Admin write) and helpdesk_queries (signed-in create & feedback update; Super Admin read/delete) in firestore.rules."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.21.5",
     "date": "2026-12-30",
     "title": "Dedicated Board Presentations Manager Section with Monthly / Yearly (Annual) Switcher",
