@@ -484,6 +484,16 @@ export type CompanySubscriptionStatus =
   | 'incomplete'
   | 'none';
 
+export type RbacBaseRole = 'admin' | 'engineer' | 'standard_user';
+
+export interface UserSubRoleFlags {
+  canApprovePOs?: boolean;
+  canManageCompliance?: boolean;
+  isReadOnlyClientApprover?: boolean;
+  tradeTags?: string[];
+  siteIds?: string[];
+}
+
 export type TenantPlanTier = 'trial' | 'starter' | 'standard' | 'enterprise';
 
 export interface TenantFeatureFlags {
@@ -504,6 +514,8 @@ export interface CompanyRecord {
   createdAt: string;
   createdBy?: string;
   updatedAt: string;
+  // Tenant-level controlled self-assignment toggle (default false)
+  allowEngineerSelfAssign?: boolean;
   // Server-managed Stripe per-seat subscription fields (read-only on client)
   stripeCustomerId?: string | null;
   stripeSubscriptionId?: string | null;
@@ -529,7 +541,7 @@ export interface CompanyCodeLookup {
   updatedAt: string;
 }
 
-export interface UserMembershipRecord {
+export interface UserMembershipRecord extends UserSubRoleFlags {
   uid: string;
   companyId: string;
   memberId: string;
@@ -542,7 +554,7 @@ export interface UserMembershipRecord {
   updatedAt: string;
 }
 
-export interface ManagedTeamMember {
+export interface ManagedTeamMember extends UserSubRoleFlags {
   id: string; // Sanitized Firestore document ID (e.g. margarita-miller)
   username: string; // Lowercase login handle (e.g. margarita.miller)
   name: string; // Full display name
@@ -615,6 +627,10 @@ export interface ComplianceDocument {
   notes?: string;
   verifiedAt?: string; // ISO 8601 timestamp when verified by staff
   verifiedBy?: string; // Display name / email of verifier
+  recordStatus?: 'active' | 'archived' | 'voided';
+  archivedAt?: string;
+  archivedBy?: string;
+  archiveReason?: string;
   uploadedBy: string;
   uploadedAt: string; // ISO 8601 timestamp
   updatedAt?: string;
@@ -892,6 +908,17 @@ export interface PurchaseOrderRecord {
   rejectedReason?: string;
   issuedAt?: string;
   paidAt?: string;
+  // Audit Guardrail: Void / Archive metadata (replaces hard-delete for approved POs)
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
+  archivedAt?: string;
+  archivedBy?: string;
+  archiveReason?: string;
+  // Sensitive internal commercial fields (stripped at API/query layer for non-admin roles)
+  internalMargin?: number;
+  costCentreNotes?: string;
+  supplierRawQuotes?: unknown[];
   notes?: string;
   updatedAt: string;
 }

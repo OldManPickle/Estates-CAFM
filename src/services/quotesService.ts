@@ -87,33 +87,42 @@ export function saveLocalCommercialVisibilitySettings(
   }
 }
 
-export async function fetchAllCompanyQuotesAndSettings(companyId?: string): Promise<{
+export async function fetchAllCompanyQuotesAndSettings(
+  companyId?: string,
+  actor?: import('../utils/rbac').RbacActorContext
+): Promise<{
   quotes: ContractorQuote[];
   visibilitySettings: CommercialVisibilitySettings;
 }> {
   const cid = sanitizeCompanyId(companyId || getActiveCompanyId());
   const localQuotes = loadLocalQuotes(cid);
   const localSettings = loadLocalCommercialVisibilitySettings(cid);
+  let resolvedQuotes = localQuotes;
+  let resolvedSettings = localSettings;
 
-  if (isQuotaCooldownActive()) {
-    return { quotes: localQuotes, visibilitySettings: localSettings };
+  if (!isQuotaCooldownActive()) {
+    try {
+      const [cloudQuotes, cloudSettings] = await Promise.all([
+        fetchQuotesFromCloud(cid),
+        fetchCommercialVisibilitySettingsFromCloud(cid),
+      ]);
+      saveLocalQuotes(cloudQuotes, cid);
+      resolvedQuotes = cloudQuotes;
+      resolvedSettings = cloudSettings
+        ? { ...createDefaultCommercialVisibilitySettings(cid), ...cloudSettings, orgId: cid }
+        : localSettings;
+      saveLocalCommercialVisibilitySettings(resolvedSettings, cid);
+    } catch (err) {
+      if (isFirestoreQuotaError(err)) markQuotaExceededNow();
+    }
   }
 
-  try {
-    const [cloudQuotes, cloudSettings] = await Promise.all([
-      fetchQuotesFromCloud(cid),
-      fetchCommercialVisibilitySettingsFromCloud(cid),
-    ]);
-    saveLocalQuotes(cloudQuotes, cid);
-    const resolvedSettings = cloudSettings
-      ? { ...createDefaultCommercialVisibilitySettings(cid), ...cloudSettings, orgId: cid }
-      : localSettings;
-    saveLocalCommercialVisibilitySettings(resolvedSettings, cid);
-    return { quotes: cloudQuotes, visibilitySettings: resolvedSettings };
-  } catch (err) {
-    if (isFirestoreQuotaError(err)) markQuotaExceededNow();
-    return { quotes: localQuotes, visibilitySettings: localSettings };
+  if (actor) {
+    const { scopeQuotesForActor } = await import('../utils/rbac');
+    resolvedQuotes = scopeQuotesForActor(resolvedQuotes, actor);
   }
+
+  return { quotes: resolvedQuotes, visibilitySettings: resolvedSettings };
 }
 
 export async function upsertCompanyQuote(

@@ -28,7 +28,9 @@ import {
   CompanyMemberRole,
   CompanyRecord,
   ManagedTeamMember,
+  UserSubRoleFlags,
 } from '../../types';
+import { STANDARD_TRADE_TAG_OPTIONS } from '../../utils/rbac';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import {
   formatCompanyMemberRoleLabel,
@@ -52,7 +54,7 @@ import {
   type CompanyRollbackOptions,
 } from './CompanyBackupsCard';
 
-export interface AddTeamMemberInput {
+export interface AddTeamMemberInput extends UserSubRoleFlags {
   name: string;
   username: string;
   role: CompanyMemberRole;
@@ -70,12 +72,15 @@ interface UserManagementViewProps {
   onImpersonateUser?: (member: ManagedTeamMember) => void;
   onExitImpersonation?: () => void;
   activeCompany?: CompanyRecord | null;
+  availableSites?: string[];
   teamMembers: ManagedTeamMember[];
   onAddUser: (
     input: AddTeamMemberInput
   ) => Promise<{ pinStatus: 'created' | 'already_exists' | 'self_setup'; billingNotice?: string }>;
   onRemoveUser: (member: ManagedTeamMember) => Promise<{ billingNotice?: string } | void>;
   onUpdateUserRole?: (member: ManagedTeamMember, role: CompanyMemberRole) => Promise<void>;
+  onUpdateMemberRbacFlags?: (member: ManagedTeamMember, patch: UserSubRoleFlags) => Promise<void>;
+  onToggleEngineerSelfAssign?: (allow: boolean) => Promise<void>;
   onRestoreDefaults?: () => Promise<void>;
   onSeedSampleEngineers?: () => Promise<{ addedEngineers: number; addedJobs: number }>;
   companyBackups?: CompanyBackupRecord[];
@@ -113,10 +118,13 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
   onImpersonateUser,
   onExitImpersonation,
   activeCompany,
+  availableSites = [],
   teamMembers,
   onAddUser,
   onRemoveUser,
   onUpdateUserRole,
+  onUpdateMemberRbacFlags,
+  onToggleEngineerSelfAssign,
   onRestoreDefaults,
   onSeedSampleEngineers,
   companyBackups = [],
@@ -146,6 +154,10 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
+  const [isTogglingSelfAssign, setIsTogglingSelfAssign] = useState(false);
+  const [editingRbacMember, setEditingRbacMember] = useState<ManagedTeamMember | null>(null);
+  const [rbacDraft, setRbacDraft] = useState<UserSubRoleFlags>({});
+  const [isSavingRbac, setIsSavingRbac] = useState(false);
   const [isRestoringDefaults, setIsRestoringDefaults] = useState(false);
   const [isSeedingEngineers, setIsSeedingEngineers] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -497,6 +509,78 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
           </div>
         )}
 
+        {/* Tenant-Level Controlled Engineer Self-Assignment Toggle */}
+        {onToggleEngineerSelfAssign && (
+          <div
+            id="tenant-engineer-self-assign-card"
+            className="rounded-xl border border-[#E5E7EB] dark:border-slate-800 bg-[#F8F9FA] dark:bg-slate-950/60 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <Wrench className="w-4 h-4 text-[#111827] dark:text-slate-200 shrink-0" />
+                <span className="text-xs sm:text-sm font-bold text-[#111827] dark:text-white">
+                  Controlled Engineer Self-Assignment (Open Pool)
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                    activeCompany?.allowEngineerSelfAssign
+                      ? 'bg-[#111827] text-white border-[#111827]'
+                      : 'bg-white dark:bg-slate-900 text-[#6B7280] border-[#E5E7EB] dark:border-slate-700'
+                  }`}
+                >
+                  {activeCompany?.allowEngineerSelfAssign ? 'Enabled' : 'Disabled (Default)'}
+                </span>
+              </div>
+              <p className="text-xs text-[#6B7280] dark:text-slate-400 leading-relaxed">
+                When enabled, Engineers see an <strong>Open Pool</strong> tab restricted strictly to{' '}
+                <strong>Routine, non-statutory jobs</strong> matching their{' '}
+                <code className="font-mono text-[11px]">tradeTags</code> and{' '}
+                <code className="font-mono text-[11px]">siteIds</code>. Claims are atomic (locking immediately) and Admin-overridable.
+              </p>
+            </div>
+            <button
+              id="toggle-engineer-self-assign-btn"
+              type="button"
+              disabled={isTogglingSelfAssign}
+              onClick={async () => {
+                const next = !Boolean(activeCompany?.allowEngineerSelfAssign);
+                setIsTogglingSelfAssign(true);
+                setFeedback(null);
+                try {
+                  await onToggleEngineerSelfAssign(next);
+                  setFeedback({
+                    type: 'success',
+                    message: next
+                      ? 'Controlled Engineer Self-Assignment (Open Pool) enabled for matching Routine non-statutory jobs.'
+                      : 'Engineer Self-Assignment disabled. All reactive jobs require Admin dispatch.',
+                  });
+                } catch (err) {
+                  setFeedback({
+                    type: 'error',
+                    message:
+                      err instanceof Error
+                        ? err.message
+                        : 'Could not update self-assignment setting.',
+                  });
+                } finally {
+                  setIsTogglingSelfAssign(false);
+                }
+              }}
+              className={`px-4 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50 ${
+                activeCompany?.allowEngineerSelfAssign
+                  ? 'bg-white dark:bg-slate-900 text-[#111827] dark:text-white border-[#E5E7EB] dark:border-slate-700 hover:bg-[#F3F4F6]'
+                  : 'bg-[#111827] text-white border-[#111827] hover:bg-black'
+              }`}
+            >
+              {isTogglingSelfAssign
+                ? 'Saving...'
+                : activeCompany?.allowEngineerSelfAssign
+                ? 'Disable Open Pool'
+                : 'Enable Open Pool'}
+            </button>
+          </div>
+        )}
+
         {/* Search & Role Filter Toolbar */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
           <div className="flex flex-wrap items-center gap-2 flex-1">
@@ -797,13 +881,54 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                       </td>
 
                       <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-300">
-                        <span className={`font-semibold ${roleTextTone}`}>
-                          {formatCompanyMemberRoleLabel(memberRole)}
-                        </span>
-                        <span className="mx-1.5 text-slate-400" aria-hidden="true">
-                          ·
-                        </span>
-                        <span>6-Digit PIN</span>
+                        <div>
+                          <span className={`font-semibold ${roleTextTone}`}>
+                            {formatCompanyMemberRoleLabel(memberRole)}
+                          </span>
+                          <span className="mx-1.5 text-slate-400" aria-hidden="true">
+                            ·
+                          </span>
+                          <span>6-Digit PIN</span>
+                        </div>
+                        {(member.canApprovePOs ||
+                          member.canManageCompliance ||
+                          member.isReadOnlyClientApprover ||
+                          (member.tradeTags && member.tradeTags.length > 0) ||
+                          (member.siteIds && member.siteIds.length > 0)) && (
+                          <div className="flex flex-wrap items-center gap-1 mt-1">
+                            {member.canApprovePOs && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#F3F4F6] text-[#111827] border border-[#E5E7EB]">
+                                PO Approver
+                              </span>
+                            )}
+                            {member.canManageCompliance && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#F3F4F6] text-[#111827] border border-[#E5E7EB]">
+                                Compliance Mgr
+                              </span>
+                            )}
+                            {member.isReadOnlyClientApprover && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#F3F4F6] text-[#111827] border border-[#E5E7EB]">
+                                Client Approver (RO)
+                              </span>
+                            )}
+                            {(member.tradeTags || []).slice(0, 3).map((tag) => (
+                              <span
+                                key={tag}
+                                className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-white text-[#6B7280] border border-[#E5E7EB]"
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                            {(member.siteIds || []).slice(0, 2).map((siteTag) => (
+                              <span
+                                key={siteTag}
+                                className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-white text-[#6B7280] border border-[#E5E7EB]"
+                              >
+                                {siteTag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </td>
 
                       <td className="py-3 px-4 text-xs text-slate-500 dark:text-slate-400">
@@ -867,6 +992,29 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                                   <span>Test As</span>
                                 </button>
                               )
+                            )}
+
+                            {onUpdateMemberRbacFlags && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingRbacMember(member);
+                                  setRbacDraft({
+                                    canApprovePOs: Boolean(member.canApprovePOs),
+                                    canManageCompliance: Boolean(member.canManageCompliance),
+                                    isReadOnlyClientApprover: Boolean(
+                                      member.isReadOnlyClientApprover
+                                    ),
+                                    tradeTags: member.tradeTags || [],
+                                    siteIds: member.siteIds || [],
+                                  });
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#111827] dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-[#F3F4F6] dark:hover:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 rounded-lg transition cursor-pointer whitespace-nowrap"
+                                title="Edit sub-role permission flags, trade tags, and site scope"
+                              >
+                                <ShieldCheck className="w-3.5 h-3.5 text-[#6B7280]" />
+                                <span>Flags &amp; Scope</span>
+                              </button>
                             )}
 
                             {onUpdateUserRole && !isSelf && (
@@ -1227,6 +1375,197 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                 </button>
               </div>
             </form>
+      </SlideOverDrawer>
+
+      {/* Edit Sub-Role Flags, Trade Tags & Site Scope Drawer */}
+      <SlideOverDrawer
+        isOpen={Boolean(editingRbacMember)}
+        onClose={() => {
+          if (!isSavingRbac) setEditingRbacMember(null);
+        }}
+        title={editingRbacMember ? `Permissions & Scope · ${editingRbacMember.name}` : 'Permissions & Scope'}
+        subtitle="Layer optional boolean sub-role flags, trade tags, and site scoping without creating extra base roles."
+        size="md"
+      >
+        {editingRbacMember && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!onUpdateMemberRbacFlags) return;
+              setIsSavingRbac(true);
+              setFeedback(null);
+              try {
+                await onUpdateMemberRbacFlags(editingRbacMember, rbacDraft);
+                setFeedback({
+                  type: 'success',
+                  message: `Updated RBAC flags & scope for ${editingRbacMember.name}.`,
+                });
+                setEditingRbacMember(null);
+              } catch (err) {
+                setFeedback({
+                  type: 'error',
+                  message:
+                    err instanceof Error ? err.message : 'Could not save user permission flags.',
+                });
+              } finally {
+                setIsSavingRbac(false);
+              }
+            }}
+            className="p-5 space-y-5"
+          >
+            <div className="space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#6B7280]">
+                Optional Sub-Role Permission Flags
+              </p>
+              <label className="flex items-start justify-between gap-3 p-3 rounded-xl border border-[#E5E7EB] bg-white cursor-pointer">
+                <div>
+                  <p className="text-xs font-bold text-[#111827]">canApprovePOs</p>
+                  <p className="text-[11px] text-[#6B7280]">
+                    Allow approving Purchase Orders and converting accepted contractor quotes.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(rbacDraft.canApprovePOs)}
+                  onChange={(e) =>
+                    setRbacDraft((prev) => ({ ...prev, canApprovePOs: e.target.checked }))
+                  }
+                  className="mt-1 accent-[#111827]"
+                />
+              </label>
+
+              <label className="flex items-start justify-between gap-3 p-3 rounded-xl border border-[#E5E7EB] bg-white cursor-pointer">
+                <div>
+                  <p className="text-xs font-bold text-[#111827]">canManageCompliance</p>
+                  <p className="text-[11px] text-[#6B7280]">
+                    Allow configuring PPM regimes, verifying certificates, and exporting SHA-256 audit bundles.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(rbacDraft.canManageCompliance)}
+                  onChange={(e) =>
+                    setRbacDraft((prev) => ({ ...prev, canManageCompliance: e.target.checked }))
+                  }
+                  className="mt-1 accent-[#111827]"
+                />
+              </label>
+
+              <label className="flex items-start justify-between gap-3 p-3 rounded-xl border border-[#E5E7EB] bg-white cursor-pointer">
+                <div>
+                  <p className="text-xs font-bold text-[#111827]">isReadOnlyClientApprover</p>
+                  <p className="text-[11px] text-[#6B7280]">
+                    Grants read-only Commercial Summary access to a Standard User (internal margins &amp; raw supplier quotes remain stripped).
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(rbacDraft.isReadOnlyClientApprover)}
+                  onChange={(e) =>
+                    setRbacDraft((prev) => ({
+                      ...prev,
+                      isReadOnlyClientApprover: e.target.checked,
+                    }))
+                  }
+                  className="mt-1 accent-[#111827]"
+                />
+              </label>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#6B7280]">
+                Trade Tags (Scopes Engineer Open Pool &amp; Dispatch Hints)
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {STANDARD_TRADE_TAG_OPTIONS.map((tag) => {
+                  const selected = (rbacDraft.tradeTags || []).includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() =>
+                        setRbacDraft((prev) => {
+                          const list = prev.tradeTags || [];
+                          return {
+                            ...prev,
+                            tradeTags: list.includes(tag)
+                              ? list.filter((t) => t !== tag)
+                              : [...list, tag],
+                          };
+                        })
+                      }
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                        selected
+                          ? 'bg-[#111827] text-white border-[#111827]'
+                          : 'bg-white text-[#111827] border-[#E5E7EB] hover:bg-[#F3F4F6]'
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-[#6B7280]">
+                Leave empty for campus-wide multi-skilled coverage.
+              </p>
+            </div>
+
+            {availableSites.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#6B7280]">
+                  Site Scope (Restricts Open Pool &amp; Site Visibility)
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {availableSites.map((siteName) => {
+                    const selected = (rbacDraft.siteIds || []).includes(siteName);
+                    return (
+                      <button
+                        key={siteName}
+                        type="button"
+                        onClick={() =>
+                          setRbacDraft((prev) => {
+                            const list = prev.siteIds || [];
+                            return {
+                              ...prev,
+                              siteIds: list.includes(siteName)
+                                ? list.filter((s) => s !== siteName)
+                                : [...list, siteName],
+                            };
+                          })
+                        }
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                          selected
+                            ? 'bg-[#111827] text-white border-[#111827]'
+                            : 'bg-white text-[#111827] border-[#E5E7EB] hover:bg-[#F3F4F6]'
+                        }`}
+                      >
+                        {siteName}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="pt-3 border-t border-[#E5E7EB] flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={isSavingRbac}
+                onClick={() => setEditingRbacMember(null)}
+                className="px-4 py-2 rounded-lg text-xs font-semibold text-[#6B7280] border border-[#E5E7EB] hover:bg-[#F3F4F6] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingRbac}
+                className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#111827] text-white hover:bg-black cursor-pointer disabled:opacity-50"
+              >
+                {isSavingRbac ? 'Saving...' : 'Save Permissions & Scope'}
+              </button>
+            </div>
+          </form>
+        )}
       </SlideOverDrawer>
     </section>
   );
