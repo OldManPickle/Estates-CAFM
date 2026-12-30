@@ -126,9 +126,10 @@ test('all 10 dedicated module pages have valid metadata and real screenshot file
   assert.equal(contractorPortalMod.screenshots.length, 4);
 });
 
-test('all 6 dedicated SEO routes parse, serialize cleanly, and enforce UK SEO metadata constraints', async () => {
+test('all 7 dedicated SEO routes (including /faq) parse, serialize cleanly, and enforce UK SEO metadata constraints', async () => {
   const { routeToPath } = await import('../../components/marketing/marketingRoutes');
   const {
+    DEDICATED_FAQ_PAGE_ITEMS,
     HOMEPAGE_FAQS,
     buildFaqPageSchema,
     buildSoftwareApplicationSchema,
@@ -142,6 +143,7 @@ test('all 6 dedicated SEO routes parse, serialize cleanly, and enforce UK SEO me
     ['/solutions/small-maintenance-teams', { kind: 'seo-small-teams' }],
     ['/vs/legacy-cafm', { kind: 'seo-vs-legacy-cafm' }],
     ['/pricing', { kind: 'seo-pricing' }],
+    ['/faq', { kind: 'seo-faq' }],
   ];
 
   for (const [pathname, expectedRoute] of seoRoutePairs) {
@@ -149,6 +151,7 @@ test('all 6 dedicated SEO routes parse, serialize cleanly, and enforce UK SEO me
     assert.deepEqual(parseMarketingRoute(`#${pathname}`, '/'), expectedRoute);
     assert.equal(routeToPath(expectedRoute), pathname);
   }
+  assert.deepEqual(parseMarketingRoute('#faq', '/'), { kind: 'seo-faq' });
 
   const allRoutes: Array<ReturnType<typeof parseMarketingRoute>> = [
     { kind: 'home' },
@@ -195,6 +198,19 @@ test('all 6 dedicated SEO routes parse, serialize cleanly, and enforce UK SEO me
     );
   }
 
+  // Verify dedicated /faq page carries exact 5 UK questions & matching FAQPage JSON-LD
+  assert.equal(DEDICATED_FAQ_PAGE_ITEMS.length, 5);
+  const faqMeta = getMarketingSeoMetadata({ kind: 'seo-faq' });
+  const dedicatedFaqSchema = faqMeta.jsonLd.find((s) => s['@type'] === 'FAQPage') as {
+    mainEntity: Array<{ name: string; acceptedAnswer: { text: string } }>;
+  };
+  assert.ok(dedicatedFaqSchema, 'Missing FAQPage JSON-LD schema on /faq');
+  assert.equal(dedicatedFaqSchema.mainEntity.length, 5);
+  DEDICATED_FAQ_PAGE_ITEMS.forEach((item, idx) => {
+    assert.equal(dedicatedFaqSchema.mainEntity[idx].name, item.question);
+    assert.equal(dedicatedFaqSchema.mainEntity[idx].acceptedAnswer.text, item.answer);
+  });
+
   // Verify JSON-LD schemas
   const softwareSchema = buildSoftwareApplicationSchema();
   assert.equal(softwareSchema['@type'], 'SoftwareApplication');
@@ -223,6 +239,7 @@ test('robots.txt, sitemap.xml, and index.html contain valid Estates CAFM technic
     'https://estatescafm.com/solutions/small-maintenance-teams',
     'https://estatescafm.com/vs/legacy-cafm',
     'https://estatescafm.com/pricing',
+    'https://estatescafm.com/faq',
   ];
   for (const url of requiredUrls) {
     assert.ok(sitemapXml.includes(`<loc>${url}</loc>`), `Missing URL in sitemap.xml: ${url}`);

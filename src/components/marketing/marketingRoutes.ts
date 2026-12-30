@@ -8,6 +8,7 @@ export type MarketingTopSectionId =
   | 'solutions'
   | 'vs-legacy'
   | 'pricing'
+  | 'faq'
   | 'field-proof'
   | 'compliance';
 
@@ -37,7 +38,8 @@ export type MarketingRoute =
   | { kind: 'seo-compliance-asset-register' }
   | { kind: 'seo-small-teams' }
   | { kind: 'seo-vs-legacy-cafm' }
-  | { kind: 'seo-pricing' };
+  | { kind: 'seo-pricing' }
+  | { kind: 'seo-faq' };
 
 export interface MarketingScreenshotSpec {
   src: string;
@@ -1207,6 +1209,8 @@ export function routeToPath(route: MarketingRoute): string {
       return '/vs/legacy-cafm';
     case 'seo-pricing':
       return '/pricing';
+    case 'seo-faq':
+      return '/faq';
   }
 }
 
@@ -1216,7 +1220,7 @@ export function routeToHash(route: MarketingRoute): string {
 
 /**
  * Parses either clean path routes (`/features/ppm-scheduling`, `/vs/legacy-cafm`, `/pricing`,
- * `/asset-360`, `/visual-map`, `/modules/ppm-schedule`) or legacy hash routes (`#/asset-360`,
+ * `/faq`, `/asset-360`, `/visual-map`, `/modules/ppm-schedule`) or legacy hash routes (`#/asset-360`,
  * `#/modules/ppm-schedule`) into a typed MarketingRoute.
  */
 export function parseMarketingRoute(hash: string, pathname = '/'): MarketingRoute {
@@ -1232,7 +1236,8 @@ export function parseMarketingRoute(hash: string, pathname = '/'): MarketingRout
     cleanHash === '#modules' ||
     cleanHash === '#field-proof' ||
     cleanHash === '#compliance' ||
-    cleanHash === '#pricing'
+    cleanHash === '#pricing' ||
+    cleanHash === '#faq'
   ) {
     normalized = `/${cleanHash.slice(1).toLowerCase()}`;
   } else if (pathname && pathname !== '/' && !pathname.startsWith('/portal') && !pathname.startsWith('/mobile')) {
@@ -1249,6 +1254,7 @@ export function parseMarketingRoute(hash: string, pathname = '/'): MarketingRout
   if (normalized === '/solutions/small-maintenance-teams') return { kind: 'seo-small-teams' };
   if (normalized === '/vs/legacy-cafm') return { kind: 'seo-vs-legacy-cafm' };
   if (normalized === '/pricing') return { kind: 'seo-pricing' };
+  if (normalized === '/faq') return { kind: 'seo-faq' };
 
   if (normalized === '/asset-360' || normalized === '/modules/asset-360') {
     return { kind: 'asset-360' };
@@ -1296,6 +1302,8 @@ export function getActiveTopSection(route: MarketingRoute): MarketingTopSectionI
       return 'vs-legacy';
     case 'seo-pricing':
       return 'pricing';
+    case 'seo-faq':
+      return 'faq';
     case 'field-proof':
       return 'field-proof';
     case 'compliance':

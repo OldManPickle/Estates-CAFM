@@ -49,6 +49,34 @@ export const HOMEPAGE_FAQS: SeoFaqItem[] = [
   },
 ];
 
+export const DEDICATED_FAQ_PAGE_ITEMS: SeoFaqItem[] = [
+  {
+    question: 'Does Estates CAFM support SFG20 maintenance schedules?',
+    answer:
+      'Yes. Estates CAFM is built around UK planned preventative maintenance (PPM) workflows and supports SFG20-aligned task scheduling. You can map maintenance frequencies and asset-specific tasks directly to your asset register, using clear criticality cues—such as Red for statutory, Pink for mandatory, Amber for optimal, and Green for discretionary tasks—so your team focuses on high-risk obligations first. (Note: Organisations using live SFG20 library updates will still need an active SFG20 licence from BESA.)',
+  },
+  {
+    question: 'How does Estates CAFM help with UK statutory compliance and audits?',
+    answer:
+      'Estates CAFM keeps statutory compliance logs, certificates, and asset histories together in one auditable record. Rather than digging through spreadsheets or shared drives during an inspection, you can track key UK requirements—including Legionella (L8) water hygiene monitoring, gas safety checks, fixed-wire (EICR) and PAT testing, fire alarm/emergency lighting tests, and LOLER inspections—directly against each asset, with automatic due-date visibility and remedial follow-ups.',
+  },
+  {
+    question: 'Is it easy for field engineers to use on mobile without heavy training?',
+    answer:
+      'Yes. Unlike traditional legacy CAFM systems that bury basic tasks behind cluttered menus, Estates CAFM uses a clean, mobile-friendly interface designed specifically for field engineers on the move. Engineers can view assigned reactive or PPM jobs, update statuses, add notes, and close tasks in just a few taps—requiring minimal training and no bloated desktop software.',
+  },
+  {
+    question: 'How much does Estates CAFM cost, and are there long-term enterprise contracts?',
+    answer:
+      'Estates CAFM uses straightforward, transparent per-seat pricing in GBP with no hidden setup fees or lengthy, locked-in enterprise quotes. You only pay for the users you need, making it practical for small-to-medium maintenance teams, schools, colleges, and single- or multi-site estates that want modern CAFM capabilities without enterprise-level budgets.',
+  },
+  {
+    question: 'Do we need to migrate everything at once to get started?',
+    answer:
+      'No. You can start small and get value quickly. Most teams begin by importing their core asset register, setting up priority statutory PPM schedules, and logging reactive maintenance tickets—then expanding workflows at their own pace. Because there is no heavy IT rollout or months-long onboarding project, you can typically get your team up and running in days rather than months.',
+  },
+];
+
 export interface MarketingSeoMetadata {
   title: string;
   description: string;
@@ -319,6 +347,25 @@ export function getMarketingSeoMetadata(route: MarketingRoute): MarketingSeoMeta
         ],
       };
 
+    case 'seo-faq':
+      return {
+        title: 'Estates CAFM FAQ | UK CAFM, SFG20 & Pricing Questions',
+        description:
+          'Answers for UK facilities managers on Estates CAFM: SFG20 PPM schedules, statutory compliance, mobile engineer UX, GBP pricing & fast setup.',
+        canonicalUrl,
+        ogImage: `${SITE_ORIGIN}/screenshots/home-overview.png`,
+        ogImageAlt:
+          'Estates CAFM FAQ covering UK SFG20 maintenance schedules, statutory compliance audits, mobile engineer usability, and GBP pricing',
+        ogType: 'website',
+        jsonLd: [
+          buildFaqPageSchema(DEDICATED_FAQ_PAGE_ITEMS),
+          buildBreadcrumbSchema([
+            { name: 'Home', path: '/' },
+            { name: 'FAQ', path: '/faq' },
+          ]),
+        ],
+      };
+
     case 'asset-360':
       return {
         title: 'Asset 360° Lifecycle & Plant Grouping | Estates CAFM',
@@ -479,14 +526,28 @@ function upsertDynamicJsonLd(schemas: Record<string, unknown>[]): void {
     .querySelectorAll('script[data-estates-seo-jsonld="route"]')
     .forEach((node) => node.remove());
 
-  // Only inject dynamic JSON-LD if we're on a non-home route OR if static head tags aren't present
   const hasStaticSoftware = Boolean(document.getElementById('estates-cafm-jsonld-software'));
-  const hasStaticFaq = Boolean(document.getElementById('estates-cafm-jsonld-faq'));
+  const faqSchema = schemas.find((s) => String(s['@type'] || '') === 'FAQPage');
+  const existingFaqScript = document.getElementById('estates-cafm-jsonld-faq');
+
+  if (faqSchema) {
+    if (existingFaqScript) {
+      existingFaqScript.textContent = JSON.stringify(faqSchema);
+    } else {
+      const faqScript = document.createElement('script');
+      faqScript.id = 'estates-cafm-jsonld-faq';
+      faqScript.type = 'application/ld+json';
+      faqScript.textContent = JSON.stringify(faqSchema);
+      document.head.appendChild(faqScript);
+    }
+  } else if (existingFaqScript) {
+    existingFaqScript.remove();
+  }
 
   schemas.forEach((schema) => {
     const schemaType = String(schema['@type'] || '');
     if (schemaType === 'SoftwareApplication' && hasStaticSoftware) return;
-    if (schemaType === 'FAQPage' && hasStaticFaq) return;
+    if (schemaType === 'FAQPage') return;
 
     const script = document.createElement('script');
     script.type = 'application/ld+json';

@@ -937,6 +937,18 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
             </a>
 
             <a
+              id="landing-nav-faq-link"
+              href={routeToPath({ kind: 'seo-faq' })}
+              onClick={(e) => {
+                e.preventDefault();
+                navigateToRoute({ kind: 'seo-faq' });
+              }}
+              className={navLinkClass('faq')}
+            >
+              FAQ
+            </a>
+
+            <a
               href={routeToPath({ kind: 'compliance' })}
               onClick={(e) => {
                 e.preventDefault();
@@ -1076,6 +1088,16 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                 className="py-2 text-left hover:text-slate-950 dark:hover:text-white"
               >
                 Pricing (GBP)
+              </a>
+              <a
+                href={routeToPath({ kind: 'seo-faq' })}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateToRoute({ kind: 'seo-faq' });
+                }}
+                className="py-2 text-left hover:text-slate-950 dark:hover:text-white"
+              >
+                FAQ
               </a>
               <a
                 href={routeToPath({ kind: 'modules-hub' })}
@@ -3269,6 +3291,20 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                     </div>
                   ))}
                 </div>
+
+                <div className="text-center pt-1">
+                  <a
+                    href={routeToPath({ kind: 'seo-faq' })}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigateToRoute({ kind: 'seo-faq' });
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#EA580C] dark:text-orange-400 hover:underline"
+                  >
+                    <span>Read the dedicated Estates CAFM FAQ page</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </a>
+                </div>
               </div>
             </section>
 
@@ -3431,6 +3467,19 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                     className="font-semibold text-slate-800 dark:text-slate-200 hover:text-[#EA580C] dark:hover:text-orange-400"
                   >
                     Pricing (GBP)
+                  </a>
+                </li>
+                <li>
+                  <a
+                    id="landing-footer-faq-link"
+                    href={routeToPath({ kind: 'seo-faq' })}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigateToRoute({ kind: 'seo-faq' });
+                    }}
+                    className="font-semibold text-slate-800 dark:text-slate-200 hover:text-[#EA580C] dark:hover:text-orange-400"
+                  >
+                    FAQ
                   </a>
                 </li>
               </ul>

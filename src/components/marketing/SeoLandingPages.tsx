@@ -1,13 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ArrowRight,
   Building2,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   Clock,
   CreditCard,
   FileCheck2,
+  HelpCircle,
   Layers,
   Minus,
   Play,
@@ -27,6 +29,7 @@ import {
   type MarketingScreenshotSpec,
 } from './marketingRoutes';
 import { DEFAULT_STRIPE_PRICE_LABEL } from '../../utils/stripePaymentLinks';
+import { DEDICATED_FAQ_PAGE_ITEMS } from '../../utils/marketingSeo';
 
 export type SeoDedicatedRoute = Extract<
   MarketingRoute,
@@ -36,6 +39,7 @@ export type SeoDedicatedRoute = Extract<
   | { kind: 'seo-small-teams' }
   | { kind: 'seo-vs-legacy-cafm' }
   | { kind: 'seo-pricing' }
+  | { kind: 'seo-faq' }
 >;
 
 interface SeoLandingPagesProps {
@@ -242,6 +246,11 @@ const INTERNAL_EXPLORE_LINKS: Array<{
     label: 'Transparent GBP Pricing',
     summary: 'Clear per-seat UK pricing with all core CAFM modules included',
   },
+  {
+    route: { kind: 'seo-faq' },
+    label: 'Estates CAFM FAQ',
+    summary: 'Straight answers on SFG20, statutory audits, mobile UX & GBP pricing',
+  },
 ];
 
 export const SeoLandingPages: React.FC<SeoLandingPagesProps> = ({
@@ -252,6 +261,23 @@ export const SeoLandingPages: React.FC<SeoLandingPagesProps> = ({
   onOpenOnboardingWizard,
   onOpenOccupantPortal,
 }) => {
+  const [openFaqIndices, setOpenFaqIndices] = useState<Record<number, boolean>>(() =>
+    Object.fromEntries(DEDICATED_FAQ_PAGE_ITEMS.map((_, idx) => [idx, true]))
+  );
+
+  const toggleFaqIndex = (idx: number) => {
+    setOpenFaqIndices((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  };
+
+  const allFaqsExpanded = DEDICATED_FAQ_PAGE_ITEMS.every((_, idx) => openFaqIndices[idx] !== false);
+
+  const toggleAllFaqs = () => {
+    const nextState = !allFaqsExpanded;
+    setOpenFaqIndices(
+      Object.fromEntries(DEDICATED_FAQ_PAGE_ITEMS.map((_, idx) => [idx, nextState]))
+    );
+  };
+
   const renderNavLink = (
     target: MarketingRoute,
     children: React.ReactNode,
@@ -317,6 +343,153 @@ export const SeoLandingPages: React.FC<SeoLandingPagesProps> = ({
       </div>
     </section>
   );
+
+  // -------------------------------------------------------------------------
+  // 0. /faq — Dedicated UK Estates CAFM FAQ Page
+  // -------------------------------------------------------------------------
+  if (route.kind === 'seo-faq') {
+    return (
+      <div id="seo-page-faq" className="animate-fadeIn">
+        {/* Header / Hero */}
+        <section className="py-12 sm:py-16 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              {renderNavLink({ kind: 'home' }, 'Home', 'hover:text-slate-900 dark:hover:text-white')}
+              <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="font-semibold text-slate-900 dark:text-white">FAQ</span>
+            </nav>
+
+            <div className="space-y-4">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-orange-50 dark:bg-orange-950/60 text-[#EA580C] dark:text-orange-400 border border-orange-200 dark:border-orange-900/60">
+                <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>UK Facilities Management · Practical Answers</span>
+              </span>
+              <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-slate-950 dark:text-white leading-[1.08] [text-wrap:balance]">
+                Estates CAFM FAQ
+              </h1>
+              <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
+                Clear, practical answers for UK facilities managers and small-to-medium maintenance teams evaluating lightweight CAFM software—covering SFG20 maintenance schedules, statutory compliance audits, mobile engineer usability, GBP pricing, and getting started.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Accessible Q&A Accordion List (Expanded by Default; Answers Always in DOM) */}
+        <section className="py-12 sm:py-16 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-950 dark:text-white">
+                Common questions from UK estates &amp; maintenance teams
+              </h2>
+              <button
+                type="button"
+                onClick={toggleAllFaqs}
+                className="text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-950 transition-colors cursor-pointer"
+              >
+                {allFaqsExpanded ? 'Collapse all' : 'Expand all'}
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              {DEDICATED_FAQ_PAGE_ITEMS.map((item, idx) => {
+                const isOpen = openFaqIndices[idx] !== false;
+                const buttonId = `faq-question-btn-${idx + 1}`;
+                const panelId = `faq-answer-panel-${idx + 1}`;
+
+                return (
+                  <article
+                    key={item.question}
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC]/60 dark:bg-slate-950/60 overflow-hidden transition-colors"
+                  >
+                    <h3 className="m-0">
+                      <button
+                        id={buttonId}
+                        type="button"
+                        aria-expanded={isOpen}
+                        aria-controls={panelId}
+                        onClick={() => toggleFaqIndex(idx)}
+                        className="w-full px-5 sm:px-6 py-4 sm:py-5 text-left flex items-center justify-between gap-4 hover:bg-slate-50 dark:hover:bg-slate-900/80 transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-start gap-3">
+                          <span className="font-mono text-xs font-bold text-[#EA580C] dark:text-orange-400 mt-0.5 shrink-0">
+                            0{idx + 1}
+                          </span>
+                          <span className="text-base font-bold text-slate-950 dark:text-white leading-snug">
+                            {item.question}
+                          </span>
+                        </span>
+                        <ChevronDown
+                          aria-hidden="true"
+                          className={`w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0 transition-transform duration-150 ${
+                            isOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                    </h3>
+
+                    <div
+                      id={panelId}
+                      role="region"
+                      aria-labelledby={buttonId}
+                      className={`grid transition-[grid-template-rows] duration-200 ease-out ${
+                        isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+                      }`}
+                    >
+                      <div className="overflow-hidden">
+                        <div className="px-5 sm:px-6 pb-5 pt-1 pl-12 sm:pl-14 text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed border-t border-slate-100 dark:border-slate-800/80">
+                          {item.answer}
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Concise Bottom CTA Card */}
+            <div className="mt-10 rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950 p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div className="space-y-1.5 max-w-xl">
+                <h2 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white">
+                  Ready to see how Estates CAFM fits your organisation?
+                </h2>
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Review our transparent GBP per-seat pricing, compare Estates CAFM against traditional legacy CAFM suites, or explore the live JAM College sandbox.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                {renderNavLink(
+                  { kind: 'seo-pricing' },
+                  <>
+                    <CreditCard className="w-4 h-4" aria-hidden="true" />
+                    <span>View GBP Pricing</span>
+                  </>,
+                  'inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors'
+                )}
+                {renderNavLink(
+                  { kind: 'seo-vs-legacy-cafm' },
+                  <>
+                    <Scale className="w-4 h-4 text-[#EA580C]" aria-hidden="true" />
+                    <span>Estates CAFM vs Legacy CAFM</span>
+                  </>,
+                  'inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors'
+                )}
+                <button
+                  type="button"
+                  onClick={() => onLaunchTour('home')}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white underline-offset-4 hover:underline cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current text-[#EA580C]" aria-hidden="true" />
+                  <span>Try Live Sandbox</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {renderRelatedLinksBand(route.kind)}
+      </div>
+    );
+  }
 
   // -------------------------------------------------------------------------
   // 1. /features/ppm-scheduling

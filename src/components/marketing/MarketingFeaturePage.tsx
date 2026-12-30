@@ -232,7 +232,8 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
     route.kind === 'seo-compliance-asset-register' ||
     route.kind === 'seo-small-teams' ||
     route.kind === 'seo-vs-legacy-cafm' ||
-    route.kind === 'seo-pricing'
+    route.kind === 'seo-pricing' ||
+    route.kind === 'seo-faq'
   ) {
     return (
       <SeoLandingPages
