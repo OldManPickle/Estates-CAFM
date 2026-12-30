@@ -24,9 +24,16 @@ import {
   FileText,
   UserCheck,
   ChevronRight,
+  WifiOff,
+  RefreshCw,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { CalloutRecord, CompanyRecord, ComplianceDocument, ManagedTeamMember } from '../../types';
+import {
+  enqueueEngineerOfflineAction,
+  flushEngineerOfflineQueue,
+  listPendingEngineerActions,
+} from '../../services/offlineEngineerQueue';
 import {
   getDocumentsForReactiveJob,
   loadLocalComplianceDocuments,
@@ -206,6 +213,11 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [companyPortalQr, setCompanyPortalQr] = useState<string>('');
   const [installFeedback, setInstallFeedback] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
+  const [syncingQueue, setSyncingQueue] = useState<boolean>(false);
 
   // Subscribe to Firebase Auth in Standalone mode
   useEffect(() => {
@@ -562,11 +574,92 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
     }
   };
 
+  const offlineTenantId = activeCompany?.id || DEFAULT_COMPANY_ID;
+
+  const refreshPendingSyncCount = async () => {
+    const items = await listPendingEngineerActions(offlineTenantId);
+    setPendingSyncCount(items.length);
+  };
+
+  const handleFlushOfflineQueue = async () => {
+    if (!currentActor || syncingQueue) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    setSyncingQueue(true);
+    try {
+      const result = await flushEngineerOfflineQueue(offlineTenantId, async (action) => {
+        const targetJob = jobs.find((j) => j.id === action.jobId);
+        if (!targetJob) return;
+        if (action.type === 'start_job') {
+          if (embeddedContext) {
+            await embeddedContext.onStartJob(targetJob);
+          } else {
+            const updated = await startReactiveJob(targetJob, currentActor);
+            applyStandaloneUpdate(updated);
+          }
+        } else if (action.type === 'pause_job') {
+          const reason = String(action.payload.reason || 'Awaiting Parts');
+          const detail = action.payload.detail ? String(action.payload.detail) : undefined;
+          if (embeddedContext) {
+            await embeddedContext.onPauseJob(targetJob, reason, detail);
+          } else {
+            const updated = await pauseReactiveJob(targetJob, reason, detail, currentActor);
+            applyStandaloneUpdate(updated);
+          }
+        } else if (action.type === 'resume_job') {
+          if (embeddedContext) {
+            await embeddedContext.onResumeJob(targetJob);
+          } else {
+            const updated = await resumeReactiveJob(targetJob, currentActor);
+            applyStandaloneUpdate(updated);
+          }
+        } else if (action.type === 'complete_job') {
+          const summary = String(action.payload.summary || 'Completed on site');
+          if (embeddedContext) {
+            await embeddedContext.onCompleteJob(targetJob, summary);
+          } else {
+            const updated = await completeReactiveJob(targetJob, summary, currentActor);
+            applyStandaloneUpdate(updated);
+          }
+        }
+      });
+      setPendingSyncCount(result.remainingCount);
+    } finally {
+      setSyncingQueue(false);
+    }
+  };
+
+  useEffect(() => {
+    void refreshPendingSyncCount();
+    const handleOnline = () => {
+      setIsOnline(true);
+      void handleFlushOfflineQueue();
+    };
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offlineTenantId, currentActor?.name]);
+
   const handleStart = async (job: ReactiveBreakdownJob) => {
     if (!currentActor) return;
     setActionError(null);
     setBusyAction('start');
     try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        await enqueueEngineerOfflineAction({
+          tenantId: offlineTenantId,
+          type: 'start_job',
+          jobId: job.id,
+          payload: {},
+          actorName: currentActor.name,
+        });
+        await refreshPendingSyncCount();
+        return;
+      }
       if (embeddedContext) {
         await embeddedContext.onStartJob(job);
       } else {
@@ -596,6 +689,19 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
     setActionError(null);
     setBusyAction('pause');
     try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        await enqueueEngineerOfflineAction({
+          tenantId: offlineTenantId,
+          type: 'pause_job',
+          jobId: selectedJob.id,
+          payload: { reason: pauseReason, detail: pauseDetail },
+          actorName: currentActor.name,
+        });
+        await refreshPendingSyncCount();
+        setShowPauseSheet(false);
+        setPauseDetail('');
+        return;
+      }
       if (embeddedContext) {
         await embeddedContext.onPauseJob(selectedJob, pauseReason, pauseDetail);
       } else {
@@ -626,6 +732,17 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
     setActionError(null);
     setBusyAction('resume');
     try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        await enqueueEngineerOfflineAction({
+          tenantId: offlineTenantId,
+          type: 'resume_job',
+          jobId: job.id,
+          payload: {},
+          actorName: currentActor.name,
+        });
+        await refreshPendingSyncCount();
+        return;
+      }
       if (embeddedContext) {
         await embeddedContext.onResumeJob(job);
       } else {
@@ -685,6 +802,19 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
     setActionError(null);
     setBusyAction('complete');
     try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        await enqueueEngineerOfflineAction({
+          tenantId: offlineTenantId,
+          type: 'complete_job',
+          jobId: selectedJob.id,
+          payload: { summary: completeSummary },
+          actorName: currentActor.name,
+        });
+        await refreshPendingSyncCount();
+        setShowCompleteSheet(false);
+        setCompleteSummary('');
+        return;
+      }
       if (embeddedContext) {
         await embeddedContext.onCompleteJob(selectedJob, completeSummary);
       } else {
@@ -1528,6 +1658,38 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {(!isOnline || pendingSyncCount > 0) && (
+            <button
+              id="engineer-mobile-pending-sync-badge"
+              type="button"
+              onClick={() => void handleFlushOfflineQueue()}
+              disabled={!isOnline || syncingQueue || pendingSyncCount === 0}
+              className={`h-9 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors ${
+                !isOnline
+                  ? 'border-amber-500/50 bg-amber-500/20 text-amber-200'
+                  : 'border-teal-500/50 bg-teal-500/20 text-teal-200 hover:bg-teal-500/30 cursor-pointer'
+              }`}
+              title={
+                !isOnline
+                  ? 'Offline — changes queued in IndexedDB until connection returns'
+                  : 'Sync queued offline actions now'
+              }
+            >
+              {!isOnline ? (
+                <WifiOff className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${syncingQueue ? 'animate-spin' : ''}`} />
+              )}
+              <span>
+                {!isOnline
+                  ? pendingSyncCount > 0
+                    ? `Offline · Pending Sync (${pendingSyncCount})`
+                    : 'Offline'
+                  : `Pending Sync (${pendingSyncCount})`}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleExitToDesktop}
