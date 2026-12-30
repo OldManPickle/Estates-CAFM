@@ -25,6 +25,7 @@ import {
   getDocs,
   getCountFromServer,
   deleteField,
+  Timestamp,
   Unsubscribe,
 } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
@@ -1353,6 +1354,9 @@ export function subscribeToAssets(
 export function cleanForFirestore<T>(data: T): T {
   if (data === null || data === undefined) {
     return null as unknown as T;
+  }
+  if (data instanceof Timestamp || data instanceof Date) {
+    return data;
   }
   if (Array.isArray(data)) {
     return data.map((item) => cleanForFirestore(item)) as unknown as T;
@@ -3529,9 +3533,15 @@ export async function saveContractorLinkToCloud(
   companyId?: string
 ): Promise<void> {
   const cid = resolveCompanyId(companyId || link.orgId);
-  const payload: ContractorMagicLink = {
+  const parsedExpiryMs = Date.parse(link.expiresAt);
+  const expiryDate = Number.isFinite(parsedExpiryMs)
+    ? new Date(parsedExpiryMs)
+    : new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+  const payload = {
     ...link,
     orgId: cid,
+    expiresAt: expiryDate.toISOString(),
+    expiresAtTimestamp: Timestamp.fromDate(expiryDate),
     updatedAt: new Date().toISOString(),
   };
   const cleaned = cleanForFirestore(payload);

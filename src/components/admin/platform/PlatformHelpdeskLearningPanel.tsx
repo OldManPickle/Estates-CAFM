@@ -77,7 +77,7 @@ export const PlatformHelpdeskLearningPanel: React.FC<PlatformHelpdeskLearningPan
     try {
       const [fetchedLogs, fetchedQas] = await Promise.all([
         fetchHelpdeskQueryLogs(isSuperAdmin),
-        fetchApprovedLearnedQas(isSuperAdmin),
+        fetchApprovedLearnedQas(isSuperAdmin, isSuperAdmin),
       ]);
       setLogs(fetchedLogs);
       setLearnedQas(fetchedQas);

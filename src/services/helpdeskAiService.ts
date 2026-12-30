@@ -8,8 +8,9 @@ import {
   query,
   setDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore';
-import { db } from '../firebase';
+import { auth, db } from '../firebase';
 import type { HelpdeskRoleTag } from '../data/helpdeskKnowledgeBase';
 import {
   buildLocalHelpdeskAnswer,
@@ -70,15 +71,25 @@ function writeLocalJson<T>(key: string, value: T): void {
   }
 }
 
-export async function fetchApprovedLearnedQas(isSignedIn: boolean): Promise<HelpdeskLearnedQa[]> {
+export async function fetchApprovedLearnedQas(
+  isSignedIn: boolean,
+  includeInactive = false
+): Promise<HelpdeskLearnedQa[]> {
   const local = readLocalJson<HelpdeskLearnedQa[]>(LOCAL_LEARNED_QA_KEY, DEFAULT_SEED_LEARNED_QA);
   if (!isSignedIn) return local;
   try {
-    const snap = await getDocs(
-      query(collection(db, 'helpdesk_learned_qa'), orderBy('updatedAt', 'desc'), limit(100))
-    );
+    const q = includeInactive
+      ? query(collection(db, 'helpdesk_learned_qa'), orderBy('updatedAt', 'desc'), limit(100))
+      : query(
+          collection(db, 'helpdesk_learned_qa'),
+          where('active', '==', true),
+          limit(100)
+        );
+    const snap = await getDocs(q);
     if (snap.empty) return local;
-    const remote = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<HelpdeskLearnedQa, 'id'>) }));
+    const remote = snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<HelpdeskLearnedQa, 'id'>) }))
+      .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
     writeLocalJson(LOCAL_LEARNED_QA_KEY, remote);
     return remote;
   } catch {
@@ -178,16 +189,18 @@ export async function recordHelpdeskQueryLog(
   const existing = readLocalJson<HelpdeskQueryLog[]>(LOCAL_QUERIES_KEY, []);
   writeLocalJson(LOCAL_QUERIES_KEY, [record, ...existing].slice(0, 150));
 
-  if (isSignedIn) {
+  const uid = auth.currentUser?.uid;
+  if (isSignedIn && uid) {
     try {
       await setDoc(doc(db, 'helpdesk_queries', id), {
+        createdByUid: uid,
         question: record.question,
         intent: record.intent,
-        currentView: record.currentView,
+        currentView: String(record.currentView || 'home').slice(0, 80),
         userRole: record.userRole,
         answeredBy: record.answeredBy,
-        matchedSectionIds: record.matchedSectionIds,
-        matchedButtonIds: record.matchedButtonIds,
+        matchedSectionIds: record.matchedSectionIds.slice(0, 20),
+        matchedButtonIds: record.matchedButtonIds.slice(0, 20),
         createdAt: record.createdAt,
       });
     } catch {
