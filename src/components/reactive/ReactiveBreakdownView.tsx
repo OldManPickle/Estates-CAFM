@@ -78,6 +78,7 @@ import { EntityChip } from '../shared/EntityChip';
 import { ExceptionDot, StatusHairline } from '../shared/StatusHairline';
 import { UniversalVisualTimeline } from '../shared/UniversalVisualTimeline';
 import { evaluateTradeMatch } from '../../utils/universalTimeline';
+import { ReactiveSplitTriagePane } from './ReactiveSplitTriagePane';
 
 const BrandedPublicPortalPage = lazyWithRetry(() =>
   import('../portal/BrandedPublicPortalPage').then((m) => ({
@@ -85,7 +86,7 @@ const BrandedPublicPortalPage = lazyWithRetry(() =>
   }))
 );
 
-export type ReactiveSubTab = 'board' | 'list' | 'timeline' | 'qr-page';
+export type ReactiveSubTab = 'triage' | 'board' | 'list' | 'timeline' | 'qr-page';
 type AssignmentScopeFilter = 'all' | 'in_house' | 'contractor';
 type UnifiedStage = 'reported' | 'ongoing' | 'completed';
 type FlowStageFilter = 'all' | 'new' | 'assigned' | 'in_progress' | 'on_hold' | 'completed_today';
@@ -351,7 +352,9 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   pulseFilter = null,
   openNewModalTrigger,
 }) => {
-  const [subTab, setSubTab] = useState<ReactiveSubTab>(initialSubTab || 'board');
+  const [subTab, setSubTab] = useState<ReactiveSubTab>(
+    initialSubTab || (isAdmin ? 'triage' : 'board')
+  );
   const [qrMode, setQrMode] = useState<'quick' | 'studio'>('quick');
   const [studioInitialAssetId, setStudioInitialAssetId] = useState<string | null>(initialQrAssetId);
   const [assignmentScope, setAssignmentScope] = useState<AssignmentScopeFilter>('all');
@@ -1842,6 +1845,19 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
           {/* Primary View Switcher */}
           <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700">
             <button
+              id="reactive-subtab-triage-btn"
+              type="button"
+              onClick={() => setSubTab('triage')}
+              className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                subTab === 'triage'
+                  ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Inbox className="w-3.5 h-3.5" />
+              <span>Split Triage</span>
+            </button>
+            <button
               id="reactive-subtab-board-btn"
               type="button"
               onClick={() => setSubTab('board')}
@@ -2102,6 +2118,31 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {/* VIEW 0: Split-Pane Inbox Zero Reactive Triage Desk */}
+      {subTab === 'triage' && (
+        <ReactiveSplitTriagePane
+          items={filteredItems}
+          engineerCards={engineerCapacityCards}
+          quotes={quotes}
+          purchaseOrders={purchaseOrders}
+          nowMs={nowMs}
+          canManageJobs={canManageJobs}
+          onAssignJob={onAssignJob}
+          onClaimAndStart={onClaimAndStart}
+          onStartJob={onStartJob}
+          onCompleteJob={onCompleteJob}
+          onAddNote={onAddNote}
+          onRequestContractorQuote={onRequestContractorQuote}
+          onEscalateToCallout={onEscalateToCallout}
+          onOpenCalloutDetail={onOpenCalloutDetail}
+          onOpenJobModal={(job) => {
+            if (onSelectJobForDrawer) onSelectJobForDrawer(job);
+            else setSelectedJobId(job.id);
+          }}
+          onNavigateEntity={onNavigateEntity}
+        />
       )}
 
       {/* VIEW 1: 3-Column Visual Kanban Dispatch Board (New & Reported / In Progress / Completed) */}

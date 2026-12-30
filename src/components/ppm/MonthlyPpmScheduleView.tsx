@@ -62,12 +62,12 @@ import {
 import { TwelveMonthWorkloadChart } from './TwelveMonthWorkloadChart';
 import { PpmActionBoardView } from './PpmActionBoardView';
 import { PpmCalendarGridView } from './PpmCalendarGridView';
-import { PpmTwelveMonthMatrixView } from './PpmTwelveMonthMatrixView';
+import { PpmComplianceMatrixView } from './PpmComplianceMatrixView';
 import { AssignedTeamBadge } from './AssignedTeamBadge';
 import { PpmSlaIndicator } from './PpmSlaIndicator';
 import { JobStatusStepper } from '../shared/JobStatusStepper';
 
-const PPM_VIEW_MODE_STORAGE_KEY = 'estates_cafm_ppm_schedule_view_mode_v2';
+const PPM_VIEW_MODE_STORAGE_KEY = 'estates_cafm_ppm_schedule_view_mode_v3';
 
 export interface PpmEscalationRequest {
   asset: AssetItem;
@@ -90,6 +90,7 @@ interface MonthlyPpmScheduleViewProps {
   onOpenContractorPassport: (contractor: ContractorSupplier) => void;
   onViewCompanyAssetsInRegister?: (companyName: string) => void;
   onExportPpmSchedule?: () => void;
+  onOpenBoardPack?: () => void;
   onEscalatePpmAsset?: (request: PpmEscalationRequest) => void;
   onCompletePpmAsset?: (
     asset: AssetItem,
@@ -300,6 +301,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
   onOpenContractorPassport,
   onViewCompanyAssetsInRegister,
   onExportPpmSchedule,
+  onOpenBoardPack,
   onEscalatePpmAsset,
   onCompletePpmAsset,
   onCompletePpmGroup,
@@ -375,7 +377,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
     } catch {
       // ignore storage errors
     }
-    return 'action';
+    return 'matrix';
   });
 
   const handleChangeViewMode = (mode: PpmScheduleViewMode) => {
@@ -1430,13 +1432,13 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
           onCompletePpmAsset={onCompletePpmAsset}
         />
       ) : viewMode === 'matrix' ? (
-        <PpmTwelveMonthMatrixView
+        <PpmComplianceMatrixView
           months={filteredMonths}
-          selectedMonthId={selectedMonthId}
-          selectedCompanyKey={selectedCompanyKey}
-          onDrillDownCell={handleDrillDownMatrixCell}
-          onFocusCompany={handleSelectCompanyQuickFilter}
-          onSelectMonth={setSelectedMonthId}
+          currentMonthId={currentMonthId}
+          onCompletePpmAsset={onCompletePpmAsset}
+          onCompletePpmMonthBatch={onCompletePpmMonthBatch}
+          onOpenAssetPassport={onOpenAssetPassport}
+          onOpenBoardPack={onOpenBoardPack}
         />
       ) : viewMode === 'calendar' ? (
         <PpmCalendarGridView

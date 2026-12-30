@@ -239,6 +239,10 @@ import {
   filterActiveBroadcastsForContext,
 } from './utils/platformAdminHelpers';
 import { Header } from './components/Header';
+import {
+  WorkspaceSidebarRail,
+  WorkspaceTopActionBar,
+} from './components/layout/WorkspaceShellNav';
 import { FooterClock } from './components/FooterClock';
 import type { ImportPpmSummary } from './components/ImportPpmScheduleModal';
 import type { AssetImportCommitMeta } from './components/FileUploadModal';
@@ -601,6 +605,25 @@ export default function App() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
   const [activeView, setActiveView] = useState<AppViewId>('home');
+  const [navShellMode, setNavShellMode] = useState<'rail' | 'classic'>(() => {
+    try {
+      const saved = window.localStorage.getItem('estates_cafm_nav_shell_mode_v1');
+      if (saved === 'classic' || saved === 'rail') return saved;
+    } catch {
+      // ignore storage error
+    }
+    return 'rail';
+  });
+  const [isLeftRailCollapsed, setIsLeftRailCollapsed] = useState<boolean>(false);
+  const [isMobileRailOpen, setIsMobileRailOpen] = useState<boolean>(false);
+  const handleToggleNavShellMode = useCallback((nextMode: 'rail' | 'classic') => {
+    setNavShellMode(nextMode);
+    try {
+      window.localStorage.setItem('estates_cafm_nav_shell_mode_v1', nextMode);
+    } catch {
+      // ignore storage error
+    }
+  }, []);
   const [demoRbacPreview, setDemoRbacPreview] = useState<
     'admin' | 'engineer' | 'standard_user' | 'client_approver'
   >('admin');
@@ -11289,6 +11312,80 @@ export default function App() {
     );
   }
 
+  const isStandardPortalView =
+    rbacActor.baseRole === 'standard_user' && activeView === 'standard-portal';
+  const useLeftRailShell =
+    navShellMode === 'rail' &&
+    !isStandardPortalView &&
+    !(isRealSuperAdmin && !isDemoMode && activeView === 'companies');
+
+  const workspaceShellProps = {
+    activeView,
+    onSelectView: handleHeaderSetActiveView,
+    onOpenVisualConnectionMap: () => {
+      const targetPo =
+        scopedPurchaseOrdersForRole.find(
+          (po) => (po.additionalAssetIds && po.additionalAssetIds.length > 0) || Boolean(po.assetId)
+        ) || scopedPurchaseOrdersForRole[0];
+      if (targetPo) {
+        openConnectionMap('po', targetPo.id, targetPo.poNumber);
+        return;
+      }
+      const firstAsset = scopedAssetsForRole[0];
+      if (firstAsset) {
+        openConnectionMap('asset', firstAsset.id, firstAsset.assetCode);
+      }
+    },
+    onOpenBoardPack:
+      canAccessBoardPack && rbacActor.baseRole === 'admin' ? handleOpenBoardPack : undefined,
+    rbacActor,
+    activeCompany,
+    companies: headerCompanies,
+    onSwitchCompany: handleHeaderSwitchCompany,
+    onReturnToSuperAdminDashboard:
+      isRealSuperAdmin && !isDemoMode ? handleExitCompanyToSuperAdminDashboard : undefined,
+    isRealSuperAdmin,
+    isDemoMode,
+    user: isDemoMode ? null : user,
+    currentUserDisplayName,
+    userRoleLabel,
+    cloudSyncStatus,
+    onOpenCloudSync: handleOpenCloudSyncModal,
+    onSignOut: handleSignOutUser,
+    onExitDemo: handleExitDemoMode,
+    theme,
+    onThemeChange: setTheme,
+    onOpenCommandPalette: () => setIsCommandPaletteOpen(true),
+    onOpenNewAsset: handleOpenNewAssetModal,
+    onOpenNewCallout: () => {
+      setPreselectedAssetIdForCallout(undefined);
+      setNewJobDefaultType(undefined);
+      setNewJobInitialContext(null);
+      setIsNewCalloutOpen(true);
+    },
+    onOpenNewPersonalJob: () => handleOpenNewPersonalJob('aware'),
+    onOpenEmergencyDirectory: handleOpenEmergencyDirectory,
+    onOpenEngineerMobile: () =>
+      rbacActor.baseRole === 'engineer'
+        ? setActiveView('engineer-workspace')
+        : setIsEngineerMobileOpen(true),
+    onSwitchToClassicHeader: () => handleToggleNavShellMode('classic'),
+    counts: {
+      openReactive: openReactiveCount,
+      expiringDocs: scopedDocumentsForRole.length,
+      purchaseOrders: scopedPurchaseOrdersForRole.length,
+      contractors: contractors.length,
+      teamMembers: teamMembers.length,
+      companies: headerCompanies.length,
+    },
+    impersonatedMember: activeImpersonatedMember,
+    onExitImpersonation: isRealSuperAdmin ? handleExitImpersonation : undefined,
+    isCollapsed: isLeftRailCollapsed,
+    onToggleCollapse: () => setIsLeftRailCollapsed((v) => !v),
+    isMobileOpen: isMobileRailOpen,
+    onSetMobileOpen: setIsMobileRailOpen,
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col antialiased transition-colors duration-150">
       {/* Live Demo Banner (top bar when exploring the interactive sandbox) */}
@@ -11403,9 +11500,16 @@ export default function App() {
         </div>
       )}
 
-      {/* Classic Top Navigation Header (Omitted completely for Standard User zero-training self-service portal) */}
-      {!(rbacActor.baseRole === 'standard_user' && activeView === 'standard-portal') && (
-      <Header
+      {/* Main Application Shell: Collapsible Left Rail + Minimal Top Action Bar (default) OR Classic Top Header */}
+      <div className={useLeftRailShell ? 'flex flex-1 min-w-0' : 'flex flex-col flex-1 min-w-0'}>
+        {useLeftRailShell && <WorkspaceSidebarRail {...workspaceShellProps} />}
+
+        <div className="flex-1 min-w-0 flex flex-col">
+          {useLeftRailShell ? (
+            <WorkspaceTopActionBar {...workspaceShellProps} />
+          ) : !isStandardPortalView ? (
+            <>
+              <Header
         onOpenNewAsset={handleOpenNewAssetModal}
         onOpenUpload={handleOpenUploadModal}
         onOpenPpmScheduleImport={handleOpenPpmScheduleImportModal}
@@ -11510,8 +11614,21 @@ export default function App() {
         onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         rbacActor={rbacActor}
-      />
-      )}
+              />
+              {navShellMode === 'classic' && !(isRealSuperAdmin && !isDemoMode && activeView === 'companies') && (
+                <div className="bg-[#F8F9FA] dark:bg-slate-900 border-b border-[#E5E7EB] dark:border-slate-800 px-4 py-1 flex items-center justify-end">
+                  <button
+                    id="btn-switch-left-rail"
+                    type="button"
+                    onClick={() => handleToggleNavShellMode('rail')}
+                    className="text-[11px] font-medium text-[#6B7280] hover:text-[#111827] underline cursor-pointer"
+                  >
+                    Switch to Collapsible Left Workspace Rail
+                  </button>
+                </div>
+              )}
+            </>
+          ) : null}
 
       {/* Persistent High-Contrast Impersonation Safety Banner */}
       {isRealSuperAdmin && !isDemoMode && activeView !== 'companies' && (
@@ -11836,6 +11953,9 @@ export default function App() {
               onOpenContractorPassport={handleOpenContractorPassport}
               onViewCompanyAssetsInRegister={handleViewContractorAssets}
               onExportPpmSchedule={handleExportPpmSchedule}
+              onOpenBoardPack={
+                canAccessBoardPack && rbacActor.baseRole === 'admin' ? handleOpenBoardPack : undefined
+              }
               onCompletePpmAsset={handleOpenSinglePpmComplete}
               onCompletePpmGroup={handleCompletePpmGroup}
               onCompletePpmMonthBatch={handleCompletePpmMonthBatch}
@@ -12576,6 +12696,8 @@ export default function App() {
           <FooterClock />
         </div>
       </footer>
+        </div>
+      </div>
 
       {/* Modals (lazy-loaded on demand so inactive modal code never delays startup) */}
       <Suspense fallback={null}>

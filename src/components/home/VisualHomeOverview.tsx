@@ -113,6 +113,7 @@ export const VisualHomeOverview: React.FC<VisualHomeOverviewProps> = ({
   onOpenSiteCommercialView,
 }) => {
   const [showAllBuildings, setShowAllBuildings] = useState(false);
+  const [exceptionsOnly, setExceptionsOnly] = useState(false);
 
   // Scoped documents for Expiring Certs tile & attention cards
   const scopedDocuments = useMemo(() => {
@@ -176,9 +177,16 @@ export const VisualHomeOverview: React.FC<VisualHomeOverviewProps> = ({
     [assets, callouts, reactiveJobs, documents, ppmRegimes]
   );
 
+  const filteredBuildingSummaries = useMemo(() => {
+    if (!exceptionsOnly) return buildingSummaries;
+    return buildingSummaries.filter(
+      (b) => b.overdueCount > 0 || b.openJobsCount > 0 || b.expiringCertsCount > 0
+    );
+  }, [buildingSummaries, exceptionsOnly]);
+
   const visibleBuildings = showAllBuildings
-    ? buildingSummaries
-    : buildingSummaries.slice(0, 6);
+    ? filteredBuildingSummaries
+    : filteredBuildingSummaries.slice(0, 6);
 
   // Build calm, prioritized "Needs Attention Today" action cards (capped to 4 high-signal items)
   const { attentionItems, totalAttentionCount } = useMemo(() => {
@@ -298,6 +306,34 @@ export const VisualHomeOverview: React.FC<VisualHomeOverviewProps> = ({
 
   return (
     <div id="visual-home-overview" className="space-y-6">
+      {/* Calm Command Filter Strip: Exceptions Only Toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-xs text-[#6B7280] dark:text-slate-400">
+          {exceptionsOnly
+            ? `Showing ${filteredBuildingSummaries.length} building${filteredBuildingSummaries.length === 1 ? '' : 's'} with open exceptions`
+            : `Estate overview across ${buildingSummaries.length} managed building${buildingSummaries.length === 1 ? '' : 's'}`}
+        </div>
+        <button
+          id="home-exceptions-only-toggle"
+          type="button"
+          role="switch"
+          aria-checked={exceptionsOnly}
+          onClick={() => setExceptionsOnly((v) => !v)}
+          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+            exceptionsOnly
+              ? 'bg-[#111827] text-white border-[#111827]'
+              : 'bg-white dark:bg-slate-900 text-[#111827] dark:text-slate-200 border-[#E5E7EB] dark:border-slate-700 hover:bg-[#F8F9FA]'
+          }`}
+        >
+          <span
+            className={`w-2 h-2 rounded-full ${
+              exceptionsOnly ? 'bg-amber-400' : 'bg-amber-500'
+            }`}
+          />
+          <span>Exceptions Only</span>
+        </button>
+      </div>
+
       {/* Row 1: 4 Spacious Visual KPI Tiles */}
       <section
         aria-label="Key estate health metrics"

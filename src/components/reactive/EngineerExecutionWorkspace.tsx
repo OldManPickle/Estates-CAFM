@@ -17,6 +17,7 @@ import {
   Pause,
   Play,
   Plus,
+  QrCode,
   RefreshCw,
   ShieldAlert,
   Sparkles,
@@ -36,6 +37,7 @@ import {
   isReactiveJobAssignedToEngineer,
   RbacActorContext,
 } from '../../utils/rbac';
+import { selectHeroShiftJob } from '../../utils/uxSprintHelpers';
 import {
   computeElapsedWorkSeconds,
   formatWorkDurationClock,
@@ -155,6 +157,11 @@ export const EngineerExecutionWorkspace: React.FC<EngineerExecutionWorkspaceProp
   const [isSyncingQueue, setIsSyncingQueue] = useState(false);
 
   // Per-job interactive states
+  const [pinnedHeroJobId, setPinnedHeroJobId] = useState<string | null>(null);
+  const heroShift = useMemo(
+    () => selectHeroShiftJob(reactiveJobs, actor, pinnedHeroJobId),
+    [reactiveJobs, actor, pinnedHeroJobId]
+  );
   const [busyJobId, setBusyJobId] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<{
     type: 'success' | 'error' | 'info';
@@ -597,14 +604,14 @@ export const EngineerExecutionWorkspace: React.FC<EngineerExecutionWorkspaceProp
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {/* Offline / Pending Sync Badge */}
-              {(!isOnline || pendingSyncCount > 0) && (
+              {/* Online Synced / Offline Pending Sync Pill */}
+              {!isOnline || pendingSyncCount > 0 ? (
                 <button
                   id="engineer-pending-sync-badge"
                   type="button"
                   onClick={handleManualSync}
                   disabled={isSyncingQueue || !isOnline}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer disabled:opacity-60"
                 >
                   {isSyncingQueue ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -619,6 +626,14 @@ export const EngineerExecutionWorkspace: React.FC<EngineerExecutionWorkspaceProp
                       : `Pending Sync (${pendingSyncCount})`}
                   </span>
                 </button>
+              ) : (
+                <span
+                  id="engineer-synced-pill"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-white text-emerald-700 border border-[#E5E7EB]"
+                >
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span>Synced</span>
+                </span>
               )}
 
               {onOpenPinSwitch && (
@@ -805,10 +820,242 @@ export const EngineerExecutionWorkspace: React.FC<EngineerExecutionWorkspaceProp
               </div>
             </div>
 
+            {/* Guided Mobile "My Shift" UP NEXT Hero Card + Quick Job Tools + Later Today */}
+            {heroShift.heroJob && (() => {
+              const hero = heroShift.heroJob;
+              const heroElapsed = computeElapsedWorkSeconds(hero, nowMs);
+              const heroBusy = busyJobId === hero.id;
+              const heroAsset = hero.assetId
+                ? assets.find((a) => a.id === hero.assetId)
+                : assets.find(
+                    (a) =>
+                      hero.assetCode &&
+                      a.assetCode.toLowerCase() === hero.assetCode.toLowerCase()
+                  );
+              const hasRams = documents.some(
+                (d) =>
+                  d.category === 'rams' &&
+                  (!hero.site || !d.building || d.building === hero.site)
+              );
+              const isHighUrgency = hero.urgency === 'Emergency' || hero.urgency === 'Urgent';
+
+              return (
+                <div className="space-y-4">
+                  <div
+                    id="engineer-up-next-hero-card"
+                    className="rounded-2xl bg-white border border-[#E5E7EB] p-5 shadow-2xs space-y-4"
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
+                        {hero.status === 'ongoing' && !hero.isPaused
+                          ? 'IN PROGRESS · ACTIVE TIMER'
+                          : 'UP NEXT · MY SHIFT'}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                          isHighUrgency
+                            ? 'bg-red-50 text-red-700 border border-red-200'
+                            : 'bg-[#F3F4F6] text-[#111827] border border-[#E5E7EB]'
+                        }`}
+                      >
+                        {isHighUrgency && <span className="w-1.5 h-1.5 rounded-full bg-red-500" />}
+                        <span>{hero.urgency} · {hero.referenceNumber}</span>
+                      </span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[#111827] leading-snug">
+                        {hero.assetCode ? `${hero.assetCode} ` : ''}
+                        {hero.description}
+                      </h2>
+                      <p className="text-xs sm:text-sm text-[#6B7280] flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {hero.site} · {hero.location}
+                        </span>
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {hero.assetCode && (
+                        <span className="px-2.5 py-1 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] text-xs font-medium text-[#111827]">
+                          Asset: {hero.assetCode}
+                        </span>
+                      )}
+                      <span className="px-2.5 py-1 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] text-xs font-medium text-[#111827]">
+                        {hasRams ? 'RAMS Verified' : 'Check Site RAMS'}
+                      </span>
+                      {(hero.status === 'ongoing' || heroElapsed > 0) && (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F8F9FA] border border-[#E5E7EB] text-xs font-mono font-semibold text-[#111827]">
+                          <Clock className="w-3.5 h-3.5 text-[#6B7280]" />
+                          <span>{formatWorkDurationClock(heroElapsed)}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Large 48px Thumb-Friendly Primary & Secondary Action Buttons */}
+                    <div className="space-y-2.5 pt-1">
+                      {hero.status === 'reported' ? (
+                        <button
+                          id="engineer-hero-start-btn"
+                          type="button"
+                          disabled={heroBusy}
+                          onClick={() =>
+                            void runJobActionWithOfflineFallback(
+                              hero,
+                              'start_job',
+                              {},
+                              () => onStartJob(hero),
+                              `Started timer on ${hero.referenceNumber}.`
+                            )
+                          }
+                          className="w-full min-h-[48px] rounded-xl bg-[#111827] hover:bg-black text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                        >
+                          <Play className="w-4 h-4 fill-current" />
+                          <span>Start Job</span>
+                        </button>
+                      ) : hero.isPaused ? (
+                        <button
+                          id="engineer-hero-resume-btn"
+                          type="button"
+                          disabled={heroBusy}
+                          onClick={() =>
+                            void runJobActionWithOfflineFallback(
+                              hero,
+                              'resume_job',
+                              {},
+                              () => onResumeJob(hero),
+                              `Resumed timer on ${hero.referenceNumber}.`
+                            )
+                          }
+                          className="w-full min-h-[48px] rounded-xl bg-[#111827] hover:bg-black text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                        >
+                          <Play className="w-4 h-4 fill-current" />
+                          <span>Resume Job</span>
+                        </button>
+                      ) : (
+                        <button
+                          id="engineer-hero-complete-btn"
+                          type="button"
+                          disabled={heroBusy}
+                          onClick={() => {
+                            setCompleteTargetJobId(hero.id);
+                            setPauseTargetJobId(null);
+                          }}
+                          className="w-full min-h-[48px] rounded-xl bg-[#111827] hover:bg-black text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>Complete Job</span>
+                        </button>
+                      )}
+
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          disabled={heroBusy || hero.status === 'reported'}
+                          onClick={() => {
+                            setPauseTargetJobId(hero.id);
+                            setCompleteTargetJobId(null);
+                          }}
+                          className="min-h-[46px] rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FA] text-xs sm:text-sm font-semibold text-[#111827] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <Pause className="w-4 h-4 text-[#6B7280]" />
+                          <span>Hold / Parts</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={heroBusy}
+                          onClick={() => {
+                            setPhotoUploadTarget({
+                              job: hero,
+                              slot: hero.beforePhotoThumbnail ? 'after' : 'before',
+                            });
+                            photoInputRef.current?.click();
+                          }}
+                          className="min-h-[46px] px-2.5 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FA] text-xs sm:text-sm font-semibold text-[#111827] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                        >
+                          <Camera className="w-4 h-4 text-[#6B7280] shrink-0" />
+                          <span>
+                            {hero.beforePhotoThumbnail ? 'After Photo' : 'Add Photo'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Quick Job Tools 2-Card Dock */}
+                  <div className="space-y-2">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
+                      Quick Job Tools
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <button
+                        id="engineer-quick-scan-barcode-btn"
+                        type="button"
+                        onClick={() => setBarcodeTargetJob(hero)}
+                        className="rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FA] p-3.5 text-left flex items-center gap-3 transition-colors cursor-pointer"
+                      >
+                        <Barcode className="w-5 h-5 text-[#111827] shrink-0" />
+                        <span className="text-xs sm:text-sm font-semibold text-[#111827] leading-tight">
+                          Scan Spare Part Barcode
+                        </span>
+                      </button>
+                      <button
+                        id="engineer-quick-asset-specs-btn"
+                        type="button"
+                        disabled={!heroAsset || !onOpenAssetSpecs}
+                        onClick={() => {
+                          if (heroAsset && onOpenAssetSpecs) onOpenAssetSpecs(heroAsset);
+                        }}
+                        className="rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F8F9FA] p-3.5 text-left flex items-center gap-3 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <FileText className="w-5 h-5 text-[#111827] shrink-0" />
+                        <span className="text-xs sm:text-sm font-semibold text-[#111827] leading-tight">
+                          View Asset Specs &amp; O&amp;M
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Later Today Compact Queue (Tap any row to promote into Hero Card) */}
+                  {heroShift.laterJobs.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
+                        Later Today ({heroShift.laterJobs.length})
+                      </div>
+                      <div className="rounded-xl border border-[#E5E7EB] bg-white divide-y divide-[#E5E7EB]">
+                        {heroShift.laterJobs.map((nextJob) => (
+                          <button
+                            key={nextJob.id}
+                            type="button"
+                            onClick={() => setPinnedHeroJobId(nextJob.id)}
+                            className="w-full px-4 py-3 text-left flex items-center justify-between gap-3 hover:bg-[#F8F9FA] transition-colors cursor-pointer"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs sm:text-sm font-semibold text-[#111827] truncate">
+                                {nextJob.referenceNumber} · {nextJob.location} ·{' '}
+                                {nextJob.description}
+                              </div>
+                              <div className="text-[11px] text-[#6B7280] mt-0.5">
+                                {nextJob.site} · {nextJob.category} · {nextJob.urgency}
+                              </div>
+                            </div>
+                            <span className="text-xs font-medium text-[#6B7280] shrink-0">
+                              Focus →
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {/* Assigned Reactive Jobs */}
             <section className="space-y-3">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">
-                Assigned Reactive Jobs ({assignedJobs.length})
+                All Assigned Reactive Jobs ({assignedJobs.length})
               </h2>
 
               {assignedJobs.length === 0 ? (
@@ -1662,6 +1909,48 @@ export const EngineerExecutionWorkspace: React.FC<EngineerExecutionWorkspaceProp
           </form>
         </div>
       )}
+
+      {/* Pinned Mobile Bottom Thumb Navigation Dock (My Jobs | Scan QR | Log Fault) */}
+      <nav
+        id="engineer-bottom-thumb-dock"
+        aria-label="Field engineer quick thumb bar"
+        className="fixed bottom-0 inset-x-0 z-40 sm:hidden bg-white border-t border-[#E5E7EB] px-4 py-2 grid grid-cols-3 gap-2 shadow-sm"
+      >
+        <button
+          type="button"
+          onClick={() => setActiveTab('assigned')}
+          className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+            activeTab === 'assigned' ? 'text-[#111827]' : 'text-[#6B7280]'
+          }`}
+        >
+          <Wrench className="w-4 h-4" />
+          <span>My Jobs</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (heroShift.heroJob) {
+              setBarcodeTargetJob(heroShift.heroJob);
+            } else {
+              setActiveTab('log-fault');
+            }
+          }}
+          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[11px] font-semibold text-[#6B7280] hover:text-[#111827] cursor-pointer"
+        >
+          <QrCode className="w-4 h-4" />
+          <span>Scan QR</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('log-fault')}
+          className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+            activeTab === 'log-fault' ? 'text-[#111827]' : 'text-[#6B7280]'
+          }`}
+        >
+          <AlertTriangle className="w-4 h-4" />
+          <span>Log Fault</span>
+        </button>
+      </nav>
     </div>
   );
 };
