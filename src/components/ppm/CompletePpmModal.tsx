@@ -18,6 +18,8 @@ import type {
   ChecklistTemplate,
   ComplianceDocument,
   DocumentOutcome,
+  PerAssetInspectionOutcome,
+  PerAssetInspectionSignOff,
 } from '../../types';
 import {
   UK_CERTIFICATE_TYPES,
@@ -99,6 +101,8 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
   const [useCustomNextDue, setUseCustomNextDue] = useState<boolean>(false);
   const [customNextDueDate, setCustomNextDueDate] = useState<string>('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [unitOutcomes, setUnitOutcomes] = useState<Record<string, PerAssetInspectionOutcome>>({});
+  const [unitNotes, setUnitNotes] = useState<Record<string, string>>({});
   const [assetSearch, setAssetSearch] = useState<string>('');
   const [certFile, setCertFile] = useState<File | null>(null);
   const [certType, setCertType] = useState<string>(UK_CERTIFICATE_TYPES[0]);
@@ -177,6 +181,13 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
     setChecklistNotes({});
     setErrorMessage(null);
     setIsSubmitting(false);
+
+    const initialOutcomes: Record<string, PerAssetInspectionOutcome> = {};
+    target.assets.forEach((a) => {
+      initialOutcomes[a.id] = 'Pass';
+    });
+    setUnitOutcomes(initialOutcomes);
+    setUnitNotes({});
 
     if (target.mode === 'single' || target.assets.length === 1) {
       setSelectedIds(new Set([target.assets[0].id]));
@@ -364,7 +375,39 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
               checklistEvaluation.failedResults
             )
           : '';
-      const combinedNotes = [notes.trim(), checklistFailureText].filter(Boolean).join('\n\n');
+      const perAssetSignOffs: Record<string, PerAssetInspectionSignOff> = {};
+      if (isBulkMode) {
+        for (const a of target.assets) {
+          if (!selectedIds.has(a.id)) continue;
+          const outcome: PerAssetInspectionOutcome = unitOutcomes[a.id] || 'Pass';
+          const unitNote = (unitNotes[a.id] || '').trim();
+          perAssetSignOffs[a.id] = {
+            assetId: a.id,
+            assetCode: a.assetCode,
+            serialNumber: a.serialNumber || undefined,
+            location: a.location || undefined,
+            outcome,
+            ...(unitNote ? { note: unitNote } : {}),
+          };
+        }
+      }
+
+      const failedUnitEntries = Object.values(perAssetSignOffs).filter((s) => s.outcome === 'Fail');
+      const failedUnitsText =
+        failedUnitEntries.length > 0
+          ? `Failed units (${failedUnitEntries.length}): ${failedUnitEntries
+              .map(
+                (f) =>
+                  `${f.assetCode}${f.serialNumber ? ` [SN: ${f.serialNumber}]` : ''}${
+                    f.note ? ` — ${f.note}` : ''
+                  }`
+              )
+              .join('; ')}`
+          : '';
+
+      const combinedNotes = [notes.trim(), checklistFailureText, failedUnitsText]
+        .filter(Boolean)
+        .join('\n\n');
 
       await onConfirm({
         assetIds,
@@ -372,7 +415,10 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
         scheduleMode,
         performedBy: performedBy.trim() || currentUserName || 'Estates Team',
         workOrderNumber: workOrderNumber.trim() || undefined,
-        conditionFound,
+        conditionFound:
+          failedUnitEntries.length > 0 && conditionFound === 'Satisfactory'
+            ? 'Remedial Action Required'
+            : conditionFound,
         notes: combinedNotes,
         overrideNextDueDate: !isBulkMode && useCustomNextDue ? customNextDueDate : undefined,
         scheduledMonth: target.scheduledMonth,
@@ -387,11 +433,19 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
               failedStepCount: checklistEvaluation.failedCount,
             }
           : {}),
+        ...(isBulkMode && Object.keys(perAssetSignOffs).length > 0 ? { perAssetSignOffs } : {}),
       });
 
       const shouldLaunchEscalation = Boolean(escalateDefect && onEscalateAfterComplete);
+      const firstFailedAsset =
+        failedUnitEntries.length > 0
+          ? target.assets.find((a) => a.id === failedUnitEntries[0].assetId)
+          : undefined;
       const escalationAsset =
-        singleAsset || target.assets.find((a) => selectedIds.has(a.id)) || target.assets[0];
+        firstFailedAsset ||
+        singleAsset ||
+        target.assets.find((a) => selectedIds.has(a.id)) ||
+        target.assets[0];
 
       onClose();
 
@@ -616,49 +670,105 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
               </div>
             )}
 
-            {/* Grouped Asset Checklist */}
+            {/* Grouped Asset Checklist with Per-Asset Pass / Fail / N/A & Serial Tracking */}
             {isBulkMode && (
-              <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
-                <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950/50 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="relative flex-1 min-w-[180px]">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={assetSearch}
-                      onChange={(e) => setAssetSearch(e.target.value)}
-                      placeholder="Filter assets in this batch..."
-                      className="w-full pl-8 pr-2.5 py-1 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
-                    />
-                  </div>
+              <div
+                id="ppm-grouped-per-asset-checklist"
+                className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden"
+              >
+                <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950/50 border-b border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="relative flex-1 min-w-[180px]">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={assetSearch}
+                        onChange={(e) => setAssetSearch(e.target.value)}
+                        placeholder="Filter by code, serial, location..."
+                        className="w-full pl-8 pr-2.5 py-1 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
+                      />
+                    </div>
 
-                  <div className="flex items-center gap-1.5 text-[11px] font-medium shrink-0">
-                    {dueCount > 0 && (
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium shrink-0 flex-wrap">
+                      {dueCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleSelectDueOnly}
+                          className="px-2 py-1 rounded-md text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800/80 transition-colors cursor-pointer"
+                        >
+                          Due / Overdue ({dueCount})
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={handleSelectDueOnly}
-                        className="px-2 py-1 rounded-md text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800/80 transition-colors cursor-pointer"
+                        onClick={handleSelectAll}
+                        className="px-2 py-1 rounded-md text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
                       >
-                        Due / Overdue ({dueCount})
+                        All ({target.assets.length})
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={handleSelectAll}
-                      className="px-2 py-1 rounded-md text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
-                    >
-                      All ({target.assets.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleClearSelection}
-                      className="px-2 py-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                    >
-                      Clear
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const reset: Record<string, PerAssetInspectionOutcome> = {};
+                          target.assets.forEach((a) => {
+                            reset[a.id] = 'Pass';
+                          });
+                          setUnitOutcomes(reset);
+                        }}
+                        className="px-2 py-1 rounded-md text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+                      >
+                        All Pass
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleClearSelection}
+                        className="px-2 py-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    </div>
                   </div>
+
+                  {/* Per-Asset Sign-Off Summary Bar */}
+                  {(() => {
+                    let passCount = 0;
+                    let failCount = 0;
+                    let naCount = 0;
+                    for (const a of target.assets) {
+                      if (!selectedIds.has(a.id)) continue;
+                      const o = unitOutcomes[a.id] || 'Pass';
+                      if (o === 'Fail') failCount++;
+                      else if (o === 'N/A') naCount++;
+                      else passCount++;
+                    }
+                    return (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                        <span className="font-medium text-slate-600 dark:text-slate-400">
+                          Per-unit serial sign-off ({selectedIds.size} selected):
+                        </span>
+                        <div className="flex items-center gap-2 font-mono tabular-nums">
+                          <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-semibold">
+                            {passCount} Pass
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded border font-semibold ${
+                              failCount > 0
+                                ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500'
+                            }`}
+                          >
+                            {failCount} Fail
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-500">
+                            {naCount} N/A
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
-                <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
+                <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
                   {filteredBulkAssets.length === 0 ? (
                     <div className="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
                       No assets match &ldquo;{assetSearch}&rdquo;
@@ -666,6 +776,7 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
                   ) : (
                     filteredBulkAssets.map((asset) => {
                       const isChecked = selectedIds.has(asset.id);
+                      const outcome: PerAssetInspectionOutcome = unitOutcomes[asset.id] || 'Pass';
                       const monthStatus = target.scheduledMonth
                         ? getAssetPpmCompletionForMonth(asset, target.scheduledMonth)
                         : { isCompleted: false };
@@ -680,74 +791,150 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
                       );
 
                       return (
-                        <label
+                        <div
                           key={asset.id}
-                          className={`px-3.5 py-2.5 flex items-start justify-between gap-3 text-xs cursor-pointer transition-colors ${
+                          data-ppm-unit-row={asset.id}
+                          className={`px-3.5 py-2.5 text-xs transition-colors space-y-2 ${
                             isChecked
-                              ? 'bg-emerald-50/40 dark:bg-emerald-950/20'
+                              ? outcome === 'Fail'
+                                ? 'bg-rose-50/50 dark:bg-rose-950/20'
+                                : 'bg-emerald-50/35 dark:bg-emerald-950/15'
                               : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
                           }`}
                         >
-                          <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={() => toggleAssetId(asset.id)}
-                              className="mt-0.5 rounded border-slate-300 dark:border-slate-600 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
-                            />
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                <span className="font-mono font-semibold text-slate-900 dark:text-white">
-                                  {asset.assetCode}
-                                </span>
-                                <span className="text-slate-700 dark:text-slate-200 truncate">
-                                  {asset.assetDescription}
-                                </span>
+                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
+                            <label className="flex items-start gap-2.5 min-w-0 flex-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => toggleAssetId(asset.id)}
+                                className="mt-0.5 rounded border-slate-300 dark:border-slate-600 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                  <span className="font-mono font-semibold text-slate-900 dark:text-white">
+                                    {asset.assetCode}
+                                  </span>
+                                  {asset.serialNumber && (
+                                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                                      SN: {asset.serialNumber}
+                                    </span>
+                                  )}
+                                  <span className="text-slate-700 dark:text-slate-200 truncate">
+                                    {asset.assetDescription}
+                                  </span>
+                                </div>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                  <AssignedTeamBadge assignedTo={asset.assignedTo} compact />
+                                  <span>
+                                    {asset.building || 'Site-wide'}
+                                    {asset.location ? ` · ${asset.location}` : ''} · {asset.ppmFrequency}
+                                  </span>
+                                </div>
+                                <div className="mt-1 flex items-center gap-2 flex-wrap">
+                                  <JobStatusStepper
+                                    status={
+                                      monthStatus.isCompleted
+                                        ? 'completed'
+                                        : target.scheduledMonth === currentMonthId ||
+                                          Boolean(asset.nextDueDate?.startsWith(currentMonthId)) ||
+                                          asset.assetStatus === 'Under Repair'
+                                        ? 'in_progress'
+                                        : 'scheduled'
+                                    }
+                                    jobType="ppm"
+                                    isOverdue={overdue}
+                                    statusHint={dueSoon ? 'Due Soon' : undefined}
+                                    compact
+                                  />
+                                  {!monthStatus.isCompleted && (
+                                    <PpmSlaIndicator sla={evaluateAssetPpmSla(asset)} />
+                                  )}
+                                </div>
                               </div>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                                <AssignedTeamBadge assignedTo={asset.assignedTo} compact />
-                                <span>
-                                  {asset.building || 'Site-wide'} · {asset.ppmFrequency}
+                            </label>
+
+                            <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1.5 shrink-0">
+                              {/* Per-Asset Pass / Fail / N/A 3-Way Selector */}
+                              {isChecked && (
+                                <div
+                                  role="radiogroup"
+                                  aria-label={`Inspection outcome for ${asset.assetCode}`}
+                                  className="inline-flex items-center p-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                                >
+                                  {(['Pass', 'Fail', 'N/A'] as const).map((opt) => {
+                                    const active = outcome === opt;
+                                    const activeClass =
+                                      opt === 'Fail'
+                                        ? 'bg-rose-600 text-white shadow-2xs'
+                                        : opt === 'Pass'
+                                        ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-2xs'
+                                        : 'bg-white dark:bg-slate-700 text-slate-800 dark:text-white shadow-2xs';
+                                    return (
+                                      <button
+                                        key={opt}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={active}
+                                        data-unit-outcome={opt}
+                                        onClick={() => {
+                                          setUnitOutcomes((prev) => ({ ...prev, [asset.id]: opt }));
+                                          if (opt === 'Fail') {
+                                            setEscalateDefect(true);
+                                            setConditionFound('Remedial Action Required');
+                                          }
+                                        }}
+                                        className={`px-2 py-0.5 text-[10px] font-semibold rounded transition-colors cursor-pointer ${
+                                          active
+                                            ? activeClass
+                                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                        }`}
+                                      >
+                                        {opt}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              <div className="text-right font-mono tabular-nums text-[11px]">
+                                <span className="text-slate-400 dark:text-slate-500">
+                                  {formatShortUkDate(asset.nextDueDate)}
                                 </span>
-                              </div>
-                              <div className="mt-1 flex items-center gap-2 flex-wrap">
-                                <JobStatusStepper
-                                  status={
-                                    monthStatus.isCompleted
-                                      ? 'completed'
-                                      : target.scheduledMonth === currentMonthId ||
-                                        Boolean(asset.nextDueDate?.startsWith(currentMonthId)) ||
-                                        asset.assetStatus === 'Under Repair'
-                                      ? 'in_progress'
-                                      : 'scheduled'
-                                  }
-                                  jobType="ppm"
-                                  isOverdue={overdue}
-                                  statusHint={dueSoon ? 'Due Soon' : undefined}
-                                  compact
-                                />
-                                {!monthStatus.isCompleted && (
-                                  <PpmSlaIndicator sla={evaluateAssetPpmSla(asset)} />
-                                )}
+                                <span
+                                  className={`ml-1.5 ${
+                                    isChecked
+                                      ? outcome === 'Fail'
+                                        ? 'font-semibold text-rose-700 dark:text-rose-400'
+                                        : 'font-semibold text-emerald-700 dark:text-emerald-400'
+                                      : 'text-slate-400 dark:text-slate-600'
+                                  }`}
+                                >
+                                  → {outcome === 'Fail' ? 'Hold (Fail)' : nextDate ? formatShortUkDate(nextDate) : 'Unchanged'}
+                                </span>
                               </div>
                             </div>
                           </div>
 
-                          <div className="text-right font-mono tabular-nums text-[11px] shrink-0">
-                            <div className="text-slate-400 dark:text-slate-500">
-                              {formatShortUkDate(asset.nextDueDate)}
+                          {/* Optional Per-Unit Note (automatically shown when Fail or N/A) */}
+                          {isChecked && (outcome === 'Fail' || outcome === 'N/A') && (
+                            <div className="pl-6">
+                              <input
+                                type="text"
+                                value={unitNotes[asset.id] || ''}
+                                onChange={(e) =>
+                                  setUnitNotes((prev) => ({ ...prev, [asset.id]: e.target.value }))
+                                }
+                                placeholder={
+                                  outcome === 'Fail'
+                                    ? `Record defect for ${asset.assetCode}${asset.serialNumber ? ` (${asset.serialNumber})` : ''}...`
+                                    : `Reason ${asset.assetCode} was N/A (e.g. room locked / unit decommissioned)...`
+                                }
+                                className="w-full px-2.5 py-1 text-[11px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-slate-900"
+                              />
                             </div>
-                            <div
-                              className={
-                                isChecked
-                                  ? 'font-semibold text-emerald-700 dark:text-emerald-400'
-                                  : 'text-slate-400 dark:text-slate-600'
-                              }
-                            >
-                              → {nextDate ? formatShortUkDate(nextDate) : 'Unchanged'}
-                            </div>
-                          </div>
-                        </label>
+                          )}
+                        </div>
                       );
                     })
                   )}

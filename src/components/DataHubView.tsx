@@ -57,6 +57,12 @@ const downloadContractorsTemplate = async (format: 'xlsx' | 'csv') => {
   return mod.downloadContractorsTemplate(format);
 };
 
+import {
+  resolveAsset360GroupsByMode,
+  type AssetGroupSummary,
+} from '../utils/asset360';
+import type { AssetNameAliasRule, ExplicitAssetGroup } from '../types';
+
 export type DataHubTab = 'ingestion' | 'exports' | 'templates';
 
 interface DataHubViewProps {
@@ -68,6 +74,9 @@ interface DataHubViewProps {
   callouts: CalloutRecord[];
   reactiveJobs?: ReactiveBreakdownJob[];
   documents?: ComplianceDocument[];
+  explicitGroups?: ExplicitAssetGroup[];
+  aliasRules?: AssetNameAliasRule[];
+  tenantId?: string;
   isDemoMode?: boolean;
   initialTab?: DataHubTab;
   onOpenAssetImport: () => void;
@@ -75,6 +84,7 @@ interface DataHubViewProps {
   onOpenContractorImport: () => void;
   onExportAssetsScoped: (scope: ExportScope, format: 'xlsx' | 'csv' | 'pdf' | 'ppm-matrix') => Promise<void> | void;
   onExportCompliancePack: (packType: CompliancePackType, format: 'xlsx' | 'csv' | 'pdf') => Promise<void> | void;
+  onExportGroupAuditBundlePdf?: (group: AssetGroupSummary) => Promise<void> | void;
   onExportContractors: (format: 'xlsx' | 'csv') => void;
   onExportCallouts: (format: 'xlsx' | 'csv') => void;
   onOpenQRStickerSheet: () => void;
@@ -91,6 +101,9 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
   callouts,
   reactiveJobs = [],
   documents = [],
+  explicitGroups = [],
+  aliasRules = [],
+  tenantId,
   isDemoMode = false,
   initialTab = 'exports',
   onOpenAssetImport,
@@ -98,6 +111,7 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
   onOpenContractorImport,
   onExportAssetsScoped,
   onExportCompliancePack,
+  onExportGroupAuditBundlePdf,
   onExportContractors,
   onExportCallouts,
   onOpenQRStickerSheet,
@@ -110,12 +124,45 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
   );
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [bundleGroupScopeId, setBundleGroupScopeId] = useState<string>('all');
   const [bundleSfg20Tiers, setBundleSfg20Tiers] = useState<Record<'Red' | 'Pink' | 'Amber' | 'Green', boolean>>({
     Red: true,
     Pink: true,
     Amber: false,
     Green: false,
   });
+
+  const bundleGroupOptions = useMemo(() => {
+    const explicit = resolveAsset360GroupsByMode({
+      assets,
+      tenantId,
+      explicitGroups,
+      aliasRules,
+      mode: 'explicit',
+    }).filter((g) => g.memberAssets.length > 0);
+    const sameName = resolveAsset360GroupsByMode({
+      assets,
+      tenantId,
+      explicitGroups,
+      aliasRules,
+      mode: 'same_name_site',
+      onlyMultiUnitForSmart: true,
+    });
+    const category = resolveAsset360GroupsByMode({
+      assets,
+      tenantId,
+      explicitGroups,
+      aliasRules,
+      mode: 'type_category',
+    }).filter((g) => g.memberAssets.length > 0);
+
+    const byId = new Map<string, AssetGroupSummary>();
+    [...explicit, ...sameName, ...category].forEach((g) => byId.set(g.id, g));
+    return { explicit, sameName, category, byId };
+  }, [assets, tenantId, explicitGroups, aliasRules]);
+
+  const selectedBundleGroup =
+    bundleGroupScopeId !== 'all' ? bundleGroupOptions.byId.get(bundleGroupScopeId) || null : null;
 
   const bundlePreview = useMemo(() => {
     const tierCounts: Record<'Red' | 'Pink' | 'Amber' | 'Green', number> = {
@@ -124,7 +171,9 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
       Amber: 0,
       Green: 0,
     };
-    const activeAssets = assets.filter((a) => !a.isVirtualParent);
+    const activeAssets = selectedBundleGroup
+      ? selectedBundleGroup.memberAssets
+      : assets.filter((a) => !a.isVirtualParent);
     const matchingAssets: AssetItem[] = [];
     for (const a of activeAssets) {
       const code = getSfg20CriticalityMeta(a.sfg20Tier).code;
@@ -135,20 +184,23 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
     const matchingDocs = documents.filter(
       (d) =>
         (d.assetId && matchingAssetIds.has(d.assetId)) ||
-        d.category === 'statutory_certificate' ||
-        d.category === 'insurance' ||
-        d.category === 'accreditation'
+        (!selectedBundleGroup &&
+          (d.category === 'statutory_certificate' ||
+            d.category === 'insurance' ||
+            d.category === 'accreditation'))
     );
     const matchingCallouts = callouts.filter(
       (c) => c.assetId && matchingAssetIds.has(c.assetId)
     );
     const overdueCount = getOverdueAndDueSoonAssets(matchingAssets, 30).length;
-    const manifest = buildTamperEvidentBundleManifest({
-      scopeType: 'estate_compliance',
-      scopeLabel: Object.entries(bundleSfg20Tiers)
+    const tierLabel =
+      Object.entries(bundleSfg20Tiers)
         .filter(([, on]) => on)
         .map(([k]) => `SFG20-${k}`)
-        .join('+') || 'All',
+        .join('+') || 'All';
+    const manifest = buildTamperEvidentBundleManifest({
+      scopeType: selectedBundleGroup ? 'group' : 'estate_compliance',
+      scopeLabel: selectedBundleGroup ? `${selectedBundleGroup.name} · ${tierLabel}` : tierLabel,
       companyName: activeCompanyName,
       exportedBy: 'Compliance Bundle Builder',
       exportedAtIso: new Date().toISOString().slice(0, 10),
@@ -166,7 +218,7 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
       overdueCount,
       fingerprintShort: manifest.fingerprintShort,
     };
-  }, [assets, documents, callouts, bundleSfg20Tiers, activeCompanyName]);
+  }, [assets, documents, callouts, bundleSfg20Tiers, activeCompanyName, selectedBundleGroup]);
 
   const todayIso = useMemo(() => {
     const now = new Date();
@@ -726,6 +778,43 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <select
+                  id="bundle-builder-group-scope-select"
+                  aria-label="Scope Compliance Audit Bundle to an Asset Group or Same-Name Set"
+                  value={bundleGroupScopeId}
+                  onChange={(e) => setBundleGroupScopeId(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-slate-700 bg-[#F8F9FA] dark:bg-slate-800 text-xs font-medium text-[#111827] dark:text-slate-100 max-w-[260px]"
+                >
+                  <option value="all">Scope: All Company Assets</option>
+                  {bundleGroupOptions.explicit.length > 0 && (
+                    <optgroup label="Explicit Plant Groups">
+                      {bundleGroupOptions.explicit.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          [Explicit · {g.memberAssets.length}] {g.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {bundleGroupOptions.sameName.length > 0 && (
+                    <optgroup label="Same-Name Sets (Site-Scoped)">
+                      {bundleGroupOptions.sameName.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          [Same Name · {g.memberAssets.length}] {g.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {bundleGroupOptions.category.length > 0 && (
+                    <optgroup label="Type / Category Sets">
+                      {bundleGroupOptions.category.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          [Category · {g.memberAssets.length}] {g.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+
                 <button
                   id="compliance-bundle-export-pdf-btn"
                   type="button"
@@ -734,15 +823,27 @@ export const DataHubView: React.FC<DataHubViewProps> = ({
                     void runAction(
                       'bundle-builder-pdf',
                       async () => {
-                        await onExportCompliancePack('statutory', 'pdf');
+                        if (selectedBundleGroup && onExportGroupAuditBundlePdf) {
+                          const filteredGroup: AssetGroupSummary = {
+                            ...selectedBundleGroup,
+                            memberAssets: bundlePreview.matchingAssets,
+                          };
+                          await onExportGroupAuditBundlePdf(filteredGroup);
+                        } else {
+                          await onExportCompliancePack('statutory', 'pdf');
+                        }
                       },
-                      `Exported tamper-evident Compliance Bundle PDF (${bundlePreview.matchingAssets.length} assets · ${bundlePreview.fingerprintShort})`
+                      `Exported tamper-evident Compliance Bundle PDF (${
+                        selectedBundleGroup ? `${selectedBundleGroup.name} · ` : ''
+                      }${bundlePreview.matchingAssets.length} assets · ${bundlePreview.fingerprintShort})`
                     )
                   }
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#111827] hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40"
                 >
                   <FileCheck2 className="w-3.5 h-3.5" />
-                  <span>Export Tamper-Evident PDF</span>
+                  <span>
+                    {selectedBundleGroup ? 'Export Group Audit PDF' : 'Export Tamper-Evident PDF'}
+                  </span>
                 </button>
                 <button
                   type="button"

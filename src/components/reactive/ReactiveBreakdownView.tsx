@@ -167,6 +167,8 @@ interface ReactiveBreakdownViewProps {
   callouts?: CalloutRecord[];
   contractors?: ContractorSupplier[];
   assets: AssetItem[];
+  explicitGroups?: import('../../types').ExplicitAssetGroup[];
+  aliasRules?: import('../../types').AssetNameAliasRule[];
   teamMembers: ManagedTeamMember[];
   currentActor: EngineerActor;
   isAdmin: boolean;
@@ -283,6 +285,8 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   callouts = [],
   contractors = [],
   assets,
+  explicitGroups = [],
+  aliasRules = [],
   teamMembers,
   currentActor,
   isAdmin,
@@ -1927,6 +1931,8 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
               dataset={relationalDataset}
               tenantId={activeCompany.id}
               teamMembers={teamMembers}
+              explicitGroups={explicitGroups}
+              aliasRules={aliasRules}
               defaultZoom="day"
               defaultGlobalMode="people"
               onNavigateEntity={onNavigateEntity}

@@ -31,6 +31,7 @@ import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
 import {
   AssetItem,
+  AssetNameAliasRule,
   AssetPpmRegime,
   ChecklistTemplate,
   CommercialVisibilitySettings,
@@ -42,6 +43,7 @@ import {
   ContractorSupplier,
   CostCodeBudget,
   DatabaseSnapshot,
+  ExplicitAssetGroup,
   PpmScheduleItem,
   PurchaseOrderRecord,
   CalloutRecord,
@@ -3643,6 +3645,158 @@ export async function saveContractorSubmissionReviewToCloud(
     );
   }
 }
+
+export const ASSET_GROUPS_PATH = 'asset_groups';
+export const ASSET_GROUP_ALIASES_PATH = 'asset_group_aliases';
+
+export async function fetchAssetGroupsFromCloud(
+  companyId?: string
+): Promise<ExplicitAssetGroup[]> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const snapshot = await getDocs(
+      query(companyCollectionRef(ASSET_GROUPS_PATH, cid), limit(500))
+    );
+    const items: ExplicitAssetGroup[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as ExplicitAssetGroup;
+      if (data && data.id && data.name) {
+        items.push({
+          ...data,
+          orgId: data.orgId || cid,
+          assetIds: Array.isArray(data.assetIds) ? data.assetIds : [],
+        });
+      }
+    });
+    return items.sort((a, b) => a.name.localeCompare(b.name));
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.LIST,
+      companyPathLabel(ASSET_GROUPS_PATH, cid)
+    );
+    return [];
+  }
+}
+
+export async function saveAssetGroupToCloud(
+  group: ExplicitAssetGroup,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId || group.orgId);
+  const safeId = sanitizeDocId(group.id);
+  const payload: ExplicitAssetGroup = {
+    ...group,
+    id: safeId,
+    orgId: cid,
+    assetIds: Array.isArray(group.assetIds) ? Array.from(new Set(group.assetIds)) : [],
+    updatedAt: new Date().toISOString(),
+  };
+  try {
+    await setDoc(
+      companyDocRef(ASSET_GROUPS_PATH, safeId, cid),
+      cleanForFirestore(payload)
+    );
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `${companyPathLabel(ASSET_GROUPS_PATH, cid)}/${safeId}`
+    );
+  }
+}
+
+export async function deleteAssetGroupFromCloud(
+  groupId: string,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
+  const safeId = sanitizeDocId(groupId);
+  try {
+    await deleteDoc(companyDocRef(ASSET_GROUPS_PATH, safeId, cid));
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `${companyPathLabel(ASSET_GROUPS_PATH, cid)}/${safeId}`
+    );
+  }
+}
+
+export async function fetchAssetGroupAliasesFromCloud(
+  companyId?: string
+): Promise<AssetNameAliasRule[]> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const snapshot = await getDocs(
+      query(companyCollectionRef(ASSET_GROUP_ALIASES_PATH, cid), limit(500))
+    );
+    const items: AssetNameAliasRule[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as AssetNameAliasRule;
+      if (data && data.id && data.canonicalName) {
+        items.push({
+          ...data,
+          orgId: data.orgId || cid,
+          aliases: Array.isArray(data.aliases) ? data.aliases : [],
+        });
+      }
+    });
+    return items.sort((a, b) => a.canonicalName.localeCompare(b.canonicalName));
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.LIST,
+      companyPathLabel(ASSET_GROUP_ALIASES_PATH, cid)
+    );
+    return [];
+  }
+}
+
+export async function saveAssetGroupAliasToCloud(
+  rule: AssetNameAliasRule,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId || rule.orgId);
+  const safeId = sanitizeDocId(rule.id);
+  const payload: AssetNameAliasRule = {
+    ...rule,
+    id: safeId,
+    orgId: cid,
+    aliases: Array.isArray(rule.aliases) ? Array.from(new Set(rule.aliases.map((a) => a.trim()).filter(Boolean))) : [],
+    updatedAt: new Date().toISOString(),
+  };
+  try {
+    await setDoc(
+      companyDocRef(ASSET_GROUP_ALIASES_PATH, safeId, cid),
+      cleanForFirestore(payload)
+    );
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `${companyPathLabel(ASSET_GROUP_ALIASES_PATH, cid)}/${safeId}`
+    );
+  }
+}
+
+export async function deleteAssetGroupAliasFromCloud(
+  ruleId: string,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
+  const safeId = sanitizeDocId(ruleId);
+  try {
+    await deleteDoc(companyDocRef(ASSET_GROUP_ALIASES_PATH, safeId, cid));
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `${companyPathLabel(ASSET_GROUP_ALIASES_PATH, cid)}/${safeId}`
+    );
+  }
+}
+
 
 
 

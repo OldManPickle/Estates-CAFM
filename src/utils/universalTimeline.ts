@@ -1,16 +1,23 @@
 import type {
+  AssetGroupKind,
   AssetItem,
+  AssetNameAliasRule,
   AssetPpmRegime,
   CalloutRecord,
   ComplianceDocument,
   ContractorSupplier,
+  ExplicitAssetGroup,
   ManagedTeamMember,
   PurchaseOrderRecord,
   SessionChangeLogEntry,
 } from '../types';
 import type { ReactiveBreakdownJob } from '../types/reactiveJob';
 import type { RelationalDataset, RelationalEntityType } from './relationalGraph';
-import { resolveAssetGroups, type AssetGroupSummary } from './asset360';
+import {
+  resolveAsset360GroupsByMode,
+  resolveAssetGroups,
+  type AssetGroupSummary,
+} from './asset360';
 import { resolvePrimaryContractorContract } from './contractorContracts';
 import { getDocumentExpiryStatus } from '../services/documentVaultService';
 import { getSfg20CriticalityMeta, type ExceptionSeverity } from '../components/shared/StatusHairline';
@@ -415,6 +422,12 @@ export interface BuildUniversalTimelineInput {
   scopeId?: string;
   zoom: TimelineZoomRange;
   globalMode?: GlobalTimelineMode;
+  /** Grouping strategy used for Assets & Groups plant timeline rows (default: 'explicit') */
+  assetGroupKind?: AssetGroupKind;
+  explicitGroups?: ExplicitAssetGroup[];
+  aliasRules?: AssetNameAliasRule[];
+  /** Optional pre-resolved AssetGroupSummary (e.g. smart same-name or type group active in Asset 360) */
+  activeGroupOverride?: AssetGroupSummary | null;
   anchorDate?: Date;
   referenceNow?: Date;
   tenantId?: string;
@@ -438,6 +451,10 @@ export function buildUniversalTimeline(
     scopeId,
     zoom,
     globalMode = 'people',
+    assetGroupKind = 'explicit',
+    explicitGroups = [],
+    aliasRules = [],
+    activeGroupOverride = null,
     anchorDate,
     referenceNow = new Date(),
     tenantId,
@@ -752,9 +769,20 @@ export function buildUniversalTimeline(
   // SCOPE 2: GROUPED ASSET (Asset 360 Group View)
   // ============================================================================
   else if (scopeType === 'group') {
-    const groups = resolveAssetGroups(tenantAssetsRaw);
+    const groups = resolveAsset360GroupsByMode({
+      assets: tenantAssetsRaw,
+      tenantId,
+      explicitGroups,
+      aliasRules,
+      mode: assetGroupKind,
+    });
     const group: AssetGroupSummary | undefined =
-      groups.find((g) => g.id === scopeId) || groups[0];
+      activeGroupOverride ||
+      groups.find((g) => g.id === scopeId) ||
+      resolveAssetGroups(tenantAssetsRaw, tenantId, explicitGroups, aliasRules).find(
+        (g) => g.id === scopeId
+      ) ||
+      groups[0];
     if (group) {
       const childRows: UniversalTimelineRow[] = [];
       const parentItems: UniversalTimelineItem[] = [];
@@ -1262,8 +1290,15 @@ export function buildUniversalTimeline(
         }
       }
     } else {
-      // Global Assets & Groups view (collapsible plant groups + clash detection)
-      const groups = resolveAssetGroups(tenantAssetsRaw);
+      // Global Assets & Groups view (collapsible plant groups across Explicit, Same-Name Site & Category modes + clash detection)
+      const groups = resolveAsset360GroupsByMode({
+        assets: tenantAssetsRaw,
+        tenantId,
+        explicitGroups,
+        aliasRules,
+        mode: assetGroupKind,
+        onlyMultiUnitForSmart: assetGroupKind === 'same_name_site',
+      });
       const groupedAssetIds = new Set<string>();
 
       for (const g of groups.slice(0, 12)) {
@@ -1287,7 +1322,7 @@ export function buildUniversalTimeline(
             parentItems.push({ ...it, id: `gg-${member.id}-${it.id}`, title: `[${member.assetCode}] ${it.title}` });
           }
           childRows.push({
-            id: `global-grp-child-${member.id}`,
+            id: `global-grp-child-${g.id}-${member.id}`,
             parentRowId: `global-grp-${g.id}`,
             title: `${member.assetCode} · ${member.assetDescription}`,
             subtitle: member.location,

@@ -32,7 +32,21 @@ export interface MaintenanceLogEntry {
   checklistTemplateId?: string; // Linked SFG20 ChecklistTemplate ID
   checklistResults?: ChecklistStepResult[]; // Recorded pass/fail & numeric test readings
   failedStepCount?: number; // Number of failed checklist steps on this sign-off
+  inspectionOutcome?: PerAssetInspectionOutcome; // Per-unit Pass / Fail / N/A sign-off for grouped PPMs
+  serialNumberSnapshot?: string; // Serial / tag recorded during grouped unit sign-off
+  unitInspectionNote?: string; // Optional per-unit defect or inspection remark
   createdAt?: string; // ISO Timestamp
+}
+
+export type PerAssetInspectionOutcome = 'Pass' | 'Fail' | 'N/A';
+
+export interface PerAssetInspectionSignOff {
+  assetId: string;
+  assetCode: string;
+  serialNumber?: string;
+  location?: string;
+  outcome: PerAssetInspectionOutcome;
+  note?: string;
 }
 
 export type AssetAuditReviewStatus =
@@ -1259,6 +1273,64 @@ export interface CompanyFullBackupPayload {
   meta: CompanyBackupRecord;
   data: CompanyBackupDataset;
 }
+
+export type AssetRegisterGroupByMode =
+  | 'none'
+  | 'type_category'
+  | 'same_name_site'
+  | 'explicit_groups';
+
+export type AssetGroupKind = 'explicit' | 'same_name_site' | 'type_category';
+
+export interface AssetGroupAutoMatchRules {
+  /** Optional site / building match (case-insensitive) */
+  siteId?: string;
+  building?: string;
+  /** Optional assetSystem / category match (case-insensitive) */
+  category?: string;
+  /** Optional normalized base asset name match (e.g. "6kg co2 fire extinguisher") */
+  normalizedName?: string;
+  /** Optional manual alias/typo variants that also auto-match into this group */
+  aliases?: string[];
+}
+
+export interface ExplicitAssetGroup {
+  id: string;
+  orgId: string;
+  name: string;
+  code: string;
+  building: string;
+  location?: string;
+  assetSystem: string;
+  /** Explicit member AssetItem IDs */
+  assetIds: string[];
+  /** Optional automatic matching criteria (site + category/normalizedName/aliases) */
+  autoMatchRules?: AssetGroupAutoMatchRules;
+  installDate?: string;
+  expectedLifeYears?: number;
+  warrantyExpiry?: string;
+  midLifeOverhaulDate?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+  createdBy?: string;
+}
+
+export interface AssetNameAliasRule {
+  id: string;
+  orgId: string;
+  /** Canonical display name shown for the merged Smart Same-Name group */
+  canonicalName: string;
+  /** Normalized canonical key (computed via normalizeAssetNameForGrouping) */
+  canonicalNormalizedKey: string;
+  /** Variant / typo names (raw or normalized) that map to canonicalName */
+  aliases: string[];
+  /** Optional site/building restriction; omit to apply across all sites in the tenant */
+  building?: string;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
 
 
 

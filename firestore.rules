@@ -281,6 +281,49 @@ service cloud.firestore {
         && (!('orgId' in data) || (data.orgId is string && data.orgId.size() <= 64));
     }
 
+    function isValidExplicitAssetGroup(data) {
+      return data.keys().hasAll(['id', 'orgId', 'name', 'code', 'building', 'assetSystem', 'assetIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'name', 'code', 'building', 'location', 'assetSystem',
+          'assetIds', 'autoMatchRules', 'installDate', 'expectedLifeYears',
+          'warrantyExpiry', 'midLifeOverhaulDate', 'notes',
+          'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.orgId is string && data.orgId.size() >= 2 && data.orgId.size() <= 64
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 64
+        && data.building is string && data.building.size() <= 128
+        && data.assetSystem is string && data.assetSystem.size() <= 160
+        && data.assetIds is list && data.assetIds.size() <= 500
+        && (!('location' in data) || (data.location is string && data.location.size() <= 256))
+        && (!('autoMatchRules' in data) || data.autoMatchRules is map)
+        && (!('installDate' in data) || (data.installDate is string && data.installDate.size() <= 32))
+        && (!('expectedLifeYears' in data) || data.expectedLifeYears is number)
+        && (!('warrantyExpiry' in data) || (data.warrantyExpiry is string && data.warrantyExpiry.size() <= 32))
+        && (!('midLifeOverhaulDate' in data) || (data.midLifeOverhaulDate is string && data.midLifeOverhaulDate.size() <= 32))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64
+        && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128));
+    }
+
+    function isValidAssetNameAliasRule(data) {
+      return data.keys().hasAll(['id', 'orgId', 'canonicalName', 'canonicalNormalizedKey', 'aliases', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'canonicalName', 'canonicalNormalizedKey', 'aliases',
+          'building', 'updatedAt', 'updatedBy'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.orgId is string && data.orgId.size() >= 2 && data.orgId.size() <= 64
+        && data.canonicalName is string && data.canonicalName.size() >= 1 && data.canonicalName.size() <= 200
+        && data.canonicalNormalizedKey is string && data.canonicalNormalizedKey.size() >= 1 && data.canonicalNormalizedKey.size() <= 200
+        && data.aliases is list && data.aliases.size() <= 100
+        && (!('building' in data) || (data.building is string && data.building.size() <= 128))
+        && data.updatedAt is string && data.updatedAt.size() <= 64
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128));
+    }
+
     function isValidContractor(data) {
       return data.keys().hasAll(['id', 'companyName', 'tradeCategory', 'accountNumber', 'status'])
         && data.keys().hasOnly([
@@ -1330,6 +1373,36 @@ service cloud.firestore {
         allow delete: if canAccessCompany(companyId) && isValidId(assetId);
       }
 
+      match /asset_groups/{groupId} {
+        allow get, list: if canAccessCompany(companyId);
+        allow create: if canManageCompanyJobs(companyId)
+          && isValidId(groupId)
+          && isValidExplicitAssetGroup(incoming())
+          && incoming().id == groupId
+          && incoming().orgId == companyId;
+        allow update: if canManageCompanyJobs(companyId)
+          && isValidId(groupId)
+          && isValidExplicitAssetGroup(incoming())
+          && incoming().id == existing().id
+          && incoming().orgId == existing().orgId;
+        allow delete: if canManageCompanyJobs(companyId) && isValidId(groupId);
+      }
+
+      match /asset_group_aliases/{aliasId} {
+        allow get, list: if canAccessCompany(companyId);
+        allow create: if canManageCompanyJobs(companyId)
+          && isValidId(aliasId)
+          && isValidAssetNameAliasRule(incoming())
+          && incoming().id == aliasId
+          && incoming().orgId == companyId;
+        allow update: if canManageCompanyJobs(companyId)
+          && isValidId(aliasId)
+          && isValidAssetNameAliasRule(incoming())
+          && incoming().id == existing().id
+          && incoming().orgId == existing().orgId;
+        allow delete: if canManageCompanyJobs(companyId) && isValidId(aliasId);
+      }
+
       match /ppm_schedules/{scheduleId} {
         allow get, list: if canAccessCompany(companyId);
         allow create: if canAccessCompany(companyId)
@@ -1867,6 +1940,36 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().orgId == existing().orgId;
       allow delete: if canManageCompanyJobs('goodenough') && isValidId(templateId);
+    }
+
+    match /asset_groups/{groupId} {
+      allow get, list: if canAccessCompany('goodenough');
+      allow create: if canManageCompanyJobs('goodenough')
+        && isValidId(groupId)
+        && isValidExplicitAssetGroup(incoming())
+        && incoming().id == groupId
+        && incoming().orgId == 'goodenough';
+      allow update: if canManageCompanyJobs('goodenough')
+        && isValidId(groupId)
+        && isValidExplicitAssetGroup(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId;
+      allow delete: if canManageCompanyJobs('goodenough') && isValidId(groupId);
+    }
+
+    match /asset_group_aliases/{aliasId} {
+      allow get, list: if canAccessCompany('goodenough');
+      allow create: if canManageCompanyJobs('goodenough')
+        && isValidId(aliasId)
+        && isValidAssetNameAliasRule(incoming())
+        && incoming().id == aliasId
+        && incoming().orgId == 'goodenough';
+      allow update: if canManageCompanyJobs('goodenough')
+        && isValidId(aliasId)
+        && isValidAssetNameAliasRule(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId;
+      allow delete: if canManageCompanyJobs('goodenough') && isValidId(aliasId);
     }
 
     match /purchase_orders/{poId} {
