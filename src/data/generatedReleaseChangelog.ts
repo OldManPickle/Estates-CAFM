@@ -7,6 +7,26 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.21.2",
+    "date": "2026-12-30",
+    "title": "Simplified /pricing Page to Single Transparent GBP Per-Seat Plan",
+    "badge": "Pricing Page Cleanup · Single GBP Per-Seat Plan",
+    "type": "fix",
+    "summary": "Removed the unrequested Multi-Site & Trust Portfolio (10+ Seats · Volume Pricing / Custom GBP) card from the /pricing page so prospective UK customers see only the single transparent Standard Per-Seat Plan (£166 per user / month excl. UK VAT) alongside the included workspace features.",
+    "phase": "Marketing & Pricing",
+    "commitHash": "eaec5f7",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "Pricing Page Cleanup",
+        "items": [
+          "Removed the Multi-Site & Trust Portfolio / Custom GBP tier card and Request Portfolio Quote CTA from src/components/marketing/SeoLandingPages.tsx.",
+          "Rebalanced /pricing into a crisp 12-column split pairing the single £166 per user / month plan card directly alongside the Included in every Estates CAFM workspace feature list."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.21.1",
     "date": "2026-12-30",
     "title": "Dedicated /faq Page for UK Facilities Managers with Accessible Q&As, Route-Scoped FAQPage JSON-LD & Sitemap Sync",

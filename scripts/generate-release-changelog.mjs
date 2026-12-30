@@ -1238,6 +1238,24 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  eaec5f7: {
+    version: 'v2.21.2',
+    phase: 'Marketing & Pricing',
+    badge: 'Pricing Page Cleanup · Single GBP Per-Seat Plan',
+    type: 'fix',
+    title: 'Simplified /pricing Page to Single Transparent GBP Per-Seat Plan',
+    summary:
+      'Removed the unrequested Multi-Site & Trust Portfolio (10+ Seats · Volume Pricing / Custom GBP) card from the /pricing page so prospective UK customers see only the single transparent Standard Per-Seat Plan (£166 per user / month excl. UK VAT) alongside the included workspace features.',
+    keyChanges: [
+      {
+        category: 'Pricing Page Cleanup',
+        items: [
+          'Removed the Multi-Site & Trust Portfolio / Custom GBP tier card and Request Portfolio Quote CTA from src/components/marketing/SeoLandingPages.tsx.',
+          'Rebalanced /pricing into a crisp 12-column split pairing the single £166 per user / month plan card directly alongside the Included in every Estates CAFM workspace feature list.',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
