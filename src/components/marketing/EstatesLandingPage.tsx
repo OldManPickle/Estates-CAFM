@@ -54,6 +54,7 @@ import {
 
 export type LandingDemoTargetView =
   | 'home'
+  | 'connected-hub'
   | 'table'
   | 'asset-360'
   | 'visual-map'
@@ -84,6 +85,30 @@ interface EstatesLandingPageProps {
 }
 
 const HERO_PREVIEW_TABS = [
+  {
+    id: 'connected-hub-workstreams',
+    label: 'Connected Hub',
+    src: '/screenshots/connected-hub-workstreams.png',
+    url: 'estatescafm.com/app/connected-hub — End-to-End Connected Workstreams',
+    caption: 'Unified Connected Hub: 5-stage horizontal workstreams linking Assets, Reactives, Callouts, Contractors, POs & Paperwork with 1-click missing-link fixes',
+    route: { kind: 'visual-map' } as MarketingRoute,
+  },
+  {
+    id: 'connected-hub-connector',
+    label: 'Connector Map',
+    src: '/screenshots/connected-hub-connector-map.png',
+    url: 'estatescafm.com/app/connected-hub — 4-Column Hover-to-Illuminate Connector Map',
+    caption: 'Hover or pin any Asset, Breakdown, Contractor, or PO to illuminate its full 4-column SVG thread across the entire estate',
+    route: { kind: 'visual-map' } as MarketingRoute,
+  },
+  {
+    id: 'connected-hub-gate',
+    label: 'Paperwork Gate',
+    src: '/screenshots/connected-hub-paperwork-gate.png',
+    url: 'estatescafm.com/app/connected-hub — Split-Pane Paperwork Gate & Hover-Peek Cards',
+    caption: 'Inline [RAMS][CERT][PO][INV] badges, 3-way PO invoice match gate, Magic Link cert requests & live Hover-Peek Cards on every chip',
+    route: { kind: 'visual-map' } as MarketingRoute,
+  },
   {
     id: 'asset-360',
     label: 'Asset 360°',
@@ -133,14 +158,6 @@ const HERO_PREVIEW_TABS = [
     route: { kind: 'module-detail', slug: 'reactive-qr' } as MarketingRoute,
   },
   {
-    id: 'dispatch-timeline',
-    label: 'Universal Timeline',
-    src: '/screenshots/unified-dispatch-timeline.png',
-    url: 'estatescafm.com/app/reactive — Universal Dispatch & Plant Timeline',
-    caption: 'Switch between People/Contractors shifts and collapsible Assets & Groups with Today divider & automatic clash detection',
-    route: { kind: 'module-detail', slug: 'reactive-qr' } as MarketingRoute,
-  },
-  {
     id: 'board-pack',
     label: 'Board Pack',
     src: '/screenshots/board-pack-presentation.png',
@@ -157,20 +174,66 @@ const HERO_PREVIEW_TABS = [
     route: { kind: 'module-detail', slug: 'contractor-portal' } as MarketingRoute,
   },
   {
-    id: 'job-costing',
-    label: 'Job Costing & POs',
-    src: '/screenshots/job-costing-pos.png',
-    url: 'estatescafm.com/app/job-costing',
-    caption: 'Auto-numbered & uploaded Finance POs, 3-way match, UK VAT budgets & Asset TCO',
-    route: { kind: 'module-detail', slug: 'job-costing' } as MarketingRoute,
-  },
-  {
     id: 'backups',
     label: '3-Slot Backups',
     src: '/screenshots/company-backups-slots.png',
     url: 'estatescafm.com/app/users — Company Backups',
     caption: '3 rolling full-database cloud backups with 1-click JSON download & Safe Rollback',
     route: { kind: 'compliance' } as MarketingRoute,
+  },
+] as const;
+
+const CONNECTED_HUB_SHOWCASE_SCREENSHOTS = [
+  {
+    id: 'workstreams',
+    label: 'Workstream Canvas',
+    badge: '5-Stage Live Threads',
+    src: '/screenshots/connected-hub-workstreams.png',
+    url: 'estatescafm.com/app/connected-hub — Connected Operations Workstream Canvas',
+    alt: 'EstatesCAFM Unified Connected Hub Workstream Canvas showing 4 summary KPIs (Active Threads, Missing Paperwork, Missing PO, 3-Way Matched), exception filter pills, and 5-stage horizontal workflows connecting Asset / Trigger, Reactive / Callout / PPM, Contractor & Quote, Purchase Order, and Paperwork & Sign-Off with dashed amber Raise Purchase Order and Request / Upload PDF action cards',
+    headline: 'See every Asset, Callout, PPM, PO & Certificate threaded left-to-right',
+    caption:
+      'Stop tab-hopping to find stalled jobs. Click Missing PO or Missing Paperwork to isolate exceptions instantly, then fix broken links right in the row via dashed amber + Raise Purchase Order or + Request / Upload PDF cards.',
+    points: [
+      '5-stage visual pipeline links Asset → Reactive/Callout/PPM → Contractor/Quote → PO → Paperwork',
+      'Dashed amber missing-link cards let coordinators convert quotes, raise POs, or request certs in 1 click',
+      'Inline [RAMS] [CERT] [PO] [INV] micro-badges highlight compliance and commercial gaps across every row',
+      'Respects 3-Tier RBAC automatically—hiding PO totals and quotes from restricted roles',
+    ],
+  },
+  {
+    id: 'connector-map',
+    label: 'Hover-to-Illuminate Map',
+    badge: '4-Column SVG Connector',
+    src: '/screenshots/connected-hub-connector-map.png',
+    url: 'estatescafm.com/app/connected-hub — 4-Column Hover-to-Illuminate Connector Map',
+    alt: 'EstatesCAFM 4-Column Hover-to-Illuminate Visual Module Connector showing Assets & Groups, PPMs & Reactives, Contractors, and POs & Paperwork connected by curved SVG Bezier paths with Primary Heating & Boiler Plant pinned and illuminated across BRK-3101, Aqua Legionella Hygiene Ltd, and L8 Legionella Water Sample Certificate while unrelated nodes softly dim',
+    headline: 'Hover any Asset, Contractor, or PO to light up its full estate thread',
+    caption:
+      'Understand complex building plant relationships in one glance. Hover or pin any card across Assets & Groups, PPMs & Reactives, Contractors, and POs & Paperwork to trace smooth SVG connector curves while unrelated cards gently dim.',
+    points: [
+      'Live curved SVG Bezier paths link Assets, PPMs, Reactives, Callouts, Contractors, POs & Certificates',
+      'Works bidirectionally—pin a Boiler Plant, a Contractor, or a PO to see every upstream and downstream link',
+      'Bottom summary bar tallies open jobs, contractors, committed PO spend & exceptions with 1-click Asset 360° jump',
+      'Double-click any card on the board to open its full slide-over drawer without losing context',
+    ],
+  },
+  {
+    id: 'paperwork-gate',
+    label: 'Paperwork Gate & Hover-Peek',
+    badge: '3-Way Match + Peek Cards',
+    src: '/screenshots/connected-hub-paperwork-gate.png',
+    url: 'estatescafm.com/app/connected-hub — Split-Pane Paperwork Gate & EntityChip Hover-Peek',
+    alt: 'EstatesCAFM Split-Pane Connected Thread & Paperwork Gate showing Active Work & Commercial Queue on the left with [RAMS][CERT][PO][INV] pills, Connected Lifecycle Chain and 3-card Paperwork & 3-Way Match Gate on the right, and a live Portal Hover-Peek Card open over Asset chip GC-WGH-CAL-01 displaying SFG20 Red status, Building, Next PPM, Open Jobs, and £744 PO Spend',
+    headline: 'Verify RAMS, chase missing certs via Magic Link & preview any record on hover',
+    caption:
+      'Bring compliance paperwork and finance approvals onto one calm split-pane screen—and hover any Asset, Contractor, Callout, or PO chip anywhere in EstatesCAFM to pop a crisp Hover-Peek Card before you even click.',
+    points: [
+      '3 visual document cards verify RAMS PDF, Statutory/Completion Certificate & Supplier Invoice vs PO 3-way match',
+      '1-click Magic Link button sends a zero-login upload link straight to the contractor for missing certificates',
+      'Global Portal Hover-Peek Cards on every EntityChip preview status, next PPM, open jobs & £ spend with zero clipping',
+      'Keyboard ↑ / ↓ queue navigation lets compliance and finance leads clear sign-offs without modal hopping',
+    ],
   },
 ] as const;
 
@@ -498,7 +561,8 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
   });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [modulesDropdownOpen, setModulesDropdownOpen] = useState(false);
-  const [activeHeroPreviewId, setActiveHeroPreviewId] = useState<string>('asset-360');
+  const [activeHeroPreviewId, setActiveHeroPreviewId] = useState<string>('connected-hub-workstreams');
+  const [activeConnectedHubShotId, setActiveConnectedHubShotId] = useState<string>('workstreams');
   const [activeUnifiedArchShotId, setActiveUnifiedArchShotId] = useState<string>('dispatch-desk');
   const [activeConnectedMapShotId, setActiveConnectedMapShotId] = useState<string>('po-hub');
   const [activeAsset360ShotId, setActiveAsset360ShotId] = useState<string>('group-overview');
@@ -1849,6 +1913,161 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   </div>
                 </div>
               </div>
+            </section>
+
+            {/* 4. UNIFIED CONNECTED HUB & HOVER-PEEK CARDS — 3-Tab Interactive Showcase */}
+            <section
+              id="unified-connected-hub-showcase"
+              className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+            >
+              {(() => {
+                const activeHubShot =
+                  CONNECTED_HUB_SHOWCASE_SCREENSHOTS.find(
+                    (s) => s.id === activeConnectedHubShotId
+                  ) || CONNECTED_HUB_SHOWCASE_SCREENSHOTS[0];
+                return (
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+                    {/* Header */}
+                    <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+                      <div className="max-w-3xl space-y-3">
+                        <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
+                          <Network className="w-4 h-4" />
+                          <span>Unified Connected Hub · Live Workstreams, Connector Map &amp; Paperwork Gate</span>
+                        </p>
+                        <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
+                          Every PO, Reactive, Callout, PPM &amp; Certificate visually linked—and previewable on hover.
+                        </h2>
+                        <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                          Switch between <strong className="text-slate-900 dark:text-white">Workstream Canvas</strong>, <strong className="text-slate-900 dark:text-white">Hover-to-Illuminate Connector Map</strong>, and the <strong className="text-slate-900 dark:text-white">Split-Pane Paperwork Gate</strong> to spot missing POs, chase certificates via Magic Link, and peek inside any linked record without leaving your screen.
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 shrink-0">
+                        <button
+                          id="landing-try-connected-hub-live-btn"
+                          type="button"
+                          onClick={() => handleLaunchTour('connected-hub')}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-[#EA580C] dark:hover:bg-[#C2410C] transition-colors cursor-pointer"
+                        >
+                          <Play className="w-4 h-4 fill-current" />
+                          <span>Try Connected Hub Live</span>
+                        </button>
+                        <button
+                          id="landing-connected-hub-start-company-btn"
+                          type="button"
+                          onClick={onOpenOnboardingWizard || onOpenRequestAccess}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-slate-900 dark:text-white bg-[#F8FAFC] dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+                        >
+                          <span>Start Company Setup</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 3 Interactive Tabs */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {CONNECTED_HUB_SHOWCASE_SCREENSHOTS.map((shot, idx) => {
+                        const isSelected = shot.id === activeHubShot.id;
+                        return (
+                          <button
+                            key={shot.id}
+                            id={`connected-hub-shot-tab-${shot.id}`}
+                            type="button"
+                            onClick={() => setActiveConnectedHubShotId(shot.id)}
+                            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-slate-900 dark:bg-orange-600 text-white border-slate-900 dark:border-orange-600 shadow-xs'
+                                : 'bg-[#F8FAFC] dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                            }`}
+                          >
+                            <span className="font-mono text-[11px] opacity-75">0{idx + 1}</span>
+                            <span>{shot.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Live Screenshot Frame + Highlights */}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                      <div className="lg:col-span-8">
+                        <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-xl">
+                          <div className="h-9 px-3.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
+                            </div>
+                            <span className="text-[11px] font-mono text-slate-400 truncate">
+                              {activeHubShot.url}
+                            </span>
+                            <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0">
+                              {activeHubShot.badge}
+                            </span>
+                          </div>
+                          <img
+                            src={activeHubShot.src}
+                            alt={activeHubShot.alt}
+                            loading="lazy"
+                            className="w-full h-auto block bg-white"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="lg:col-span-4 space-y-5">
+                        <div className="space-y-2.5">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-slate-900/5 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700">
+                            {activeHubShot.badge}
+                          </span>
+                          <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-950 dark:text-white leading-snug">
+                            {activeHubShot.headline}
+                          </h3>
+                          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {activeHubShot.caption}
+                          </p>
+                        </div>
+
+                        <ul className="space-y-2.5">
+                          {activeHubShot.points.map((pt) => (
+                            <li
+                              key={pt}
+                              className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-200"
+                            >
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                              <span>{pt}</span>
+                            </li>
+                          ))}
+                        </ul>
+
+                        <div className="pt-2 grid grid-cols-3 gap-2">
+                          {CONNECTED_HUB_SHOWCASE_SCREENSHOTS.map((thumb) => {
+                            const selected = thumb.id === activeHubShot.id;
+                            return (
+                              <button
+                                key={thumb.id}
+                                type="button"
+                                onClick={() => setActiveConnectedHubShotId(thumb.id)}
+                                className={`rounded-lg overflow-hidden border transition cursor-pointer bg-[#F8F9FA] ${
+                                  selected
+                                    ? 'border-[#EA580C] ring-2 ring-[#EA580C]/25'
+                                    : 'border-slate-200 dark:border-slate-700 opacity-70 hover:opacity-100'
+                                }`}
+                                title={thumb.label}
+                              >
+                                <img
+                                  src={thumb.src}
+                                  alt={thumb.label}
+                                  loading="lazy"
+                                  className="w-full aspect-[16/10] object-cover object-top"
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </section>
 
             {/* 4A. UNIFIED VISUAL & CONNECTED-RECORDS ARCHITECTURE — Interactive 4-Tab Showcase */}
