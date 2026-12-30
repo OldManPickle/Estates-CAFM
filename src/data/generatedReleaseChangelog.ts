@@ -7,6 +7,43 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.17.0",
+    "date": "2026-12-30",
+    "title": "Automatic Same-Name / Type Asset Grouping, Explicit Asset Groups (autoMatchRules), Typo Alias Merge & Group Pass/Fail/N/A Inspections",
+    "badge": "Auto Same-Name Grouping · Explicit autoMatchRules · Per-Unit Pass/Fail/N/A",
+    "type": "feature",
+    "summary": "Added Automatic Same-Name (Site-Scoped) and Type/Category grouping alongside Explicit Asset Groups (asset_groups with assetIds[] and optional autoMatchRules) across the Asset Register, Asset 360, PPM Inspections, Universal Plant Timeline, and Compliance Audit Bundles—keeping every serial-level record intact while surfacing worst-case exceptions and per-asset Pass / Fail / N/A sign-offs.",
+    "phase": "Asset Grouping & Inspections",
+    "prNumber": 37,
+    "commitHash": "55307f2",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "Explicit Groups, Normalization & Typo Alias Merging",
+        "items": [
+          "Added ExplicitAssetGroup (asset_groups with assetIds[] + optional autoMatchRules for site/category/normalizedName/aliases) and AssetNameAliasRule (asset_group_aliases) in src/types.ts, src/firebase.ts, src/services/assetGroupService.ts, and strict tenant-isolated validators in firestore.rules.",
+          "Built src/utils/assetGrouping.ts with case-insensitive/trimmed/plural/unit-index normalization (normalizeAssetNameForGrouping), automatic Levenshtein typo detection (suggestPotentialTypoAliases), and manual alias merging via AssetAliasMergeDrawer.tsx without mutating serial-level AssetItem records.",
+          "Added live Auto-Match Rules configuration and matched-assets preview inside AssetGroupEditorDrawer.tsx."
+        ]
+      },
+      {
+        "category": "Risk-Honest Roll-Up Cards & Multi-Asset Pass / Fail / N/A Sign-Off",
+        "items": [
+          "Added Group by: None | Same Name (Site-Scoped) | Type / Category | Explicit Groups + Merge Aliases button to AssetTable.tsx and created AssetGroupedCardsView.tsx showing additive unit counts, YTD/lifetime PO spend, clickable linked PO chips, worst-case risk banners (soonest cert expiry, overdue SFG20 Red/Pink task, open remedials, schedule clashes), and expandable serial-level unit tables.",
+          "Upgraded CompletePpmModal.tsx and src/utils/ppmCompletion.ts for grouped/multi-asset inspections with per-asset Pass | Fail | N/A radio selectors, SN: serial/tag badges, live outcome counters, inline defect/N/A notes, remedial due-date holds on failed units, and targeted defect escalation."
+        ]
+      },
+      {
+        "category": "Asset 360, Plant Timeline & Group-Scoped Audit Bundles",
+        "items": [
+          "Extended Asset360View.tsx with Explicit | Same Name (Site) | Type / Category group mode switching alongside the Group View / Single Asset toggle, plus Inspect Group (N), Merge Aliases, and Save Explicit Group promotion.",
+          "Extended universalTimeline.ts and UniversalVisualTimeline.tsx with Explicit | Same Name | Category toggles in Global Assets & Groups mode with inline sub-asset expansion.",
+          "Added a Group / Same-Name Scope selector inside DataHubView Compliance Audit Bundle Builder (#compliance-bundle-builder) and 1-click SHA-256 tamper-evident PDF exports scoped to any explicit group or same-name set (115/115 passing unit tests)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.16.0",
     "date": "2026-12-29",
     "title": "Unified Visual & Connected-Records Architecture, 4-Scope Universal Timeline, Dispatch Desk Upgrades & Homepage Showcase",
