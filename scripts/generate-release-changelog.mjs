@@ -1090,6 +1090,97 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  '1867683': {
+    version: 'v2.19.0',
+    phase: 'Security & RBAC',
+    prNumber: 41,
+    badge: '3-Tier RBAC · Query Redaction · Controlled Self-Assign',
+    type: 'compliance',
+    title: '3-Tier Role-Based Access Control (Admin / Engineer / Standard User), Query-Layer Redaction & Role-Tailored UX',
+    summary:
+      'Implemented a clean 3-tier RBAC and UX tailoring architecture across the CAFM platform for Admin, Engineer, and Standard User roles—layering lightweight sub-role permission flags, server/query-layer field redaction, immutable compliance audit guardrails, a tenant-level Engineer Self-Assign toggle with atomic job claiming, a mobile-first Engineer shift deck, and a zero-training Standard User self-service portal.',
+    keyChanges: [
+      {
+        category: 'Core Roles, Sub-Role Flags & Query-Layer Field Redaction',
+        items: [
+          'Standardised base roles (admin, engineer, standard_user) with optional boolean flags (canApprovePOs, canManageCompliance, isReadOnlyClientApprover), tradeTags, siteIds, and tenant-level allowEngineerSelfAssign (default false).',
+          'Enforced query-layer and API-level stripping of internalNotes, internalMargin, costCentreNotes, and supplierRawQuotes for engineer and standard_user roles alongside strict tenant isolation in firestore.rules.',
+          'Added immutable audit guardrails preventing hard-deletion of completed SFG20 audit logs, approved POs, or closed compliance records—requiring void/archive with a mandatory reason.',
+        ],
+      },
+      {
+        category: 'Controlled Engineer Self-Assign & Mobile-First Shift UX',
+        items: [
+          'Tailored the Engineer experience to My Assigned Jobs, Today’s Timeline, Log Fault, and an optional Open Pool restricted to routine/non-statutory jobs matching the engineer’s tradeTags and siteIds.',
+          'Implemented atomic Claim Job locking with claimedByEngineerAt audit timestamps and Admin override support, plus thumb-friendly Start / Hold / Complete controls and offline IndexedDB sync queueing.',
+        ],
+      },
+      {
+        category: 'Zero-Training Standard User Portal & Verification',
+        items: [
+          'Built an ultra-minimal Standard User portal exposing only Report a Fault and My Requests (no sidebar, no asset costs, no internal notes, no raw P1/P2/P3 SLA jargon), QR auto-fill, duplicate-job deflection, and a 4-step status stepper with 1-tap Fixed / Still an issue confirmation.',
+          'Added dedicated RBAC and redaction unit test suites covering route guards, field stripping, and atomic Open Pool claiming.',
+        ],
+      },
+    ],
+  },
+  'dc301d3': {
+    version: 'v2.20.0',
+    phase: 'Connected Operations',
+    prNumber: 41,
+    badge: 'Unified Connected Hub · [RAMS][CERT][PO][INV] · Hover-Peek',
+    type: 'feature',
+    title: 'Unified Connected Hub (Workstream Canvas, Connector Map & Paperwork Gate), Completeness Badges & Global EntityChip Hover-Peek Cards',
+    summary:
+      'Launched the Unified Connected Hub workspace unifying POs, Reactive Work Orders, Contractor Callouts, Paperwork/Certificates, and PPM schedules into three visual modes—Workstream Canvas, Hover-to-Illuminate SVG Connector Map, and Split-Pane Paperwork & 3-Way Match Gate—backed by cross-module [RAMS][CERT][PO][INV] completeness micro-badges and Portal-rendered Hover-Peek Cards on every EntityChip across the entire app.',
+    keyChanges: [
+      {
+        category: 'Unified Connected Hub — 3 Interactive Visual Tabs',
+        items: [
+          'Workstream Canvas: 5-stage horizontal job chains (Asset/PPM -> Reactive/Callout -> Contractor & RAMS -> Purchase Order -> Paperwork & Sign-Off) with inline completeness badges and dashed amber "+ Raise Purchase Order" / "+ Request / Upload PDF" action cards.',
+          'Hover-to-Illuminate Connector Map: 4-column interactive SVG Bezier graph (Assets & PPMs -> Reactives & Callouts -> Contractors & Quotes -> POs & Paperwork) where hovering or pinning any node illuminates its full cross-module chain while dimming unrelated records.',
+          'Split-Pane Paperwork & 3-Way Match Gate: Left-hand job queue paired with a right-hand verification gate checking Quote -> PO -> Invoice alignment and RAMS/Certificate status with 1-click Verify & Approve.',
+        ],
+      },
+      {
+        category: 'Cross-Module [RAMS][CERT][PO][INV] Badges & Global Hover-Peek Cards',
+        items: [
+          'Built src/utils/connectedHubEngine.ts and src/components/ConnectedPaperworkBadges.tsx to compute and display live [RAMS], [CERT], [PO], and [INV] status micro-badges across Reactive rows, PO tables, Contractor call-out histories, and Hub cards.',
+          'Upgraded EntityChip.tsx with Portal-rendered Hover-Peek Cards (auto viewport-clamped above/below) showing live connected asset, contractor, PPM, PO, compliance, and paperwork snapshots on hover without leaving the current screen.',
+        ],
+      },
+      {
+        category: 'Navigation Integration & Verification',
+        items: [
+          'Added Connected Hub to the main navigation sidebar, wired deep-linking from connected records and dashboards, and added comprehensive unit tests in connectedHub.test.ts (128/128 unit tests passing, 0 lint errors).',
+        ],
+      },
+    ],
+  },
+  '014830a': {
+    version: 'v2.20.1',
+    phase: 'Marketing Showcase',
+    badge: 'Homepage Showcase · 3 Live Light-Mode Screenshots',
+    type: 'enhancement',
+    title: 'Homepage Unified Connected Hub 3-Tab Showcase & Live Light-Mode Screenshots',
+    summary:
+      'Updated the EstatesCAFM marketing homepage with three freshly captured 1440×900 Light Mode live screenshots of the Unified Connected Hub (Workstream Canvas, Hover-to-Illuminate Connector Map, and Split-Pane Paperwork Gate with live EntityChip Hover-Peek Card), prepended them to the Hero interactive preview, and added a dedicated #unified-connected-hub-showcase section with direct sandbox launch.',
+    keyChanges: [
+      {
+        category: 'Live Light-Mode Product Screenshots & Hero Preview',
+        items: [
+          'Captured and published three 1440×900 Light Mode screenshots under public/screenshots/ (connected-hub-workstreams.png, connected-hub-connector-map.png, connected-hub-paperwork-gate.png).',
+          'Prepended Connected Hub, Connector Map, and Paperwork Gate tabs to HERO_PREVIEW_TABS in EstatesLandingPage.tsx and defaulted the Hero preview to the live Workstream Canvas.',
+        ],
+      },
+      {
+        category: 'Dedicated Homepage Showcase & Direct Sandbox Launch',
+        items: [
+          'Added the interactive 3-tab #unified-connected-hub-showcase section with 16:10 thumbnail selectors, feature highlights, and a "Try Connected Hub Live" CTA launching the JAM College sandbox straight into #unified-connected-hub-view.',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
