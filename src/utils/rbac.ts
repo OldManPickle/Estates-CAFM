@@ -27,6 +27,7 @@ export type AppViewId =
   | 'document-vault'
   | 'job-costing'
   | 'my-jobs'
+  | 'board-presentations'
   | 'data-hub'
   | 'changelog'
   | 'users'
@@ -338,6 +339,7 @@ export function getAllowedViews(actor: RbacActorContext): Set<AppViewId> {
       'document-vault',
       'job-costing',
       'my-jobs',
+      'board-presentations',
       'data-hub',
       'changelog',
       'users',

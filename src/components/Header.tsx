@@ -99,8 +99,8 @@ interface HeaderProps {
   onCloneSelected?: () => void;
   onCompleteSelectedPpms?: () => void;
   selectedCount: number;
-  activeView: 'home' | 'connected-hub' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav';
-  setActiveView: (view: 'home' | 'connected-hub' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav') => void;
+  activeView: 'home' | 'connected-hub' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'board-presentations' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav';
+  setActiveView: (view: 'home' | 'connected-hub' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'board-presentations' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav') => void;
   navigationLayout?: NavigationLayoutConfig;
   lastSaved?: Date;
   saveStatus?: 'saved' | 'saving';
@@ -310,16 +310,17 @@ export const Header: React.FC<HeaderProps> = React.memo(({
 
   const effectiveNavLayout = navigationLayout || createDefaultNavigationLayout();
 
+  const isRbacAdmin = !rbacActor || rbacActor.baseRole === 'admin' || rbacActor.isSuperAdmin;
+
   const navAvailabilityCtx = {
     isAdmin,
+    isManagerOrAdmin: isAdmin || isRbacAdmin || Boolean(onOpenBoardPack),
     isSuperAdmin,
     isDemoMode,
     hasUser: Boolean(user),
     hasOccupantPortal: Boolean(onOpenOccupantPortal),
     hasBoardPack: Boolean(onOpenBoardPack),
   };
-
-  const isRbacAdmin = !rbacActor || rbacActor.baseRole === 'admin' || rbacActor.isSuperAdmin;
 
   const visibleMainIds = effectiveNavLayout.main.filter(
     (id) =>
@@ -454,10 +455,6 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     setIsMoreMenuOpen(false);
     if (id === 'occupant-portal') {
       onOpenOccupantPortal?.('report');
-      return;
-    }
-    if (id === 'board-presentations') {
-      onOpenBoardPack?.();
       return;
     }
     setActiveView(id);

@@ -87,8 +87,12 @@ export const BOARD_SLIDE_CATALOG: BoardSlideMeta[] = [
   },
 ];
 
+export type BoardReportPeriodType = 'monthly' | 'annual';
+
 export interface BoardPackConfig {
-  reportMonth: string; // YYYY-MM
+  periodType: BoardReportPeriodType;
+  reportMonth: string; // YYYY-MM (used when periodType === 'monthly')
+  reportYear: string; // YYYY (used when periodType === 'annual')
   buildingScope: string; // 'ALL' or specific building name
   committeeName: string;
   preparedBy: string;
@@ -97,6 +101,15 @@ export interface BoardPackConfig {
   executiveCommentary: string;
   boardDecisions: string[];
   includedSlides: BoardSlideId[];
+}
+
+export interface BoardMonthlyBreakdownRow {
+  month: string; // YYYY-MM
+  shortLabel: string; // Jan..Dec
+  reactiveReported: number;
+  reactiveCompleted: number;
+  poSpendGross: number;
+  poCount: number;
 }
 
 export interface BuildingBoardScorecard {
@@ -130,6 +143,7 @@ export interface CostCodeBoardSummary {
   annualBudget: number;
   committedGross: number;
   monthGross: number;
+  periodGross: number;
   remaining: number;
   utilizationPct: number;
   rag: BoardRagStatus;
@@ -146,8 +160,12 @@ export interface BoardRiskItem {
 
 export interface BoardCompliancePackData {
   companyName: string;
+  periodType: BoardReportPeriodType;
+  periodKey: string; // e.g., "2026-12" or "annual-2026"
   reportMonth: string; // YYYY-MM
-  reportMonthLabel: string; // e.g., "December 2026"
+  reportYear: string; // YYYY
+  reportMonthLabel: string; // e.g., "December 2026" or "2026 Annual Review"
+  periodShortLabel: string; // e.g., "December 2026" or "Full Year 2026"
   buildingScope: string;
   generatedAtIso: string;
   todayIso: string;
@@ -171,6 +189,8 @@ export interface BoardCompliancePackData {
     certExpiring30dCount: number;
     reactiveReportedInMonth: number;
     reactiveCompletedInMonth: number;
+    reactiveReportedInPeriod: number;
+    reactiveCompletedInPeriod: number;
     reactiveOpenNow: number;
     reactiveEmergencyOpen: number;
     reactiveUrgentOpen: number;
@@ -179,11 +199,14 @@ export interface BoardCompliancePackData {
     totalAnnualBudget: number;
     ytdCommittedGross: number;
     monthSpendGross: number;
+    periodSpendGross: number;
+    periodPoCount: number;
     budgetUtilizationPct: number;
     pendingApprovalPosCount: number;
     pendingApprovalGross: number;
     threeWayVarianceGross: number;
   };
+  monthlyBreakdown: BoardMonthlyBreakdownRow[];
   buildingScorecards: BuildingBoardScorecard[];
   overdueStatutoryAssets: AssetItem[];
   upcomingStatutory30d: AssetItem[];
@@ -237,7 +260,9 @@ export interface BoardCompliancePackData {
 
 export interface BuildBoardCompliancePackInput {
   companyName: string;
+  periodType?: BoardReportPeriodType;
   reportMonth: string; // YYYY-MM
+  reportYear?: string; // YYYY (defaults to reportMonth.slice(0, 4))
   buildingScope?: string; // 'ALL' or building name
   slaTargetPct?: number;
   todayIso?: string;
@@ -266,6 +291,21 @@ const MONTH_NAMES = [
   'December',
 ];
 
+const SHORT_MONTH_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
 export function formatReportMonthLabel(ym: string): string {
   const [yStr, mStr] = (ym || '').split('-');
   const year = Number(yStr);
@@ -274,6 +314,33 @@ export function formatReportMonthLabel(ym: string): string {
     return ym || 'Current Month';
   }
   return `${MONTH_NAMES[monthIdx]} ${year}`;
+}
+
+export function formatReportPeriodLabel(
+  periodType: BoardReportPeriodType,
+  reportMonth: string,
+  reportYear?: string
+): { longLabel: string; shortLabel: string; periodKey: string; resolvedYear: string } {
+  const resolvedYear =
+    (reportYear && /^\d{4}$/.test(reportYear.trim()) ? reportYear.trim() : '') ||
+    (reportMonth && /^\d{4}/.test(reportMonth.trim()) ? reportMonth.trim().slice(0, 4) : '') ||
+    String(new Date().getFullYear());
+
+  if (periodType === 'annual') {
+    return {
+      longLabel: `${resolvedYear} Annual Review`,
+      shortLabel: `Full Year ${resolvedYear}`,
+      periodKey: `annual-${resolvedYear}`,
+      resolvedYear,
+    };
+  }
+  const monthLabel = formatReportMonthLabel(reportMonth);
+  return {
+    longLabel: monthLabel,
+    shortLabel: monthLabel,
+    periodKey: reportMonth || `${resolvedYear}-01`,
+    resolvedYear,
+  };
 }
 
 export function getRecentReportMonths(todayIso: string, count = 12): Array<{ value: string; label: string }> {
@@ -285,6 +352,20 @@ export function getRecentReportMonths(todayIso: string, count = 12): Array<{ val
     const d = new Date(Date.UTC(baseYear, baseMonthIdx - i, 1));
     const ym = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
     result.push({ value: ym, label: formatReportMonthLabel(ym) });
+  }
+  return result;
+}
+
+export function getRecentReportYears(todayIso: string, count = 4): Array<{ value: string; label: string }> {
+  const [yStr] = todayIso.split('-');
+  const baseYear = Number(yStr) || new Date().getFullYear();
+  const result: Array<{ value: string; label: string }> = [];
+  for (let i = 0; i < count; i += 1) {
+    const y = String(baseYear - i);
+    result.push({
+      value: y,
+      label: `${y} Annual Review (Jan – Dec ${y})`,
+    });
   }
   return result;
 }
@@ -307,6 +388,20 @@ function addDaysIso(isoDate: string, days: number): string {
 function isIsoInMonth(isoOrDate: string | undefined, ym: string): boolean {
   if (!isoOrDate || !ym) return false;
   return isoOrDate.trim().startsWith(ym);
+}
+
+function isIsoInPeriod(
+  isoOrDate: string | undefined,
+  periodType: BoardReportPeriodType,
+  reportMonth: string,
+  reportYear: string
+): boolean {
+  if (!isoOrDate) return false;
+  const trimmed = isoOrDate.trim();
+  if (periodType === 'annual') {
+    return Boolean(reportYear) && trimmed.startsWith(`${reportYear}-`);
+  }
+  return isIsoInMonth(trimmed, reportMonth);
 }
 
 function isValidIsoDate(val: string | undefined): boolean {
@@ -335,7 +430,9 @@ export function buildBoardCompliancePack(
 ): BoardCompliancePackData {
   const {
     companyName,
+    periodType = 'monthly',
     reportMonth,
+    reportYear: inputReportYear,
     buildingScope = 'ALL',
     slaTargetPct = 95,
     todayIso = new Date().toISOString().split('T')[0],
@@ -348,6 +445,12 @@ export function buildBoardCompliancePack(
     purchaseOrders = [],
     costCodes = [],
   } = input;
+
+  const periodMeta = formatReportPeriodLabel(periodType, reportMonth, inputReportYear);
+  const reportYear = periodMeta.resolvedYear;
+  const periodKey = periodMeta.periodKey;
+  const reportMonthLabel = periodMeta.longLabel;
+  const periodShortLabel = periodMeta.shortLabel;
 
   const in30DaysIso = addDaysIso(todayIso, 30);
   const scopeAll = !buildingScope || buildingScope === 'ALL';
@@ -496,27 +599,34 @@ export function buildBoardCompliancePack(
     })),
   ];
 
-  const reactiveReportedInMonth = unifiedFaults.filter((f) =>
-    isIsoInMonth(f.createdAt, reportMonth)
+  const reactiveReportedInPeriod = unifiedFaults.filter((f) =>
+    isIsoInPeriod(f.createdAt, periodType, reportMonth, reportYear)
   ).length;
-  const reactiveCompletedInMonth = unifiedFaults.filter(
-    (f) => !f.isOpen && isIsoInMonth(f.completedAt || f.createdAt, reportMonth)
+  const reactiveCompletedInPeriod = unifiedFaults.filter(
+    (f) => !f.isOpen && isIsoInPeriod(f.completedAt || f.createdAt, periodType, reportMonth, reportYear)
   ).length;
+  const reactiveReportedInMonth = reactiveReportedInPeriod;
+  const reactiveCompletedInMonth = reactiveCompletedInPeriod;
   const openFaults = unifiedFaults.filter((f) => f.isOpen);
   const reactiveEmergencyOpen = openFaults.filter((f) => f.priority === 'Emergency').length;
   const reactiveUrgentOpen = openFaults.filter((f) => f.priority === 'Urgent').length;
 
-  const inHouseCount = unifiedFaults.filter((f) => f.source === 'In-House').length;
-  const contractorCount = unifiedFaults.filter((f) => f.source === 'Contractor').length;
-  const totalFaultsCount = unifiedFaults.length;
+  const periodScopedFaults =
+    periodType === 'annual'
+      ? unifiedFaults.filter((f) => isIsoInPeriod(f.createdAt, 'annual', reportMonth, reportYear))
+      : unifiedFaults;
+  const mixSourceFaults = periodScopedFaults.length > 0 ? periodScopedFaults : unifiedFaults;
+
+  const inHouseCount = mixSourceFaults.filter((f) => f.source === 'In-House').length;
+  const totalFaultsCount = mixSourceFaults.length;
   const inHouseSharePct =
     totalFaultsCount > 0 ? Math.round((inHouseCount / totalFaultsCount) * 100) : 50;
   const contractorSharePct = totalFaultsCount > 0 ? 100 - inHouseSharePct : 50;
 
   const reactivePriorityMix = {
-    emergency: unifiedFaults.filter((f) => f.priority === 'Emergency').length,
-    urgent: unifiedFaults.filter((f) => f.priority === 'Urgent').length,
-    routine: unifiedFaults.filter((f) => f.priority !== 'Emergency' && f.priority !== 'Urgent')
+    emergency: mixSourceFaults.filter((f) => f.priority === 'Emergency').length,
+    urgent: mixSourceFaults.filter((f) => f.priority === 'Urgent').length,
+    routine: mixSourceFaults.filter((f) => f.priority !== 'Emergency' && f.priority !== 'Urgent')
       .length,
   };
 
@@ -555,10 +665,43 @@ export function buildBoardCompliancePack(
   const effectivePoAmount = (po: PurchaseOrderRecord) =>
     Number(po.invoicedGrossAmount ?? po.grossAmount) || 0;
 
-  const ytdCommittedGross = scopedPos.reduce((sum, po) => sum + effectivePoAmount(po), 0);
-  const monthSpendGross = scopedPos
-    .filter((po) => isIsoInMonth(po.invoiceDate || po.issuedAt || po.requestedAt, reportMonth))
-    .reduce((sum, po) => sum + effectivePoAmount(po), 0);
+  const poDateIso = (po: PurchaseOrderRecord) => po.invoiceDate || po.issuedAt || po.requestedAt;
+
+  const yearScopedPos = scopedPos.filter((po) =>
+    isIsoInPeriod(poDateIso(po), 'annual', reportMonth, reportYear)
+  );
+  const periodMatchedPos = scopedPos.filter((po) =>
+    isIsoInPeriod(poDateIso(po), periodType, reportMonth, reportYear)
+  );
+  const ytdCommittedGross = (periodType === 'annual' ? yearScopedPos : scopedPos).reduce(
+    (sum, po) => sum + effectivePoAmount(po),
+    0
+  );
+  const periodSpendGross = periodMatchedPos.reduce(
+    (sum, po) => sum + effectivePoAmount(po),
+    0
+  );
+  const monthSpendGross = periodSpendGross;
+  const periodPoCount = periodMatchedPos.length;
+
+  // 12-Month Breakdown for reportYear (used in Annual Review & trend insights)
+  const monthlyBreakdown: BoardMonthlyBreakdownRow[] = SHORT_MONTH_NAMES.map((shortLabel, idx) => {
+    const ym = `${reportYear}-${String(idx + 1).padStart(2, '0')}`;
+    const reactiveReported = unifiedFaults.filter((f) => isIsoInMonth(f.createdAt, ym)).length;
+    const reactiveCompleted = unifiedFaults.filter(
+      (f) => !f.isOpen && isIsoInMonth(f.completedAt || f.createdAt, ym)
+    ).length;
+    const monthPos = scopedPos.filter((po) => isIsoInMonth(poDateIso(po), ym));
+    const poSpendGross = monthPos.reduce((sum, po) => sum + effectivePoAmount(po), 0);
+    return {
+      month: ym,
+      shortLabel,
+      reactiveReported,
+      reactiveCompleted,
+      poSpendGross,
+      poCount: monthPos.length,
+    };
+  });
 
   const budgetUtilizationPct =
     totalAnnualBudget > 0 ? Math.round((ytdCommittedGross / totalAnnualBudget) * 100) : 0;
@@ -569,14 +712,16 @@ export function buildBoardCompliancePack(
     0
   );
 
-  const threeWayVarianceGross = scopedPos.reduce((sum, po) => {
+  const varianceSourcePos = periodType === 'annual' ? yearScopedPos : scopedPos;
+  const threeWayVarianceGross = varianceSourcePos.reduce((sum, po) => {
     if (po.invoicedGrossAmount == null) return sum;
     return sum + (Number(po.invoicedGrossAmount) - Number(po.grossAmount || 0));
   }, 0);
 
+  const costCodePosBase = periodType === 'annual' ? yearScopedPos : scopedPos;
   const costCodeSummaries: CostCodeBoardSummary[] = scopedCostCodes
     .map((cc) => {
-      const matched = scopedPos.filter(
+      const matched = costCodePosBase.filter(
         (po) =>
           po.costCodeId === cc.id ||
           (po.costCodeLabel &&
@@ -584,8 +729,8 @@ export function buildBoardCompliancePack(
             po.costCodeLabel.toLowerCase().includes(cc.code.toLowerCase()))
       );
       const committed = matched.reduce((sum, po) => sum + effectivePoAmount(po), 0);
-      const monthGross = matched
-        .filter((po) => isIsoInMonth(po.invoiceDate || po.issuedAt || po.requestedAt, reportMonth))
+      const periodGross = matched
+        .filter((po) => isIsoInPeriod(poDateIso(po), periodType, reportMonth, reportYear))
         .reduce((sum, po) => sum + effectivePoAmount(po), 0);
       const budget = Number(cc.annualBudget) || 0;
       const pct = budget > 0 ? Math.round((committed / budget) * 100) : 0;
@@ -597,7 +742,8 @@ export function buildBoardCompliancePack(
         building: cc.building,
         annualBudget: budget,
         committedGross: committed,
-        monthGross,
+        monthGross: periodGross,
+        periodGross,
         remaining: budget - committed,
         utilizationPct: pct,
         rag,
@@ -864,16 +1010,19 @@ export function buildBoardCompliancePack(
     });
   }
 
-  const reportMonthLabel = formatReportMonthLabel(reportMonth);
   const scopeLabel = scopeAll ? 'the estate' : buildingScope;
+  const periodPhrase =
+    periodType === 'annual' ? `the ${reportYear} annual review period (Jan–Dec ${reportYear})` : reportMonthLabel;
   const autoExecutiveCommentary = [
-    `For ${reportMonthLabel}, statutory PPM compliance across ${scopeLabel} stands at ${compliancePct}% (${onTimeCount} of ${scheduledAssets.length} scheduled assets on time against our ${slaTargetPct}% board target).`,
+    `For ${periodPhrase}, statutory PPM compliance across ${scopeLabel} stands at ${compliancePct}% (${onTimeCount} of ${scheduledAssets.length} scheduled assets on time against our ${slaTargetPct}% board target).`,
     statutoryVaultDocs.length > 0
       ? `The Compliance Certificate Vault tracks ${statutoryVaultDocs.length} active statutory records (${certValidPct}% in date; ${expiredDocs.length} expired, ${expiring30dDocs.length} due for renewal within 30 days).`
       : `All key statutory assets (${statutoryAssetsCount} SFG20 Statutory) are registered with active PPM schedules.`,
-    `Operations currently manage ${openFaults.length} open reactive fault${openFaults.length === 1 ? '' : 's'} (${reactiveEmergencyOpen} emergency, ${reactiveUrgentOpen} urgent), with ${reactiveCompletedInMonth} job${reactiveCompletedInMonth === 1 ? '' : 's'} closed during ${reportMonthLabel}.`,
+    periodType === 'annual'
+      ? `Across ${reportYear}, operations logged ${reactiveReportedInPeriod} reactive fault${reactiveReportedInPeriod === 1 ? '' : 's'} and closed ${reactiveCompletedInPeriod}, with ${openFaults.length} currently open (${reactiveEmergencyOpen} emergency, ${reactiveUrgentOpen} urgent).`
+      : `Operations currently manage ${openFaults.length} open reactive fault${openFaults.length === 1 ? '' : 's'} (${reactiveEmergencyOpen} emergency, ${reactiveUrgentOpen} urgent), with ${reactiveCompletedInPeriod} job${reactiveCompletedInPeriod === 1 ? '' : 's'} closed during ${reportMonthLabel}.`,
     totalAnnualBudget > 0
-      ? `Estate expenditure stands at ${formatGbpCompact(ytdCommittedGross)} committed against ${formatGbpCompact(totalAnnualBudget)} annual budgets (${budgetUtilizationPct}% utilisation).`
+      ? `Estate expenditure stands at ${formatGbpCompact(ytdCommittedGross)} committed against ${formatGbpCompact(totalAnnualBudget)} annual budgets (${budgetUtilizationPct}% utilisation)${periodType === 'annual' ? ` across ${periodPoCount} purchase order${periodPoCount === 1 ? '' : 's'} in ${reportYear}` : ''}.`
       : `Committed purchase orders across the estate total ${formatGbpCompact(ytdCommittedGross)}.`,
   ].join(' ');
 
@@ -901,8 +1050,12 @@ export function buildBoardCompliancePack(
 
   return {
     companyName,
+    periodType,
+    periodKey,
     reportMonth,
+    reportYear,
     reportMonthLabel,
+    periodShortLabel,
     buildingScope: scopeAll ? 'ALL' : buildingScope,
     generatedAtIso: new Date().toISOString(),
     todayIso,
@@ -926,6 +1079,8 @@ export function buildBoardCompliancePack(
       certExpiring30dCount: expiring30dDocs.length,
       reactiveReportedInMonth,
       reactiveCompletedInMonth,
+      reactiveReportedInPeriod,
+      reactiveCompletedInPeriod,
       reactiveOpenNow: openFaults.length,
       reactiveEmergencyOpen,
       reactiveUrgentOpen,
@@ -934,11 +1089,14 @@ export function buildBoardCompliancePack(
       totalAnnualBudget,
       ytdCommittedGross,
       monthSpendGross,
+      periodSpendGross,
+      periodPoCount,
       budgetUtilizationPct,
       pendingApprovalPosCount: pendingApprovalPos.length,
       pendingApprovalGross,
       threeWayVarianceGross,
     },
+    monthlyBreakdown,
     buildingScorecards,
     overdueStatutoryAssets,
     upcomingStatutory30d,
@@ -959,10 +1117,10 @@ const BOARD_PACK_DRAFT_PREFIX = 'estates_cafm_board_pack_draft_v1';
 
 export function loadBoardPackDraft(
   companyId: string,
-  reportMonth: string
+  periodKey: string
 ): Partial<BoardPackConfig> | null {
   try {
-    const raw = localStorage.getItem(`${BOARD_PACK_DRAFT_PREFIX}:${companyId}:${reportMonth}`);
+    const raw = localStorage.getItem(`${BOARD_PACK_DRAFT_PREFIX}:${companyId}:${periodKey}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed : null;
@@ -973,12 +1131,12 @@ export function loadBoardPackDraft(
 
 export function saveBoardPackDraft(
   companyId: string,
-  reportMonth: string,
+  periodKey: string,
   config: BoardPackConfig
 ): void {
   try {
     localStorage.setItem(
-      `${BOARD_PACK_DRAFT_PREFIX}:${companyId}:${reportMonth}`,
+      `${BOARD_PACK_DRAFT_PREFIX}:${companyId}:${periodKey}`,
       JSON.stringify(config)
     );
   } catch {

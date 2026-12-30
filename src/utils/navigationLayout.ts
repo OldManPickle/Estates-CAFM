@@ -27,6 +27,7 @@ export interface NavSectionDefinition {
   buttonId: string;
   accentTone: 'orange' | 'teal' | 'rose' | 'cyan' | 'blue' | 'emerald' | 'indigo' | 'slate';
   lockedVisible?: boolean; // Cannot be placed in 'hidden'
+  requiresManagerOrAdmin?: boolean;
   requiresAdmin?: boolean;
   requiresSuperAdmin?: boolean;
   hideInDemo?: boolean;
@@ -143,12 +144,11 @@ export const NAV_SECTIONS: NavSectionDefinition[] = [
   {
     id: 'board-presentations',
     defaultLabel: 'Board Presentations',
-    description: 'Governor & Board Compliance Pack Studio, Live Deck & 16:9 PDF',
+    description: 'Monthly & Annual Board Compliance Pack Studio, Live Deck & 16:9 PDF',
     category: 'Governance & Admin',
     buttonId: 'view-board-presentations-btn',
     accentTone: 'orange',
-    requiresAdmin: true,
-    isAction: true,
+    requiresManagerOrAdmin: true,
   },
   {
     id: 'data-hub',
@@ -268,6 +268,7 @@ export function isNavSectionAvailable(
   id: NavSectionId,
   ctx: {
     isAdmin: boolean;
+    isManagerOrAdmin?: boolean;
     isSuperAdmin: boolean;
     isDemoMode: boolean;
     hasUser: boolean;
@@ -279,6 +280,7 @@ export function isNavSectionAvailable(
   if (!def) return false;
   if (def.hideInDemo && ctx.isDemoMode) return false;
   if (def.requiresSuperAdmin && (!ctx.hasUser || !ctx.isSuperAdmin)) return false;
+  if (def.requiresManagerOrAdmin && !ctx.isManagerOrAdmin && !ctx.isAdmin && !ctx.isDemoMode) return false;
   if (def.requiresAdmin && !ctx.isAdmin && !ctx.isDemoMode) return false;
   if (id === 'occupant-portal' && ctx.hasOccupantPortal === false) return false;
   if (id === 'board-presentations' && ctx.hasBoardPack === false) return false;

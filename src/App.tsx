@@ -489,6 +489,7 @@ const DataHubView = lazyWithRetry(() => import('./components/DataHubView').then(
 const UserManagementView = lazyWithRetry(() => import('./components/admin/UserManagementView').then((m) => ({ default: m.UserManagementView })));
 const CompaniesManagementView = lazyWithRetry(() => import('./components/admin/CompaniesManagementView').then((m) => ({ default: m.CompaniesManagementView })));
 const BoardCompliancePackDrawer = lazyWithRetry(() => import('./components/reports/BoardCompliancePackDrawer').then((m) => ({ default: m.BoardCompliancePackDrawer })));
+const BoardCompliancePackStudio = lazyWithRetry(() => import('./components/reports/BoardCompliancePackDrawer').then((m) => ({ default: m.BoardCompliancePackStudio })));
 const UnifiedConnectedHubView = lazyWithRetry(() => import('./components/connected-hub/UnifiedConnectedHubView').then((m) => ({ default: m.UnifiedConnectedHubView })));
 import { EntityPeekProvider } from './components/shared/EntityPeekContext';
 
@@ -972,13 +973,13 @@ export default function App() {
     : getPortalAccessRole(user, userMembership);
   const isSuperAdmin = isRealSuperAdmin && !activeImpersonatedMember;
   const isAdmin = !isDemoMode && (portalRole === 'super_admin' || portalRole === 'company_admin');
-  const canAccessBoardPack = isAdmin || isDemoMode;
-  const [isBoardPackOpen, setIsBoardPackOpen] = useState(false);
   const canManageJobs =
     isDemoMode ||
     (activeImpersonatedMember
       ? portalRole === 'company_admin' || portalRole === 'manager'
       : isManagerOrAdminUser(user, userMembership));
+  const canAccessBoardPack = canManageJobs || isAdmin || isDemoMode;
+  const [isBoardPackOpen, setIsBoardPackOpen] = useState(false);
   const userRoleLabel = isDemoMode
     ? 'Live Sandbox'
     : activeImpersonatedMember
@@ -1790,6 +1791,7 @@ export default function App() {
         activeView === 'ppm-schedule' ||
         activeView === 'table' ||
         activeView === 'asset-360' ||
+        activeView === 'board-presentations' ||
         activeView === 'data-hub' ||
         isContractorModalOpen ||
         isContractorImportModalOpen ||
@@ -1805,6 +1807,7 @@ export default function App() {
         activeView === 'reactive' ||
         activeView === 'callouts' ||
         activeView === 'audit-trail' ||
+        activeView === 'board-presentations' ||
         activeView === 'data-hub' ||
         isEngineerMobileOpen ||
         isNewCalloutOpen ||
@@ -1823,6 +1826,7 @@ export default function App() {
         activeView === 'reactive' ||
         activeView === 'callouts' ||
         activeView === 'audit-trail' ||
+        activeView === 'board-presentations' ||
         activeView === 'data-hub' ||
         activeView === 'engineer-workspace' ||
         activeView === 'standard-portal' ||
@@ -1848,6 +1852,7 @@ export default function App() {
         activeView === 'connected-hub' ||
         activeView === 'asset-360' ||
         activeView === 'home' ||
+        activeView === 'board-presentations' ||
         activeView === 'data-hub' ||
         activeView === 'engineer-workspace' ||
         isBoardPackOpen ||
@@ -1865,6 +1870,7 @@ export default function App() {
         activeView === 'home' ||
         activeView === 'table' ||
         activeView === 'audit-trail' ||
+        activeView === 'board-presentations' ||
         activeView === 'data-hub' ||
         activeView === 'engineer-workspace' ||
         isBoardPackOpen ||
@@ -1884,6 +1890,7 @@ export default function App() {
         activeView === 'contractors' ||
         activeView === 'reactive' ||
         activeView === 'ppm-schedule' ||
+        activeView === 'board-presentations' ||
         activeView === 'data-hub' ||
         (activeView === 'standard-portal' && rbacPermissions.canViewReadOnlyClientCommercial) ||
         isBoardPackOpen ||
@@ -6523,10 +6530,11 @@ export default function App() {
     await handleExportAssetsScoped(scope, 'pdf');
   };
 
-  // Monthly Governor / Board Compliance Pack (Admin-only in live workspaces; enabled in Demo Sandbox)
+  // Monthly & Annual Governor / Board Compliance Pack Studio (Managers & Admins in live workspaces; enabled in Demo Sandbox)
   const handleOpenBoardPack = useCallback(() => {
     if (!canAccessBoardPack) return;
-    setIsBoardPackOpen(true);
+    setIsBoardPackOpen(false);
+    setActiveView('board-presentations');
   }, [canAccessBoardPack]);
 
   const handleLogBoardPackActivity = useCallback(
@@ -12343,6 +12351,23 @@ export default function App() {
               onSyncWorkingYearAllCompanies={handleSyncWorkingYearAllCompanies}
               provisionedPinUsers={provisionedPinUsers}
             />
+          ) : activeView === 'board-presentations' && canAccessBoardPack ? (
+            <BoardCompliancePackStudio
+              variant="page"
+              companyId={activeCompanyId}
+              companyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
+              userDisplayName={currentUserDisplayName}
+              buildings={buildings}
+              assets={assets}
+              ppmRegimes={ppmRegimes}
+              callouts={linkedCallouts}
+              reactiveJobs={effectiveReactiveJobs}
+              documents={complianceDocuments}
+              contractors={contractors}
+              purchaseOrders={purchaseOrders}
+              costCodes={costCodes}
+              onLogReportActivity={handleLogBoardPackActivity}
+            />
           ) : activeView === 'customize-nav' ? (
             <NavigationCustomizerView
               layout={navigationLayout}
@@ -12350,6 +12375,7 @@ export default function App() {
               onDone={handleCloseNavigationCustomizer}
               currentUserDisplayName={currentUserDisplayName}
               isAdmin={isAdmin}
+              isManagerOrAdmin={canAccessBoardPack}
               isSuperAdmin={Boolean(!isDemoMode && user && isSuperAdmin)}
               isDemoMode={isDemoMode}
               hasUser={Boolean(!isDemoMode && user)}

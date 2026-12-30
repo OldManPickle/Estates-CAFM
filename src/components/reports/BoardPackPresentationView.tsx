@@ -33,6 +33,7 @@ import { formatDateUk } from '../ppm/ppmScheduleTypes';
 export interface BoardPackPresentationViewProps {
   data: BoardCompliancePackData;
   config: BoardPackConfig;
+  initialSlideIndex?: number;
   onExit: () => void;
   onEditSetup: () => void;
   onDownloadPdf: () => void;
@@ -67,6 +68,7 @@ function getRagBadgeProps(rag: BoardRagStatus): {
 export const BoardPackPresentationView: React.FC<BoardPackPresentationViewProps> = ({
   data,
   config,
+  initialSlideIndex = 0,
   onExit,
   onEditSetup,
   onDownloadPdf,
@@ -77,14 +79,27 @@ export const BoardPackPresentationView: React.FC<BoardPackPresentationViewProps>
     [config.includedSlides]
   );
 
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const [currentIndex, setCurrentIndex] = useState(() =>
+    Math.min(Math.max(0, initialSlideIndex), Math.max(0, slides.length - 1))
+  );
   const [showOverviewGrid, setShowOverviewGrid] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
+  const isAnnual = data.periodType === 'annual';
+  const periodNoun = isAnnual ? data.reportYear : 'month';
   const safeIndex = Math.min(currentIndex, Math.max(0, slides.length - 1));
   const activeSlideId = slides[safeIndex] || 'executive_summary';
   const activeSlideMeta =
     BOARD_SLIDE_CATALOG.find((s) => s.id === activeSlideId) || BOARD_SLIDE_CATALOG[0];
+
+  const maxMonthlyFaults = useMemo(
+    () => Math.max(1, ...data.monthlyBreakdown.map((m) => m.reactiveReported)),
+    [data.monthlyBreakdown]
+  );
+  const maxMonthlySpend = useMemo(
+    () => Math.max(1, ...data.monthlyBreakdown.map((m) => m.poSpendGross)),
+    [data.monthlyBreakdown]
+  );
 
   const goPrev = useCallback(() => {
     setCurrentIndex((prev) => Math.max(0, prev - 1));
@@ -169,7 +184,12 @@ export const BoardPackPresentationView: React.FC<BoardPackPresentationViewProps>
               <div className="space-y-2 max-w-2xl">
                 <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-orange-400">
                   <Presentation className="w-3.5 h-3.5" />
-                  <span>{config.committeeName || 'Monthly Governor & Board Compliance Pack'}</span>
+                  <span>
+                    {config.committeeName ||
+                      (isAnnual
+                        ? 'Annual Governor & Board Compliance Review'
+                        : 'Monthly Governor & Board Compliance Pack')}
+                  </span>
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight">
                   {data.companyName} — {data.reportMonthLabel} Estates Assurance
@@ -225,32 +245,36 @@ export const BoardPackPresentationView: React.FC<BoardPackPresentationViewProps>
               <div className="rounded-2xl bg-white border border-slate-200 p-5 flex flex-col justify-between">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Open Faults
+                    {isAnnual ? `${data.reportYear} Faults` : 'Open Faults'}
                   </span>
                   <Wrench className="w-4 h-4 text-amber-600" />
                 </div>
                 <div className="text-3xl font-bold font-mono tabular-nums text-slate-900 mt-2">
-                  {data.headlines.reactiveOpenNow}
+                  {isAnnual ? data.headlines.reactiveReportedInPeriod : data.headlines.reactiveOpenNow}
                 </div>
                 <div className="text-xs text-slate-500 mt-1">
-                  {data.headlines.reactiveEmergencyOpen} emergency · {data.headlines.reactiveCompletedInMonth} closed in month
+                  {isAnnual
+                    ? `${data.headlines.reactiveCompletedInPeriod} closed · ${data.headlines.reactiveOpenNow} open now`
+                    : `${data.headlines.reactiveEmergencyOpen} emergency · ${data.headlines.reactiveCompletedInPeriod} closed in ${periodNoun}`}
                 </div>
               </div>
 
               <div className="rounded-2xl bg-white border border-slate-200 p-5 flex flex-col justify-between">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    YTD Spend
+                    {isAnnual ? `${data.reportYear} Spend` : 'YTD Spend'}
                   </span>
                   <Receipt className="w-4 h-4 text-emerald-600" />
                 </div>
                 <div className="text-3xl font-bold font-mono tabular-nums text-slate-900 mt-2">
-                  {formatGbpCompact(data.headlines.ytdCommittedGross)}
+                  {formatGbpCompact(
+                    isAnnual ? data.headlines.periodSpendGross : data.headlines.ytdCommittedGross
+                  )}
                 </div>
                 <div className="text-xs text-slate-500 mt-1">
                   {data.headlines.totalAnnualBudget > 0
                     ? `${data.headlines.budgetUtilizationPct}% of ${formatGbpCompact(data.headlines.totalAnnualBudget)} budget`
-                    : `${formatGbpCompact(data.headlines.monthSpendGross)} in ${data.reportMonthLabel}`}
+                    : `${formatGbpCompact(data.headlines.periodSpendGross)} in ${data.periodShortLabel}`}
                 </div>
               </div>
             </div>
@@ -658,12 +682,14 @@ export const BoardPackPresentationView: React.FC<BoardPackPresentationViewProps>
           <div className="space-y-5">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4">
-                <div className="text-xs font-semibold text-slate-500">Logged in {data.reportMonthLabel}</div>
+                <div className="text-xs font-semibold text-slate-500">
+                  Logged in {data.periodShortLabel}
+                </div>
                 <div className="text-3xl font-bold font-mono text-slate-900 mt-1">
-                  {data.headlines.reactiveReportedInMonth}
+                  {data.headlines.reactiveReportedInPeriod}
                 </div>
                 <div className="text-xs text-slate-500 mt-0.5">
-                  {data.headlines.reactiveCompletedInMonth} closed in month
+                  {data.headlines.reactiveCompletedInPeriod} closed in {periodNoun}
                 </div>
               </div>
               <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4">
@@ -685,7 +711,9 @@ export const BoardPackPresentationView: React.FC<BoardPackPresentationViewProps>
                 </div>
               </div>
               <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4">
-                <div className="text-xs font-semibold text-slate-500">Priority Mix (All)</div>
+                <div className="text-xs font-semibold text-slate-500">
+                  Priority Mix ({isAnnual ? data.reportYear : 'All'})
+                </div>
                 <div className="text-sm font-bold text-slate-900 mt-2 space-y-1">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-rose-700">Emergency</span>
@@ -702,6 +730,44 @@ export const BoardPackPresentationView: React.FC<BoardPackPresentationViewProps>
                 </div>
               </div>
             </div>
+
+            {isAnnual && (
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-slate-900">
+                    {data.reportYear} Monthly Reactive Volume (Jan – Dec)
+                  </span>
+                  <span className="text-slate-500 font-mono">
+                    {data.headlines.reactiveReportedInPeriod} logged ·{' '}
+                    {data.headlines.reactiveCompletedInPeriod} closed
+                  </span>
+                </div>
+                <div className="grid grid-cols-12 gap-2 items-end h-24 pt-2">
+                  {data.monthlyBreakdown.map((m) => {
+                    const heightPct = Math.max(
+                      m.reactiveReported > 0 ? 18 : 6,
+                      Math.round((m.reactiveReported / maxMonthlyFaults) * 100)
+                    );
+                    return (
+                      <div key={m.month} className="flex flex-col items-center gap-1 h-full justify-end">
+                        <span className="text-[10px] font-mono font-bold text-slate-700">
+                          {m.reactiveReported > 0 ? m.reactiveReported : ''}
+                        </span>
+                        <div className="w-full flex-1 flex items-end">
+                          <div
+                            className={`w-full rounded-t-md ${
+                              m.reactiveReported > 0 ? 'bg-slate-800' : 'bg-slate-200'
+                            }`}
+                            style={{ height: `${heightPct}%` }}
+                          />
+                        </div>
+                        <span className="text-[10px] font-mono text-slate-500">{m.shortLabel}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Active Open High-Priority Faults Table */}
             <div className="rounded-2xl bg-white border border-slate-200 p-5 space-y-3">
@@ -725,7 +791,7 @@ export const BoardPackPresentationView: React.FC<BoardPackPresentationViewProps>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {data.openHighPriorityFaults.slice(0, 6).map((f) => (
+                      {data.openHighPriorityFaults.slice(0, isAnnual ? 4 : 6).map((f) => (
                         <tr key={f.id}>
                           <td className="py-2.5 pr-3 font-mono font-bold text-slate-900 whitespace-nowrap">
                             {f.referenceNumber}
@@ -776,7 +842,9 @@ export const BoardPackPresentationView: React.FC<BoardPackPresentationViewProps>
                 </div>
               </div>
               <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4">
-                <div className="text-xs font-semibold text-slate-500">YTD Committed Spend</div>
+                <div className="text-xs font-semibold text-slate-500">
+                  {isAnnual ? `${data.reportYear} Committed Spend` : 'YTD Committed Spend'}
+                </div>
                 <div className="text-2xl sm:text-3xl font-bold font-mono text-slate-900 mt-1">
                   {formatGbpCompact(data.headlines.ytdCommittedGross)}
                 </div>
@@ -786,13 +854,18 @@ export const BoardPackPresentationView: React.FC<BoardPackPresentationViewProps>
               </div>
               <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4">
                 <div className="text-xs font-semibold text-slate-500">
-                  {data.reportMonthLabel} Spend
+                  {isAnnual ? `${data.reportYear} Purchase Orders` : `${data.periodShortLabel} Spend`}
                 </div>
                 <div className="text-2xl sm:text-3xl font-bold font-mono text-slate-900 mt-1">
-                  {formatGbpCompact(data.headlines.monthSpendGross)}
+                  {isAnnual
+                    ? data.headlines.periodPoCount
+                    : formatGbpCompact(data.headlines.periodSpendGross)}
                 </div>
                 <div className="text-xs text-amber-700 mt-0.5">
                   {data.headlines.pendingApprovalPosCount} POs awaiting approval
+                  {data.headlines.pendingApprovalGross > 0
+                    ? ` (${formatGbpCompact(data.headlines.pendingApprovalGross)})`
+                    : ''}
                 </div>
               </div>
               <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4">
@@ -810,6 +883,47 @@ export const BoardPackPresentationView: React.FC<BoardPackPresentationViewProps>
                 <div className="text-xs text-slate-500 mt-0.5">Invoiced vs PO approved</div>
               </div>
             </div>
+
+            {isAnnual && (
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-slate-900">
+                    {data.reportYear} Monthly PO Expenditure Profile (Jan – Dec)
+                  </span>
+                  <span className="text-slate-500 font-mono font-semibold">
+                    Total: {formatGbpCompact(data.headlines.periodSpendGross)} ({data.headlines.periodPoCount} POs)
+                  </span>
+                </div>
+                <div className="grid grid-cols-12 gap-2 items-end h-24 pt-2">
+                  {data.monthlyBreakdown.map((m) => {
+                    const heightPct = Math.max(
+                      m.poSpendGross > 0 ? 18 : 6,
+                      Math.round((m.poSpendGross / maxMonthlySpend) * 100)
+                    );
+                    return (
+                      <div
+                        key={m.month}
+                        className="flex flex-col items-center gap-1 h-full justify-end"
+                        title={`${m.shortLabel} ${data.reportYear}: ${formatGbpCompact(m.poSpendGross)} (${m.poCount} POs)`}
+                      >
+                        <span className="text-[9px] font-mono font-bold text-slate-600 truncate max-w-full">
+                          {m.poSpendGross > 0 ? formatGbpCompact(m.poSpendGross) : ''}
+                        </span>
+                        <div className="w-full flex-1 flex items-end">
+                          <div
+                            className={`w-full rounded-t-md ${
+                              m.poSpendGross > 0 ? 'bg-orange-600' : 'bg-slate-200'
+                            }`}
+                            style={{ height: `${heightPct}%` }}
+                          />
+                        </div>
+                        <span className="text-[10px] font-mono text-slate-500">{m.shortLabel}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               {/* Cost Code Budget Utilisation Bars */}
@@ -1070,9 +1184,9 @@ export const BoardPackPresentationView: React.FC<BoardPackPresentationViewProps>
       </header>
 
       {/* Main Centered 16:9 Slide Stage (Crisp White Executive Deck Surface) */}
-      <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-5 sm:py-6 flex items-start lg:items-center justify-center">
+      <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-5 sm:py-6 flex items-start justify-center">
         {showOverviewGrid ? (
-          <div className="w-full max-w-6xl space-y-4">
+          <div className="w-full max-w-6xl space-y-4 my-auto">
             <div className="flex items-center justify-between text-white">
               <h2 className="text-lg font-bold">Jump to Slide ({slides.length} slides in pack)</h2>
               <button
@@ -1130,7 +1244,7 @@ export const BoardPackPresentationView: React.FC<BoardPackPresentationViewProps>
         ) : (
           <article
             id={`board-slide-${activeSlideId}`}
-            className="w-full max-w-[1280px] min-h-[640px] rounded-3xl bg-white shadow-2xl border border-slate-200 overflow-hidden flex flex-col justify-between"
+            className="w-full max-w-[1280px] min-h-[640px] my-auto rounded-3xl bg-white shadow-2xl border border-slate-200 overflow-hidden flex flex-col justify-between"
           >
             {/* Slide Header */}
             <div className="px-7 sm:px-9 pt-7 pb-5 border-b border-slate-100 flex flex-wrap items-end justify-between gap-3">

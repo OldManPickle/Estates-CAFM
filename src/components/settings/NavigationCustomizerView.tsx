@@ -49,6 +49,7 @@ interface NavigationCustomizerViewProps {
   onDone: () => void;
   currentUserDisplayName: string;
   isAdmin: boolean;
+  isManagerOrAdmin?: boolean;
   isSuperAdmin: boolean;
   isDemoMode: boolean;
   hasUser: boolean;
@@ -170,6 +171,7 @@ export const NavigationCustomizerView: React.FC<NavigationCustomizerViewProps> =
   onDone,
   currentUserDisplayName,
   isAdmin,
+  isManagerOrAdmin,
   isSuperAdmin,
   isDemoMode,
   hasUser,
@@ -201,8 +203,8 @@ export const NavigationCustomizerView: React.FC<NavigationCustomizerViewProps> =
   }, []);
 
   const availabilityCtx = useMemo(
-    () => ({ isAdmin, isSuperAdmin, isDemoMode, hasUser, hasOccupantPortal }),
-    [isAdmin, isSuperAdmin, isDemoMode, hasUser, hasOccupantPortal]
+    () => ({ isAdmin, isManagerOrAdmin, isSuperAdmin, isDemoMode, hasUser, hasOccupantPortal }),
+    [isAdmin, isManagerOrAdmin, isSuperAdmin, isDemoMode, hasUser, hasOccupantPortal]
   );
 
   const visibleByZone = useMemo(() => {

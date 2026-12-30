@@ -154,6 +154,8 @@ export function generateBoardCompliancePackPdf(
     config.includedSlides.length > 0 ? config.includedSlides : ['executive_summary'];
   const totalSlides = slides.length;
   const pageWidth = doc.internal.pageSize.getWidth();
+  const isAnnual = data.periodType === 'annual';
+  const periodNoun = isAnnual ? data.reportYear : 'month';
 
   slides.forEach((slideId, idx) => {
     if (idx > 0) doc.addPage();
@@ -164,7 +166,7 @@ export function generateBoardCompliancePackPdf(
         doc,
         data,
         config,
-        `${config.committeeName || 'Monthly Governor & Board Compliance Pack'}`,
+        `${config.committeeName || (isAnnual ? 'Annual Governor & Board Compliance Review' : 'Monthly Governor & Board Compliance Pack')}`,
         `Executive Estates Assurance Summary · ${data.reportMonthLabel}`,
         slideNum,
         totalSlides
@@ -201,18 +203,22 @@ export function generateBoardCompliancePackPdf(
           accent: data.headlines.certExpiredCount > 0 ? [225, 29, 72] : [37, 99, 235],
         },
         {
-          label: 'Open Reactive Faults',
-          value: `${data.headlines.reactiveOpenNow}`,
-          sublabel: `${data.headlines.reactiveEmergencyOpen} emergency · ${data.headlines.reactiveCompletedInMonth} closed this month`,
+          label: isAnnual ? `${data.reportYear} Reactive Faults` : 'Open Reactive Faults',
+          value: `${isAnnual ? data.headlines.reactiveReportedInPeriod : data.headlines.reactiveOpenNow}`,
+          sublabel: isAnnual
+            ? `${data.headlines.reactiveCompletedInPeriod} closed · ${data.headlines.reactiveOpenNow} open now`
+            : `${data.headlines.reactiveEmergencyOpen} emergency · ${data.headlines.reactiveCompletedInPeriod} closed in ${periodNoun}`,
           accent: data.headlines.reactiveEmergencyOpen > 0 ? [225, 29, 72] : [245, 158, 11],
         },
         {
-          label: 'YTD Budget Committed',
-          value: formatGbpCompact(data.headlines.ytdCommittedGross),
+          label: isAnnual ? `${data.reportYear} Committed Spend` : 'YTD Budget Committed',
+          value: formatGbpCompact(
+            isAnnual ? data.headlines.periodSpendGross : data.headlines.ytdCommittedGross
+          ),
           sublabel:
             data.headlines.totalAnnualBudget > 0
               ? `${data.headlines.budgetUtilizationPct}% of ${formatGbpCompact(data.headlines.totalAnnualBudget)} budget`
-              : `${formatGbpCompact(data.headlines.monthSpendGross)} this month`,
+              : `${formatGbpCompact(data.headlines.periodSpendGross)} in ${data.periodShortLabel}`,
           accent: data.headlines.budgetUtilizationPct > 100 ? [225, 29, 72] : [13, 148, 136],
         },
       ]);
@@ -454,16 +460,18 @@ export function generateBoardCompliancePackPdf(
         data,
         config,
         'Reactive Maintenance & Operational Demand',
-        'Monthly breakdown volume, priority mix, delivery split, and active high-priority jobs',
+        isAnnual
+          ? `Annual breakdown volume (Jan – Dec ${data.reportYear}), priority mix, delivery split, and active jobs`
+          : 'Monthly breakdown volume, priority mix, delivery split, and active high-priority jobs',
         slideNum,
         totalSlides
       );
 
       drawKpiRow(doc, 32, [
         {
-          label: 'Logged This Month',
-          value: `${data.headlines.reactiveReportedInMonth}`,
-          sublabel: `${data.headlines.reactiveCompletedInMonth} jobs completed in ${data.reportMonthLabel}`,
+          label: isAnnual ? `Logged in ${data.reportYear}` : 'Logged This Month',
+          value: `${data.headlines.reactiveReportedInPeriod}`,
+          sublabel: `${data.headlines.reactiveCompletedInPeriod} jobs completed in ${data.periodShortLabel}`,
           accent: [37, 99, 235],
         },
         {
@@ -479,20 +487,35 @@ export function generateBoardCompliancePackPdf(
           accent: [13, 148, 136],
         },
         {
-          label: 'Priority Profile',
+          label: `Priority Profile (${isAnnual ? data.reportYear : 'All'})`,
           value: `${data.reactivePriorityMix.emergency} Emg`,
           sublabel: `${data.reactivePriorityMix.urgent} Urgent · ${data.reactivePriorityMix.routine} Routine`,
           accent: [15, 23, 42],
         },
       ]);
 
+      if (isAnnual) {
+        autoTable(doc, {
+          startY: 63,
+          margin: { left: 14, right: 14 },
+          head: [['12-Month Demand', ...data.monthlyBreakdown.map((m) => m.shortLabel)]],
+          body: [
+            ['Logged', ...data.monthlyBreakdown.map((m) => String(m.reactiveReported))],
+            ['Closed', ...data.monthlyBreakdown.map((m) => String(m.reactiveCompleted))],
+          ],
+          headStyles: { fillColor: [30, 58, 138], textColor: 255, fontSize: 7.5, fontStyle: 'bold' },
+          bodyStyles: { fontSize: 7.5, textColor: [30, 41, 59], cellPadding: 2 },
+          alternateRowStyles: { fillColor: [248, 250, 252] },
+        });
+      }
+
       autoTable(doc, {
-        startY: 64,
+        startY: isAnnual ? 92 : 64,
         margin: { left: 14, right: 14 },
         head: [['Ref', 'Priority', 'Fault Summary', 'Building / Location', 'Route', 'Assigned To']],
         body:
           data.openHighPriorityFaults.length > 0
-            ? data.openHighPriorityFaults.slice(0, 8).map((f) => [
+            ? data.openHighPriorityFaults.slice(0, isAnnual ? 6 : 8).map((f) => [
                 f.referenceNumber,
                 f.priority,
                 f.description.length > 72 ? `${f.description.slice(0, 72)}...` : f.description,
@@ -511,7 +534,9 @@ export function generateBoardCompliancePackPdf(
         data,
         config,
         'Financial Governance, Budgets & Purchase Orders',
-        'Annual cost code utilisation, monthly PO commitments, and 3-way match invoice control',
+        isAnnual
+          ? `Full-year ${data.reportYear} cost code utilisation, monthly spend profile, and 3-way match invoice control`
+          : 'Annual cost code utilisation, monthly PO commitments, and 3-way match invoice control',
         slideNum,
         totalSlides
       );
@@ -524,15 +549,17 @@ export function generateBoardCompliancePackPdf(
           accent: [30, 58, 138],
         },
         {
-          label: 'YTD Committed Spend',
+          label: isAnnual ? `${data.reportYear} Committed Spend` : 'YTD Committed Spend',
           value: formatGbpCompact(data.headlines.ytdCommittedGross),
           sublabel: `${data.headlines.budgetUtilizationPct}% of annual budget utilised`,
           accent: data.headlines.budgetUtilizationPct > 100 ? [225, 29, 72] : [16, 185, 129],
         },
         {
-          label: `${data.reportMonthLabel} Spend`,
-          value: formatGbpCompact(data.headlines.monthSpendGross),
-          sublabel: `${data.headlines.pendingApprovalPosCount} POs pending approval (${formatGbpCompact(data.headlines.pendingApprovalGross)})`,
+          label: `${data.periodShortLabel} Spend`,
+          value: formatGbpCompact(data.headlines.periodSpendGross),
+          sublabel: isAnnual
+            ? `${data.headlines.periodPoCount} POs raised · ${data.headlines.pendingApprovalPosCount} pending`
+            : `${data.headlines.pendingApprovalPosCount} POs pending approval (${formatGbpCompact(data.headlines.pendingApprovalGross)})`,
           accent: [245, 158, 11],
         },
         {
@@ -543,13 +570,28 @@ export function generateBoardCompliancePackPdf(
         },
       ]);
 
+      if (isAnnual) {
+        autoTable(doc, {
+          startY: 63,
+          margin: { left: 14, right: 14 },
+          head: [['12-Month Spend', ...data.monthlyBreakdown.map((m) => m.shortLabel)]],
+          body: [
+            ['PO Gross', ...data.monthlyBreakdown.map((m) => (m.poSpendGross > 0 ? formatGbpCompact(m.poSpendGross) : '£0'))],
+            ['PO Count', ...data.monthlyBreakdown.map((m) => String(m.poCount))],
+          ],
+          headStyles: { fillColor: [234, 88, 12], textColor: 255, fontSize: 7.2, fontStyle: 'bold' },
+          bodyStyles: { fontSize: 7.2, textColor: [30, 41, 59], cellPadding: 2 },
+          alternateRowStyles: { fillColor: [248, 250, 252] },
+        });
+      }
+
       autoTable(doc, {
-        startY: 64,
+        startY: isAnnual ? 92 : 64,
         margin: { left: 14, right: 14 },
-        head: [['Cost Code', 'Budget Stream', 'Annual Budget', 'YTD Committed', 'Remaining', 'Utilisation', 'RAG']],
+        head: [['Cost Code', 'Budget Stream', 'Annual Budget', isAnnual ? `${data.reportYear} Committed` : 'YTD Committed', 'Remaining', 'Utilisation', 'RAG']],
         body:
           data.costCodeSummaries.length > 0
-            ? data.costCodeSummaries.slice(0, 9).map((cc) => [
+            ? data.costCodeSummaries.slice(0, isAnnual ? 6 : 9).map((cc) => [
                 cc.code,
                 cc.name,
                 formatGbpCompact(cc.annualBudget),
@@ -590,7 +632,7 @@ export function generateBoardCompliancePackPdf(
                 `${r.severity === 'critical' ? 'CRITICAL' : 'MONITOR'}\n${r.domain}`,
                 `${r.title}\n${r.recommendedAction}`,
               ])
-            : [['ASSURED', 'No critical statutory, certificate, or budget risks escalated this month.']],
+            : [['ASSURED', `No critical statutory, certificate, or budget risks escalated for ${data.reportMonthLabel}.`]],
         headStyles: { fillColor: [185, 28, 28], textColor: 255, fontSize: 8, fontStyle: 'bold' },
         bodyStyles: { fontSize: 8, textColor: [30, 41, 59], cellPadding: 3 },
       });
@@ -636,7 +678,7 @@ export function generateBoardCompliancePackPdf(
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
       doc.setTextColor(71, 85, 105);
-      doc.text(`Prepared By: ${config.preparedBy || 'Estates Admin'}`, rightX + 6, 155);
+      doc.text(`Prepared By: ${config.preparedBy || 'Estates Manager'}`, rightX + 6, 155);
       doc.text(`Committee: ${config.committeeName || 'Board of Governors'}`, rightX + 6, 162);
       doc.text(`Meeting Date: ${formatDateUk(config.meetingDate || data.todayIso)}`, rightX + 6, 169);
       doc.text('Chair Signature: _______________________________', rightX + 6, 177);
@@ -644,6 +686,7 @@ export function generateBoardCompliancePackPdf(
   });
 
   const safeOrg = data.companyName.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '') || 'Estates';
-  const fileName = `${safeOrg}_Board_Compliance_Pack_${data.reportMonth}.pdf`;
+  const periodSuffix = isAnnual ? `Annual_${data.reportYear}` : data.reportMonth;
+  const fileName = `${safeOrg}_Board_Compliance_Pack_${periodSuffix}.pdf`;
   doc.save(fileName);
 }

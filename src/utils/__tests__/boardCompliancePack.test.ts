@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   buildBoardCompliancePack,
   formatReportMonthLabel,
+  formatReportPeriodLabel,
   getRecentReportMonths,
+  getRecentReportYears,
 } from '../boardCompliancePack';
 import type {
   AssetItem,
@@ -214,11 +216,179 @@ test('buildBoardCompliancePack scopes metrics strictly to the selected building'
   assert.equal(pack.overallRag, 'GREEN');
 });
 
-test('getRecentReportMonths and formatReportMonthLabel handle year boundaries cleanly', () => {
+test('getRecentReportMonths, getRecentReportYears, and formatReportPeriodLabel handle year boundaries cleanly', () => {
   const months = getRecentReportMonths('2026-02-15', 4);
   assert.deepEqual(
     months.map((m) => m.value),
     ['2026-02', '2026-01', '2025-12', '2025-11']
   );
   assert.equal(formatReportMonthLabel('2026-12'), 'December 2026');
+
+  const years = getRecentReportYears('2026-12-30', 3);
+  assert.deepEqual(
+    years.map((y) => y.value),
+    ['2026', '2025', '2024']
+  );
+
+  const annualMeta = formatReportPeriodLabel('annual', '2026-12', '2026');
+  assert.equal(annualMeta.longLabel, '2026 Annual Review');
+  assert.equal(annualMeta.shortLabel, 'Full Year 2026');
+  assert.equal(annualMeta.periodKey, 'annual-2026');
+});
+
+test('buildBoardCompliancePack aggregates full-year Annual metrics and 12-month Jan-Dec breakdown cleanly', () => {
+  const pack = buildBoardCompliancePack({
+    companyName: 'JAM College',
+    periodType: 'annual',
+    reportMonth: '2026-12',
+    reportYear: '2026',
+    todayIso: '2026-12-30',
+    assets: [makeAsset({ id: 'a1', nextDueDate: '2027-02-10' })],
+    callouts: [
+      {
+        id: 'co-jan',
+        referenceNumber: 'CO-1001',
+        assetId: 'a1',
+        assetCode: 'GC-LH-BOIL-01',
+        assetDescription: 'Primary Boiler',
+        building: 'London House',
+        location: 'Plant Room',
+        contractorId: 'con-1',
+        contractorName: 'Combustion Services Ltd',
+        priority: 'Urgent',
+        status: 'closed',
+        defectDescription: 'January valve leak',
+        calloutDateTime: '2026-01-12T09:00:00Z',
+        contractorAttended: true,
+        isResolved: true,
+        loggedBy: 'Admin',
+        updatedBy: 'Admin',
+        updatedAt: '2026-01-14T15:00:00Z',
+      },
+      {
+        id: 'co-nov',
+        referenceNumber: 'CO-1002',
+        assetId: 'a1',
+        assetCode: 'GC-LH-BOIL-01',
+        assetDescription: 'Primary Boiler',
+        building: 'London House',
+        location: 'Plant Room',
+        contractorId: 'con-1',
+        contractorName: 'Combustion Services Ltd',
+        priority: 'Routine',
+        status: 'closed',
+        defectDescription: 'November thermostat check',
+        calloutDateTime: '2026-11-04T10:00:00Z',
+        contractorAttended: true,
+        isResolved: true,
+        loggedBy: 'Admin',
+        updatedBy: 'Admin',
+        updatedAt: '2026-11-05T14:00:00Z',
+      },
+      {
+        id: 'co-2025',
+        referenceNumber: 'CO-0999',
+        assetId: 'a1',
+        assetCode: 'GC-LH-BOIL-01',
+        assetDescription: 'Primary Boiler',
+        building: 'London House',
+        location: 'Plant Room',
+        contractorId: 'con-1',
+        contractorName: 'Combustion Services Ltd',
+        priority: 'Routine',
+        status: 'closed',
+        defectDescription: 'Previous year fault',
+        calloutDateTime: '2025-09-10T10:00:00Z',
+        contractorAttended: true,
+        isResolved: true,
+        loggedBy: 'Admin',
+        updatedBy: 'Admin',
+        updatedAt: '2025-09-11T10:00:00Z',
+      },
+    ],
+    costCodes: [
+      {
+        id: 'cc-1',
+        orgId: 'goodenough',
+        code: '6100',
+        name: 'Statutory PPM',
+        annualBudget: 20000,
+        updatedAt: '2026-12-01T00:00:00Z',
+      } as CostCodeBudget,
+    ],
+    purchaseOrders: [
+      {
+        id: 'po-jan',
+        orgId: 'goodenough',
+        poNumber: 'PO-2026-0001',
+        title: 'Q1 Boiler Works',
+        status: 'approved',
+        sourceType: 'ppm',
+        contractorName: 'Combustion Services Ltd',
+        costCodeId: 'cc-1',
+        building: 'London House',
+        lineItems: [],
+        netAmount: 4000,
+        vatAmount: 800,
+        grossAmount: 4800,
+        requestedBy: 'Admin',
+        requestedAt: '2026-01-20T10:00:00Z',
+        updatedAt: '2026-01-20T10:00:00Z',
+      } as PurchaseOrderRecord,
+      {
+        id: 'po-nov',
+        orgId: 'goodenough',
+        poNumber: 'PO-2026-0011',
+        title: 'Q4 Statutory Service',
+        status: 'approved',
+        sourceType: 'ppm',
+        contractorName: 'Combustion Services Ltd',
+        costCodeId: 'cc-1',
+        building: 'London House',
+        lineItems: [],
+        netAmount: 2500,
+        vatAmount: 500,
+        grossAmount: 3000,
+        requestedBy: 'Admin',
+        requestedAt: '2026-11-15T10:00:00Z',
+        updatedAt: '2026-11-15T10:00:00Z',
+      } as PurchaseOrderRecord,
+      {
+        id: 'po-2025',
+        orgId: 'goodenough',
+        poNumber: 'PO-2025-0099',
+        title: 'Prior Year PO',
+        status: 'approved',
+        sourceType: 'ppm',
+        contractorName: 'Combustion Services Ltd',
+        costCodeId: 'cc-1',
+        building: 'London House',
+        lineItems: [],
+        netAmount: 5000,
+        vatAmount: 1000,
+        grossAmount: 6000,
+        requestedBy: 'Admin',
+        requestedAt: '2025-08-10T10:00:00Z',
+        updatedAt: '2025-08-10T10:00:00Z',
+      } as PurchaseOrderRecord,
+    ],
+  });
+
+  assert.equal(pack.periodType, 'annual');
+  assert.equal(pack.periodKey, 'annual-2026');
+  assert.equal(pack.reportYear, '2026');
+  assert.equal(pack.reportMonthLabel, '2026 Annual Review');
+  assert.equal(pack.headlines.reactiveReportedInPeriod, 2);
+  assert.equal(pack.headlines.reactiveCompletedInPeriod, 2);
+  assert.equal(pack.headlines.periodSpendGross, 7800);
+  assert.equal(pack.headlines.ytdCommittedGross, 7800);
+  assert.equal(pack.headlines.periodPoCount, 2);
+  assert.equal(pack.monthlyBreakdown.length, 12);
+  assert.equal(pack.monthlyBreakdown[0].shortLabel, 'Jan');
+  assert.equal(pack.monthlyBreakdown[0].reactiveReported, 1);
+  assert.equal(pack.monthlyBreakdown[0].poSpendGross, 4800);
+  assert.equal(pack.monthlyBreakdown[10].shortLabel, 'Nov');
+  assert.equal(pack.monthlyBreakdown[10].reactiveReported, 1);
+  assert.equal(pack.monthlyBreakdown[10].poSpendGross, 3000);
+  assert.ok(pack.autoExecutiveCommentary.includes('2026 annual review period'));
 });
