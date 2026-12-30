@@ -15,6 +15,7 @@ import { NavSectionId } from './navigationLayout';
 
 export type AppViewId =
   | 'home'
+  | 'connected-hub'
   | 'table'
   | 'asset-360'
   | 'ppm-schedule'
@@ -325,6 +326,7 @@ export function getAllowedViews(actor: RbacActorContext): Set<AppViewId> {
   if (actor.baseRole === 'admin' || actor.isSuperAdmin) {
     const adminViews = new Set<AppViewId>([
       'home',
+      'connected-hub',
       'table',
       'asset-360',
       'ppm-schedule',
@@ -360,9 +362,11 @@ export function getAllowedViews(actor: RbacActorContext): Set<AppViewId> {
     ]);
     if (actor.canManageCompliance) {
       engineerViews.add('document-vault');
+      engineerViews.add('connected-hub');
     }
     if (actor.canApprovePOs) {
       engineerViews.add('job-costing');
+      engineerViews.add('connected-hub');
     }
     return engineerViews;
   }
@@ -410,6 +414,9 @@ export function canActorAccessNavSection(
       sectionId === 'table' ||
       sectionId === 'my-jobs'
     ) {
+      return true;
+    }
+    if (sectionId === 'connected-hub' && (actor.canManageCompliance || actor.canApprovePOs)) {
       return true;
     }
     if (sectionId === 'document-vault' && actor.canManageCompliance) return true;

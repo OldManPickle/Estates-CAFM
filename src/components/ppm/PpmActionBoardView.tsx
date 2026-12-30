@@ -5,6 +5,8 @@ import type { MonthlyContractorGroup, ScheduledAssetEntry } from '../../utils/mo
 import { evaluateScheduledEntrySla } from '../../utils/ppmSlaUtils';
 import { getSystemVisualMeta } from '../../utils/visualSystemIcons';
 import { FilteredMonthProjection, formatDateUk } from './ppmScheduleTypes';
+import { EntityChip } from '../shared/EntityChip';
+import { EntityCompletenessBadges } from '../shared/PaperworkCompletenessBadges';
 
 export interface PpmActionBoardViewProps {
   projection: FilteredMonthProjection;
@@ -169,6 +171,23 @@ export const PpmActionBoardView: React.FC<PpmActionBoardViewProps> = ({
               <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                 {asset.building || 'General Campus'}
                 {asset.location ? ` · ${asset.location}` : ''}
+              </div>
+              <div className="pt-1 flex flex-wrap items-center gap-1.5">
+                <EntityChip
+                  type="asset"
+                  id={asset.id}
+                  label={asset.assetCode}
+                  size="xs"
+                  statusDot={asset.sfg20Tier === 'Statutory' ? 'sfg20_red' : undefined}
+                  onClick={() => onOpenAssetPassport(asset)}
+                />
+                {entry.task.regime_id && (
+                  <EntityCompletenessBadges
+                    entityType="ppm"
+                    entityId={entry.task.regime_id}
+                    compact
+                  />
+                )}
               </div>
             </div>
           </div>

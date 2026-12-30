@@ -66,6 +66,8 @@ import { PpmTwelveMonthMatrixView } from './PpmTwelveMonthMatrixView';
 import { AssignedTeamBadge } from './AssignedTeamBadge';
 import { PpmSlaIndicator } from './PpmSlaIndicator';
 import { JobStatusStepper } from '../shared/JobStatusStepper';
+import { EntityChip } from '../shared/EntityChip';
+import { EntityCompletenessBadges } from '../shared/PaperworkCompletenessBadges';
 
 const PPM_VIEW_MODE_STORAGE_KEY = 'estates_cafm_ppm_schedule_view_mode_v2';
 
@@ -1897,13 +1899,14 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                                   className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
                                 >
                                   <td className="py-2.5 pl-4 pr-3 whitespace-nowrap align-top">
-                                    <button
-                                      type="button"
+                                    <EntityChip
+                                      type="asset"
+                                      id={asset.id}
+                                      label={asset.assetCode}
+                                      size="xs"
+                                      statusDot={asset.sfg20Tier === 'Statutory' ? 'sfg20_red' : undefined}
                                       onClick={() => onOpenAssetPassport(asset)}
-                                      className="font-mono font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer text-left"
-                                    >
-                                      {asset.assetCode}
-                                    </button>
+                                    />
                                   </td>
 
                                   <td className="py-2.5 px-3 align-top min-w-[240px]">
@@ -1915,16 +1918,23 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
                                         </span>
                                       )}
                                     </div>
-                                    {task.regime_name && (
-                                      <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                                    <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                                      {task.regime_name && (
                                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800/70">
                                           {task.checklist_template_id && (
                                             <ClipboardCheck className="w-3 h-3 shrink-0" />
                                           )}
                                           <span>{task.regime_name}</span>
                                         </span>
-                                      </div>
-                                    )}
+                                      )}
+                                      {task.regime_id && (
+                                        <EntityCompletenessBadges
+                                          entityType="ppm"
+                                          entityId={task.regime_id}
+                                          compact
+                                        />
+                                      )}
+                                    </div>
                                     <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                                       <span>
                                         {[asset.building, asset.location].filter(Boolean).join(' · ') ||

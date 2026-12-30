@@ -75,6 +75,7 @@ import {
   isReactiveJobSlaOverdue,
 } from '../shared/JobStatusStepper';
 import { EntityChip } from '../shared/EntityChip';
+import { EntityCompletenessBadges } from '../shared/PaperworkCompletenessBadges';
 import { ExceptionDot, StatusHairline } from '../shared/StatusHairline';
 import { UniversalVisualTimeline } from '../shared/UniversalVisualTimeline';
 import { evaluateTradeMatch } from '../../utils/universalTimeline';
@@ -1113,8 +1114,8 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                 {item.site} · {item.location}
               </span>
             </div>
-            {item.assetCode && (
-              <div className="pt-0.5">
+            <div className="pt-0.5 flex flex-wrap items-center gap-1.5">
+              {item.assetCode && (
                 <EntityChip
                   type="asset"
                   id={item.assetId || item.assetCode}
@@ -1128,8 +1129,13 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
                     }
                   }}
                 />
-              </div>
-            )}
+              )}
+              <EntityCompletenessBadges
+                entityType={item.kind === 'contractor' ? 'callout' : 'reactive'}
+                entityId={item.id}
+                compact
+              />
+            </div>
           </div>
 
           {photoThumb && (

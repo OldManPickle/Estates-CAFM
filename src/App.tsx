@@ -489,6 +489,8 @@ const DataHubView = lazyWithRetry(() => import('./components/DataHubView').then(
 const UserManagementView = lazyWithRetry(() => import('./components/admin/UserManagementView').then((m) => ({ default: m.UserManagementView })));
 const CompaniesManagementView = lazyWithRetry(() => import('./components/admin/CompaniesManagementView').then((m) => ({ default: m.CompaniesManagementView })));
 const BoardCompliancePackDrawer = lazyWithRetry(() => import('./components/reports/BoardCompliancePackDrawer').then((m) => ({ default: m.BoardCompliancePackDrawer })));
+const UnifiedConnectedHubView = lazyWithRetry(() => import('./components/connected-hub/UnifiedConnectedHubView').then((m) => ({ default: m.UnifiedConnectedHubView })));
+import { EntityPeekProvider } from './components/shared/EntityPeekContext';
 
 const AssetEditWindowModal = lazyWithRetry(() => import('./components/AssetEditWindowModal').then((m) => ({ default: m.AssetEditWindowModal })));
 const BatchEditModal = lazyWithRetry(() => import('./components/BatchEditModal').then((m) => ({ default: m.BatchEditModal })));
@@ -1843,6 +1845,7 @@ export default function App() {
       isCompanyScopeReady &&
       (rbacPermissions.canViewComplianceVault || rbacPermissions.canViewRelevantRamsAndAttachSiteCerts) &&
       (activeView === 'document-vault' ||
+        activeView === 'connected-hub' ||
         activeView === 'asset-360' ||
         activeView === 'home' ||
         activeView === 'data-hub' ||
@@ -1857,6 +1860,7 @@ export default function App() {
       isCompanyScopeReady &&
       (rbacPermissions.canConfigurePpm || rbacPermissions.canViewAndCompleteAssignedPpm) &&
       (activeView === 'ppm-schedule' ||
+        activeView === 'connected-hub' ||
         activeView === 'asset-360' ||
         activeView === 'home' ||
         activeView === 'table' ||
@@ -1875,6 +1879,7 @@ export default function App() {
         rbacPermissions.canApprovePOs ||
         rbacPermissions.canViewReadOnlyClientCommercial) &&
       (activeView === 'job-costing' ||
+        activeView === 'connected-hub' ||
         activeView === 'asset-360' ||
         activeView === 'contractors' ||
         activeView === 'reactive' ||
@@ -1895,6 +1900,7 @@ export default function App() {
       isCompanyScopeReady &&
       rbacPermissions.canManageContractorsAndCommercial &&
       (activeView === 'contractors' ||
+        activeView === 'connected-hub' ||
         activeView === 'reactive' ||
         activeView === 'ppm-schedule' ||
         activeView === 'job-costing' ||
@@ -11290,6 +11296,17 @@ export default function App() {
   }
 
   return (
+    <EntityPeekProvider
+      dataset={relationalDataset}
+      canViewCommercial={Boolean(
+        isDemoMode
+          ? rbacActor.baseRole === 'admin' || rbacActor.canApprovePOs || rbacActor.isReadOnlyClientApprover
+          : rbacPermissions.canManageContractorsAndCommercial ||
+              rbacPermissions.canApprovePOs ||
+              rbacPermissions.canViewReadOnlyClientCommercial
+      )}
+      onNavigateEntity={handleNavigateRelationalEntity}
+    >
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col antialiased transition-colors duration-150">
       {/* Live Demo Banner (top bar when exploring the interactive sandbox) */}
       {isDemoMode && (
@@ -11976,6 +11993,78 @@ export default function App() {
               }
               onConvertQuoteToPo={(quote) => void handleConvertQuoteToPo(quote)}
               onOpenCustomerCommercialView={(scope) => setCustomerCommercialScope(scope)}
+            />
+          ) : activeView === 'connected-hub' ? (
+            <UnifiedConnectedHubView
+              key={`connected-hub-${activeCompanyId}`}
+              dataset={relationalDataset}
+              canViewCommercial={Boolean(
+                isDemoMode
+                  ? rbacActor.baseRole === 'admin' ||
+                      rbacActor.canApprovePOs ||
+                      rbacActor.isReadOnlyClientApprover
+                  : rbacPermissions.canManageContractorsAndCommercial ||
+                      rbacPermissions.canApprovePOs ||
+                      rbacPermissions.canViewReadOnlyClientCommercial
+              )}
+              canApprovePos={Boolean(
+                isDemoMode
+                  ? rbacActor.baseRole === 'admin' || rbacActor.canApprovePOs
+                  : rbacPermissions.canApprovePOs
+              )}
+              onNavigateEntity={handleNavigateRelationalEntity}
+              onOpenAsset360={handleOpenAsset360}
+              onCreatePoForThread={(thread) =>
+                handleOpenCreatePo({
+                  title: thread.title,
+                  assetId: thread.asset?.id,
+                  assetCode: thread.asset?.assetCode,
+                  building: thread.building,
+                  calloutId: thread.callout?.id,
+                  calloutRef: thread.callout?.referenceNumber,
+                  reactiveJobId: thread.reactiveJob?.id,
+                  reactiveJobRef: thread.reactiveJob?.referenceNumber,
+                  ppmRegimeId: thread.ppmRegime?.id,
+                  ppmRegimeName: thread.ppmRegime?.regimeName,
+                  contractorId: thread.contractor?.id,
+                  contractorName: thread.contractorName,
+                })
+              }
+              onReviewQuotesForThread={(thread) => {
+                const rfqId = thread.quotes.find((q) => q.rfqGroupId)?.rfqGroupId;
+                if (rfqId) {
+                  setComparingRfqGroupId(rfqId);
+                } else if (thread.bestQuote) {
+                  handleNavigateRelationalEntity(
+                    'quote',
+                    thread.bestQuote.id,
+                    thread.bestQuote.quoteNumber
+                  );
+                } else {
+                  setActiveView('job-costing');
+                }
+              }}
+              onUploadPaperworkForThread={(thread) => {
+                if (thread.asset) {
+                  handleOpenAssetPassport(thread.asset, 'documents');
+                } else {
+                  setActiveView('document-vault');
+                }
+              }}
+              onRequestCertViaMagicLink={(thread) => {
+                if (thread.po) {
+                  handleOpenShareLinkForPo(thread.po);
+                } else if (thread.callout) {
+                  handleOpenShareLinkForCallout(thread.callout);
+                } else {
+                  setActiveView('document-vault');
+                }
+              }}
+              onApprovePoPayment={async (thread) => {
+                if (thread.po) {
+                  await handleApprovePurchaseOrder(thread.po);
+                }
+              }}
             />
           ) : activeView === 'document-vault' ? (
             <DocumentVaultView
@@ -13837,5 +13926,6 @@ export default function App() {
       )}
 
     </div>
+    </EntityPeekProvider>
   );
 }

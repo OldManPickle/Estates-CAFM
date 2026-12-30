@@ -46,6 +46,7 @@ import {
   Receipt,
   X,
   GitCommit,
+  Network,
   Presentation,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
@@ -98,8 +99,8 @@ interface HeaderProps {
   onCloneSelected?: () => void;
   onCompleteSelectedPpms?: () => void;
   selectedCount: number;
-  activeView: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav';
-  setActiveView: (view: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav') => void;
+  activeView: 'home' | 'connected-hub' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav';
+  setActiveView: (view: 'home' | 'connected-hub' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'data-hub' | 'changelog' | 'users' | 'companies' | 'customize-nav') => void;
   navigationLayout?: NavigationLayoutConfig;
   lastSaved?: Date;
   saveStatus?: 'saved' | 'saving';
@@ -370,6 +371,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     switch (id) {
       case 'home':
         return <LayoutDashboard className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : activeOrange}`} />;
+      case 'connected-hub':
+        return <Network className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : isActive ? 'text-indigo-300' : 'text-indigo-400'}`} />;
       case 'table':
         return <TableProperties className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : activeOrange}`} />;
       case 'ppm-schedule':
@@ -413,6 +416,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
 
   const getDropdownIconBgClass = (id: NavSectionId): string => {
     switch (id) {
+      case 'connected-hub':
+        return 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-400';
       case 'reactive':
       case 'document-vault':
         return 'bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-400';
