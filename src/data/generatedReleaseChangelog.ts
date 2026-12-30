@@ -7,6 +7,34 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.21.5",
+    "date": "2026-12-30",
+    "title": "Dedicated Board Presentations Manager Section with Monthly / Yearly (Annual) Switcher",
+    "badge": "Manager Section · Monthly & Yearly (Annual) Board Studio",
+    "type": "feature",
+    "summary": "Upgraded Board Presentations into a dedicated full-page workspace section for Managers and Admins with a Monthly / Yearly (Annual) period switcher, live 12-month Jan–Dec reactive & PO spend trend charts across the Studio, interactive 16:9 Live Deck, and 16:9 Annual PDF export.",
+    "phase": "Navigation & Governance",
+    "commitHash": "8bb70d1",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "Dedicated Manager Section & RBAC",
+        "items": [
+          "Promoted board-presentations to a full-page workspace view (BoardCompliancePackStudio) in src/App.tsx, src/utils/rbac.ts, src/utils/navigationLayout.ts, src/components/Header.tsx, and src/components/settings/NavigationCustomizerView.tsx.",
+          "Expanded access via requiresManagerOrAdmin and canAccessBoardPack so Estates Managers, Company Admins, Super Admins, and Demo Sandbox sessions can author and present decks while keeping Engineers and Standard Users strictly isolated."
+        ]
+      },
+      {
+        "category": "Monthly / Yearly (Annual) Period Engine, Live Deck & PDF",
+        "items": [
+          "Added BoardReportPeriodType (\"monthly\" | \"annual\"), getRecentReportYears, formatReportPeriodLabel, and 12-month Jan–Dec monthlyBreakdown aggregation to src/utils/boardCompliancePack.ts with separate draft persistence per month/year and new unit tests (131/131 passing).",
+          "Added Monthly vs Yearly (Annual) segmented cadence controls, 12-Month Trajectory preview card, and quick-jump Live Deck Outline in src/components/reports/BoardCompliancePackDrawer.tsx.",
+          "Enhanced src/components/reports/BoardPackPresentationView.tsx and src/utils/boardPackPdfGenerator.ts with 12-month Jan–Dec Reactive Volume and PO Expenditure bar charts/tables, safe vertical slide centring, and Annual_<YYYY> PDF filenames."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.21.4",
     "date": "2026-12-30",
     "title": "Prominent Board Presentations Entry in Main Navigation Bar",
