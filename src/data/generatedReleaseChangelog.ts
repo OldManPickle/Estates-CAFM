@@ -7,6 +7,31 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.1.1",
+    "date": "2026-12-30",
+    "title": "Security: harden Firestore rules (4/5 audit) & deploy Helpdesk/magic-link rules to production",
+    "badge": "Platform Update · Auto-Logged",
+    "type": "compliance",
+    "summary": "Security: harden Firestore rules (4/5 audit) & deploy Helpdesk/magic-link rules to production (automatically captured from repository history).",
+    "phase": "Platform Update",
+    "commitHash": "f017b81",
+    "source": "git_auto",
+    "keyChanges": [
+      {
+        "category": "Automated Release Notes",
+        "items": [
+          "Security: harden Firestore rules (4/5 audit) & deploy Helpdesk/magic-link rules to production"
+        ]
+      },
+      {
+        "category": "Modified Files",
+        "items": [
+          "Updated 4 files: firestore.rules, src/components/admin/platform/PlatformHelpdeskLearningPanel.tsx, src/firebase.ts, src/services/helpdeskAiService.ts."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.22.0",
     "date": "2026-12-30",
     "title": "Full-Depth Visual Helpdesk (16 Sections, 81 Buttons, 41 Screenshots), Floating Gemini AI Assistant & Learning Insights",

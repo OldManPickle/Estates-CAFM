@@ -1,0 +1,20 @@
+# Keep runtime artifacts (node_modules/, dist/, server.js) unignored for --no-build Cloud Run deploys
+.git/
+.gitignore
+.env
+.env.*
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/.cache/
+.cache/
+.turbo/
+coverage/
+*.map
+*.d.ts
+*.tsbuildinfo
+playwright-report/
+test-results/
+tmp/
+.gemini/
