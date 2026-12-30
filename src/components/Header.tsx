@@ -316,6 +316,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     isDemoMode,
     hasUser: Boolean(user),
     hasOccupantPortal: Boolean(onOpenOccupantPortal),
+    hasBoardPack: Boolean(onOpenBoardPack),
   };
 
   const isRbacAdmin = !rbacActor || rbacActor.baseRole === 'admin' || rbacActor.isSuperAdmin;
@@ -403,6 +404,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
         return <Users className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-blue-400'}`} />;
       case 'occupant-portal':
         return <Smartphone className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-orange-400'}`} />;
+      case 'board-presentations':
+        return <Presentation className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-orange-400'}`} />;
       case 'data-hub':
         return <Database className={`w-3.5 h-3.5 shrink-0 ${forDropdown ? '' : 'text-blue-400'}`} />;
       case 'changelog':
@@ -437,6 +440,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
       case 'companies':
         return 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-400';
       case 'occupant-portal':
+      case 'board-presentations':
       case 'home':
       case 'table':
       case 'ppm-schedule':
@@ -450,6 +454,10 @@ export const Header: React.FC<HeaderProps> = React.memo(({
     setIsMoreMenuOpen(false);
     if (id === 'occupant-portal') {
       onOpenOccupantPortal?.('report');
+      return;
+    }
+    if (id === 'board-presentations') {
+      onOpenBoardPack?.();
       return;
     }
     setActiveView(id);
@@ -849,6 +857,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                     className={`header-nav-tab relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-md cursor-pointer whitespace-nowrap shrink-0 ${
                       isActive
                         ? 'header-nav-tab-active bg-slate-800 text-white shadow-xs ring-1 ring-slate-600/90 font-semibold'
+                        : id === 'board-presentations'
+                        ? 'text-orange-200 bg-orange-500/15 hover:bg-orange-500/25 hover:text-white ring-1 ring-orange-500/35 font-semibold'
                         : 'text-slate-300 hover:text-white hover:bg-slate-800/75'
                     } ${isTourHighlighted ? 'z-10 text-orange-400' : ''}`}
                     title={getSectionTooltip(id)}
@@ -1575,7 +1585,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                           >
                             <span className="inline-flex items-center gap-2 min-w-0">
                               <Presentation className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400 shrink-0" />
-                              <span className="truncate">Monthly Board Pack</span>
+                              <span className="truncate">Board Presentations</span>
                             </span>
                             <span className="text-[10px] font-bold uppercase tracking-wide text-orange-700 dark:text-orange-300 shrink-0">
                               Deck + PDF

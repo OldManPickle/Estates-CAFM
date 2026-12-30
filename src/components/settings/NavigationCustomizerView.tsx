@@ -22,6 +22,7 @@ import {
   Lock,
   Menu,
   Network,
+  Presentation,
   Receipt,
   SlidersHorizontal,
   Smartphone,
@@ -118,6 +119,8 @@ export function renderNavSectionIcon(id: NavSectionId, className = 'w-3.5 h-3.5 
       return <Users className={className} />;
     case 'occupant-portal':
       return <Smartphone className={className} />;
+    case 'board-presentations':
+      return <Presentation className={className} />;
     case 'data-hub':
       return <Database className={className} />;
     case 'changelog':
@@ -151,6 +154,7 @@ function getIconTintClass(id: NavSectionId): string {
     case 'companies':
       return 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400';
     case 'occupant-portal':
+    case 'board-presentations':
     case 'home':
     case 'table':
     case 'ppm-schedule':

@@ -11,6 +11,7 @@ export type NavSectionId =
   | 'risk-intelligence'
   | 'contractors'
   | 'occupant-portal'
+  | 'board-presentations'
   | 'data-hub'
   | 'changelog'
   | 'users'
@@ -140,6 +141,16 @@ export const NAV_SECTIONS: NavSectionDefinition[] = [
     isAction: true,
   },
   {
+    id: 'board-presentations',
+    defaultLabel: 'Board Presentations',
+    description: 'Governor & Board Compliance Pack Studio, Live Deck & 16:9 PDF',
+    category: 'Governance & Admin',
+    buttonId: 'view-board-presentations-btn',
+    accentTone: 'orange',
+    requiresAdmin: true,
+    isAction: true,
+  },
+  {
     id: 'data-hub',
     defaultLabel: 'Data Hub',
     description: 'Smart ingestion, templates, scoped exports & compliance audit packs',
@@ -190,6 +201,7 @@ export const DEFAULT_MAIN_BAR_IDS: NavSectionId[] = [
   'table',
   'ppm-schedule',
   'reactive',
+  'board-presentations',
 ];
 
 export const DEFAULT_DROPDOWN_IDS: NavSectionId[] = [
@@ -223,7 +235,7 @@ export function createDefaultNavigationLayout(): NavigationLayoutConfig {
 
 export function createCompactNavigationLayout(): NavigationLayoutConfig {
   return {
-    main: ['home', 'connected-hub', 'table', 'ppm-schedule', 'reactive'],
+    main: ['home', 'connected-hub', 'table', 'ppm-schedule', 'reactive', 'board-presentations'],
     dropdown: [
       'document-vault',
       'job-costing',
@@ -260,6 +272,7 @@ export function isNavSectionAvailable(
     isDemoMode: boolean;
     hasUser: boolean;
     hasOccupantPortal?: boolean;
+    hasBoardPack?: boolean;
   }
 ): boolean {
   const def = NAV_SECTION_MAP[id];
@@ -268,6 +281,7 @@ export function isNavSectionAvailable(
   if (def.requiresSuperAdmin && (!ctx.hasUser || !ctx.isSuperAdmin)) return false;
   if (def.requiresAdmin && !ctx.isAdmin && !ctx.isDemoMode) return false;
   if (id === 'occupant-portal' && ctx.hasOccupantPortal === false) return false;
+  if (id === 'board-presentations' && ctx.hasBoardPack === false) return false;
   return true;
 }
 
