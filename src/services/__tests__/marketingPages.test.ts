@@ -125,3 +125,114 @@ test('all 10 dedicated module pages have valid metadata and real screenshot file
   assert.ok(contractorPortalMod);
   assert.equal(contractorPortalMod.screenshots.length, 4);
 });
+
+test('all 6 dedicated SEO routes parse, serialize cleanly, and enforce UK SEO metadata constraints', async () => {
+  const { routeToPath } = await import('../../components/marketing/marketingRoutes');
+  const {
+    HOMEPAGE_FAQS,
+    buildFaqPageSchema,
+    buildSoftwareApplicationSchema,
+    getMarketingSeoMetadata,
+  } = await import('../../utils/marketingSeo');
+
+  const seoRoutePairs: Array<[string, ReturnType<typeof parseMarketingRoute>]> = [
+    ['/features/ppm-scheduling', { kind: 'seo-ppm-scheduling' }],
+    ['/features/reactive-maintenance', { kind: 'seo-reactive-maintenance' }],
+    ['/features/compliance-asset-register', { kind: 'seo-compliance-asset-register' }],
+    ['/solutions/small-maintenance-teams', { kind: 'seo-small-teams' }],
+    ['/vs/legacy-cafm', { kind: 'seo-vs-legacy-cafm' }],
+    ['/pricing', { kind: 'seo-pricing' }],
+  ];
+
+  for (const [pathname, expectedRoute] of seoRoutePairs) {
+    assert.deepEqual(parseMarketingRoute('', pathname), expectedRoute);
+    assert.deepEqual(parseMarketingRoute(`#${pathname}`, '/'), expectedRoute);
+    assert.equal(routeToPath(expectedRoute), pathname);
+  }
+
+  const allRoutes: Array<ReturnType<typeof parseMarketingRoute>> = [
+    { kind: 'home' },
+    { kind: 'asset-360' },
+    { kind: 'visual-map' },
+    { kind: 'live-speed' },
+    { kind: 'modules-hub' },
+    { kind: 'field-proof' },
+    { kind: 'compliance' },
+    ...seoRoutePairs.map(([, r]) => r),
+    ...MARKETING_MODULE_PAGES.map((m) => ({ kind: 'module-detail' as const, slug: m.slug })),
+  ];
+
+  const seenTitles = new Set<string>();
+  const publicDir = path.resolve(process.cwd(), 'public');
+
+  for (const route of allRoutes) {
+    const meta = getMarketingSeoMetadata(route);
+    assert.ok(
+      meta.title.length > 0 && meta.title.length < 60,
+      `Title too long (${meta.title.length} chars) for ${routeToPath(route)}: "${meta.title}"`
+    );
+    assert.ok(
+      meta.title.includes('Estates CAFM'),
+      `Title must reference Estates CAFM for ${routeToPath(route)}: "${meta.title}"`
+    );
+    assert.ok(
+      !seenTitles.has(meta.title),
+      `Duplicate SEO title detected: "${meta.title}"`
+    );
+    seenTitles.add(meta.title);
+
+    assert.ok(
+      meta.description.length > 50 && meta.description.length < 155,
+      `Meta description out of bounds (${meta.description.length} chars) for ${routeToPath(route)}: "${meta.description}"`
+    );
+    assert.equal(meta.canonicalUrl, `https://estatescafm.com${routeToPath(route)}`);
+    assert.ok(meta.ogImage.startsWith('https://estatescafm.com/screenshots/'));
+
+    const relImage = meta.ogImage.replace('https://estatescafm.com/', '');
+    assert.ok(
+      fs.existsSync(path.join(publicDir, relImage)),
+      `OG image missing on disk: ${relImage}`
+    );
+  }
+
+  // Verify JSON-LD schemas
+  const softwareSchema = buildSoftwareApplicationSchema();
+  assert.equal(softwareSchema['@type'], 'SoftwareApplication');
+  assert.equal(softwareSchema.name, 'Estates CAFM');
+  assert.equal(softwareSchema.url, 'https://estatescafm.com/');
+  assert.equal((softwareSchema.offers as { priceCurrency: string }).priceCurrency, 'GBP');
+
+  const faqSchema = buildFaqPageSchema(HOMEPAGE_FAQS);
+  assert.equal(faqSchema['@type'], 'FAQPage');
+  assert.ok((faqSchema.mainEntity as unknown[]).length >= 6);
+});
+
+test('robots.txt, sitemap.xml, and index.html contain valid Estates CAFM technical SEO configuration', () => {
+  const rootDir = process.cwd();
+  const robotsTxt = fs.readFileSync(path.join(rootDir, 'public', 'robots.txt'), 'utf8');
+  assert.ok(robotsTxt.includes('Sitemap: https://estatescafm.com/sitemap.xml'));
+  assert.ok(robotsTxt.includes('Allow: /'));
+  assert.ok(robotsTxt.includes('Disallow: /app/'));
+
+  const sitemapXml = fs.readFileSync(path.join(rootDir, 'public', 'sitemap.xml'), 'utf8');
+  const requiredUrls = [
+    'https://estatescafm.com/',
+    'https://estatescafm.com/features/ppm-scheduling',
+    'https://estatescafm.com/features/reactive-maintenance',
+    'https://estatescafm.com/features/compliance-asset-register',
+    'https://estatescafm.com/solutions/small-maintenance-teams',
+    'https://estatescafm.com/vs/legacy-cafm',
+    'https://estatescafm.com/pricing',
+  ];
+  for (const url of requiredUrls) {
+    assert.ok(sitemapXml.includes(`<loc>${url}</loc>`), `Missing URL in sitemap.xml: ${url}`);
+  }
+
+  const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+  assert.ok(indexHtml.includes('lang="en-GB"'));
+  assert.ok(indexHtml.includes('<link rel="canonical" href="https://estatescafm.com/" />'));
+  assert.ok(indexHtml.includes('"@type": "SoftwareApplication"'));
+  assert.ok(indexHtml.includes('"@type": "FAQPage"'));
+  assert.ok(!/\bcfam\b/i.test(indexHtml), 'Unexpected CFAM typo found in index.html');
+});
+

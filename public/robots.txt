@@ -1,0 +1,13 @@
+# Estates CAFM (https://estatescafm.com) — Search Engine Crawling Rules
+User-agent: *
+Allow: /
+
+# Disallow private, authenticated, or internal application routes
+Disallow: /app/
+Disallow: /admin/
+Disallow: /super-admin/
+Disallow: /api/
+Disallow: /portal/
+Disallow: /mobile/
+
+Sitemap: https://estatescafm.com/sitemap.xml

@@ -21,9 +21,9 @@ export default defineConfig(() => {
         manifest: {
           id: '/',
           name: 'Estates CAFM — Maintenance & Occupant Portal',
-          short_name: 'EstatesCAFM',
+          short_name: 'Estates CAFM',
           description:
-            'Mobile-first estates maintenance reporting, live job status tracker, and SFG20/BSRIA asset management platform.',
+            'Lightweight UK CAFM software for SFG20 PPM scheduling, reactive maintenance tracking, asset register, and statutory compliance.',
           theme_color: '#0F172A',
           background_color: '#F8FAFC',
           display: 'standalone',
@@ -53,6 +53,7 @@ export default defineConfig(() => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           navigateFallback: 'index.html',
+          navigateFallbackDenylist: [/^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/api\//],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           runtimeCaching: [
             {

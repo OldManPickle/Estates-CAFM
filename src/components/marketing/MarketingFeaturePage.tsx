@@ -21,12 +21,13 @@ import type { GoodenoughDemoBundle } from '../../data/liveDemoData';
 import type { LandingDemoTargetView } from './EstatesLandingPage';
 import { LiveSpeedSandbox } from './LiveSpeedSandbox';
 import { ScreenshotShowcase } from './ScreenshotShowcase';
+import { SeoLandingPages } from './SeoLandingPages';
 import {
   ASSET_360_PAGE_SCREENSHOTS,
   MARKETING_MODULE_PAGES,
   VISUAL_MAP_PAGE_SCREENSHOTS,
   getMarketingModuleBySlug,
-  routeToHash,
+  routeToPath,
   type MarketingModulePageData,
   type MarketingRoute,
   type MarketingScreenshotSpec,
@@ -38,6 +39,7 @@ interface MarketingFeaturePageProps {
   onNavigateRoute: (route: MarketingRoute) => void;
   onLaunchTour: (view: LandingDemoTargetView) => void;
   onRequestAccess: () => void;
+  onOpenOnboardingWizard?: () => void;
   onOpenOccupantPortal?: (mode?: 'report' | 'track') => void;
 }
 
@@ -221,8 +223,28 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
   onNavigateRoute,
   onLaunchTour,
   onRequestAccess,
+  onOpenOnboardingWizard,
   onOpenOccupantPortal,
 }) => {
+  if (
+    route.kind === 'seo-ppm-scheduling' ||
+    route.kind === 'seo-reactive-maintenance' ||
+    route.kind === 'seo-compliance-asset-register' ||
+    route.kind === 'seo-small-teams' ||
+    route.kind === 'seo-vs-legacy-cafm' ||
+    route.kind === 'seo-pricing'
+  ) {
+    return (
+      <SeoLandingPages
+        route={route}
+        onNavigateRoute={onNavigateRoute}
+        onLaunchTour={onLaunchTour}
+        onRequestAccess={onRequestAccess}
+        onOpenOnboardingWizard={onOpenOnboardingWizard}
+        onOpenOccupantPortal={onOpenOccupantPortal}
+      />
+    );
+  }
   const renderPageCtaBanner = (
     title: string,
     subtitle: string,
@@ -314,7 +336,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
         step: '03',
         title: 'Pivot to Visual Map or Export Board Proof',
         detail:
-          'Jump from any PO or timeline item straight into EstatesCAFM Visual Map to trace supplier quotes and budgets, or click Export Audit Bundle for a SHA-256 stamped PDF.',
+          'Jump from any PO or timeline item straight into Estates CAFM Visual Map to trace supplier quotes and budgets, or click Export Audit Bundle for a SHA-256 stamped PDF.',
       },
     ];
 
@@ -333,7 +355,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
               </button>
               <ChevronRight className="w-3.5 h-3.5" />
               <span className="font-semibold text-slate-900 dark:text-white">
-                EstatesCAFM Asset 360°
+                Estates CAFM Asset 360°
               </span>
             </nav>
 
@@ -342,7 +364,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-900 text-white dark:bg-orange-600">
                     <Layers className="w-3.5 h-3.5" />
-                    <span>EstatesCAFM Signature Architecture</span>
+                    <span>Estates CAFM Signature Architecture</span>
                   </span>
                   <span className="text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
                     Asset Lifecycle · Smart Grouping · Total Cost of Ownership
@@ -353,7 +375,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
                   Asset 360°: Manage every plant unit, grouped system, and pound of lifecycle cost in one view.
                 </h1>
                 <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Built into the core of <strong className="text-slate-900 dark:text-white">EstatesCAFM</strong>, <strong className="text-slate-900 dark:text-white">Asset 360°</strong> turns static asset lists into live lifecycle and costing intelligence—tracking single units, automatic same-name sets, and explicit plant banks from commissioning to end-of-life.
+                  Built into the core of <strong className="text-slate-900 dark:text-white">Estates CAFM</strong>, <strong className="text-slate-900 dark:text-white">Asset 360°</strong> turns static asset lists into live lifecycle and costing intelligence—tracking single units, automatic same-name sets, and explicit plant banks from commissioning to end-of-life.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -437,7 +459,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
                 Real Product Screenshots · Click Any View to Expand
               </p>
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-white">
-                Inside EstatesCAFM Asset 360° &amp; Smart Plant Grouping
+                Inside Estates CAFM Asset 360° &amp; Smart Plant Grouping
               </h2>
               <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
                 Every screenshot below is captured directly from the live JAM College workspace—showing grouped plant lifecycle tracking, automatic same-name clustering, single-unit CapEx drill-down, and verified paperwork &amp; PO costing.
@@ -508,10 +530,10 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
                 </div>
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[#EA580C] dark:text-orange-400">
-                    The Other Half of EstatesCAFM
+                    The Other Half of Estates CAFM
                   </p>
                   <h3 className="text-lg font-bold text-slate-950 dark:text-white">
-                    Pair Asset 360° with EstatesCAFM Visual Map
+                    Pair Asset 360° with Estates CAFM Visual Map
                   </h3>
                   <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                     Every Purchase Order, contractor quote, nominal budget, in-house job, and certificate shown inside Asset 360° opens live on the interactive 10-module Visual Map—so you can follow any pound across your entire estate in one click.
@@ -611,7 +633,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
               </button>
               <ChevronRight className="w-3.5 h-3.5" />
               <span className="font-semibold text-slate-900 dark:text-white">
-                EstatesCAFM Visual Map
+                Estates CAFM Visual Map
               </span>
             </nav>
 
@@ -620,7 +642,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-900 text-white dark:bg-orange-600">
                     <Network className="w-3.5 h-3.5" />
-                    <span>EstatesCAFM Signature Architecture</span>
+                    <span>Estates CAFM Signature Architecture</span>
                   </span>
                   <span className="text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
                     10-Module Graph · Multi-Asset PO Costing · Zero Silos
@@ -631,7 +653,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
                   Visual Map: Trace every Asset, Job, Contractor, Quote, PO &amp; Budget in one clickable graph.
                 </h1>
                 <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Exclusive to <strong className="text-slate-900 dark:text-white">EstatesCAFM</strong>, <strong className="text-slate-900 dark:text-white">Visual Map</strong> connects your entire estates operation and commercial ledger—so finance and estates managers never ask “which asset was this PO for?” again.
+                  Exclusive to <strong className="text-slate-900 dark:text-white">Estates CAFM</strong>, <strong className="text-slate-900 dark:text-white">Visual Map</strong> connects your entire estates operation and commercial ledger—so finance and estates managers never ask “which asset was this PO for?” again.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -715,7 +737,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
                 Real Product Screenshots · Click Any View to Expand
               </p>
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-white">
-                Inside EstatesCAFM Visual Map &amp; Connected Costing
+                Inside Estates CAFM Visual Map &amp; Connected Costing
               </h2>
               <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
                 Inspect real live captures of the PO-Centered Visual Map, Click-to-Pivot Asset Hub, Multi-Asset PO Cost Allocation drawer, and Side-by-Side Quote Comparison matrix.
@@ -786,10 +808,10 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
                 </div>
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[#EA580C] dark:text-orange-400">
-                    The Other Half of EstatesCAFM
+                    The Other Half of Estates CAFM
                   </p>
                   <h3 className="text-lg font-bold text-slate-950 dark:text-white">
-                    Pair Visual Map with EstatesCAFM Asset 360°
+                    Pair Visual Map with Estates CAFM Asset 360°
                   </h3>
                   <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                     See how every multi-asset PO split and linked quote on Visual Map rolls automatically into Asset 360°—driving live lifespan bars, PPM vs. Reactive vs. Spares cost breakdowns, and CapEx planning.
@@ -935,12 +957,12 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
 
         <section className="py-14 sm:py-20 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-            {/* Flagship EstatesCAFM Brand Pillars */}
+            {/* Flagship Estates CAFM Brand Pillars */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <article className="cafm-card-lift rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900 overflow-hidden flex flex-col justify-between">
                 <div>
                   <a
-                    href={routeToHash({ kind: 'asset-360' })}
+                    href={routeToPath({ kind: 'asset-360' })}
                     onClick={(e) => {
                       e.preventDefault();
                       onNavigateRoute({ kind: 'asset-360' });
@@ -949,7 +971,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
                   >
                     <img
                       src="/screenshots/asset-360-group-overview.png"
-                      alt="EstatesCAFM Asset 360 Group Overview showing lifecycle bars, SFG20 compliance, and PO spend"
+                      alt="Estates CAFM Asset 360 Group Overview showing lifecycle bars, SFG20 compliance, and PO spend"
                       className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
                     />
                     <div className="absolute top-3 left-3 flex items-center gap-1.5">
@@ -965,7 +987,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
                   </a>
                   <div className="p-6 space-y-2.5">
                     <h2 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white">
-                      EstatesCAFM Asset 360°
+                      Estates CAFM Asset 360°
                     </h2>
                     <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                       Monitor single units, automatic same-name sets, and explicit plant banks—tracking lifespan bars, worst-case SFG20 compliance, verified certificates, and PPM vs. Reactive vs. Spares PO spend.
@@ -995,7 +1017,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
               <article className="cafm-card-lift rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900 overflow-hidden flex flex-col justify-between">
                 <div>
                   <a
-                    href={routeToHash({ kind: 'visual-map' })}
+                    href={routeToPath({ kind: 'visual-map' })}
                     onClick={(e) => {
                       e.preventDefault();
                       onNavigateRoute({ kind: 'visual-map' });
@@ -1004,7 +1026,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
                   >
                     <img
                       src="/screenshots/connection-map-po-hub.png"
-                      alt="EstatesCAFM Visual Map centered on PO-2026-0002 linking split assets, contractor, quote, cost code, and certificates"
+                      alt="Estates CAFM Visual Map centered on PO-2026-0002 linking split assets, contractor, quote, cost code, and certificates"
                       className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
                     />
                     <div className="absolute top-3 left-3 flex items-center gap-1.5">
@@ -1020,7 +1042,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
                   </a>
                   <div className="p-6 space-y-2.5">
                     <h2 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white">
-                      EstatesCAFM Visual Map
+                      Estates CAFM Visual Map
                     </h2>
                     <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                       Trace every Asset, Job, Contractor, Quote, PO, Cost Code &amp; Certificate on one interactive hub-and-spoke graph—complete with multi-asset PO cost splits and click-to-pivot breadcrumbs.
@@ -1063,7 +1085,7 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
                   >
                     <div className={isFeaturedWide ? 'grid grid-cols-1 lg:grid-cols-12 flex-1' : ''}>
                       <a
-                        href={routeToHash({ kind: 'module-detail', slug: mod.slug })}
+                        href={routeToPath({ kind: 'module-detail', slug: mod.slug })}
                         onClick={(e) => {
                           e.preventDefault();
                           onNavigateRoute({ kind: 'module-detail', slug: mod.slug });
