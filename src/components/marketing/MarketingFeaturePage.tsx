@@ -6,8 +6,12 @@ import {
   ChevronRight,
   FileCheck2,
   Gauge,
+  GitBranch,
+  Layers,
   Lock,
+  Network,
   Play,
+  PoundSterling,
   QrCode,
   ShieldCheck,
   Smartphone,
@@ -18,7 +22,9 @@ import type { LandingDemoTargetView } from './EstatesLandingPage';
 import { LiveSpeedSandbox } from './LiveSpeedSandbox';
 import { ScreenshotShowcase } from './ScreenshotShowcase';
 import {
+  ASSET_360_PAGE_SCREENSHOTS,
   MARKETING_MODULE_PAGES,
+  VISUAL_MAP_PAGE_SCREENSHOTS,
   getMarketingModuleBySlug,
   routeToHash,
   type MarketingModulePageData,
@@ -256,6 +262,562 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
     </section>
   );
 
+  // 0A. DEDICATED SIGNATURE PAGE — ESTATESCAFM ASSET 360° (#/asset-360)
+  if (route.kind === 'asset-360') {
+    const asset360Capabilities = [
+      {
+        title: 'Automatic Same-Name & Explicit Plant Groups',
+        description:
+          'Group identical equipment (fire extinguishers, modular boilers, AHUs, risers) automatically by site & normalised name—or build explicit plant groups with autoMatchRules and typo alias merging while preserving every serial number.',
+      },
+      {
+        title: 'Lifecycle & Lifespan CapEx Tracking',
+        description:
+          'See exact elapsed lifespan %, remaining service years, warranty cut-offs, and mid-life overhaul milestones for any single asset or grouped plant bank so capital replacement bids are backed by hard data.',
+      },
+      {
+        title: 'Risk-Honest Statutory Aggregation',
+        description:
+          'Additive totals (unit counts, YTD spend, lifetime POs, call-outs) roll up cleanly, while compliance never averages away risk—always surfacing the oldest overdue SFG20 Red/Pink task, soonest expiring certificate, or open remedial.',
+      },
+      {
+        title: 'Per-Asset Pass / Fail / N/A Group Inspections',
+        description:
+          'Run one PPM schedule against an entire plant group and record individual Pass, Fail, or N/A sign-offs per serial/tag, escalating any failed unit straight into a remedial breakdown.',
+      },
+      {
+        title: 'PPM vs. Reactive vs. Spares Cost Breakdown',
+        description:
+          'Track exact YTD and lifetime spend across PPM Maintenance, Reactive Repairs, and Spares & Parts with clickable PO chips that jump straight into the underlying commercial record.',
+      },
+      {
+        title: 'Verified Paperwork Vault & SHA-256 Bundles',
+        description:
+          'Keep CP15, LOLER, L8, OEM manuals, commissioning sheets, and warranties verified by staff—and export a SHA-256 tamper-evident Audit Bundle PDF pre-scoped to any asset or plant group in 1 click.',
+      },
+    ];
+
+    const asset360Workflow = [
+      {
+        step: '01',
+        title: 'Group Identical Plant or Open Any Unit',
+        detail:
+          'Switch the Asset Register to Same Name (Site-Scoped) or Explicit Groups—or open any individual boiler, lift, or chiller—to launch Asset 360° with zero manual spreadsheet roll-ups.',
+      },
+      {
+        step: '02',
+        title: 'Monitor Lifecycle, SFG20 Compliance & Spend',
+        detail:
+          'Inspect elapsed lifespan %, warranty/overhaul markers, SFG20 statutory vs. optimal split, verified paperwork, and exact PPM/Reactive/Spares PO spend on one calm screen.',
+      },
+      {
+        step: '03',
+        title: 'Pivot to Visual Map or Export Board Proof',
+        detail:
+          'Jump from any PO or timeline item straight into EstatesCAFM Visual Map to trace supplier quotes and budgets, or click Export Audit Bundle for a SHA-256 stamped PDF.',
+      },
+    ];
+
+    return (
+      <div id="marketing-page-asset-360" className="animate-fadeIn">
+        {/* Hero */}
+        <section className="py-12 sm:py-16 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <button
+                type="button"
+                onClick={() => onNavigateRoute({ kind: 'home' })}
+                className="hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              >
+                Home
+              </button>
+              <ChevronRight className="w-3.5 h-3.5" />
+              <span className="font-semibold text-slate-900 dark:text-white">
+                EstatesCAFM Asset 360°
+              </span>
+            </nav>
+
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
+              <div className="max-w-3xl space-y-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-900 text-white dark:bg-orange-600">
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>EstatesCAFM Signature Architecture</span>
+                  </span>
+                  <span className="text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
+                    Asset Lifecycle · Smart Grouping · Total Cost of Ownership
+                  </span>
+                </div>
+
+                <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-slate-950 dark:text-white leading-[1.08] [text-wrap:balance]">
+                  Asset 360°: Manage every plant unit, grouped system, and pound of lifecycle cost in one view.
+                </h1>
+                <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Built into the core of <strong className="text-slate-900 dark:text-white">EstatesCAFM</strong>, <strong className="text-slate-900 dark:text-white">Asset 360°</strong> turns static asset lists into live lifecycle and costing intelligence—tracking single units, automatic same-name sets, and explicit plant banks from commissioning to end-of-life.
+                </p>
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    id="asset-360-page-try-live-btn"
+                    type="button"
+                    onClick={() => onLaunchTour('asset-360')}
+                    className="inline-flex items-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors cursor-pointer"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>Try Asset 360° Live</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateRoute({ kind: 'visual-map' })}
+                    className="inline-flex items-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    <Network className="w-4 h-4 text-[#EA580C]" />
+                    <span>Explore Visual Map</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onRequestAccess}
+                    className="inline-flex items-center gap-1.5 px-4 py-3 rounded-lg text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer"
+                  >
+                    <span>Request Workspace</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* 4-Pillar Summary Strip */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
+              {[
+                {
+                  label: 'Grouping Modes',
+                  value: 'Single · Auto · Explicit',
+                  detail: 'Same-name sets & plant banks with serials preserved',
+                },
+                {
+                  label: 'Risk Roll-Up',
+                  value: 'Worst-Case Honest',
+                  detail: 'Never averages away overdue SFG20 or expiring certs',
+                },
+                {
+                  label: 'Cost Allocation',
+                  value: 'PPM · Reactive · Spares',
+                  detail: 'YTD & lifetime Asset TCO backed by exact PO splits',
+                },
+                {
+                  label: 'Audit Readiness',
+                  value: 'SHA-256 Sealed PDF',
+                  detail: '1-click compliance bundles per unit or plant group',
+                },
+              ].map((stat) => (
+                <div
+                  key={stat.label}
+                  className="cafm-surface-card rounded-xl p-4 space-y-1"
+                >
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    {stat.label}
+                  </p>
+                  <p className="text-base font-bold text-slate-950 dark:text-white">
+                    {stat.value}
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {stat.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Live Product Screenshots */}
+        <section className="py-14 sm:py-20 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/30">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+            <div className="max-w-3xl space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#EA580C] dark:text-orange-400">
+                Real Product Screenshots · Click Any View to Expand
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-white">
+                Inside EstatesCAFM Asset 360° &amp; Smart Plant Grouping
+              </h2>
+              <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                Every screenshot below is captured directly from the live JAM College workspace—showing grouped plant lifecycle tracking, automatic same-name clustering, single-unit CapEx drill-down, and verified paperwork &amp; PO costing.
+              </p>
+            </div>
+            <ScreenshotShowcase screenshots={ASSET_360_PAGE_SCREENSHOTS} />
+          </div>
+        </section>
+
+        {/* Capabilities & Workflow */}
+        <section className="py-14 sm:py-20 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+            <div className="max-w-3xl space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#EA580C] dark:text-orange-400">
+                Managing Assets &amp; Costing Together
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-white">
+                Built to answer every estates &amp; finance question in seconds.
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {asset360Capabilities.map((item) => (
+                <div key={item.title} className="cafm-surface-card rounded-xl p-5 space-y-2">
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
+                    <h3 className="text-sm font-bold text-slate-950 dark:text-white leading-snug">
+                      {item.title}
+                    </h3>
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed pl-6">
+                    {item.description}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {/* 3-Step Workflow */}
+            <div className="space-y-5">
+              <h3 className="text-lg font-bold text-slate-950 dark:text-white">
+                How Estates Teams Use Asset 360° Every Week
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                {asset360Workflow.map((wf) => (
+                  <div
+                    key={wf.step}
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-2"
+                  >
+                    <span className="inline-block px-2 py-0.5 rounded-md bg-slate-900 dark:bg-slate-800 text-white text-xs font-mono font-bold">
+                      Step {wf.step}
+                    </span>
+                    <h4 className="text-sm font-bold text-slate-950 dark:text-white">
+                      {wf.title}
+                    </h4>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {wf.detail}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Cross-Brand Bridge to Visual Map */}
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+              <div className="flex items-start gap-4 max-w-2xl">
+                <div className="p-3 rounded-xl bg-slate-900 dark:bg-orange-600 text-white shrink-0">
+                  <Network className="w-5 h-5" />
+                </div>
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#EA580C] dark:text-orange-400">
+                    The Other Half of EstatesCAFM
+                  </p>
+                  <h3 className="text-lg font-bold text-slate-950 dark:text-white">
+                    Pair Asset 360° with EstatesCAFM Visual Map
+                  </h3>
+                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Every Purchase Order, contractor quote, nominal budget, in-house job, and certificate shown inside Asset 360° opens live on the interactive 10-module Visual Map—so you can follow any pound across your entire estate in one click.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateRoute({ kind: 'visual-map' })}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <span>Explore Visual Map Page</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {renderPageCtaBanner(
+          'Inspect live grouped plant, lifecycle bars, and Asset TCO right now.',
+          'Launch Asset 360° directly inside the JAM College sandbox—toggle between Group View and Single Asset, verify paperwork, and test Automatic Same-Name Grouping with zero signup.',
+          'asset-360',
+          'Open Asset 360° in Live Demo'
+        )}
+      </div>
+    );
+  }
+
+  // 0B. DEDICATED SIGNATURE PAGE — ESTATESCAFM VISUAL MAP (#/visual-map)
+  if (route.kind === 'visual-map') {
+    const visualMapCapabilities = [
+      {
+        title: '10-Module Bidirectional Relational Graph',
+        description:
+          'Connects Assets, PPM Schedules, In-House Jobs, Reactive Breakdowns, Contractor Call-Outs, Suppliers, Quotes, Purchase Orders, UK Nominal Cost Codes, and Compliance Certificates on one interactive canvas.',
+      },
+      {
+        title: 'Multi-Asset PO Cost Allocation Splits',
+        description:
+          'When one contractor invoice covers two boilers or multiple lifts, split the PO cleanly by exact % or £ share (e.g. 60% / £532.80 & 40% / £355.20) so Asset 360° TCO stays 100% accurate.',
+      },
+      {
+        title: 'Side-by-Side Quotes & 3-Way Invoice Match',
+        description:
+          'Compare competing contractor bids with RAMS PDFs and accreditation expiry dots, convert the winner to a PO in 1 click, and surface live Quoted vs. PO vs. Invoiced variance alerts right on the map.',
+      },
+      {
+        title: 'Live UK Nominal Cost Code Budget Bars',
+        description:
+          'Every Purchase Order links directly to its UK nominal code (e.g. 6100 Mechanical, 6200 Reactive Repairs) with live committed vs. invoiced budget utilisation visible on the graph.',
+      },
+      {
+        title: 'Click-to-Pivot Breadcrumb Navigation',
+        description:
+          'Click any card on the Visual Map to re-centre the entire graph around that record—moving from PO → Asset → Statutory PPM → Contractor → Certificate with persistent Back breadcrumbs.',
+      },
+      {
+        title: 'In-House Escalation & + Link Repair',
+        description:
+          'Escalate any In-House Job into a Contractor Call-Out or Purchase Order in 1 click, or hit + Link Record on the map to attach missing assets, quotes, or certificates without leaving the canvas.',
+      },
+    ];
+
+    const visualMapWorkflow = [
+      {
+        step: '01',
+        title: 'Open Visual Map from Any PO, Asset or Job',
+        detail:
+          'Click the Visual Map button inside any Purchase Order, Asset 360°, Contractor Profile, or Reactive Breakdown to render its live curved-link relationship hub.',
+      },
+      {
+        step: '02',
+        title: 'Audit Spend, Splits, Budgets & Compliance',
+        detail:
+          'Verify proportional multi-asset PO allocations, 3-way match variances, nominal cost code utilisation, and supplier insurance expiry dots in one visual scan.',
+      },
+      {
+        step: '03',
+        title: 'Click Any Node to Pivot or Open Full Drawer',
+        detail:
+          'Click any connected card to pivot the graph across modules—or click ↗ to open its slide-over drawer with the breadcrumb stack preserved.',
+      },
+    ];
+
+    return (
+      <div id="marketing-page-visual-map" className="animate-fadeIn">
+        {/* Hero */}
+        <section className="py-12 sm:py-16 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <button
+                type="button"
+                onClick={() => onNavigateRoute({ kind: 'home' })}
+                className="hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              >
+                Home
+              </button>
+              <ChevronRight className="w-3.5 h-3.5" />
+              <span className="font-semibold text-slate-900 dark:text-white">
+                EstatesCAFM Visual Map
+              </span>
+            </nav>
+
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
+              <div className="max-w-3xl space-y-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-900 text-white dark:bg-orange-600">
+                    <Network className="w-3.5 h-3.5" />
+                    <span>EstatesCAFM Signature Architecture</span>
+                  </span>
+                  <span className="text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
+                    10-Module Graph · Multi-Asset PO Costing · Zero Silos
+                  </span>
+                </div>
+
+                <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-slate-950 dark:text-white leading-[1.08] [text-wrap:balance]">
+                  Visual Map: Trace every Asset, Job, Contractor, Quote, PO &amp; Budget in one clickable graph.
+                </h1>
+                <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Exclusive to <strong className="text-slate-900 dark:text-white">EstatesCAFM</strong>, <strong className="text-slate-900 dark:text-white">Visual Map</strong> connects your entire estates operation and commercial ledger—so finance and estates managers never ask “which asset was this PO for?” again.
+                </p>
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    id="visual-map-page-try-live-btn"
+                    type="button"
+                    onClick={() => onLaunchTour('visual-map')}
+                    className="inline-flex items-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors cursor-pointer"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>Open Visual Map Live</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateRoute({ kind: 'asset-360' })}
+                    className="inline-flex items-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    <Layers className="w-4 h-4 text-[#EA580C]" />
+                    <span>Explore Asset 360°</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onRequestAccess}
+                    className="inline-flex items-center gap-1.5 px-4 py-3 rounded-lg text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer"
+                  >
+                    <span>Request Workspace</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* 4-Pillar Summary Strip */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
+              {[
+                {
+                  label: 'Connected Scope',
+                  value: '10 Live Modules',
+                  detail: 'Bidirectional links from plant assets to finance POs & certs',
+                },
+                {
+                  label: 'Invoice Cost Split',
+                  value: 'Multi-Asset % / £',
+                  detail: 'Split shared POs across units so Asset TCO stays exact',
+                },
+                {
+                  label: 'Commercial Control',
+                  value: 'Quote → PO → 3-Way',
+                  detail: 'Compare bids, catch overruns & toggle Client-Facing view',
+                },
+                {
+                  label: 'Graph Navigation',
+                  value: 'Click-to-Pivot',
+                  detail: 'Jump across unlimited hops with persistent breadcrumbs',
+                },
+              ].map((stat) => (
+                <div
+                  key={stat.label}
+                  className="cafm-surface-card rounded-xl p-4 space-y-1"
+                >
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    {stat.label}
+                  </p>
+                  <p className="text-base font-bold text-slate-950 dark:text-white">
+                    {stat.value}
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {stat.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Live Product Screenshots */}
+        <section className="py-14 sm:py-20 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/30">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+            <div className="max-w-3xl space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#EA580C] dark:text-orange-400">
+                Real Product Screenshots · Click Any View to Expand
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-white">
+                Inside EstatesCAFM Visual Map &amp; Connected Costing
+              </h2>
+              <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                Inspect real live captures of the PO-Centered Visual Map, Click-to-Pivot Asset Hub, Multi-Asset PO Cost Allocation drawer, and Side-by-Side Quote Comparison matrix.
+              </p>
+            </div>
+            <ScreenshotShowcase screenshots={VISUAL_MAP_PAGE_SCREENSHOTS} />
+          </div>
+        </section>
+
+        {/* Capabilities & Workflow */}
+        <section className="py-14 sm:py-20 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+            <div className="max-w-3xl space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#EA580C] dark:text-orange-400">
+                Complete Operational &amp; Cost Traceability
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-white">
+                Every fault, quote, contractor, and pound stays visibly connected.
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {visualMapCapabilities.map((item) => (
+                <div key={item.title} className="cafm-surface-card rounded-xl p-5 space-y-2">
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5" />
+                    <h3 className="text-sm font-bold text-slate-950 dark:text-white leading-snug">
+                      {item.title}
+                    </h3>
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed pl-6">
+                    {item.description}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {/* 3-Step Workflow */}
+            <div className="space-y-5">
+              <h3 className="text-lg font-bold text-slate-950 dark:text-white">
+                How Visual Map Eliminates Silos &amp; Cost Blind Spots
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                {visualMapWorkflow.map((wf) => (
+                  <div
+                    key={wf.step}
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-2"
+                  >
+                    <span className="inline-block px-2 py-0.5 rounded-md bg-slate-900 dark:bg-slate-800 text-white text-xs font-mono font-bold">
+                      Step {wf.step}
+                    </span>
+                    <h4 className="text-sm font-bold text-slate-950 dark:text-white">
+                      {wf.title}
+                    </h4>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {wf.detail}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Cross-Brand Bridge to Asset 360 */}
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+              <div className="flex items-start gap-4 max-w-2xl">
+                <div className="p-3 rounded-xl bg-slate-900 dark:bg-orange-600 text-white shrink-0">
+                  <Layers className="w-5 h-5" />
+                </div>
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#EA580C] dark:text-orange-400">
+                    The Other Half of EstatesCAFM
+                  </p>
+                  <h3 className="text-lg font-bold text-slate-950 dark:text-white">
+                    Pair Visual Map with EstatesCAFM Asset 360°
+                  </h3>
+                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                    See how every multi-asset PO split and linked quote on Visual Map rolls automatically into Asset 360°—driving live lifespan bars, PPM vs. Reactive vs. Spares cost breakdowns, and CapEx planning.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateRoute({ kind: 'asset-360' })}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <span>Explore Asset 360° Page</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {renderPageCtaBanner(
+          'Click through the live 10-module Visual Map with real PO splits right now.',
+          'Launch the interactive Visual Map centered on PO-2026-0002 inside the JAM College sandbox—click any asset, contractor, quote, or cost code to pivot live.',
+          'visual-map',
+          'Open Visual Map in Live Demo'
+        )}
+      </div>
+    );
+  }
+
   // 1. LIVE SPEED DEDICATED PAGE
   if (route.kind === 'live-speed') {
     return (
@@ -372,7 +934,120 @@ export const MarketingFeaturePage: React.FC<MarketingFeaturePageProps> = ({
         </section>
 
         <section className="py-14 sm:py-20 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+            {/* Flagship EstatesCAFM Brand Pillars */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <article className="cafm-card-lift rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900 overflow-hidden flex flex-col justify-between">
+                <div>
+                  <a
+                    href={routeToHash({ kind: 'asset-360' })}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigateRoute({ kind: 'asset-360' });
+                    }}
+                    className="block relative aspect-[16/10] bg-slate-100 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 overflow-hidden group"
+                  >
+                    <img
+                      src="/screenshots/asset-360-group-overview.png"
+                      alt="EstatesCAFM Asset 360 Group Overview showing lifecycle bars, SFG20 compliance, and PO spend"
+                      className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
+                    />
+                    <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-bold uppercase tracking-wider">
+                        <Layers className="w-3 h-3 text-orange-400" />
+                        <span>Signature Brand Pillar</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#EA580C] text-white text-[10px] font-bold uppercase tracking-wide">
+                        <PoundSterling className="w-3 h-3" />
+                        <span>Lifecycle &amp; TCO</span>
+                      </span>
+                    </div>
+                  </a>
+                  <div className="p-6 space-y-2.5">
+                    <h2 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white">
+                      EstatesCAFM Asset 360°
+                    </h2>
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                      Monitor single units, automatic same-name sets, and explicit plant banks—tracking lifespan bars, worst-case SFG20 compliance, verified certificates, and PPM vs. Reactive vs. Spares PO spend.
+                    </p>
+                  </div>
+                </div>
+                <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-white/80 dark:bg-slate-900/80">
+                  <button
+                    type="button"
+                    onClick={() => onNavigateRoute({ kind: 'asset-360' })}
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#EA580C] dark:text-orange-400 hover:underline cursor-pointer"
+                  >
+                    <span>Explore Asset 360° Page (4 Screenshots)</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onLaunchTour('asset-360')}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                  >
+                    <Play className="w-3 h-3 fill-current" />
+                    <span>Try Live</span>
+                  </button>
+                </div>
+              </article>
+
+              <article className="cafm-card-lift rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900 overflow-hidden flex flex-col justify-between">
+                <div>
+                  <a
+                    href={routeToHash({ kind: 'visual-map' })}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigateRoute({ kind: 'visual-map' });
+                    }}
+                    className="block relative aspect-[16/10] bg-slate-100 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 overflow-hidden group"
+                  >
+                    <img
+                      src="/screenshots/connection-map-po-hub.png"
+                      alt="EstatesCAFM Visual Map centered on PO-2026-0002 linking split assets, contractor, quote, cost code, and certificates"
+                      className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
+                    />
+                    <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-bold uppercase tracking-wider">
+                        <Network className="w-3 h-3 text-orange-400" />
+                        <span>Signature Brand Pillar</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#EA580C] text-white text-[10px] font-bold uppercase tracking-wide">
+                        <GitBranch className="w-3 h-3" />
+                        <span>10-Module Cost Graph</span>
+                      </span>
+                    </div>
+                  </a>
+                  <div className="p-6 space-y-2.5">
+                    <h2 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white">
+                      EstatesCAFM Visual Map
+                    </h2>
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                      Trace every Asset, Job, Contractor, Quote, PO, Cost Code &amp; Certificate on one interactive hub-and-spoke graph—complete with multi-asset PO cost splits and click-to-pivot breadcrumbs.
+                    </p>
+                  </div>
+                </div>
+                <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-white/80 dark:bg-slate-900/80">
+                  <button
+                    type="button"
+                    onClick={() => onNavigateRoute({ kind: 'visual-map' })}
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#EA580C] dark:text-orange-400 hover:underline cursor-pointer"
+                  >
+                    <span>Explore Visual Map Page (4 Screenshots)</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onLaunchTour('visual-map')}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white cursor-pointer"
+                  >
+                    <Play className="w-3 h-3 fill-current" />
+                    <span>Try Live</span>
+                  </button>
+                </div>
+              </article>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7">
               {MARKETING_MODULE_PAGES.map((mod) => {
                 const leadShot = mod.screenshots[0];

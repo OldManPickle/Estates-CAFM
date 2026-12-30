@@ -7826,7 +7826,11 @@ export default function App() {
       const bundle = buildGoodenoughDemoBundle(jamDemoShowcase);
       demoEnteredWithCloudRef.current = Boolean(jamDemoShowcase);
       const targetView: LandingDemoTargetView = initialView || 'home';
-      const matchingStepIndex = DEMO_TOUR_STEPS.findIndex((s) => s.targetView === targetView);
+      const isDirectVisualMap = targetView === 'visual-map';
+      const resolvedActiveView = isDirectVisualMap ? 'job-costing' : targetView;
+      const matchingStepIndex = DEMO_TOUR_STEPS.findIndex(
+        (s) => s.targetView === resolvedActiveView
+      );
       setImpersonatedMember(null);
       setIsDemoMode(true);
       setTeamMembers(sortTeamMembers(DEFAULT_MANAGED_TEAM_MEMBERS));
@@ -7868,9 +7872,26 @@ export default function App() {
           setAsset360Target({ mode: 'single', assetId: firstPhysical?.id });
         }
       }
-      setActiveView(targetView);
+      if (isDirectVisualMap) {
+        const featuredPo =
+          bundle.purchaseOrders.find((p) => (p.assetCostAllocations?.length || 0) >= 2) ||
+          bundle.purchaseOrders.find((p) => p.poNumber === 'PO-2026-0002') ||
+          bundle.purchaseOrders[0];
+        if (featuredPo) {
+          setConnectionMapTarget({
+            type: 'po',
+            id: featuredPo.id,
+            label: featuredPo.poNumber,
+          });
+        } else {
+          setConnectionMapTarget(null);
+        }
+      } else {
+        setConnectionMapTarget(null);
+      }
+      setActiveView(resolvedActiveView);
       setDemoTourStepIndex(matchingStepIndex >= 0 ? matchingStepIndex : 0);
-      setIsDemoTourOpen(true);
+      setIsDemoTourOpen(!isDirectVisualMap);
       setDemoReadOnlyAction(null);
       setIsRequestAccessOpen(false);
       setEditingAsset(null);

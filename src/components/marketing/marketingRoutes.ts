@@ -1,5 +1,7 @@
 export type MarketingTopSectionId =
   | 'home'
+  | 'asset-360'
+  | 'visual-map'
   | 'live-speed'
   | 'modules'
   | 'field-proof'
@@ -19,6 +21,8 @@ export type MarketingModuleSlug =
 
 export type MarketingRoute =
   | { kind: 'home' }
+  | { kind: 'asset-360' }
+  | { kind: 'visual-map' }
   | { kind: 'live-speed' }
   | { kind: 'modules-hub' }
   | { kind: 'module-detail'; slug: MarketingModuleSlug }
@@ -1047,6 +1051,116 @@ export const MARKETING_MODULE_PAGES: MarketingModulePageData[] = [
   },
 ];
 
+export const ASSET_360_PAGE_SCREENSHOTS: MarketingScreenshotSpec[] = [
+  {
+    src: '/screenshots/asset-360-group-overview.png',
+    alt: 'EstatesCAFM Asset 360 Group View showing Parent Primary Heating and Ventilation Network with 4 clickable sub-asset chips, elapsed lifespan bar, SFG20 compliance split, open remedials, and YTD PO spend',
+    caption:
+      'Asset 360° Group View monitors entire boiler banks, AHU sets, and risers—summing YTD/lifetime spend while surfacing worst-case statutory risk.',
+    urlLabel: 'estatescafm.com/app/asset-360 — Grouped Plant Overview (4 Units)',
+    device: 'desktop',
+    highlights: [
+      'Risk-honest roll-up sums YTD & lifetime PO spend without ever averaging away overdue statutory tasks or expiring certs',
+      'Horizontal Lifecycle & Lifespan bar tracks Installed → Expected End-of-Life, Warranty End, and Mid-Life Overhaul markers',
+      'Separates SFG20 Red/Pink (Statutory/Mandatory) PPM compliance from Amber/Green (Optimal) tasks with 1-click Audit Bundle export',
+    ],
+  },
+  {
+    src: '/screenshots/asset-360-auto-grouping.png',
+    alt: 'EstatesCAFM Asset Register in Same Name (Site-Scoped) grouping mode showing grouped fire extinguishers and modular gas condensing boilers with YTD and Lifetime spend, linked PO chips, worst-case risk banners, and Group 360 and Inspect buttons',
+    caption:
+      'Automatic Same-Name (Site-Scoped) & Explicit Asset Grouping clusters identical plant (boilers, fire extinguishers, AHUs) with serial-level records intact.',
+    urlLabel: 'estatescafm.com/app/assets — Automatic Same-Name & Explicit Grouping',
+    device: 'desktop',
+    highlights: [
+      'Group instantly by Same Name (Site-Scoped), Type/Category, or Explicit Asset Groups with optional autoMatchRules and alias typo merging',
+      'Every grouped card rolls up YTD & Lifetime spend, linked PO chips, and worst-case overdue SFG20 or open remedial alerts',
+      'Launch Group 360°, Per-Asset Pass/Fail/N/A Inspections, or SHA-256 Group Audit Bundles in 1 click while keeping serials intact',
+    ],
+  },
+  {
+    src: '/screenshots/asset-360-single-lifecycle.png',
+    alt: 'EstatesCAFM Single Asset 360 drilled down into Hamworthy Wessex ModuMax Modular Gas Condensing Boiler 01 showing breadcrumb trail back to plant group, elapsed lifespan percentage, remaining years, OEM details, and PO links',
+    caption:
+      'Toggle cleanly between Group View and Single Asset 360° to plan multi-year CapEx replacements unit by unit.',
+    urlLabel: 'estatescafm.com/app/asset-360 — Single Asset Lifecycle (GC-LH-BOIL-01)',
+    device: 'desktop',
+    highlights: [
+      'Persistent breadcrumb trail (Asset Register → Plant Group → Individual Unit) keeps context across every drill-down',
+      'Exact elapsed lifespan %, remaining service years, warranty cut-offs, and overhaul dates back CapEx replacement proposals',
+      'Exception dots on sub-asset chips instantly reveal which specific boiler, lift, or extinguisher in a set needs attention',
+    ],
+  },
+  {
+    src: '/screenshots/asset-360-timeline-vault.png',
+    alt: 'EstatesCAFM Asset 360 lower section displaying Unified Activity Timeline with clickable entity chips, Paperwork and Compliance Vault with staff Verified badges, and horizontal stacked Cost Breakdown splitting PPM Maintenance, Reactive Repairs, and Spares and Parts',
+    caption:
+      'Unified Activity Timeline, verified Paperwork Vault, and PPM vs. Reactive vs. Spares cost allocation in one calm view.',
+    urlLabel: 'estatescafm.com/app/asset-360 — Timeline, Vault & Cost Allocation',
+    device: 'desktop',
+    highlights: [
+      'Filter the chronological timeline by PPM Visits, Reactives, Contractor Call-Outs, or Purchase Orders with clickable chips',
+      'Staff-verified Paperwork & Compliance Vault tracks expiry countdowns for CP15, LOLER, L8, OEM manuals & warranties',
+      'Horizontal Cost Breakdown bar splits total asset spend across PPM Maintenance, Reactive Repairs & Spares/Parts',
+    ],
+  },
+];
+
+export const VISUAL_MAP_PAGE_SCREENSHOTS: MarketingScreenshotSpec[] = [
+  {
+    src: '/screenshots/connection-map-po-hub.png',
+    alt: 'EstatesCAFM Visual Map centered on Purchase Order PO-2026-0002 showing curved SVG connections to two linked assets with 60% / £532.80 and 40% / £355.20 cost splits, originating In-House Job, Contractor with compliance expiry indicator, converted Quote, Cost Code 6200 budget utilisation bar, and 3 Compliance Vault documents',
+    caption:
+      'PO-Centered Visual Map traces every pound from an approved Purchase Order to its split assets, quote, contractor, nominal budget, and certificates.',
+    urlLabel: 'estatescafm.com/app/visual-map — PO-2026-0002 (10 Connected Modules)',
+    device: 'desktop',
+    highlights: [
+      'Connects all 10 EstatesCAFM modules bidirectionally: Assets, PPMs, In-House Jobs, Breakdowns, Call-Outs, Contractors, Quotes, POs, Cost Codes & Certificates',
+      'Displays proportional multi-asset PO cost splits (60% / £532.80 & 40% / £355.20) alongside live 3-Way Match invoice variance alerts',
+      'Shows live UK Nominal Cost Code budget utilisation (e.g. 6200 Reactive Repairs) and supplier compliance status right on the canvas',
+    ],
+  },
+  {
+    src: '/screenshots/connection-map-asset-hub.png',
+    alt: 'EstatesCAFM Visual Map pivoted onto Asset GC-WGH-LIFT-01 showing persistent breadcrumb trail back to PO-2026-0002, center Asset card with £1,492.80 allocated spend, statutory LOLER PPM schedules, linked In-House Jobs, Contractors, Quotes, POs with 60% split badge, and Cost Codes',
+    caption:
+      'Click any card to pivot the entire graph—following unlimited hops across assets, jobs, contractors, and spend with persistent breadcrumbs.',
+    urlLabel: 'estatescafm.com/app/visual-map — PO-2026-0002 > GC-WGH-LIFT-01',
+    device: 'desktop',
+    highlights: [
+      'Persistent breadcrumb trail (← Back · PO-2026-0002 > GC-WGH-LIFT-01) lets teams traverse across modules with zero lost context',
+      'Asset Allocated Spend sums exact proportional PO splits automatically (£532.80 at 60% + £960.00 = £1,492.80)',
+      'Click ↗ on any node to open its full slide-over drawer, or + Link Record to attach missing POs, jobs, or certificates on the spot',
+    ],
+  },
+  {
+    src: '/screenshots/po-multi-asset-cost-split.png',
+    alt: 'EstatesCAFM Purchase Order slide-over drawer showing Visual Map header button, horizontal Lifecycle Traceability Chain, Multi-Asset Cost Allocation proportional split bar allocating 60% (£532.80) and 40% (£355.20) across two assets with Equal Split and Attach Another Asset controls, and the 10-module Connected Records panel',
+    caption:
+      'Multi-Asset PO Cost Allocation splits shared contractor invoices cleanly across plant units so Asset 360° TCO figures stay exact.',
+    urlLabel: 'estatescafm.com/app/job-costing — Multi-Asset Cost Split & Drawer',
+    device: 'desktop',
+    highlights: [
+      'Allocate exact % or £ shares across multiple assets on one PO with 1-click Equal Split and + Attach Another Asset picker',
+      'Top Lifecycle Traceability Strip (Asset → Job → Quote → PO → Invoice) jumps straight to any connected record or launches Visual Map',
+      'Escalate any In-House Job into a Contractor Call-Out or Purchase Order in 1 click with automatic bidirectional back-linking',
+    ],
+  },
+  {
+    src: '/screenshots/visual-map-quote-comparison.png',
+    alt: 'EstatesCAFM Side-by-Side Quote Comparison drawer showing Lifecycle Chain strip, Show Client-Facing View toggle, two competing contractor bids with Ex VAT, VAT, Inc VAT, Lead Time, Labour vs Parts split, Warranty, RAMS PDF badges, Compliance status dots, Request Revision, and Convert Quote to PO',
+    caption:
+      'Compare competing contractor quotes side by side—then convert the winning bid straight into a linked PO that flows onto Visual Map & Asset 360°.',
+    urlLabel: 'estatescafm.com/app/job-costing — Side-by-Side Quote Comparison',
+    device: 'desktop',
+    highlights: [
+      'Compare Ex VAT, UK VAT, Inc VAT, Lead Time, Labour vs. Parts split, Warranty, RAMS PDFs & supplier accreditation expiry in one matrix',
+      'Built-in Show Client-Facing View toggle redacts internal margins & labour rates when sharing commercial approvals with stakeholders',
+      '1-click Convert Quote to PO snapshots the accepted bid and links it straight to the Asset, Cost Code, Contractor, and Visual Map',
+    ],
+  },
+];
+
 export function getMarketingModuleBySlug(
   slug: string
 ): MarketingModulePageData | undefined {
@@ -1057,6 +1171,10 @@ export function routeToHash(route: MarketingRoute): string {
   switch (route.kind) {
     case 'home':
       return '#/';
+    case 'asset-360':
+      return '#/asset-360';
+    case 'visual-map':
+      return '#/visual-map';
     case 'live-speed':
       return '#/live-speed';
     case 'modules-hub':
@@ -1071,8 +1189,9 @@ export function routeToHash(route: MarketingRoute): string {
 }
 
 /**
- * Parses either hash routes (`#/live-speed`, `#/modules/ppm-schedule`) or clean path routes
- * (`/live-speed`, `/modules/ppm-schedule`) into a typed MarketingRoute.
+ * Parses either hash routes (`#/asset-360`, `#/visual-map`, `#/live-speed`, `#/modules/ppm-schedule`)
+ * or clean path routes (`/asset-360`, `/visual-map`, `/live-speed`, `/modules/ppm-schedule`)
+ * into a typed MarketingRoute.
  */
 export function parseMarketingRoute(hash: string, pathname = '/'): MarketingRoute {
   const cleanHash = (hash || '').trim();
@@ -1080,7 +1199,14 @@ export function parseMarketingRoute(hash: string, pathname = '/'): MarketingRout
 
   if (cleanHash.startsWith('#/')) {
     normalized = cleanHash.slice(1).toLowerCase();
-  } else if (cleanHash === '#live-speed' || cleanHash === '#modules' || cleanHash === '#field-proof' || cleanHash === '#compliance') {
+  } else if (
+    cleanHash === '#asset-360' ||
+    cleanHash === '#visual-map' ||
+    cleanHash === '#live-speed' ||
+    cleanHash === '#modules' ||
+    cleanHash === '#field-proof' ||
+    cleanHash === '#compliance'
+  ) {
     normalized = `/${cleanHash.slice(1).toLowerCase()}`;
   } else if (pathname && pathname !== '/' && !pathname.startsWith('/portal') && !pathname.startsWith('/mobile')) {
     normalized = pathname.toLowerCase();
@@ -1088,6 +1214,12 @@ export function parseMarketingRoute(hash: string, pathname = '/'): MarketingRout
 
   normalized = normalized.replace(/\/+$/, '');
 
+  if (normalized === '/asset-360' || normalized === '/modules/asset-360') {
+    return { kind: 'asset-360' };
+  }
+  if (normalized === '/visual-map' || normalized === '/modules/visual-map') {
+    return { kind: 'visual-map' };
+  }
   if (normalized === '/live-speed') return { kind: 'live-speed' };
   if (normalized === '/modules') return { kind: 'modules-hub' };
   if (normalized === '/field-proof') return { kind: 'field-proof' };
@@ -1109,6 +1241,10 @@ export function getActiveTopSection(route: MarketingRoute): MarketingTopSectionI
   switch (route.kind) {
     case 'home':
       return 'home';
+    case 'asset-360':
+      return 'asset-360';
+    case 'visual-map':
+      return 'visual-map';
     case 'live-speed':
       return 'live-speed';
     case 'modules-hub':
