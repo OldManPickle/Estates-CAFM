@@ -7,6 +7,69 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.19.0",
+    "date": "2026-12-30",
+    "title": "3-Tier RBAC (Admin, Engineer & Standard User), Query-Layer Redaction & Controlled Self-Assign",
+    "badge": "3-Tier RBAC · Query Redaction & Role UX",
+    "type": "compliance",
+    "summary": "Implemented a clean 3-tier Role-Based Access Control system (admin, engineer, standard_user) with optional boolean sub-role flags, tenant-level allowEngineerSelfAssign toggle (default OFF), service/Firestore query-layer redaction, Audit Guardrails preventing hard-deletes, and role-tailored UX portals.",
+    "phase": "Security & RBAC",
+    "prNumber": 39,
+    "commitHash": "b52a87c",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "Policy Engine, Route Guards & Query-Layer Redaction",
+        "items": [
+          "Created src/utils/rbac.ts with 3-tier base role resolution, optional sub-role flags (canApprovePOs, canManageCompliance, isReadOnlyClientApprover), tradeTags/siteIds scoping, and strict route guards (resolveGuardedView, canActorAccessNavSection) that redirect unauthorized views cleanly.",
+          "Enforced query-layer scoping and field redaction in reactiveJobsService, jobCostingService, quotesService, and documentVaultService — stripping internalNotes, internalMargin, costCentreNotes, supplierRawQuotes, draft quotes, supplier unit labour rates, and asset costs for engineer and standard_user roles.",
+          "Updated firestore.rules with RBAC read/write predicates, Company Admin toggle permission for allowEngineerSelfAssign, controlled atomic Engineer self-claim, Standard User resolution confirmation, and hard-delete Audit Guardrails."
+        ]
+      },
+      {
+        "category": "Audit Guardrails & Controlled Atomic Engineer Self-Assign",
+        "items": [
+          "Prevented hard-deletion of completed SFG20 audit logs, approved/issued/invoiced/paid POs, and verified/statutory compliance documents even for Admins — opening a mandatory Void/Archive reason modal logged to the immutable audit trail.",
+          "Added claimOpenPoolJobAtomically using Firestore runTransaction + local atomic lock enforcing allowEngineerSelfAssign === true, Routine urgency, non-statutory status, and matching tradeTags/siteIds with claimedByEngineerAt timestamps."
+        ]
+      },
+      {
+        "category": "Role-Tailored UX Experiences & Verification",
+        "items": [
+          "Admin: Added Exception Queue focus bar in ReactiveBreakdownView defaulting to exception states (Unassigned, SLA At Risk, On Hold, Awaiting Sign-Off), plus tenant-level Engineer Self-Assignment card and member Flags & Scope drawer in UserManagementView.",
+          "Engineer: Built mobile-first EngineerExecutionWorkspace with stripped tabs (My Assigned Jobs, Today’s Timeline, Log Fault, and Open Pool only when enabled), thumb-friendly actions, barcode part scanning, before/after photos, and IndexedDB Pending Sync offline queue.",
+          "Standard User: Built zero-training StandardUserPortalView (no header/sidebar, no asset costs, no internal notes, no P1/P2/P3 jargon) with QR auto-fill, plain-language Impact selection, anonymous duplicate deflection, 4-step status stepper, 1-tap Fixed/Still an issue check, and optional redacted Commercial Summary for isReadOnlyClientApprover.",
+          "Added src/services/__tests__/rbac.test.ts (123/123 unit tests passing, 0 lint errors, live 1440x900 Light Mode browser QA passed across all 3 roles)."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "v2.1.1",
+    "date": "2026-12-30",
+    "title": "Implement 3-tier RBAC, query-layer redaction, controlled self-assign & role-tailored UX",
+    "badge": "Platform Update · Auto-Logged",
+    "type": "feature",
+    "summary": "Implement 3-tier RBAC, query-layer redaction, controlled self-assign & role-tailored UX (automatically captured from repository history).",
+    "phase": "Platform Update",
+    "commitHash": "1867683",
+    "source": "git_auto",
+    "keyChanges": [
+      {
+        "category": "Automated Release Notes",
+        "items": [
+          "Implement 3-tier RBAC, query-layer redaction, controlled self-assign & role-tailored UX"
+        ]
+      },
+      {
+        "category": "Modified Files",
+        "items": [
+          "Updated 17 files: firestore.rules, src/App.tsx, src/components/Header.tsx, src/components/admin/UserManagementView.tsx, src/components/portal/StandardUserPortalView.tsx, src/components/reactive/EngineerExecutionWorkspace.tsx (+11 more files)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.18.0",
     "date": "2026-12-30",
     "title": "EstatesCAFM Asset 360° & Visual Map Flagship Brand Pillars, Dedicated Pages & Live Screenshots",
