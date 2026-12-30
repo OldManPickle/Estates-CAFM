@@ -1176,37 +1176,11 @@ export const SeoLandingPages: React.FC<SeoLandingPagesProps> = ({
     'Strict UK multi-tenant isolation & immutable compliance audit trail',
   ];
 
-  const pricingTiers = [
-    {
-      name: 'Standard Per-Seat Plan',
-      badge: 'Most Popular · Self-Serve',
-      price: '£166',
-      unit: 'per user / month (excl. UK VAT)',
-      description:
-        'Transparent all-inclusive UK CAFM pricing for small-to-medium estates teams, schools, colleges, and charities. Adjust seats anytime via Stripe.',
-      highlights: [
-        'All 10 CAFM modules, Asset 360° & Visual Map included',
-        'Unlimited QR fault reporters (occupants & staff log faults free)',
-        'Unlimited contractor magic links (contractors upload RAMS/invoices free)',
-        'Zero implementation consultant fees — self-serve Excel/CSV import',
-      ],
-      primary: true,
-    },
-    {
-      name: 'Multi-Site & Trust Portfolio',
-      badge: '10+ Seats · Volume Pricing',
-      price: 'Custom GBP',
-      unit: 'tailored multi-campus annual agreement',
-      description:
-        'Designed for Multi-Academy Trusts (MATs), charity property groups, and larger estates wanting consolidated annual invoicing and assisted data migration.',
-      highlights: [
-        'Everything in Standard Per-Seat Plan across unlimited buildings',
-        'Dedicated assisted Excel/SFG20 onboarding & data verification',
-        'Annual Purchase Order / BACS invoicing option in GBP',
-        'Priority UK support & quarterly Governor/Board Pack review setup',
-      ],
-      primary: false,
-    },
+  const standardPlanHighlights = [
+    'All 10 CAFM modules, Asset 360° & Visual Map included',
+    'Unlimited QR fault reporters (occupants & staff log faults free)',
+    'Unlimited contractor magic links (contractors upload RAMS/invoices free)',
+    'Zero implementation consultant fees — self-serve Excel/CSV import',
   ];
 
   return (
@@ -1235,119 +1209,96 @@ export const SeoLandingPages: React.FC<SeoLandingPagesProps> = ({
       </section>
 
       <section className="py-12 sm:py-16 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {pricingTiers.map((tier) => (
-              <div
-                key={tier.name}
-                className={`rounded-2xl p-6 sm:p-8 flex flex-col justify-between gap-6 border ${
-                  tier.primary
-                    ? 'bg-white dark:bg-slate-950 border-[#EA580C] shadow-md ring-1 ring-[#EA580C]/20'
-                    : 'cafm-surface-card'
-                }`}
-              >
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-xl font-bold text-slate-950 dark:text-white">{tier.name}</h2>
-                    <span
-                      className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
-                        tier.primary
-                          ? 'bg-orange-50 dark:bg-orange-950/60 text-[#EA580C] dark:text-orange-400 border border-orange-200 dark:border-orange-800'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      {tier.badge}
-                    </span>
-                  </div>
-
-                  <div>
-                    <div className="text-3xl sm:text-4xl font-bold font-mono tabular-nums text-slate-950 dark:text-white">
-                      {tier.price}
-                    </div>
-                    <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1">
-                      {tier.unit}
-                    </div>
-                  </div>
-
-                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {tier.description}
-                  </p>
-
-                  <ul className="space-y-2.5 pt-2 text-sm text-slate-700 dark:text-slate-200">
-                    {tier.highlights.map((item) => (
-                      <li key={item} className="flex items-start gap-2.5">
-                        <CheckCircle2 className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" aria-hidden="true" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <div className="lg:col-span-5 rounded-2xl p-6 sm:p-8 flex flex-col justify-between gap-6 border bg-white dark:bg-slate-950 border-[#EA580C] shadow-md ring-1 ring-[#EA580C]/20">
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-xl font-bold text-slate-950 dark:text-white">
+                    Standard Per-Seat Plan
+                  </h2>
+                  <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-orange-50 dark:bg-orange-950/60 text-[#EA580C] dark:text-orange-400 border border-orange-200 dark:border-orange-800">
+                    All-Inclusive · Self-Serve
+                  </span>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-                  {tier.primary ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={onOpenOnboardingWizard || onRequestAccess}
-                        className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors cursor-pointer"
-                      >
-                        <CreditCard className="w-4 h-4" aria-hidden="true" />
-                        <span>Create Workspace &amp; Subscribe</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onLaunchTour('home')}
-                        className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg text-sm font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                      >
-                        <Play className="w-4 h-4" aria-hidden="true" />
-                        <span>Try Free Sandbox First</span>
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={onRequestAccess}
-                      className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-100 transition-colors cursor-pointer"
-                    >
-                      <span>Request Portfolio Quote</span>
-                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  )}
+                <div>
+                  <div className="text-3xl sm:text-4xl font-bold font-mono tabular-nums text-slate-950 dark:text-white">
+                    £166
+                  </div>
+                  <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1">
+                    per user / month (excl. UK VAT)
+                  </div>
+                </div>
+
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Transparent all-inclusive UK CAFM pricing for small-to-medium estates teams, schools, colleges, and charities. Adjust seats anytime via Stripe.
+                </p>
+
+                <ul className="space-y-2.5 pt-2 text-sm text-slate-700 dark:text-slate-200">
+                  {standardPlanHighlights.map((item) => (
+                    <li key={item} className="flex items-start gap-2.5">
+                      <CheckCircle2 className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={onOpenOnboardingWizard || onRequestAccess}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] transition-colors cursor-pointer"
+                >
+                  <CreditCard className="w-4 h-4" aria-hidden="true" />
+                  <span>Create Workspace &amp; Subscribe</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onLaunchTour('home')}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg text-sm font-semibold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <Play className="w-4 h-4" aria-hidden="true" />
+                  <span>Try Free Sandbox First</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 cafm-surface-card rounded-2xl p-6 sm:p-8 flex flex-col justify-between gap-6">
+              <div className="space-y-5">
+                <div className="space-y-1">
+                  <h2 className="text-xl font-bold text-slate-950 dark:text-white">
+                    Included in every Estates CAFM workspace
+                  </h2>
+                  <p className="text-sm text-slate-600 dark:text-slate-300">
+                    No surprise charges for statutory compliance, mobile access, or PDF audit exports.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-slate-700 dark:text-slate-200">
+                  {includedEverywhere.map((item) => (
+                    <div key={item} className="flex items-start gap-2.5">
+                      <FileCheck2 className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{item}</span>
+                    </div>
+                  ))}
                 </div>
               </div>
-            ))}
-          </div>
 
-          <div className="cafm-surface-card rounded-2xl p-6 sm:p-8 space-y-5">
-            <div className="space-y-1">
-              <h2 className="text-xl font-bold text-slate-950 dark:text-white">
-                Included in every Estates CAFM workspace
-              </h2>
-              <p className="text-sm text-slate-600 dark:text-slate-300">
-                No surprise charges for statutory compliance, mobile access, or PDF audit exports.
-              </p>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-slate-700 dark:text-slate-200">
-              {includedEverywhere.map((item) => (
-                <div key={item} className="flex items-start gap-2.5">
-                  <FileCheck2 className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{item}</span>
-                </div>
-              ))}
-            </div>
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5">
-                <Smartphone className="w-3.5 h-3.5 text-[#EA580C]" aria-hidden="true" />
-                <span>All prices shown in GBP (excl. UK VAT). Scale seats up or down anytime in Stripe.</span>
-              </span>
-              {renderNavLink(
-                { kind: 'seo-vs-legacy-cafm' },
-                <>
-                  <span>See how our pricing compares to legacy CAFM</span>
-                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </>,
-                'inline-flex items-center gap-1 font-semibold text-[#EA580C] dark:text-orange-400 hover:underline'
-              )}
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <Smartphone className="w-3.5 h-3.5 text-[#EA580C]" aria-hidden="true" />
+                  <span>All prices shown in GBP (excl. UK VAT). Scale seats up or down anytime in Stripe.</span>
+                </span>
+                {renderNavLink(
+                  { kind: 'seo-vs-legacy-cafm' },
+                  <>
+                    <span>See how our pricing compares to legacy CAFM</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </>,
+                  'inline-flex items-center gap-1 font-semibold text-[#EA580C] dark:text-orange-400 hover:underline'
+                )}
+              </div>
             </div>
           </div>
         </div>
