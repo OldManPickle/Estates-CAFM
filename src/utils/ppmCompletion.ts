@@ -38,6 +38,15 @@ export interface CompletePpmPayload {
   failedStepCount?: number; // Number of failed checklist items
   /** Optional per-asset Pass / Fail / N/A sign-offs & serial snapshots for grouped inspections */
   perAssetSignOffs?: Record<string, PerAssetInspectionSignOff>;
+  /** Outcome of attached compliance certificate (if uploaded during sign-off) */
+  certificateOutcome?: 'Pass' | 'Advisory' | 'Fail' | 'N/A';
+  /** Quarantine rule: hold nextDueDate when statutory/mandatory inspection fails (defaults to true) */
+  holdNextDueOnFail?: boolean;
+  /** Optionally mark failed asset(s) as 'Under Repair' */
+  markUnderRepairOnFail?: boolean;
+  /** Explicit execution source: in-house engineer vs external contractor */
+  performedByType?: 'in_house' | 'contractor';
+  contractorId?: string;
 }
 
 export interface PpmCompletionTarget {
@@ -271,7 +280,35 @@ export function getAssetPpmCompletionForMonth(
 }
 
 /**
+ * Determines whether a PPM inspection payload represents a failed inspection for a given asset
+ * (failed checklist step, Fail certificate outcome, Remedial Action Required, or Fail unit sign-off).
+ */
+export function isPpmInspectionFailed(
+  payload: Omit<CompletePpmPayload, 'assetIds'>,
+  assetId?: string
+): boolean {
+  if (assetId && payload.perAssetSignOffs?.[assetId]?.outcome === 'Fail') {
+    return true;
+  }
+  if (payload.certificateOutcome === 'Fail') {
+    return true;
+  }
+  if (typeof payload.failedStepCount === 'number' && payload.failedStepCount > 0) {
+    return true;
+  }
+  if (Array.isArray(payload.checklistResults) && payload.checklistResults.some((r) => !r.passed)) {
+    return true;
+  }
+  if (payload.conditionFound === 'Remedial Action Required') {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Produces an updated AssetPpmRegime with advanced nextDueDate and lastCompletedDate.
+ * If the inspection failed and holdNextDueOnFail is not explicitly false, nextDueDate is
+ * quarantined (held) until remedial works and re-inspection pass.
  */
 export function applyPpmCompletionToRegime(
   regime: AssetPpmRegime,
@@ -282,15 +319,19 @@ export function applyPpmCompletionToRegime(
     ? payload.completedDate
     : getTodayIsoDate();
 
-  const nextDueDate =
-    payload.overrideNextDueDate && isValidIsoDate(payload.overrideNextDueDate)
-      ? payload.overrideNextDueDate
-      : calculateNextDueDateFromFrequency(
-          completedDate,
-          regime.frequency,
-          regime.nextDueDate,
-          payload.scheduleMode || regime.anchorMode
-        );
+  const failed = isPpmInspectionFailed(payload, regime.assetId);
+  const shouldHold = failed && payload.holdNextDueOnFail !== false;
+
+  const nextDueDate = shouldHold
+    ? regime.nextDueDate
+    : payload.overrideNextDueDate && isValidIsoDate(payload.overrideNextDueDate)
+    ? payload.overrideNextDueDate
+    : calculateNextDueDateFromFrequency(
+        completedDate,
+        regime.frequency,
+        regime.nextDueDate,
+        payload.scheduleMode || regime.anchorMode
+      );
 
   return {
     ...regime,
@@ -302,6 +343,7 @@ export function applyPpmCompletionToRegime(
 
 /**
  * Produces an updated AssetItem with the new completion log, lastCompletedDate, and recalculated nextDueDate.
+ * Quarantines nextDueDate when a statutory/mandatory inspection fails unless explicitly overridden.
  */
 export function applyPpmCompletionToAsset(
   asset: AssetItem,
@@ -323,6 +365,9 @@ export function applyPpmCompletionToAsset(
         );
 
   const unitSignOff = payload.perAssetSignOffs?.[asset.id];
+  const failedForAsset = isPpmInspectionFailed(payload, asset.id);
+  const shouldHoldDueDate = failedForAsset && payload.holdNextDueOnFail !== false;
+
   const cleanPerformedBy = payload.performedBy.trim().slice(0, 120);
   const cleanWorkOrder = payload.workOrderNumber?.trim().slice(0, 64) || undefined;
   const baseCondition = payload.conditionFound.trim().slice(0, 64) || 'Satisfactory';
@@ -340,11 +385,14 @@ export function applyPpmCompletionToAsset(
   const unitPrefix = unitSignOff
     ? `[Unit ${unitSignOff.outcome}${serialSnapshot ? ` · Serial/Tag: ${serialSnapshot}` : ''}]${unitNote ? ` ${unitNote}` : ''}`
     : '';
+  const quarantinePrefix = shouldHoldDueDate
+    ? '[Quarantined — Next Due Held Pending Remedial]'
+    : '';
 
   const baseNotes =
     payload.notes.trim().slice(0, 600) ||
     `Planned preventative maintenance (${payload.regimeName || asset.ppmFrequency}) completed.`;
-  const cleanNotes = [unitPrefix, baseNotes].filter(Boolean).join(' — ').slice(0, 600);
+  const cleanNotes = [quarantinePrefix, unitPrefix, baseNotes].filter(Boolean).join(' — ').slice(0, 600);
   const cleanScheduledMonth =
     payload.scheduledMonth && /^\d{4}-\d{2}$/.test(payload.scheduledMonth)
       ? payload.scheduledMonth
@@ -390,7 +438,8 @@ export function applyPpmCompletionToAsset(
   return {
     ...asset,
     lastCompletedDate: completedDate,
-    ...(!payload.regimeId && nextDueDate && unitSignOff?.outcome !== 'Fail' ? { nextDueDate } : {}),
+    ...(!payload.regimeId && nextDueDate && !shouldHoldDueDate ? { nextDueDate } : {}),
+    ...(failedForAsset && payload.markUnderRepairOnFail ? { assetStatus: 'Under Repair' as const } : {}),
     maintenanceLogs: updatedLogs,
     updatedAt: nowIso,
   };

@@ -98,8 +98,17 @@ type AdminExceptionFocus =
   | 'on_hold'
   | 'awaiting_sign_off';
 
-function computeDualSlaMetrics(
-  item: { urgency: ReactiveJobUrgency; createdAtMs: number; stage: UnifiedStage; isUnassigned: boolean },
+export function computeDualSlaMetrics(
+  item: {
+    urgency: ReactiveJobUrgency;
+    createdAtMs: number;
+    stage: UnifiedStage;
+    isUnassigned: boolean;
+    isPaused?: boolean;
+    pausedAt?: string;
+    totalPausedSeconds?: number;
+    reactiveJob?: ReactiveBreakdownJob;
+  },
   nowMs: number
 ) {
   const triageTargetMin =
@@ -115,33 +124,58 @@ function computeDualSlaMetrics(
       ? 480
       : 2880;
 
-  const elapsedMin = Math.max(1, Math.floor((nowMs - (item.createdAtMs || nowMs)) / 60000));
+  const rawElapsedSec = Math.max(60, Math.floor((nowMs - (item.createdAtMs || nowMs)) / 1000));
+  const elapsedMin = Math.max(1, Math.floor(rawElapsedSec / 60));
+
+  // Subtract accumulated pause seconds + any active pause window from Fix SLA clock
+  const storedPausedSec =
+    item.totalPausedSeconds ?? item.reactiveJob?.totalPausedSeconds ?? 0;
+  const pausedAtIso = item.pausedAt || item.reactiveJob?.pausedAt;
+  const activePauseMs =
+    item.isPaused && pausedAtIso ? Date.parse(pausedAtIso) : NaN;
+  const activePauseSec =
+    Number.isFinite(activePauseMs) && nowMs > activePauseMs
+      ? Math.floor((nowMs - activePauseMs) / 1000)
+      : 0;
+  const effectiveFixElapsedSec = Math.max(
+    60,
+    rawElapsedSec - Math.max(0, storedPausedSec + activePauseSec)
+  );
+  const effectiveFixElapsedMin = Math.max(1, Math.floor(effectiveFixElapsedSec / 60));
+
   const triageCompleted = !item.isUnassigned || item.stage !== 'reported';
   const triagePct = triageCompleted ? 100 : Math.min(100, Math.round((elapsedMin / triageTargetMin) * 100));
   const triageBreached = !triageCompleted && elapsedMin > triageTargetMin;
   const fixCompleted = item.stage === 'completed';
-  const fixPct = fixCompleted ? 100 : Math.min(100, Math.round((elapsedMin / fixTargetMin) * 100));
-  const fixBreached = !fixCompleted && elapsedMin > fixTargetMin;
+  const fixPct = fixCompleted
+    ? 100
+    : Math.min(100, Math.round((effectiveFixElapsedMin / fixTargetMin) * 100));
+  const fixBreached = !fixCompleted && !item.isPaused && effectiveFixElapsedMin > fixTargetMin;
 
-  const fmtRemain = (targetMin: number, done: boolean) => {
+  const fmtRemain = (targetMin: number, usedMin: number, done: boolean, paused?: boolean) => {
     if (done) return 'Met';
-    const diff = targetMin - elapsedMin;
-    if (diff <= 0) {
-      const over = Math.abs(diff);
-      return over >= 60 ? `+${Math.round(over / 60)}h over` : `+${over}m over`;
-    }
-    return diff >= 60 ? `${Math.round(diff / 60)}h left` : `${diff}m left`;
+    const diff = targetMin - usedMin;
+    const base =
+      diff <= 0
+        ? Math.abs(diff) >= 60
+          ? `+${Math.round(Math.abs(diff) / 60)}h over`
+          : `+${Math.abs(diff)}m over`
+        : diff >= 60
+        ? `${Math.round(diff / 60)}h left`
+        : `${diff}m left`;
+    return paused ? `Paused · ${base}` : base;
   };
 
   return {
     triagePct,
     triageBreached,
     triageCompleted,
-    triageLabel: fmtRemain(triageTargetMin, triageCompleted),
+    triageLabel: fmtRemain(triageTargetMin, elapsedMin, triageCompleted),
     fixPct,
     fixBreached,
     fixCompleted,
-    fixLabel: fmtRemain(fixTargetMin, fixCompleted),
+    fixPaused: Boolean(item.isPaused && !fixCompleted),
+    fixLabel: fmtRemain(fixTargetMin, effectiveFixElapsedMin, fixCompleted, item.isPaused),
   };
 }
 
@@ -196,7 +230,25 @@ interface ReactiveBreakdownViewProps {
   onPauseJob: (job: ReactiveBreakdownJob, reason: string, detail: string) => Promise<void>;
   onResumeJob: (job: ReactiveBreakdownJob) => Promise<void>;
   onAddNote: (job: ReactiveBreakdownJob, text: string) => Promise<void>;
-  onCompleteJob: (job: ReactiveBreakdownJob, summary: string) => Promise<void>;
+  onAddClientUpdate?: (job: ReactiveBreakdownJob, message: string) => Promise<void>;
+  onUpdateInternalNotes?: (job: ReactiveBreakdownJob, internalNotes: string) => Promise<void>;
+  onUpdatePermitToWork?: (
+    job: ReactiveBreakdownJob,
+    ptw: import('../../types/reactiveJob').PermitToWorkRecord
+  ) => Promise<void>;
+  onBulkAssignJobs?: (
+    jobs: ReactiveBreakdownJob[],
+    engineer: { id?: string; username?: string; name: string } | null
+  ) => Promise<void>;
+  onCompleteJob: (
+    job: ReactiveBreakdownJob,
+    summary: string,
+    closureMeta?: {
+      failureCauseCode?: string;
+      remedyCode?: string;
+      customerSignOffName?: string;
+    }
+  ) => Promise<void>;
   onReopenJob: (job: ReactiveBreakdownJob, reason: string) => Promise<void>;
   onLinkAsset: (job: ReactiveBreakdownJob, asset: AssetItem) => Promise<void>;
   onDeleteJob?: (job: ReactiveBreakdownJob) => Promise<void>;
@@ -328,6 +380,10 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   onPauseJob,
   onResumeJob,
   onAddNote,
+  onAddClientUpdate,
+  onUpdateInternalNotes,
+  onUpdatePermitToWork,
+  onBulkAssignJobs,
   onCompleteJob,
   onReopenJob,
   onLinkAsset,
@@ -353,6 +409,9 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   openNewModalTrigger,
 }) => {
   const [subTab, setSubTab] = useState<ReactiveSubTab>(initialSubTab || 'board');
+  const [bulkSelectedJobIds, setBulkSelectedJobIds] = useState<Set<string>>(new Set());
+  const [bulkTargetEngineerId, setBulkTargetEngineerId] = useState<string>('');
+  const [isBulkAssigning, setIsBulkAssigning] = useState<boolean>(false);
   const [qrMode, setQrMode] = useState<'quick' | 'studio'>('quick');
   const [studioInitialAssetId, setStudioInitialAssetId] = useState<string | null>(initialQrAssetId);
   const [assignmentScope, setAssignmentScope] = useState<AssignmentScopeFilter>('all');
@@ -1076,6 +1135,24 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
         {/* Top Row: Priority Pill + Reference Code + SLA / Age */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+            {(canManageJobs || isAdmin) && onBulkAssignJobs && job && (
+              <input
+                type="checkbox"
+                aria-label={`Select ${item.referenceNumber} for bulk reassign`}
+                checked={bulkSelectedJobIds.has(job.id)}
+                onClick={(e) => e.stopPropagation()}
+                onChange={(e) => {
+                  e.stopPropagation();
+                  setBulkSelectedJobIds((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(job.id)) next.delete(job.id);
+                    else next.add(job.id);
+                    return next;
+                  });
+                }}
+                className="rounded border-slate-300 text-slate-900 focus:ring-slate-900 cursor-pointer shrink-0"
+              />
+            )}
             <span
               className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border ${priorityPillClass}`}
             >
@@ -2798,6 +2875,61 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
         </div>
       )}
 
+      {/* Bulk Reassign Floating Action Bar (Admin / Manager multi-select) */}
+      {(canManageJobs || isAdmin) && onBulkAssignJobs && bulkSelectedJobIds.size > 0 && (
+        <div
+          id="reactive-bulk-reassign-bar"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 rounded-xl border border-slate-300 bg-slate-900 text-white px-4 py-2.5 shadow-xl flex flex-wrap items-center gap-3 text-xs"
+        >
+          <span className="font-bold">
+            {bulkSelectedJobIds.size} job{bulkSelectedJobIds.size === 1 ? '' : 's'} selected
+          </span>
+          <select
+            value={bulkTargetEngineerId}
+            onChange={(e) => setBulkTargetEngineerId(e.target.value)}
+            className="h-8 px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs"
+          >
+            <option value="">Unassign (Return to Open Queue)</option>
+            {teamMembers
+              .filter((m) => m.status !== 'suspended')
+              .map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} ({m.role})
+                </option>
+              ))}
+          </select>
+          <button
+            type="button"
+            disabled={isBulkAssigning}
+            onClick={async () => {
+              const targetJobs = jobs.filter((j) => bulkSelectedJobIds.has(j.id));
+              if (targetJobs.length === 0) return;
+              const member = teamMembers.find((m) => m.id === bulkTargetEngineerId) || null;
+              setIsBulkAssigning(true);
+              try {
+                await onBulkAssignJobs(
+                  targetJobs,
+                  member ? { id: member.id, username: member.username, name: member.name } : null
+                );
+                setBulkSelectedJobIds(new Set());
+              } finally {
+                setIsBulkAssigning(false);
+              }
+            }}
+            className="h-8 px-3 rounded-lg bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold cursor-pointer disabled:opacity-50"
+          >
+            {isBulkAssigning ? 'Reassigning...' : 'Bulk Reassign'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setBulkSelectedJobIds(new Set())}
+            className="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold cursor-pointer"
+          >
+            Clear
+          </button>
+        </div>
+      )}
+
       {/* In-House Reactive Job Detail Inspector Modal */}
       <ReactiveJobDetailModal
         job={selectedJob}
@@ -2837,6 +2969,9 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
         onPause={onPauseJob}
         onResume={onResumeJob}
         onAddNote={onAddNote}
+        onAddClientUpdate={onAddClientUpdate}
+        onUpdateInternalNotes={onUpdateInternalNotes}
+        onUpdatePermitToWork={onUpdatePermitToWork}
         onComplete={onCompleteJob}
         onReopen={onReopenJob}
         onLinkAsset={onLinkAsset}

@@ -83,6 +83,7 @@ import {
   fetchAllCompanyQuotesAndSettings,
   loadLocalCommercialVisibilitySettings,
   loadLocalQuotes,
+  recordQuoteCustomerDecision,
   removeCompanyQuote,
   upsertCompanyCommercialVisibilitySettings,
   upsertCompanyQuote,
@@ -110,10 +111,25 @@ import {
   type RbacActorContext,
 } from './utils/rbac';
 import {
+  consumeInventorySkuStock,
+  deleteInventorySku,
+  fetchAllCompanyInventorySkus,
+  loadLocalInventorySkus,
+  upsertInventorySku,
+} from './services/inventoryService';
+import {
+  dispatchWorkflowNotification,
+  loadLocalNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from './services/notificationService';
+import {
   buildComplianceDocumentFromSubmission,
+  buildRamsDocumentFromSubmission,
   fetchAllCompanyContractorLinksAndSubmissions,
   loadLocalContractorLinks,
   loadLocalContractorSubmissions,
+  PUBLIC_CONTRACTOR_SUBS_CACHE_KEY,
   registerPublicContractorLinksInLocalCache,
   registerPublicSubmissionsInLocalCache,
   saveCompanyContractorSubmissionReview,
@@ -210,6 +226,7 @@ import {
   applyPpmCompletionToRegime,
   formatShortUkDate,
   getAssetPpmCompletionForMonth,
+  isPpmInspectionFailed,
   type CompletePpmPayload,
   type PpmCompletionTarget,
 } from './utils/ppmCompletion';
@@ -321,13 +338,15 @@ import {
   ReactiveBreakdownJob,
 } from './types/reactiveJob';
 import {
+  addClientFacingUpdateToJob,
   addReactiveJobNote,
   assignReactiveJob,
-  buildReactiveJobFromCallout,
-  claimAndStartReactiveJob,
-  completeReactiveJob,
   attachBeforeAfterPhotoOnJob,
+  buildReactiveJobFromCallout,
+  bulkAssignReactiveJobs,
+  claimAndStartReactiveJob,
   claimOpenPoolJobAtomically,
+  completeReactiveJob,
   confirmCompletedJobByRequester,
   createReactiveBreakdownJob,
   createSeedReactiveJobsForCompany,
@@ -335,6 +354,7 @@ import {
   getSyncedReactiveJobIdForCallout,
   linkAssetToReactiveJob,
   loadLocalReactiveJobs,
+  markReactiveJobEscalated,
   pauseReactiveJob,
   persistReconciledReactiveJobsToCloud,
   reconcileReactiveJobEngineers,
@@ -345,6 +365,8 @@ import {
   seedReactiveJobsBatchToCloud,
   startReactiveJob,
   subscribeTenantReactiveJobs,
+  updateInternalNotesOnJob,
+  updatePermitToWorkOnJob,
   upsertReactiveJobFromCallout,
 } from './services/reactiveJobsService';
 import {
@@ -678,6 +700,12 @@ export default function App() {
   const [contractorSubmissions, setContractorSubmissions] = useState<ContractorPortalSubmission[]>(() =>
     loadLocalContractorSubmissions(activeCompanyId)
   );
+  const [inventorySkus, setInventorySkus] = useState<import('./types').InventorySkuItem[]>(() =>
+    loadLocalInventorySkus(activeCompanyId)
+  );
+  const [tenantNotifications, setTenantNotifications] = useState<
+    import('./types').TenantNotificationRecord[]
+  >(() => loadLocalNotifications(activeCompanyId));
   const [shareContractorTarget, setShareContractorTarget] = useState<ShareContractorLinkTarget | null>(null);
   const [isContractorReviewQueueOpen, setIsContractorReviewQueueOpen] = useState<boolean>(false);
   const [previewContractorLink, setPreviewContractorLink] = useState<ContractorMagicLink | null>(null);
@@ -742,6 +770,7 @@ export default function App() {
     site?: string;
     location?: string;
     priority?: CalloutPriority;
+    sourceReactiveJobId?: string;
   } | null>(null);
   const [cloudCalloutsCount, setCloudCalloutsCount] = useState<number>(0);
 
@@ -893,6 +922,48 @@ export default function App() {
 
   // Multi-User Cloud DB Synchronization State (Firebase)
   const [user, setUser] = useState<User | null>(() => auth.currentUser);
+  useEffect(() => {
+    const cid = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+    setInventorySkus(loadLocalInventorySkus(cid));
+    setTenantNotifications(loadLocalNotifications(cid));
+    if (!isDemoMode && user) {
+      void fetchAllCompanyInventorySkus(cid, { isDemoMode: false }).then(setInventorySkus);
+    }
+  }, [activeCompanyId, isDemoMode, user]);
+  // Real-time cross-tab sync so contractor portal submissions made in another tab appear live immediately
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key !== PUBLIC_CONTRACTOR_SUBS_CACHE_KEY || !e.newValue) return;
+      try {
+        const parsed = JSON.parse(e.newValue) as Record<string, ContractorPortalSubmission[]>;
+        const effectiveOrg = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+        const incoming: ContractorPortalSubmission[] = [];
+        for (const list of Object.values(parsed || {})) {
+          if (!Array.isArray(list)) continue;
+          for (const sub of list) {
+            if (sub && (!sub.orgId || sub.orgId === effectiveOrg)) {
+              incoming.push(sub);
+            }
+          }
+        }
+        if (incoming.length > 0) {
+          setContractorSubmissions((prev) => {
+            const map = new Map<string, ContractorPortalSubmission>(prev.map((s) => [s.id, s]));
+            for (const sub of incoming) {
+              if (!map.has(sub.id)) map.set(sub.id, sub);
+            }
+            return Array.from(map.values()).sort((a, b) =>
+              (b.submittedAt || '').localeCompare(a.submittedAt || '')
+            );
+          });
+        }
+      } catch {
+        // Ignore malformed cross-tab storage payloads
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [activeCompanyId, isDemoMode]);
   const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<'connected' | 'syncing' | 'disconnected' | 'error' | 'quota_exceeded'>(() =>
     isQuotaCooldownActive() ? 'quota_exceeded' : 'disconnected'
@@ -6033,7 +6104,8 @@ export default function App() {
     [handleOpenBulkPpmComplete]
   );
 
-  // Persist single or grouped PPM completion, advance Next Due Dates, log maintenance history & sync to Firestore (in-memory in demo mode)
+  // Persist single or grouped PPM completion, advance Next Due Dates (or quarantine on failure),
+  // log maintenance history, auto-create remedials for every failed unit & sync assets + ppm_schedules to Firestore
   const handleConfirmPpmCompletion = useCallback(
     (payload: CompletePpmPayload) => {
       if (payload.assetIds.length === 0) return;
@@ -6043,19 +6115,60 @@ export default function App() {
       const nowIso = new Date().toISOString();
       const changedMap = new Map<string, AssetItem>();
       const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const effectiveTenantSlug =
+        tenantBranding?.tenantSlug ||
+        (isDemoMode ? 'jam-college' : activeCompanyId) ||
+        'estates-portal';
 
-      // If this completion targets a specific AssetPpmRegime, advance that regime independently
-      let nextRegimesSnapshot = ppmRegimes;
-      let updatedRegime: AssetPpmRegime | null = null;
+      // 1. Advance target PPM regime(s) so syncAssetSummaryFromRegimes NEVER rolls back bulk completions!
+      let nextRegimesSnapshot = [...ppmRegimes];
+      const updatedRegimesToPersist: AssetPpmRegime[] = [];
+      let primaryUpdatedRegime: AssetPpmRegime | null = null;
+
       if (payload.regimeId) {
         const matchedRegime = ppmRegimes.find((r) => r.id === payload.regimeId);
         if (matchedRegime) {
-          updatedRegime = applyPpmCompletionToRegime(matchedRegime, payload, nowIso);
-          nextRegimesSnapshot = ppmRegimes.map((r) =>
-            r.id === updatedRegime!.id ? updatedRegime! : r
+          const nextReg = applyPpmCompletionToRegime(matchedRegime, payload, nowIso);
+          primaryUpdatedRegime = nextReg;
+          updatedRegimesToPersist.push(nextReg);
+          nextRegimesSnapshot = nextRegimesSnapshot.map((r) =>
+            r.id === nextReg.id ? nextReg : r
           );
-          setPpmRegimes(nextRegimesSnapshot);
-          upsertCompanyPpmRegime(updatedRegime, {
+        }
+      } else {
+        // Bulk / grouped / monthly completion: advance the due/earliest active regime for each completed asset
+        for (const assetId of payload.assetIds) {
+          const assetActiveRegimes = nextRegimesSnapshot.filter(
+            (r) => r.assetId === assetId && r.status !== 'Paused' && r.frequency !== 'None'
+          );
+          if (assetActiveRegimes.length === 0) continue;
+          const matchingMonthRegimes = payload.scheduledMonth
+            ? assetActiveRegimes.filter(
+                (r) => r.nextDueDate && r.nextDueDate.startsWith(payload.scheduledMonth!)
+              )
+            : [];
+          const regimesToAdvance =
+            matchingMonthRegimes.length > 0
+              ? matchingMonthRegimes
+              : [
+                  [...assetActiveRegimes].sort((a, b) =>
+                    (a.nextDueDate || '9999-12-31').localeCompare(b.nextDueDate || '9999-12-31')
+                  )[0],
+                ];
+          for (const reg of regimesToAdvance) {
+            const nextReg = applyPpmCompletionToRegime(reg, payload, nowIso);
+            updatedRegimesToPersist.push(nextReg);
+            nextRegimesSnapshot = nextRegimesSnapshot.map((r) =>
+              r.id === nextReg.id ? nextReg : r
+            );
+          }
+        }
+      }
+
+      if (updatedRegimesToPersist.length > 0) {
+        setPpmRegimes(nextRegimesSnapshot);
+        for (const reg of updatedRegimesToPersist) {
+          upsertCompanyPpmRegime(reg, {
             isDemoMode,
             companyId: effectiveOrgId,
           }).catch((err) => {
@@ -6064,8 +6177,13 @@ export default function App() {
         }
       }
 
+      const failedAssetsForRemedials: AssetItem[] = [];
       const updatedAssetsList = assets.map((asset) => {
         if (!targetIdSet.has(asset.id)) return asset;
+        const failedForAsset = isPpmInspectionFailed(payload, asset.id);
+        if (failedForAsset) {
+          failedAssetsForRemedials.push(asset);
+        }
         let updated = applyPpmCompletionToAsset(asset, payload, nowIso);
         // Keep parent AssetItem summary aligned with earliest upcoming active regime if regimes exist
         const assetRegimes = nextRegimesSnapshot.filter((r) => r.assetId === asset.id);
@@ -6089,13 +6207,73 @@ export default function App() {
       // Clear completed items from Register multi-selection
       setSelectedIds((prev) => prev.filter((id) => !targetIdSet.has(id)));
 
-      // Quota-safe Firestore sync (writes only modified asset documents, strictly disabled in demo mode)
+      // Quota-safe Firestore sync (writes modified assets AND keeps ppm_schedules in sync)
       if (!isDemoMode && user) {
         seedAssetsToCloud(changedItems, currentIdentity).catch((err) => {
           console.error('Cloud PPM completion sync error:', err);
           setCloudSyncStatus('error');
           setCloudErrorMessage(err instanceof Error ? err.message : String(err));
         });
+        seedPpmSchedulesToCloud(extractPpmScheduleItems(changedItems)).catch((err) => {
+          console.warn('Cloud ppm_schedules sync warning:', err);
+        });
+      }
+
+      // Failed-Statutory Quarantine & Auto-Remedial Work Orders:
+      // Create a tracked remedial reactive job for EVERY failed unit so zero failures slip through!
+      if (failedAssetsForRemedials.length > 0) {
+        const failedStepLabels = (payload.checklistResults || [])
+          .filter((r) => !r.passed)
+          .map((r) => r.label)
+          .slice(0, 5);
+        for (const failedAsset of failedAssetsForRemedials) {
+          const unitNote = payload.perAssetSignOffs?.[failedAsset.id]?.note?.trim();
+          const detailParts = [
+            `PPM Inspection Failure (${payload.regimeName || failedAsset.ppmFrequency})`,
+            payload.certificateOutcome === 'Fail' ? 'Certificate Outcome: FAIL' : '',
+            failedStepLabels.length > 0 ? `Failed checks: ${failedStepLabels.join('; ')}` : '',
+            unitNote ? `Unit note: ${unitNote}` : '',
+            payload.notes?.trim() ? `Notes: ${payload.notes.trim().slice(0, 240)}` : '',
+          ].filter(Boolean);
+          const isStat =
+            failedAsset.sfg20Tier === 'Statutory' ||
+            failedAsset.sfg20Tier === 'Mandatory';
+          void createReactiveBreakdownJob(
+            {
+              tenantId: effectiveOrgId,
+              tenantSlug: effectiveTenantSlug,
+              source: 'manual',
+              site: failedAsset.building || activeCompanyRecord?.name || 'Main Site',
+              location: failedAsset.location || failedAsset.assetDescription || 'Plant Area',
+              assetId: failedAsset.id,
+              assetCode: failedAsset.assetCode,
+              assetDescription: failedAsset.assetDescription,
+              ppmRegimeId: payload.regimeId,
+              ppmRegimeName: payload.regimeName || `${failedAsset.ppmFrequency} PPM`,
+              category:
+                (failedAsset.assetSystem || '').toLowerCase().includes('fire')
+                  ? 'Fire/Safety'
+                  : (failedAsset.assetSystem || '').toLowerCase().includes('elec')
+                  ? 'Electrical'
+                  : (failedAsset.assetSystem || '').toLowerCase().includes('water') ||
+                    (failedAsset.assetSystem || '').toLowerCase().includes('plumb')
+                  ? 'Plumbing'
+                  : 'HVAC',
+              urgency: isStat ? 'Urgent' : 'Routine',
+              isStatutory: isStat,
+              description: detailParts.join(' · ').slice(0, 1900),
+              reporterName: `Auto-Remedial (${payload.performedBy})`,
+              createdBy: currentIdentity || currentUserDisplayName || 'Estates Team',
+            },
+            { syncToCloud: !isDemoMode && Boolean(user) }
+          )
+            .then(({ job }) => {
+              setReactiveJobs((prev) => [job, ...prev.filter((j) => j.id !== job.id)]);
+            })
+            .catch((err) => {
+              console.warn('Auto-remedial reactive job creation warning:', err);
+            });
+        }
       }
 
       const modeLabel =
@@ -6113,12 +6291,21 @@ export default function App() {
             }`
           : '';
 
+      const quarantineSnippet =
+        failedAssetsForRemedials.length > 0 && payload.holdNextDueOnFail !== false
+          ? ` · ${failedAssetsForRemedials.length} failed unit${
+              failedAssetsForRemedials.length === 1 ? '' : 's'
+            } quarantined (Next Due held & auto-remedial logged)`
+          : '';
+
       if (changedItems.length === 1) {
         const single = changedItems[0];
-        const nextDueLabel = formatShortUkDate(updatedRegime?.nextDueDate || single.nextDueDate);
+        const nextDueLabel = formatShortUkDate(primaryUpdatedRegime?.nextDueDate || single.nextDueDate);
         const regimeSuffix = payload.regimeName ? ` · ${payload.regimeName}` : '';
-        const title = `PPM Completed: ${single.assetCode}${regimeSuffix}${payload.groupLabel ? ` (${payload.groupLabel})` : ''}`.slice(0, 290);
-        const details = `${single.assetDescription ? `${single.assetDescription} • ` : ''}Marked done on ${completedLabel} by ${payload.performedBy} (${payload.conditionFound}) • Next Due moved to ${nextDueLabel} (${modeLabel})${payload.workOrderNumber ? ` • WO: ${payload.workOrderNumber}` : ''}${checklistSnippet}${notesSnippet}`.slice(0, 3800);
+        const title = `${
+          failedAssetsForRemedials.length > 0 ? 'PPM Failed / Quarantined' : 'PPM Completed'
+        }: ${single.assetCode}${regimeSuffix}${payload.groupLabel ? ` (${payload.groupLabel})` : ''}`.slice(0, 290);
+        const details = `${single.assetDescription ? `${single.assetDescription} • ` : ''}Logged on ${completedLabel} by ${payload.performedBy} (${payload.conditionFound}) • Next Due: ${nextDueLabel} (${modeLabel})${quarantineSnippet}${payload.workOrderNumber ? ` • WO: ${payload.workOrderNumber}` : ''}${checklistSnippet}${notesSnippet}`.slice(0, 3800);
         const logged = recordSessionChange(
           'update',
           title,
@@ -6128,8 +6315,14 @@ export default function App() {
         setSessionChanges((prev) => [logged, ...prev]);
         setPpmCompletionNotice({
           count: 1,
-          headline: `PPM Completed · ${single.assetCode}${regimeSuffix}`,
-          detail: `Logged ${completedLabel} by ${payload.performedBy} (${payload.conditionFound})${checklistSnippet} — Next Due moved to ${nextDueLabel}.`,
+          headline:
+            failedAssetsForRemedials.length > 0
+              ? `PPM Failed · ${single.assetCode} Quarantined & Remedial Logged`
+              : `PPM Completed · ${single.assetCode}${regimeSuffix}`,
+          detail:
+            failedAssetsForRemedials.length > 0
+              ? `Next Due held at ${nextDueLabel} pending remedial fix. Tracked remedial work order created automatically.`
+              : `Logged ${completedLabel} by ${payload.performedBy} (${payload.conditionFound})${checklistSnippet} — Next Due moved to ${nextDueLabel}.`,
         });
       } else {
         const allCodes = changedItems.map((item) => item.assetCode).filter(Boolean);
@@ -6139,7 +6332,7 @@ export default function App() {
             ? `${allCodes.slice(0, maxInlineCodes).join(', ')} (+${allCodes.length - maxInlineCodes} more)`
             : allCodes.join(', ');
         const title = `Group PPM Completed${payload.groupLabel ? ` · ${payload.groupLabel}` : ''} (${changedItems.length} Assets)`.slice(0, 290);
-        const details = `Marked ${changedItems.length} assets done on ${completedLabel} by ${payload.performedBy} (${payload.conditionFound}) • Next Due Dates advanced (${modeLabel})${payload.workOrderNumber ? ` • WO: ${payload.workOrderNumber}` : ''}${codesPreview ? ` • Assets: ${codesPreview}` : ''}${notesSnippet}`.slice(0, 3800);
+        const details = `Logged ${changedItems.length} assets on ${completedLabel} by ${payload.performedBy} (${payload.conditionFound})${quarantineSnippet} • (${modeLabel})${payload.workOrderNumber ? ` • WO: ${payload.workOrderNumber}` : ''}${codesPreview ? ` • Assets: ${codesPreview}` : ''}${notesSnippet}`.slice(0, 3800);
         const logged = recordSessionChange(
           'batch_edit',
           title,
@@ -6149,12 +6342,27 @@ export default function App() {
         setSessionChanges((prev) => [logged, ...prev]);
         setPpmCompletionNotice({
           count: changedItems.length,
-          headline: `${changedItems.length} PPMs Marked Done`,
-          detail: `Logged ${completedLabel} by ${payload.performedBy} (${payload.conditionFound}) — Next Due Dates rolled forward (${modeLabel}).`,
+          headline: `${changedItems.length} PPMs Logged${
+            failedAssetsForRemedials.length > 0
+              ? ` (${failedAssetsForRemedials.length} Failed → Remedials Created)`
+              : ''
+          }`,
+          detail: `Logged ${completedLabel} by ${payload.performedBy} (${payload.conditionFound})${quarantineSnippet || ` — Next Due Dates rolled forward (${modeLabel})`}.`,
         });
       }
     },
-    [activeCompanyId, assets, currentIdentity, isDemoMode, ppmRegimes, requireAuthOrDemo, user]
+    [
+      activeCompanyId,
+      activeCompanyRecord?.name,
+      activeCompanyRecord?.portalSlug,
+      assets,
+      currentIdentity,
+      currentUserDisplayName,
+      isDemoMode,
+      ppmRegimes,
+      requireAuthOrDemo,
+      user,
+    ]
   );
 
   // Auto assign SFG20 standard PPM frequencies to specific or selected assets
@@ -7235,16 +7443,72 @@ export default function App() {
     [requireAuthOrDemo, rbacActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, isDemoMode, activeCompanyId]
   );
 
-  // Engineer barcode scan to consume spares/consumables on assigned job
+  // Spares & Consumables Stock Register CRUD
+  const handleSaveInventorySku = useCallback(
+    async (sku: import('./types').InventorySkuItem) => {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const saved = await upsertInventorySku(
+        { ...sku, updatedBy: currentIdentity || currentUserDisplayName || 'Estates Team' },
+        { isDemoMode, companyId: effectiveOrgId }
+      );
+      setInventorySkus((prev) => [saved, ...prev.filter((s) => s.id !== saved.id)]);
+    },
+    [activeCompanyId, currentIdentity, currentUserDisplayName, isDemoMode]
+  );
+
+  const handleDeleteInventorySku = useCallback(
+    async (skuId: string) => {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      await deleteInventorySku(skuId, { isDemoMode, companyId: effectiveOrgId });
+      setInventorySkus((prev) => prev.filter((s) => s.id !== skuId));
+    },
+    [activeCompanyId, isDemoMode]
+  );
+
+  // Engineer barcode scan to consume spares/consumables on assigned job (auto-deducts stock + rolls up partsCost!)
   const handleConsumeBarcodeOnJob = useCallback(
     async (
       job: ReactiveBreakdownJob,
       entry: { code: string; label: string; quantity: number }
     ) => {
       if (!requireAuthOrDemo('consume parts barcode on job')) return;
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const stockResult = await consumeInventorySkuStock(
+        inventorySkus,
+        entry.code,
+        entry.quantity,
+        rbacActor.displayName,
+        { isDemoMode, companyId: effectiveOrgId }
+      );
+      if (stockResult.updatedSku) {
+        setInventorySkus((prev) =>
+          prev.map((s) => (s.id === stockResult.updatedSku!.id ? stockResult.updatedSku! : s))
+        );
+        if (stockResult.isNowLowStock) {
+          void dispatchWorkflowNotification(
+            {
+              eventType: 'low_stock_alert',
+              severity: 'warning',
+              title: `Low Stock Alert: ${stockResult.updatedSku.skuCode}`,
+              message: `${stockResult.updatedSku.name} dropped to ${stockResult.updatedSku.quantityOnHand} ${stockResult.updatedSku.unit} (reorder level: ${stockResult.updatedSku.reorderLevel}) after consumption on ${job.referenceNumber}.`,
+              entityType: 'reactive_job',
+              entityId: job.id,
+              entityRef: job.referenceNumber,
+              actorName: rbacActor.displayName,
+            },
+            { isDemoMode, companyId: effectiveOrgId }
+          ).then((n) => setTenantNotifications((prev) => [n, ...prev]));
+        }
+      }
+
       const updated = await recordBarcodeConsumptionOnJob(
         job,
-        entry,
+        {
+          code: stockResult.matchedSku?.skuCode || entry.code,
+          label: stockResult.matchedSku?.name || entry.label,
+          quantity: entry.quantity,
+          unitCostGbp: stockResult.unitCostGbp > 0 ? stockResult.unitCostGbp : undefined,
+        },
         {
           uid: rbacActor.uid,
           id: rbacActor.memberId,
@@ -7257,17 +7521,27 @@ export default function App() {
       const logged = recordSessionChange(
         'update',
         `Consumable Scanned on ${updated.referenceNumber}: ${entry.code}`,
-        `${entry.quantity}x ${entry.label} (${entry.code}) consumed by ${rbacActor.displayName}.`,
+        `${entry.quantity}x ${stockResult.matchedSku?.name || entry.label} (${entry.code})${
+          stockResult.lineCostGbp > 0 ? ` · £${stockResult.lineCostGbp.toFixed(2)}` : ''
+        } consumed by ${rbacActor.displayName}.`,
         {
           assetCode: updated.assetCode,
           userName: rbacActor.displayName,
-          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          companyId: effectiveOrgId,
           skipPersistence: isDemoMode,
         }
       );
       setSessionChanges((prev) => [logged, ...prev]);
     },
-    [requireAuthOrDemo, rbacActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, isDemoMode, activeCompanyId]
+    [
+      requireAuthOrDemo,
+      inventorySkus,
+      rbacActor,
+      shouldCloudSyncReactive,
+      applyLocalReactiveJobUpdate,
+      isDemoMode,
+      activeCompanyId,
+    ]
   );
 
   // Engineer before/after photo capture on assigned job
@@ -7450,17 +7724,49 @@ export default function App() {
     [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, currentIdentity, isDemoMode, activeCompanyId]
   );
 
-  const handleCompleteReactiveJob = useCallback(
-    async (job: ReactiveBreakdownJob, summary: string) => {
-      if (!requireAuthOrDemo('complete reactive job')) return;
-      const updated = await completeReactiveJob(job, summary, currentEngineerActor, {
+  const handleAddClientUpdateOnJob = useCallback(
+    async (job: ReactiveBreakdownJob, message: string) => {
+      if (!requireAuthOrDemo('send client update')) return;
+      const updated = await addClientFacingUpdateToJob(
+        job,
+        message,
+        {
+          uid: currentEngineerActor.uid,
+          name: currentEngineerActor.name,
+          role: isAdmin || canManageJobs ? 'admin' : 'engineer',
+        },
+        { syncToCloud: shouldCloudSyncReactive }
+      );
+      applyLocalReactiveJobUpdate(updated);
+    },
+    [requireAuthOrDemo, currentEngineerActor, isAdmin, canManageJobs, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+  );
+
+  const handleUpdateInternalNotesOnJob = useCallback(
+    async (job: ReactiveBreakdownJob, internalNotes: string) => {
+      if (!requireAuthOrDemo('save internal engineering notes')) return;
+      const updated = await updateInternalNotesOnJob(job, internalNotes, currentEngineerActor, {
         syncToCloud: shouldCloudSyncReactive,
       });
       applyLocalReactiveJobUpdate(updated);
-      recordSessionChange(
+    },
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate]
+  );
+
+  const handleUpdatePermitToWorkOnJob = useCallback(
+    async (
+      job: ReactiveBreakdownJob,
+      ptw: import('./types/reactiveJob').PermitToWorkRecord
+    ) => {
+      if (!requireAuthOrDemo('manage Permit-to-Work')) return;
+      const updated = await updatePermitToWorkOnJob(job, ptw, currentEngineerActor, {
+        syncToCloud: shouldCloudSyncReactive,
+      });
+      applyLocalReactiveJobUpdate(updated);
+      const logged = recordSessionChange(
         'update',
-        `Reactive Job ${updated.referenceNumber} Completed`,
-        `${updated.site} — ${updated.location} • ${updated.completionSummary || 'Resolved'}`,
+        `Permit-to-Work ${ptw.status.toUpperCase()}: ${ptw.permitNumber} (${job.referenceNumber})`,
+        `${ptw.permitTypes.join(', ')} · Issued by ${ptw.issuedBy}`,
         {
           assetCode: updated.assetCode,
           userName: currentIdentity,
@@ -7468,8 +7774,108 @@ export default function App() {
           skipPersistence: isDemoMode,
         }
       );
+      setSessionChanges((prev) => [logged, ...prev]);
     },
     [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, currentIdentity, isDemoMode, activeCompanyId]
+  );
+
+  const handleBulkAssignReactiveJobs = useCallback(
+    async (
+      targetJobs: ReactiveBreakdownJob[],
+      engineer: { id?: string; username?: string; name: string } | null
+    ) => {
+      if (!requireAuthOrDemo('bulk reassign reactive jobs')) return;
+      const updatedList = await bulkAssignReactiveJobs(
+        targetJobs,
+        engineer,
+        currentEngineerActor,
+        { syncToCloud: shouldCloudSyncReactive }
+      );
+      for (const updated of updatedList) {
+        applyLocalReactiveJobUpdate(updated);
+      }
+      const logged = recordSessionChange(
+        'batch_edit',
+        `Bulk Reassigned ${updatedList.length} Reactive Jobs`,
+        engineer
+          ? `Assigned ${updatedList.length} job(s) to ${engineer.name}.`
+          : `Returned ${updatedList.length} job(s) to Unassigned queue.`,
+        {
+          count: updatedList.length,
+          userName: currentIdentity,
+          companyId: isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId,
+          skipPersistence: isDemoMode,
+        }
+      );
+      setSessionChanges((prev) => [logged, ...prev]);
+    },
+    [requireAuthOrDemo, currentEngineerActor, shouldCloudSyncReactive, applyLocalReactiveJobUpdate, currentIdentity, isDemoMode, activeCompanyId]
+  );
+
+  const handleCompleteReactiveJob = useCallback(
+    async (
+      job: ReactiveBreakdownJob,
+      summary: string,
+      closureMeta?: {
+        failureCauseCode?: string;
+        remedyCode?: string;
+        customerSignOffName?: string;
+      }
+    ) => {
+      if (!requireAuthOrDemo('complete reactive job')) return;
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const hourlyRate =
+        typeof commercialVisibilitySettings.inHouseHourlyRateGbp === 'number' &&
+        commercialVisibilitySettings.inHouseHourlyRateGbp > 0
+          ? commercialVisibilitySettings.inHouseHourlyRateGbp
+          : 45;
+      const updated = await completeReactiveJob(job, summary, currentEngineerActor, {
+        syncToCloud: shouldCloudSyncReactive,
+        failureCauseCode: closureMeta?.failureCauseCode,
+        remedyCode: closureMeta?.remedyCode,
+        customerSignOffName: closureMeta?.customerSignOffName,
+        hourlyRateGbp: hourlyRate,
+      });
+      applyLocalReactiveJobUpdate(updated);
+      recordSessionChange(
+        'update',
+        `Reactive Job ${updated.referenceNumber} Completed`,
+        `${updated.site} — ${updated.location}${
+          updated.failureCauseCode ? ` · Cause: ${updated.failureCauseCode}` : ''
+        }${updated.inHouseLabourCost ? ` · Labour £${updated.inHouseLabourCost.toFixed(2)}` : ''} • ${
+          updated.completionSummary || 'Resolved'
+        }`,
+        {
+          assetCode: updated.assetCode,
+          userName: currentIdentity,
+          companyId: effectiveOrgId,
+          skipPersistence: isDemoMode,
+        }
+      );
+      void dispatchWorkflowNotification(
+        {
+          eventType: 'job_completed',
+          severity: 'info',
+          title: `Completed: ${updated.referenceNumber}`,
+          message: `${updated.site} · ${updated.location} resolved by ${currentEngineerActor.name}.`,
+          entityType: 'reactive_job',
+          entityId: updated.id,
+          entityRef: updated.referenceNumber,
+          actorName: currentEngineerActor.name,
+        },
+        { isDemoMode, companyId: effectiveOrgId, recipientEmail: updated.reporterEmail }
+      ).then((n) => setTenantNotifications((prev) => [n, ...prev]));
+    },
+    [
+      requireAuthOrDemo,
+      isDemoMode,
+      activeCompanyId,
+      commercialVisibilitySettings.inHouseHourlyRateGbp,
+      currentEngineerActor,
+      shouldCloudSyncReactive,
+      applyLocalReactiveJobUpdate,
+      currentIdentity,
+    ]
   );
 
   const handleReopenReactiveJob = useCallback(
@@ -8789,7 +9195,7 @@ export default function App() {
   }, []);
 
   const handleSavePurchaseOrder = useCallback(
-    async (po: PurchaseOrderRecord): Promise<void> => {
+    async (po: PurchaseOrderRecord): Promise<PurchaseOrderRecord> => {
       const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
       const saved = await upsertCompanyPurchaseOrder(po, {
         isDemoMode,
@@ -8811,6 +9217,7 @@ export default function App() {
         { assetCode: saved.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
       );
       setSessionChanges((prev) => [logged, ...prev]);
+      return saved;
     },
     [activeCompanyId, currentIdentity, isDemoMode, patchPersonalJobLinks, purchaseOrders]
   );
@@ -8945,6 +9352,27 @@ export default function App() {
     [handleSavePurchaseOrder]
   );
 
+  const handleTransitionPurchaseOrder = useCallback(
+    async (
+      po: PurchaseOrderRecord,
+      nextStatus: PurchaseOrderRecord['status'],
+      extra?: {
+        invoiceNumber?: string;
+        invoiceDate?: string;
+        invoicedNetAmount?: number;
+        invoicedGrossAmount?: number;
+        paidDate?: string;
+        note?: string;
+      }
+    ): Promise<void> => {
+      const { buildTransitionedPo } = await import('./utils/poWorkflow');
+      const actor = currentIdentity || currentUserDisplayName || 'Estates Manager';
+      const nextPo = buildTransitionedPo(po, nextStatus, actor, extra);
+      await handleSavePurchaseOrder(nextPo);
+    },
+    [currentIdentity, currentUserDisplayName, handleSavePurchaseOrder]
+  );
+
   const handleDownloadPurchaseOrderPdf = useCallback(
     async (po: PurchaseOrderRecord) => {
       const matchedContractor =
@@ -8976,9 +9404,23 @@ export default function App() {
   const handleChangePoApprovalThreshold = useCallback(
     (amount: number) => {
       setPoApprovalThresholdGbp(amount);
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
       if (!isDemoMode) {
-        saveApprovalThresholdGbp(amount, activeCompanyId);
+        saveApprovalThresholdGbp(amount, effectiveOrgId);
       }
+      // Sync tenant-wide approval limit to commercial_settings so every manager/admin sees the exact same threshold
+      const updatedSettings: CommercialVisibilitySettings = {
+        ...commercialVisibilitySettings,
+        orgId: effectiveOrgId,
+        approvalThresholdGbp: amount,
+        updatedAt: new Date().toISOString(),
+        updatedBy: currentIdentity || currentUserDisplayName || 'Estates Admin',
+      };
+      setCommercialVisibilitySettings(updatedSettings);
+      void upsertCompanyCommercialVisibilitySettings(updatedSettings, {
+        isDemoMode,
+        companyId: effectiveOrgId,
+      }).catch((err) => console.warn('Commercial threshold sync warning:', err));
       recordSessionChange(
         'update',
         `PO Approval Threshold Updated to £${amount.toLocaleString('en-GB')}`,
@@ -9083,6 +9525,46 @@ export default function App() {
       });
     },
     [assets, contractors]
+  );
+
+  const handleOpenShareLinkForPpm = useCallback(
+    (asset: AssetItem, regime: AssetPpmRegime) => {
+      const matchedContractor =
+        contractors.find((c) => c.id === regime.contractorId) ||
+        contractors.find(
+          (c) =>
+            c.companyName.trim().toLowerCase() ===
+            (regime.assignedTo || asset.assignedTo || '').trim().toLowerCase()
+        ) ||
+        null;
+      const complianceWarnings = evaluateContractorComplianceWarnings(
+        matchedContractor || undefined,
+        complianceDocuments
+      );
+      const template = regime.checklistTemplateId
+        ? customChecklistTemplates.find((t) => t.id === regime.checklistTemplateId)
+        : undefined;
+      const checklistSteps = template?.steps?.map((s) => s.label).slice(0, 20);
+      setShareContractorTarget({
+        scopeType: 'ppm',
+        title: `PPM Schedule: ${regime.regimeName} (${regime.frequency}) — ${asset.assetCode}`,
+        contractorId: regime.contractorId || matchedContractor?.id,
+        contractorName:
+          matchedContractor?.companyName || regime.assignedTo || asset.assignedTo || 'Appointed Contractor',
+        contractorEmail: matchedContractor?.email,
+        ppmRegimeId: regime.id,
+        ppmRegimeName: regime.regimeName,
+        ppmChecklistSteps: checklistSteps,
+        assetId: asset.id,
+        assetCode: asset.assetCode,
+        assetDescription: asset.assetDescription,
+        building: asset.building,
+        location: asset.location,
+        complianceWarnings,
+        defaultInstructions: `Please complete the ${regime.frequency} SFG20 PPM inspection for ${asset.assetCode} (${asset.assetDescription}), record your checklist pass/fail results, and upload the signed compliance certificate / service sheet.`,
+      });
+    },
+    [complianceDocuments, contractors, customChecklistTemplates]
   );
 
   const handleOpenShareLinkForCallout = useCallback(
@@ -9233,13 +9715,18 @@ export default function App() {
     async (quote: ContractorQuote): Promise<PurchaseOrderRecord> => {
       const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
       const actor = currentIdentity || currentUserDisplayName || 'Estates Manager';
+      const rawQuote = quotes.find((q) => q.id === quote.id) || quote;
+      const effectiveThreshold =
+        typeof commercialVisibilitySettings.approvalThresholdGbp === 'number'
+          ? commercialVisibilitySettings.approvalThresholdGbp
+          : poApprovalThresholdGbp;
       const { purchaseOrder, updatedQuote, supersededSiblings } =
         buildConvertedPurchaseOrderFromQuote({
-          quote,
+          quote: rawQuote,
           siblingQuotes: quotes,
           poNumber: generateNextPoNumber(purchaseOrders),
           requestedBy: actor,
-          approvalThresholdGbp: poApprovalThresholdGbp,
+          approvalThresholdGbp: effectiveThreshold,
           autoApprove: isDemoMode || isAdmin || canManageJobs,
         });
 
@@ -9265,41 +9752,60 @@ export default function App() {
         })
       );
 
-      // Lock any contractor magic links associated with this quote or RFQ group so contractors can no longer edit awarded quotes
-      const matchingLinksToLock = contractorLinks.filter(
+      // Lock awarded RFQ/quote links AND back-populate purchaseOrderId / poNumber / poGrossAmount
+      // onto matching callout/RFQ links so the contractor can submit their final invoice directly against this PO.
+      const matchingLinksToUpdate = contractorLinks.filter(
         (l) =>
-          !l.isQuoteLocked &&
-          ((quote.magicLinkToken && l.token === quote.magicLinkToken) ||
-            (quote.rfqGroupId && l.rfqGroupId === quote.rfqGroupId))
+          (rawQuote.magicLinkToken && l.token === rawQuote.magicLinkToken) ||
+          (rawQuote.rfqGroupId && l.rfqGroupId === rawQuote.rfqGroupId) ||
+          (rawQuote.calloutId &&
+            l.calloutId === rawQuote.calloutId &&
+            (!rawQuote.contractorId || !l.contractorId || l.contractorId === rawQuote.contractorId))
       );
-      for (const ml of matchingLinksToLock) {
-        const lockedLink: ContractorMagicLink = {
+      for (const ml of matchingLinksToUpdate) {
+        const isWinningContractor =
+          !rawQuote.contractorId ||
+          !ml.contractorId ||
+          ml.contractorId === rawQuote.contractorId ||
+          ml.token === rawQuote.magicLinkToken;
+        const nextLink: ContractorMagicLink = {
           ...ml,
           isQuoteLocked: true,
           quoteLockReason: `Awarded and converted to ${savedPo.poNumber} on ${new Date()
             .toISOString()
             .slice(0, 10)}. Quote editing is locked.`,
+          ...(isWinningContractor
+            ? {
+                purchaseOrderId: savedPo.id,
+                poNumber: savedPo.poNumber,
+                poGrossAmount: savedPo.grossAmount,
+              }
+            : {}),
           updatedAt: new Date().toISOString(),
         };
-        const savedLink = await upsertCompanyContractorLink(lockedLink, {
-          isDemoMode,
-          companyId: effectiveOrgId,
-        });
-        setContractorLinks((prev) =>
-          prev.map((x) => (x.token === savedLink.token ? savedLink : x))
-        );
+        try {
+          const savedLink = await upsertCompanyContractorLink(nextLink, {
+            isDemoMode,
+            companyId: effectiveOrgId,
+          });
+          setContractorLinks((prev) =>
+            prev.map((x) => (x.token === savedLink.token ? savedLink : x))
+          );
+        } catch (linkErr) {
+          console.warn('Non-blocking magic link PO sync warning:', linkErr);
+        }
       }
 
       const logged = recordSessionChange(
         'create',
-        `Converted Quote ${quote.quoteNumber} v${quote.version} → ${savedPo.poNumber}`.slice(0, 290),
-        `Snapshotted accepted quote from ${quote.contractorName} (£${quote.grossAmount.toFixed(2)}) into ${savedPo.poNumber}${
+        `Converted Quote ${rawQuote.quoteNumber} v${rawQuote.version} → ${savedPo.poNumber}`.slice(0, 290),
+        `Snapshotted accepted quote from ${rawQuote.contractorName} (£${rawQuote.grossAmount.toFixed(2)}) into ${savedPo.poNumber}${
           supersededSiblings.length > 0
             ? ` and closed ${supersededSiblings.length} competing RFQ bid(s)`
             : ''
         }.`,
         {
-          assetCode: quote.assetCode,
+          assetCode: rawQuote.assetCode,
           count: 1,
           userName: currentIdentity,
           skipPersistence: isDemoMode,
@@ -9311,6 +9817,7 @@ export default function App() {
     [
       activeCompanyId,
       canManageJobs,
+      commercialVisibilitySettings.approvalThresholdGbp,
       contractorLinks,
       currentIdentity,
       currentUserDisplayName,
@@ -9336,14 +9843,22 @@ export default function App() {
         { isDemoMode, companyId: effectiveOrgId }
       );
       setCommercialVisibilitySettings(saved);
+      if (typeof saved.approvalThresholdGbp === 'number') {
+        setPoApprovalThresholdGbp(saved.approvalThresholdGbp);
+        saveApprovalThresholdGbp(saved.approvalThresholdGbp, effectiveOrgId);
+      }
       const logged = recordSessionChange(
         'update',
-        'Updated Customer Commercial Visibility Settings',
+        'Updated Commercial Governance & Visibility Settings',
         `Internal notes: ${saved.showInternalNotesToCustomer ? 'Visible' : 'Hidden'} · Labour rates: ${
           saved.showLabourRateBreakdown ? 'Visible' : 'Consolidated'
         } · Supplier vs. Client totals: ${
           saved.showSupplierCostVsClientTotal ? 'Visible' : 'Client Only'
-        } · Default markup: ${saved.defaultClientMarkupPct}%.`,
+        } · Default markup: ${saved.defaultClientMarkupPct}%${
+          typeof saved.approvalThresholdGbp === 'number'
+            ? ` · PO Threshold: £${saved.approvalThresholdGbp}`
+            : ''
+        }.`,
         { count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
       );
       setSessionChanges((prev) => [logged, ...prev]);
@@ -9355,21 +9870,21 @@ export default function App() {
     async (quote: ContractorQuote, notes?: string): Promise<void> => {
       const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
       const actor = currentIdentity || currentUserDisplayName || 'Customer Approver';
+      const rawQuote = quotes.find((q) => q.id === quote.id) || quote;
+      const isReadOnlyApprover =
+        rbacActor.isReadOnlyClientApprover && !isAdmin && !canManageJobs;
       const nowIso = new Date().toISOString();
-      const approved: ContractorQuote = {
-        ...quote,
-        status: 'approved',
-        customerDecisionBy: actor,
-        customerDecisionAt: nowIso,
-        customerDecisionNotes: notes?.trim() || undefined,
-        revisionRequestReason: undefined,
-        lockedAt: nowIso,
-        updatedAt: nowIso,
-      };
-      const saved = await upsertCompanyQuote(approved, {
-        isDemoMode,
-        companyId: effectiveOrgId,
-      });
+      const saved = await recordQuoteCustomerDecision(
+        rawQuote,
+        {
+          status: 'approved',
+          customerDecisionBy: actor,
+          customerDecisionAt: nowIso,
+          customerDecisionNotes: notes?.trim() || undefined,
+          lockedAt: nowIso,
+        },
+        { isDemoMode, companyId: effectiveOrgId, isReadOnlyApprover }
+      );
       setQuotes((prev) => prev.map((item) => (item.id === saved.id ? saved : item)));
       const logged = recordSessionChange(
         'update',
@@ -9381,36 +9896,93 @@ export default function App() {
       );
       setSessionChanges((prev) => [logged, ...prev]);
     },
-    [activeCompanyId, currentIdentity, currentUserDisplayName, isDemoMode]
+    [
+      activeCompanyId,
+      canManageJobs,
+      currentIdentity,
+      currentUserDisplayName,
+      isAdmin,
+      isDemoMode,
+      quotes,
+      rbacActor.isReadOnlyClientApprover,
+    ]
   );
 
   const handleCustomerRequestRevision = useCallback(
     async (quote: ContractorQuote, reason: string): Promise<void> => {
       const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
       const actor = currentIdentity || currentUserDisplayName || 'Customer Reviewer';
+      const rawQuote = quotes.find((q) => q.id === quote.id) || quote;
+      const isReadOnlyApprover =
+        rbacActor.isReadOnlyClientApprover && !isAdmin && !canManageJobs;
       const nowIso = new Date().toISOString();
-      const revised: ContractorQuote = {
-        ...quote,
-        status: 'revision_requested',
-        customerDecisionBy: actor,
-        customerDecisionAt: nowIso,
-        revisionRequestReason: reason.trim(),
-        updatedAt: nowIso,
-      };
-      const saved = await upsertCompanyQuote(revised, {
-        isDemoMode,
-        companyId: effectiveOrgId,
-      });
+      const saved = await recordQuoteCustomerDecision(
+        rawQuote,
+        {
+          status: 'revision_requested',
+          customerDecisionBy: actor,
+          customerDecisionAt: nowIso,
+          revisionRequestReason: reason.trim(),
+        },
+        { isDemoMode, companyId: effectiveOrgId, isReadOnlyApprover }
+      );
       setQuotes((prev) => prev.map((item) => (item.id === saved.id ? saved : item)));
+
+      // Unlock matching contractor magic links so the contractor can immediately submit Quote v2
+      const linksToUnlock = contractorLinks.filter(
+        (l) =>
+          (rawQuote.magicLinkToken && l.token === rawQuote.magicLinkToken) ||
+          (rawQuote.rfqGroupId &&
+            l.rfqGroupId === rawQuote.rfqGroupId &&
+            (!rawQuote.contractorId || l.contractorId === rawQuote.contractorId)) ||
+          (rawQuote.calloutId &&
+            l.calloutId === rawQuote.calloutId &&
+            (!rawQuote.contractorId || l.contractorId === rawQuote.contractorId))
+      );
+      for (const ml of linksToUnlock) {
+        try {
+          const unlockedLink: ContractorMagicLink = {
+            ...ml,
+            isQuoteLocked: false,
+            quoteLockReason: undefined,
+            instructions: `${ml.instructions ? `${ml.instructions}\n\n` : ''}[Revision Requested ${new Date()
+              .toISOString()
+              .slice(0, 10)}] ${reason.trim()}`.slice(0, 2000),
+            updatedAt: new Date().toISOString(),
+          };
+          const savedLink = await upsertCompanyContractorLink(unlockedLink, {
+            isDemoMode,
+            companyId: effectiveOrgId,
+          });
+          setContractorLinks((prev) =>
+            prev.map((x) => (x.token === savedLink.token ? savedLink : x))
+          );
+        } catch (unlockErr) {
+          console.warn('Non-blocking magic link unlock warning:', unlockErr);
+        }
+      }
+
       const logged = recordSessionChange(
         'update',
         `Quote Revision Requested: ${saved.quoteNumber} v${saved.version}`.slice(0, 290),
-        `Requested revision from ${saved.contractorName}: "${reason.trim()}".`,
+        `Requested revision from ${saved.contractorName}: "${reason.trim()}"${
+          linksToUnlock.length > 0 ? ' (Contractor portal unlocked for revised quote submission)' : ''
+        }.`,
         { assetCode: saved.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
       );
       setSessionChanges((prev) => [logged, ...prev]);
     },
-    [activeCompanyId, currentIdentity, currentUserDisplayName, isDemoMode]
+    [
+      activeCompanyId,
+      canManageJobs,
+      contractorLinks,
+      currentIdentity,
+      currentUserDisplayName,
+      isAdmin,
+      isDemoMode,
+      quotes,
+      rbacActor.isReadOnlyClientApprover,
+    ]
   );
 
   const handleOpenRequestContractorRfq = useCallback(
@@ -9472,20 +10044,49 @@ export default function App() {
       const nowIso = new Date().toISOString();
       let createdQuote: ContractorQuote | null = null;
 
-      // 1. Automatically file any attached PDF/image into the Document Vault
+      // 1. Automatically file primary attached PDF/image AND optional attached RAMS PDF into Document Vault
       const filedDoc = buildComplianceDocumentFromSubmission(submission, reviewerName);
-      if (filedDoc) {
-        const normalizedDoc: ComplianceDocument = { ...filedDoc, orgId: effectiveOrgId };
+      const filedRamsDoc = buildRamsDocumentFromSubmission(submission, reviewerName);
+      const docsToFile: ComplianceDocument[] = [filedDoc, filedRamsDoc]
+        .filter((d): d is ComplianceDocument => Boolean(d))
+        .map((d) => ({ ...d, orgId: effectiveOrgId }));
+
+      if (docsToFile.length > 0) {
         setComplianceDocuments((prev) => {
-          const next = [normalizedDoc, ...prev.filter((d) => d.id !== normalizedDoc.id)];
+          const idSet = new Set(docsToFile.map((d) => d.id));
+          const next = [...docsToFile, ...prev.filter((d) => !idSet.has(d.id))];
           if (!isDemoMode) {
             saveLocalComplianceDocuments(next, effectiveOrgId);
           }
           return next;
         });
         if (!isDemoMode && user && cloudSyncStatus !== 'quota_exceeded') {
-          saveComplianceDocumentToCloud(normalizedDoc, effectiveOrgId).catch((err) => {
-            console.warn('Could not sync filed contractor document to cloud:', err);
+          for (const d of docsToFile) {
+            saveComplianceDocumentToCloud(d, effectiveOrgId).catch((err) => {
+              console.warn('Could not sync filed contractor document to cloud:', err);
+            });
+          }
+        }
+      }
+
+      // 1a. If an insurance certificate was accepted, auto-update Contractor Passport insuranceExpiry
+      if (
+        submission.submissionType === 'certificate' &&
+        submission.expiryDate &&
+        ((submission.certificateType || '').toLowerCase().includes('insurance') ||
+          (submission.certificateType || '').toLowerCase().includes('liability') ||
+          filedDoc?.category === 'insurance')
+      ) {
+        const matchedContractor = contractors.find(
+          (c) =>
+            (submission.contractorId && c.id === submission.contractorId) ||
+            c.companyName.toLowerCase() === submission.contractorName.toLowerCase()
+        );
+        if (matchedContractor) {
+          handleSaveContractor({
+            ...matchedContractor,
+            insuranceExpiry: submission.expiryDate,
+            updatedAt: nowIso,
           });
         }
       }
@@ -9521,62 +10122,103 @@ export default function App() {
           {
             ...builtQuote,
             quoteDocumentId: filedDoc?.id || builtQuote.quoteDocumentId,
+            ramsDocumentId: filedRamsDoc?.id || builtQuote.ramsDocumentId,
           },
           supersededPrev
         );
       }
 
-      // 2. Reconcile linked Purchase Order figures & attachment links
-      if (submission.purchaseOrderId) {
-        const matchedPo = purchaseOrders.find((p) => p.id === submission.purchaseOrderId);
-        if (matchedPo) {
-          let updatedPo: PurchaseOrderRecord | null = null;
-          if (submission.submissionType === 'quote') {
-            updatedPo = {
-              ...matchedPo,
-              quotedAmount:
-                typeof submission.quotedGrossAmount === 'number'
-                  ? submission.quotedGrossAmount
-                  : matchedPo.quotedAmount,
-              quoteId: createdQuote?.id || matchedPo.quoteId,
-              quoteNumber: createdQuote?.quoteNumber || matchedPo.quoteNumber,
-              quoteVersion: createdQuote?.version || matchedPo.quoteVersion,
-              quoteDocumentId: filedDoc?.id || matchedPo.quoteDocumentId,
-              updatedAt: nowIso,
-            };
-          } else if (submission.submissionType === 'invoice') {
-            updatedPo = {
-              ...matchedPo,
-              invoiceNumber: submission.invoiceNumber || matchedPo.invoiceNumber,
-              invoiceDate: submission.invoiceDate || matchedPo.invoiceDate,
-              invoicedGrossAmount:
-                typeof submission.invoicedGrossAmount === 'number'
-                  ? submission.invoicedGrossAmount
-                  : matchedPo.invoicedGrossAmount,
-              invoiceDocumentId: filedDoc?.id || matchedPo.invoiceDocumentId,
-              status: matchedPo.status === 'paid' ? 'paid' : 'invoiced',
-              updatedAt: nowIso,
-            };
-          }
-          if (updatedPo) {
-            await handleSavePurchaseOrder(updatedPo);
-          }
+      // 2. Reconcile linked Purchase Order figures & attachment links (also fallback match by poNumber or calloutId)
+      const matchedPo =
+        (submission.purchaseOrderId
+          ? purchaseOrders.find((p) => p.id === submission.purchaseOrderId)
+          : undefined) ||
+        (submission.poNumber
+          ? purchaseOrders.find(
+              (p) => p.poNumber.toLowerCase() === submission.poNumber!.toLowerCase()
+            )
+          : undefined) ||
+        (submission.calloutId
+          ? purchaseOrders.find(
+              (p) =>
+                p.calloutId === submission.calloutId &&
+                p.status !== 'cancelled' &&
+                p.status !== 'rejected' &&
+                (!submission.contractorId || p.contractorId === submission.contractorId)
+            )
+          : undefined);
+
+      if (matchedPo) {
+        let updatedPo: PurchaseOrderRecord | null = null;
+        if (submission.submissionType === 'quote') {
+          updatedPo = {
+            ...matchedPo,
+            quotedAmount:
+              typeof submission.quotedGrossAmount === 'number'
+                ? submission.quotedGrossAmount
+                : matchedPo.quotedAmount,
+            quoteId: createdQuote?.id || matchedPo.quoteId,
+            quoteNumber: createdQuote?.quoteNumber || matchedPo.quoteNumber,
+            quoteVersion: createdQuote?.version || matchedPo.quoteVersion,
+            quoteDocumentId: filedDoc?.id || matchedPo.quoteDocumentId,
+            updatedAt: nowIso,
+          };
+        } else if (submission.submissionType === 'invoice') {
+          const invGross =
+            typeof submission.invoicedGrossAmount === 'number'
+              ? submission.invoicedGrossAmount
+              : matchedPo.invoicedGrossAmount;
+          const invNet =
+            typeof submission.invoicedNetAmount === 'number'
+              ? submission.invoicedNetAmount
+              : typeof invGross === 'number'
+              ? Math.round((invGross / (1 + (matchedPo.vatRate ?? 20) / 100)) * 100) / 100
+              : matchedPo.invoicedNetAmount;
+          updatedPo = {
+            ...matchedPo,
+            invoiceNumber: submission.invoiceNumber || matchedPo.invoiceNumber,
+            invoiceDate: submission.invoiceDate || matchedPo.invoiceDate,
+            invoicedNetAmount: invNet,
+            invoicedGrossAmount: invGross,
+            invoiceDocumentId: filedDoc?.id || matchedPo.invoiceDocumentId,
+            status: matchedPo.status === 'paid' ? 'paid' : 'invoiced',
+            updatedAt: nowIso,
+          };
+        }
+        if (updatedPo) {
+          await handleSavePurchaseOrder(updatedPo);
         }
       }
 
-      // 3. Reconcile linked Callout attendance/ETA status
+      // 3. Reconcile linked Callout attendance/ETA status (advance callout.status & isResolved!)
       if (submission.calloutId && submission.submissionType === 'attendance_eta') {
         const matchedCallout = callouts.find((c) => c.id === submission.calloutId);
         if (matchedCallout) {
           const attendedNow =
             submission.attendanceStatus === 'attended' || submission.attendanceStatus === 'completed';
+          const completedNow = submission.attendanceStatus === 'completed';
           const portalNote = `[Contractor Portal · ${nowIso.slice(0, 10)}] ${submission.submittedByName}: ${
             submission.attendanceStatus ? `Status: ${submission.attendanceStatus.replace(/_/g, ' ')}` : 'ETA update'
           }${submission.scheduledEta ? ` · ETA: ${submission.scheduledEta}` : ''}${
             submission.notes ? ` · ${submission.notes}` : ''
           }`;
+          const nextStatus: CalloutRecord['status'] = completedNow
+            ? 'closed'
+            : attendedNow && matchedCallout.status === 'active'
+            ? 'ongoing'
+            : matchedCallout.status;
           const updatedCallout: CalloutRecord = {
             ...matchedCallout,
+            status: nextStatus,
+            isResolved: matchedCallout.isResolved || completedNow,
+            resolvedDateTime:
+              completedNow && !matchedCallout.resolvedDateTime
+                ? nowIso
+                : matchedCallout.resolvedDateTime,
+            resolutionNotes:
+              completedNow && submission.notes && !matchedCallout.resolutionNotes
+                ? submission.notes.slice(0, 800)
+                : matchedCallout.resolutionNotes,
             attendingEngineerName:
               submission.engineerName || submission.submittedByName || matchedCallout.attendingEngineerName,
             nextScheduledVisit: submission.scheduledEta || matchedCallout.nextScheduledVisit,
@@ -9593,15 +10235,55 @@ export default function App() {
         }
       }
 
+      // 3b. If this is a Contractor PPM Execution submission, sign off the linked Asset/Regime automatically!
+      if (submission.submissionType === 'ppm_completion' && submission.assetId) {
+        const failedCount = (submission.ppmChecklistResults || []).filter((r) => !r.passed).length;
+        handleConfirmPpmCompletion({
+          assetIds: [submission.assetId],
+          completedDate: submission.ppmCompletedDate || nowIso.slice(0, 10),
+          scheduleMode: 'fixed_schedule',
+          performedBy: submission.engineerName
+            ? `${submission.contractorName} (${submission.engineerName})`
+            : submission.contractorName,
+          performedByType: 'contractor',
+          contractorId: submission.contractorId,
+          workOrderNumber: submission.poNumber || submission.calloutRef,
+          conditionFound:
+            submission.ppmConditionFound ||
+            (failedCount > 0 ? 'Remedial Action Required' : 'Satisfactory'),
+          notes:
+            submission.notes ||
+            `Contractor PPM signed off via Magic Link by ${submission.submittedByName}.`,
+          documentIds: filedDoc ? [filedDoc.id] : undefined,
+          certificateSummary: filedDoc ? `${filedDoc.certificateType || filedDoc.title}` : undefined,
+          certificateOutcome: submission.outcome,
+          regimeId: submission.ppmRegimeId,
+          regimeName: submission.ppmRegimeName,
+          checklistResults: submission.ppmChecklistResults?.map((step, idx) => ({
+            stepId: step.stepId || `portal-step-${idx + 1}`,
+            label: step.label,
+            value: step.value ?? (step.passed ? 'Pass' : 'Fail'),
+            passed: step.passed,
+            unit: step.unit,
+            breachReason: step.breachReason,
+            notes: step.notes,
+          })),
+          failedStepCount: failedCount,
+          holdNextDueOnFail: true,
+        });
+      }
+
       // 4. Mark submission accepted and persist review state
       const accepted: ContractorPortalSubmission = {
         ...submission,
         linkedQuoteId: createdQuote?.id || submission.linkedQuoteId,
+        purchaseOrderId: matchedPo?.id || submission.purchaseOrderId,
+        poNumber: matchedPo?.poNumber || submission.poNumber,
         reviewStatus: 'accepted',
         reviewedBy: reviewerName,
         reviewedAt: nowIso,
         reviewNotes: undefined,
-        filedDocumentId: filedDoc?.id,
+        filedDocumentId: filedDoc?.id || filedRamsDoc?.id,
         updatedAt: nowIso,
       };
       const savedSub = await saveCompanyContractorSubmissionReview(accepted, {
@@ -9617,8 +10299,10 @@ export default function App() {
         `Contractor Submission Accepted: ${submission.contractorName}`.slice(0, 290),
         `Accepted ${submission.submissionType} from ${submission.submittedByName}${
           createdQuote ? ` · Filed ${createdQuote.quoteNumber} v${createdQuote.version}` : ''
-        }${submission.poNumber ? ` for ${submission.poNumber}` : ''}${
-          filedDoc ? ` · Auto-filed ${filedDoc.fileName} to Document Vault` : ''
+        }${matchedPo ? ` for ${matchedPo.poNumber}` : ''}${
+          docsToFile.length > 0
+            ? ` · Auto-filed ${docsToFile.map((d) => d.fileName).join(' + ')} to Document Vault`
+            : ''
         }.`,
         { assetCode: submission.assetCode, count: 1, userName: currentIdentity, skipPersistence: isDemoMode }
       );
@@ -9631,9 +10315,12 @@ export default function App() {
       cloudSyncStatus,
       commercialVisibilitySettings.defaultClientMarkupPct,
       contractorLinks,
+      contractors,
       currentIdentity,
       currentUserDisplayName,
+      handleConfirmPpmCompletion,
       handleSaveCallout,
+      handleSaveContractor,
       handleSavePurchaseOrder,
       handleSaveQuote,
       isDemoMode,
@@ -9715,6 +10402,9 @@ export default function App() {
         if (!isDemoMode && user) {
           seedAssetsToCloud([syncedAsset], currentIdentity).catch((err) => {
             console.error('Cloud asset regime summary sync error:', err);
+          });
+          seedPpmSchedulesToCloud(extractPpmScheduleItems([syncedAsset])).catch((err) => {
+            console.warn('Cloud ppm_schedules regime sync warning:', err);
           });
         }
       }
@@ -11973,6 +12663,10 @@ export default function App() {
               onPauseJob={handlePauseReactiveJob}
               onResumeJob={handleResumeReactiveJob}
               onAddNote={handleAddReactiveJobNote}
+              onAddClientUpdate={handleAddClientUpdateOnJob}
+              onUpdateInternalNotes={handleUpdateInternalNotesOnJob}
+              onUpdatePermitToWork={handleUpdatePermitToWorkOnJob}
+              onBulkAssignJobs={handleBulkAssignReactiveJobs}
               onCompleteJob={handleCompleteReactiveJob}
               onReopenJob={handleReopenReactiveJob}
               onLinkAsset={handleLinkAssetToReactiveJob}
@@ -11992,6 +12686,8 @@ export default function App() {
                   description: job.description,
                   site: job.site,
                   location: job.location,
+                  priority: job.urgency,
+                  sourceReactiveJobId: job.id,
                 });
                 setIsNewCalloutOpen(true);
               }}
@@ -12030,9 +12726,9 @@ export default function App() {
               }}
               onRequestContractorQuote={(job) =>
                 handleOpenRequestContractorRfq({
-                  title: `RFQ: ${job.reference} — ${job.title}`,
+                  title: `RFQ: ${job.referenceNumber} — ${job.description.slice(0, 80)}`,
                   reactiveJobId: job.id,
-                  reactiveJobRef: job.reference,
+                  reactiveJobRef: job.referenceNumber,
                   assetId: job.assetId,
                   assetCode: job.assetCode,
                   building: job.site,
@@ -12143,12 +12839,15 @@ export default function App() {
               approvalThresholdGbp={poApprovalThresholdGbp}
               canEdit={isDemoMode || rbacPermissions.canManageContractorsAndCommercial}
               canApprove={isDemoMode || rbacPermissions.canApprovePOs}
+              isAdmin={isDemoMode || isAdmin}
+              currentActorName={currentIdentity || currentUserDisplayName || 'Estates Manager'}
               onChangeApprovalThreshold={handleChangePoApprovalThreshold}
               onCreatePo={handleOpenCreatePo}
               onEditPo={handleOpenEditPo}
               onDeletePo={handleDeletePurchaseOrder}
               onApprovePo={handleApprovePurchaseOrder}
               onRejectPo={handleRejectPurchaseOrder}
+              onTransitionPo={handleTransitionPurchaseOrder}
               onDownloadPoPdf={handleDownloadPurchaseOrderPdf}
               onSaveCostCode={handleSaveCostCode}
               onDeleteCostCode={handleDeleteCostCode}
@@ -12182,6 +12881,9 @@ export default function App() {
               onUpdateCommercialVisibility={handleUpdateCommercialVisibility}
               onCustomerApproveQuote={handleCustomerApproveQuote}
               onCustomerRequestRevision={handleCustomerRequestRevision}
+              inventorySkus={inventorySkus}
+              onSaveInventorySku={handleSaveInventorySku}
+              onDeleteInventorySku={handleDeleteInventorySku}
               onNavigateEntity={handleNavigateRelationalEntity}
               onOpenConnectionMap={openConnectionMap}
               onInspectAssetByCode={(code) => {
@@ -12827,8 +13529,12 @@ export default function App() {
             canLinkRecords={isDemoMode || canManageJobs || isAdmin}
             onLinkRecord={handleLinkEntityRelation}
             onUnlinkRecord={handleUnlinkEntityRelation}
-            canDeleteDocuments={isDemoMode || canManageJobs || isAdmin}
-            canApprovePurchaseOrders={isDemoMode || canManageJobs || isAdmin}
+            canDeleteDocuments={
+              isDemoMode || canManageJobs || isAdmin || rbacPermissions.canManageComplianceVault
+            }
+            canApprovePurchaseOrders={
+              isDemoMode || canManageJobs || isAdmin || rbacPermissions.canApprovePOs
+            }
             onUploadDocument={handleUploadComplianceDocument}
             onDeleteDocument={handleDeleteComplianceDocument}
             onCreatePurchaseOrder={handleOpenCreatePo}
@@ -12858,7 +13564,13 @@ export default function App() {
             ppmRegimes={ppmRegimes}
             customChecklistTemplates={customChecklistTemplates}
             orgId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
-            canEditRegimes={isDemoMode || canManageJobs || isAdmin}
+            canEditRegimes={
+              isDemoMode ||
+              canManageJobs ||
+              isAdmin ||
+              rbacPermissions.canConfigurePpm ||
+              rbacPermissions.canManageComplianceVault
+            }
             onSaveRegime={handleSavePpmRegime}
             onDeleteRegime={handleDeletePpmRegime}
             onCompleteRegime={(asset, regime) =>
@@ -12870,6 +13582,7 @@ export default function App() {
                 regime
               )
             }
+            onSendPpmToContractor={handleOpenShareLinkForPpm}
             initialTab={passportInitialTab}
             highlightedCalloutId={passportHighlightCalloutId}
             highlightedReactiveJobId={passportHighlightReactiveJobId}
@@ -13099,6 +13812,8 @@ export default function App() {
             target={ppmCompletionTarget}
             currentUserName={currentIdentity}
             customChecklistTemplates={customChecklistTemplates}
+            contractors={contractors}
+            teamMembers={teamMembers}
             onClose={() => setPpmCompletionTarget(null)}
             onConfirm={handleConfirmPpmCompletion}
             onEscalateAfterComplete={handleEscalatePpmAsset}
@@ -13248,6 +13963,22 @@ export default function App() {
             }}
             onSave={(callout) => {
               handleSaveCallout(callout);
+              if (newJobInitialContext?.sourceReactiveJobId) {
+                const srcJob = reactiveJobs.find(
+                  (j) => j.id === newJobInitialContext.sourceReactiveJobId
+                );
+                if (srcJob) {
+                  void markReactiveJobEscalated(
+                    srcJob,
+                    callout.id,
+                    callout.referenceNumber,
+                    currentEngineerActor,
+                    { syncToCloud: !isDemoMode && Boolean(user) }
+                  ).then((updatedJob) => {
+                    applyLocalReactiveJobUpdate(updatedJob);
+                  });
+                }
+              }
               if (escalatingPersonalJobId) {
                 patchPersonalJobLinks(escalatingPersonalJobId, {
                   linkedCalloutId: callout.id,
@@ -13265,6 +13996,9 @@ export default function App() {
             assets={assets}
             existingCallouts={linkedCallouts}
             teamMembers={teamMembers}
+            complianceDocuments={complianceDocuments}
+            enforceComplianceGate={commercialVisibilitySettings.enforceContractorComplianceGate !== false}
+            isAdmin={isDemoMode || isAdmin}
             currentUser={currentIdentity}
             currentActor={currentEngineerActor}
             canAssignOthers={canManageJobs}
@@ -13423,9 +14157,9 @@ export default function App() {
             }}
             onRequestContractorQuote={(job) =>
               handleOpenRequestContractorRfq({
-                title: `RFQ: ${job.reference} — ${job.title}`,
+                title: `RFQ: ${job.referenceNumber} — ${job.description.slice(0, 80)}`,
                 reactiveJobId: job.id,
-                reactiveJobRef: job.reference,
+                reactiveJobRef: job.referenceNumber,
                 assetId: job.assetId,
                 assetCode: job.assetCode,
                 building: job.site,
@@ -13441,14 +14175,17 @@ export default function App() {
             isAdmin={isDemoMode || isAdmin}
             canManageJobs={isDemoMode || canManageJobs || isAdmin}
             isDemoMode={isDemoMode}
-            onAssign={async () => {}}
-            onClaimAndStart={async () => {}}
-            onStart={async () => {}}
-            onPause={async () => {}}
-            onResume={async () => {}}
-            onAddNote={async () => {}}
-            onComplete={async () => {}}
-            onReopen={async () => {}}
+            onAssign={handleAssignReactiveJob}
+            onClaimAndStart={handleClaimAndStartReactiveJob}
+            onStart={handleStartReactiveJob}
+            onPause={handlePauseReactiveJob}
+            onResume={handleResumeReactiveJob}
+            onAddNote={handleAddReactiveJobNote}
+            onAddClientUpdate={handleAddClientUpdateOnJob}
+            onUpdateInternalNotes={handleUpdateInternalNotesOnJob}
+            onUpdatePermitToWork={handleUpdatePermitToWorkOnJob}
+            onComplete={handleCompleteReactiveJob}
+            onReopen={handleReopenReactiveJob}
             onLinkAsset={async (job, asset) => {
               await handleLinkEntityRelation({
                 sourceType: 'reactive',

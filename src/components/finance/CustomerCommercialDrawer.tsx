@@ -107,15 +107,17 @@ export const CustomerCommercialPanel: React.FC<CustomerCommercialPanelProps> = (
     }
 
     for (const po of purchaseOrders) {
-      if (po.status === 'cancelled' || po.status === 'rejected') continue;
-      const poDisplay =
+      if (po.status === 'draft' || po.status === 'cancelled' || po.status === 'rejected') continue;
+      const isClientOnlyMode =
         !visibilitySettings.showSupplierCostVsClientTotal &&
-        typeof po.clientGrossAmount === 'number'
-          ? po.clientGrossAmount
-          : po.grossAmount;
+        typeof po.clientGrossAmount === 'number' &&
+        po.clientGrossAmount > 0;
+      const markupRatio =
+        isClientOnlyMode && po.grossAmount > 0 ? po.clientGrossAmount! / po.grossAmount : 1;
+      const poDisplay = isClientOnlyMode ? po.clientGrossAmount! : po.grossAmount;
       totalPoValue += poDisplay;
       if (typeof po.invoicedGrossAmount === 'number' && po.invoicedGrossAmount > 0) {
-        totalInvoicedValue += po.invoicedGrossAmount;
+        totalInvoicedValue += Math.round(po.invoicedGrossAmount * markupRatio * 100) / 100;
       }
       const v = computeThreeWayCommercialVariance({
         quotedGross: po.quotedAmount,

@@ -2,13 +2,47 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    // Default deny everything
+    // Default deny everything (including all bucket listing)
     match /{allPaths=**} {
       allow read, write: if false;
     }
 
     function isSignedIn() {
       return request.auth != null;
+    }
+
+    // Aligned strictly with firestore.rules: requires verified super_admin claim or verified platform owner email
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        request.auth.token.get('super_admin', false) == true ||
+        (request.auth.token.get('email_verified', false) == true &&
+         request.auth.token.get('email', '') == 'cjvasta@gmail.com')
+      );
+    }
+
+    // Fail-closed tenant membership via Admin-SDK-minted custom claims
+    function isActiveMemberOf(companyId) {
+      return isSignedIn()
+        && request.auth.token.get('status', '') == 'active'
+        && request.auth.token.get('companyId', '') == companyId;
+    }
+
+    function isCompanyAdminClaim(companyId) {
+      return isSuperAdmin()
+        || (isActiveMemberOf(companyId) && request.auth.token.get('role', '') == 'company_admin');
+    }
+
+    function canManageJobsClaim(companyId) {
+      return isSuperAdmin()
+        || (isActiveMemberOf(companyId) && request.auth.token.get('role', '') in ['company_admin', 'manager']);
+    }
+
+    function canOperateClaim(companyId) {
+      return isSuperAdmin()
+        || (isActiveMemberOf(companyId) && (
+          request.auth.token.get('role', '') in ['company_admin', 'manager', 'engineer']
+          || request.auth.token.get('canManageCompliance', false) == true
+        ));
     }
 
     function isValidCompanyId(cid) {
@@ -23,67 +57,115 @@ service firebase.storage {
       return entityId.matches('^[a-zA-Z0-9_\\-]{1,128}$');
     }
 
+    function isValidFileName(fileName) {
+      return fileName.matches('^[a-zA-Z0-9_\\-\\.\\(\\) ]{1,200}$')
+        && fileName != '.'
+        && !fileName.matches('.*\\.\\..*');
+    }
+
+    function isValidBackupFileName(fileName) {
+      return fileName.matches('^[a-zA-Z0-9_\\-]{1,160}\\.json$')
+        && !fileName.matches('.*\\.\\..*');
+    }
+
     function isAllowedDocumentContent() {
-      return request.resource != null && (
-        (request.resource.contentType == 'application/pdf' && request.resource.size <= 15 * 1024 * 1024) ||
-        (request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp'] && request.resource.size <= 5 * 1024 * 1024)
-      );
+      return request.resource != null
+        && request.resource.size > 0
+        && (
+          (request.resource.contentType == 'application/pdf' && request.resource.size <= 15 * 1024 * 1024) ||
+          (request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp'] && request.resource.size <= 5 * 1024 * 1024)
+        );
     }
 
     // Tenant-isolated Compliance Certificate & Document Vault paths:
     // /tenants/{companyId}/{entityType}/{entityId}/{fileName}
+    // Fail-closed tenant & operational/compliance role checks; `list`, `update`, and non-super-admin `delete` denied
+    // so statutory/verified compliance certificates remain immutable once stored.
     match /tenants/{companyId}/{entityType}/{entityId}/{fileName} {
-      allow read: if isSignedIn()
-        && isValidCompanyId(companyId)
-        && isValidEntityType(entityType)
-        && isValidEntityId(entityId);
-
-      allow create, update: if isSignedIn()
+      allow get: if canOperateClaim(companyId)
         && isValidCompanyId(companyId)
         && isValidEntityType(entityType)
         && isValidEntityId(entityId)
-        && isAllowedDocumentContent();
+        && isValidFileName(fileName);
 
-      allow delete: if isSignedIn()
+      allow list: if false;
+
+      allow create: if canOperateClaim(companyId)
         && isValidCompanyId(companyId)
         && isValidEntityType(entityType)
-        && isValidEntityId(entityId);
+        && isValidEntityId(entityId)
+        && isValidFileName(fileName)
+        && isAllowedDocumentContent()
+        && request.resource.metadata != null
+        && 'orgId' in request.resource.metadata
+        && request.resource.metadata.orgId == companyId
+        && 'entityType' in request.resource.metadata
+        && request.resource.metadata.entityType == entityType
+        && 'entityId' in request.resource.metadata
+        && request.resource.metadata.entityId == entityId;
+
+      allow update: if false;
+
+      allow delete: if isSuperAdmin()
+        && isValidCompanyId(companyId)
+        && isValidEntityType(entityType)
+        && isValidEntityId(entityId)
+        && isValidFileName(fileName);
     }
 
     // Tenant-isolated Company Database Backups (3 rolling slots, JSON up to 25 MB):
     // /tenants/{companyId}/backups/{fileName}
+    // Strictly Company Admin / Super Admin only; `list` and `update` permanently denied.
     match /tenants/{companyId}/backups/{fileName} {
-      allow read: if isSignedIn()
+      allow get: if isCompanyAdminClaim(companyId)
         && isValidCompanyId(companyId)
-        && fileName.matches('^[a-zA-Z0-9_\\-\\.]{1,160}\\.json$');
+        && isValidBackupFileName(fileName);
 
-      allow create, update: if isSignedIn()
+      allow list: if false;
+
+      allow create: if isCompanyAdminClaim(companyId)
         && isValidCompanyId(companyId)
-        && fileName.matches('^[a-zA-Z0-9_\\-\\.]{1,160}\\.json$')
+        && isValidBackupFileName(fileName)
         && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 25 * 1024 * 1024
         && request.resource.contentType in ['application/json', 'text/plain', 'application/octet-stream']
-        && request.resource.size <= 25 * 1024 * 1024;
+        && request.resource.metadata != null
+        && 'companyId' in request.resource.metadata
+        && request.resource.metadata.companyId == companyId;
 
-      allow delete: if isSignedIn()
+      allow update: if false;
+
+      allow delete: if isCompanyAdminClaim(companyId)
         && isValidCompanyId(companyId)
-        && fileName.matches('^[a-zA-Z0-9_\\-\\.]{1,160}\\.json$');
+        && isValidBackupFileName(fileName);
     }
 
     // Quarantined Magic-Link Contractor Portal uploads:
     // /contractor_portal/{companyId}/{token}/{fileName}
-    // Contractors with an unguessable magic token can upload bounded PDFs (<=15 MB) or images (<=5 MB)
-    // without touching tenant Document Vault paths until Estates staff review & accept.
+    // Direct unauthenticated Storage writes/reads are denied to prevent arbitrary public file hosting
+    // or storage exhaustion; external contractor uploads are served via backend-verified signed URLs
+    // or local fallback, while operational company staff can review/download and managers can purge.
     match /contractor_portal/{companyId}/{token}/{fileName} {
-      allow read: if isValidCompanyId(companyId)
-        && token.matches('^c_[a-zA-Z0-9]{16,48}$');
-
-      allow create: if isValidCompanyId(companyId)
+      allow get: if canOperateClaim(companyId)
+        && isValidCompanyId(companyId)
         && token.matches('^c_[a-zA-Z0-9]{16,48}$')
+        && isValidFileName(fileName);
+
+      allow list: if false;
+
+      allow create: if canManageJobsClaim(companyId)
+        && isValidCompanyId(companyId)
+        && token.matches('^c_[a-zA-Z0-9]{16,48}$')
+        && isValidFileName(fileName)
         && isAllowedDocumentContent();
 
-      allow update, delete: if isSignedIn()
+      allow update: if false;
+
+      allow delete: if canManageJobsClaim(companyId)
         && isValidCompanyId(companyId)
-        && token.matches('^c_[a-zA-Z0-9]{16,48}$');
+        && token.matches('^c_[a-zA-Z0-9]{16,48}$')
+        && isValidFileName(fileName);
     }
   }
 }

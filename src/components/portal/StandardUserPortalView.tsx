@@ -25,6 +25,7 @@ import {
 } from '../../types/reactiveJob';
 import { PublicFaultCategory } from '../../types/tenantPortal';
 import { DuplicateJobAlert, RbacActorContext } from '../../utils/rbac';
+import { compressCameraPhotoToThumbnail } from '../../services/tenantPortalService';
 
 type StandardPortalTab = 'report' | 'my-requests' | 'client-approvals';
 
@@ -140,9 +141,35 @@ export const StandardUserPortalView: React.FC<StandardUserPortalViewProps> = ({
   const [confirmingJobId, setConfirmingJobId] = useState<string | null>(null);
 
   // Own profile & notification preferences drawer (only settings accessible to standard_user)
+  const prefsStorageKey = `estates_std_prefs_${actor.uid || actor.username || actor.displayName}`;
   const [isProfileOpen, setIsProfileOpen] = useState(false);
-  const [emailUpdatesEnabled, setEmailUpdatesEnabled] = useState(true);
-  const [completionPromptEnabled, setCompletionPromptEnabled] = useState(true);
+  const [emailUpdatesEnabled, setEmailUpdatesEnabled] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(prefsStorageKey) || '{}');
+      return typeof saved.emailUpdatesEnabled === 'boolean' ? saved.emailUpdatesEnabled : true;
+    } catch {
+      return true;
+    }
+  });
+  const [completionPromptEnabled, setCompletionPromptEnabled] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(prefsStorageKey) || '{}');
+      return typeof saved.completionPromptEnabled === 'boolean' ? saved.completionPromptEnabled : true;
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        prefsStorageKey,
+        JSON.stringify({ emailUpdatesEnabled, completionPromptEnabled })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [prefsStorageKey, emailUpdatesEnabled, completionPromptEnabled]);
 
   const sites = useMemo(() => {
     const s = new Set<string>();
@@ -600,12 +627,21 @@ export const StandardUserPortalView: React.FC<StandardUserPortalViewProps> = ({
                   type="file"
                   accept="image/*"
                   className="hidden"
-                  onChange={(e) => {
+                  onChange={async (e) => {
                     const file = e.target.files?.[0];
                     if (!file) return;
-                    const reader = new FileReader();
-                    reader.onload = () => setPhotoThumbnail(String(reader.result || '').slice(0, 88000));
-                    reader.readAsDataURL(file);
+                    try {
+                      const compressed = await compressCameraPhotoToThumbnail(file);
+                      setPhotoThumbnail(compressed);
+                    } catch (err) {
+                      setNotice({
+                        type: 'error',
+                        message:
+                          err instanceof Error
+                            ? err.message
+                            : 'Could not attach image. Please try another photo.',
+                      });
+                    }
                   }}
                 />
               </label>
@@ -729,10 +765,32 @@ export const StandardUserPortalView: React.FC<StandardUserPortalViewProps> = ({
                         })}
                       </div>
 
+                      {/* Two-Way Client-Facing Updates Thread (never internalNotes) */}
+                      {Array.isArray(job.clientUpdates) && job.clientUpdates.length > 0 && (
+                        <div className="rounded-xl bg-[#F8F9FA] border border-[#E5E7EB] p-3 space-y-2">
+                          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                            Estates Team Updates
+                          </p>
+                          <div className="space-y-1.5">
+                            {job.clientUpdates.slice(-4).map((cu) => (
+                              <div key={cu.id} className="text-xs text-[#111827] flex items-start justify-between gap-2">
+                                <span>
+                                  <span className="font-semibold">{cu.authorName}: </span>
+                                  {cu.text}
+                                </span>
+                                <span className="text-[10px] text-[#6B7280] shrink-0">
+                                  {new Date(cu.timestamp).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
                       {/* Client-Facing Completion Summary (never internalNotes) */}
                       {job.completionSummary && (
                         <div className="rounded-xl bg-[#F8F9FA] border border-[#E5E7EB] px-3.5 py-2.5 text-xs text-[#111827]">
-                          <span className="font-semibold">Update: </span>
+                          <span className="font-semibold">Resolution Summary: </span>
                           {job.completionSummary}
                         </div>
                       )}

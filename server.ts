@@ -141,6 +141,51 @@ async function startServer() {
     }
   });
 
+  // Automated Workflow Notification Dispatch Endpoint (in-app + optional webhook relay)
+  app.post('/api/notifications/dispatch', async (req, res) => {
+    try {
+      const body = req.body || {};
+      const eventType = typeof body.eventType === 'string' ? body.eventType.slice(0, 64) : 'general';
+      const title = typeof body.title === 'string' ? body.title.trim().slice(0, 180) : '';
+      const message = typeof body.message === 'string' ? body.message.trim().slice(0, 600) : '';
+      const orgId = typeof body.orgId === 'string' ? body.orgId.slice(0, 80) : 'default';
+      if (!title || !message) {
+        res.status(400).json({ error: 'title and message are required' });
+        return;
+      }
+
+      const webhookUrl = (process.env.NOTIFICATION_WEBHOOK_URL || '').trim();
+      let relayed = false;
+      if (webhookUrl && /^https?:\/\//i.test(webhookUrl)) {
+        try {
+          await fetch(webhookUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              orgId,
+              eventType,
+              severity: body.severity || 'info',
+              title,
+              message,
+              entityType: body.entityType,
+              entityRef: body.entityRef,
+              recipientEmail: body.recipientEmail,
+              timestamp: new Date().toISOString(),
+            }),
+          });
+          relayed = true;
+        } catch (relayErr) {
+          console.warn('[api/notifications/dispatch] Webhook relay warning:', relayErr);
+        }
+      }
+
+      res.json({ dispatched: true, relayed, eventType });
+    } catch (err) {
+      console.error('[api/notifications/dispatch] error:', err);
+      res.status(500).json({ error: 'Failed to dispatch notification' });
+    }
+  });
+
   const httpServer = http.createServer(app);
 
   if (!IS_PRODUCTION) {

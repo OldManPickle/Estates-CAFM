@@ -598,7 +598,15 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
         ? normalizedAllocations.slice(1).map((a) => a.assetId)
         : existingPo?.additionalAssetIds;
 
+    const computedInvoicedNet =
+      parsedInvoicedGross !== undefined
+        ? existingPo?.invoicedGrossAmount === parsedInvoicedGross && existingPo?.invoicedNetAmount !== undefined
+          ? existingPo.invoicedNetAmount
+          : roundCurrency(parsedInvoicedGross / 1.2)
+        : undefined;
+
     const record: PurchaseOrderRecord = {
+      ...(existingPo || {}),
       id: draftId,
       orgId: existingPo?.orgId || orgId,
       poNumber: poNumber.trim() || generateNextPoNumber(existingPurchaseOrders),
@@ -635,6 +643,7 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
       vatAmount: totals.vatAmount,
       grossAmount: totals.grossAmount,
       quotedAmount: parsedQuote,
+      invoicedNetAmount: computedInvoicedNet,
       invoicedGrossAmount: parsedInvoicedGross,
       invoiceNumber: invoiceNumber.trim() || undefined,
       invoiceDate: invoiceDate || undefined,
@@ -660,7 +669,9 @@ export const PurchaseOrderModal: React.FC<PurchaseOrderModalProps> = ({
           : undefined),
       rejectedReason: existingPo?.rejectedReason,
       issuedAt:
-        existingPo?.issuedAt || (finalStatus === 'issued' ? nowIso : undefined),
+        existingPo?.issuedAt || (finalStatus === 'issued' || finalStatus === 'invoiced' || finalStatus === 'paid' ? nowIso : undefined),
+      paidDate:
+        existingPo?.paidDate || (finalStatus === 'paid' ? nowIso.slice(0, 10) : undefined),
       paidAt:
         existingPo?.paidAt || (finalStatus === 'paid' ? nowIso : undefined),
       notes: notes.trim() || undefined,

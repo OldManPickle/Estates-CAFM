@@ -17,7 +17,9 @@ import type {
   CalloutPriority,
   ChecklistTemplate,
   ComplianceDocument,
+  ContractorSupplier,
   DocumentOutcome,
+  ManagedTeamMember,
   PerAssetInspectionOutcome,
   PerAssetInspectionSignOff,
 } from '../../types';
@@ -71,6 +73,8 @@ interface CompletePpmModalProps {
   target: PpmCompletionTarget | null;
   currentUserName: string;
   customChecklistTemplates?: ChecklistTemplate[];
+  contractors?: ContractorSupplier[];
+  teamMembers?: ManagedTeamMember[];
   onClose: () => void;
   onConfirm: (payload: CompletePpmPayload) => Promise<void> | void;
   onEscalateAfterComplete?: (launch: PpmDefectEscalationLaunch) => void;
@@ -81,6 +85,8 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
   target,
   currentUserName,
   customChecklistTemplates = [],
+  contractors = [],
+  teamMembers = [],
   onClose,
   onConfirm,
   onEscalateAfterComplete,
@@ -91,10 +97,14 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
 
   const [completedDate, setCompletedDate] = useState<string>(() => getTodayIsoDate());
   const [scheduleMode, setScheduleMode] = useState<PpmScheduleAdvancementMode>('from_completion');
+  const [performedByType, setPerformedByType] = useState<'in_house' | 'contractor'>('in_house');
+  const [selectedContractorId, setSelectedContractorId] = useState<string>('');
   const [performedBy, setPerformedBy] = useState<string>('');
   const [workOrderNumber, setWorkOrderNumber] = useState<string>('');
   const [conditionFound, setConditionFound] = useState<string>(PPM_CONDITION_OPTIONS[0]);
   const [notes, setNotes] = useState<string>('');
+  const [holdNextDueOnFail, setHoldNextDueOnFail] = useState<boolean>(true);
+  const [markUnderRepairOnFail, setMarkUnderRepairOnFail] = useState<boolean>(false);
   const [escalateDefect, setEscalateDefect] = useState<boolean>(false);
   const [escalationRoute, setEscalationRoute] = useState<CalloutAssignmentType>('contractor');
   const [escalationPriority, setEscalationPriority] = useState<CalloutPriority>('Urgent');
@@ -149,14 +159,22 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
       (target.assets.length === 1 ? firstAsset.assignedTo : '') ||
       currentUserName ||
       'Estates Team';
+    const matchedContractor = contractors.find(
+      (c) =>
+        (target.regime?.contractorId && c.id === target.regime.contractorId) ||
+        c.companyName.toLowerCase() === defaultActor.trim().toLowerCase()
+    );
+    const defaultIsInHouse = !matchedContractor && isInHouseAssigneeText(defaultActor);
+    setPerformedByType(defaultIsInHouse ? 'in_house' : matchedContractor ? 'contractor' : 'in_house');
+    setSelectedContractorId(matchedContractor?.id || '');
     setPerformedBy(defaultActor);
     setWorkOrderNumber('');
     setConditionFound(PPM_CONDITION_OPTIONS[0]);
     setNotes('');
+    setHoldNextDueOnFail(true);
+    setMarkUnderRepairOnFail(false);
     setEscalateDefect(false);
-    setEscalationRoute(
-      defaultActor && isInHouseAssigneeText(defaultActor) ? 'in_house' : 'contractor'
-    );
+    setEscalationRoute(defaultIsInHouse ? 'in_house' : 'contractor');
     setEscalationPriority(
       (target.regime?.sfg20Tier || firstAsset?.sfg20Tier) === 'Statutory' ||
         firstAsset?.bsriaRisk === 'Critical'
@@ -343,18 +361,34 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
       let uploadedDocIds: string[] | undefined;
       let certificateSummary: string | undefined;
 
+      const resolvedContractor =
+        performedByType === 'contractor'
+          ? contractors.find((c) => c.id === selectedContractorId) ||
+            contractors.find(
+              (c) => c.companyName.toLowerCase() === performedBy.trim().toLowerCase()
+            )
+          : undefined;
+
       if (certFile && onUploadDocument) {
         const primaryAsset =
           singleAsset || target.assets.find((a) => selectedIds.has(a.id)) || target.assets[0];
+        const extraAssetIds = assetIds.filter((id) => id !== primaryAsset.id);
         const uploaded = await onUploadDocument({
           file: certFile,
           entityType: 'asset',
           entityId: primaryAsset.id,
           assetId: primaryAsset.id,
+          additionalAssetIds: extraAssetIds.length > 0 ? extraAssetIds : undefined,
           assetCode: primaryAsset.assetCode,
           building: primaryAsset.building,
+          contractorId: resolvedContractor?.id,
+          contractorName:
+            resolvedContractor?.companyName ||
+            (performedByType === 'contractor' ? performedBy.trim() || undefined : undefined),
           category: hasStatutorySelected ? 'statutory_certificate' : 'service_sheet',
-          title: `${certType} — ${primaryAsset.assetCode} (${completedDate})`,
+          title: `${certType} — ${primaryAsset.assetCode}${
+            extraAssetIds.length > 0 ? ` (+${extraAssetIds.length} assets)` : ''
+          } (${completedDate})`,
           certificateType: certType,
           certificateNumber: certNumber.trim() || undefined,
           issuedDate: completedDate,
@@ -413,10 +447,14 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
         assetIds,
         completedDate,
         scheduleMode,
-        performedBy: performedBy.trim() || currentUserName || 'Estates Team',
+        performedBy:
+          resolvedContractor?.companyName || performedBy.trim() || currentUserName || 'Estates Team',
+        performedByType,
+        contractorId: resolvedContractor?.id,
         workOrderNumber: workOrderNumber.trim() || undefined,
         conditionFound:
-          failedUnitEntries.length > 0 && conditionFound === 'Satisfactory'
+          (failedUnitEntries.length > 0 || (certFile && certOutcome === 'Fail')) &&
+          conditionFound === 'Satisfactory'
             ? 'Remedial Action Required'
             : conditionFound,
         notes: combinedNotes,
@@ -425,6 +463,9 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
         groupLabel: target.groupLabel,
         ...(uploadedDocIds ? { documentIds: uploadedDocIds } : {}),
         ...(certificateSummary ? { certificateSummary } : {}),
+        ...(certFile ? { certificateOutcome: certOutcome } : {}),
+        holdNextDueOnFail,
+        markUnderRepairOnFail,
         ...(target.regime ? { regimeId: target.regime.id, regimeName: target.regime.regimeName } : {}),
         ...(activeChecklistTemplate ? { checklistTemplateId: activeChecklistTemplate.id } : {}),
         ...(checklistEvaluation && checklistEvaluation.results.length > 0
@@ -962,21 +1003,113 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
               </div>
 
               <div>
-                <label
-                  htmlFor="ppm-performed-by"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                >
-                  Performed By / Contractor
-                </label>
-                <input
-                  id="ppm-performed-by"
-                  type="text"
-                  maxLength={120}
-                  value={performedBy}
-                  onChange={(e) => setPerformedBy(e.target.value)}
-                  placeholder="Engineer or servicing company name"
-                  className="w-full px-3 py-2 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
-                />
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label
+                    htmlFor="ppm-performed-by"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    Completed By
+                  </label>
+                  <div className="inline-flex rounded-md border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPerformedByType('in_house');
+                        setSelectedContractorId('');
+                        if (!performedBy || contractors.some((c) => c.companyName === performedBy)) {
+                          setPerformedBy(currentUserName || 'In-House Estates Team');
+                        }
+                      }}
+                      className={`px-2 py-0.5 rounded transition-colors cursor-pointer ${
+                        performedByType === 'in_house'
+                          ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      In-House
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPerformedByType('contractor');
+                        if (!selectedContractorId && contractors.length > 0) {
+                          setSelectedContractorId(contractors[0].id);
+                          setPerformedBy(contractors[0].companyName);
+                        }
+                      }}
+                      className={`px-2 py-0.5 rounded transition-colors cursor-pointer ${
+                        performedByType === 'contractor'
+                          ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      Contractor
+                    </button>
+                  </div>
+                </div>
+                {performedByType === 'contractor' && contractors.length > 0 ? (
+                  <select
+                    id="ppm-performed-by"
+                    value={selectedContractorId}
+                    onChange={(e) => {
+                      const cid = e.target.value;
+                      setSelectedContractorId(cid);
+                      const found = contractors.find((c) => c.id === cid);
+                      if (found) setPerformedBy(found.companyName);
+                    }}
+                    className="w-full px-3 py-2 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:border-emerald-600"
+                  >
+                    <option value="">Select contractor...</option>
+                    {contractors.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.companyName}{c.tradeCategory ? ` · ${c.tradeCategory}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                ) : performedByType === 'in_house' && teamMembers.length > 0 ? (
+                  <div className="space-y-1.5">
+                    <select
+                      id="ppm-performed-by-select"
+                      value={
+                        teamMembers.some((m) => m.name === performedBy) ? performedBy : '__custom__'
+                      }
+                      onChange={(e) => {
+                        if (e.target.value !== '__custom__') setPerformedBy(e.target.value);
+                      }}
+                      className="w-full px-3 py-2 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-none focus:border-emerald-600"
+                    >
+                      {teamMembers
+                        .filter((m) => m.status !== 'suspended')
+                        .map((m) => (
+                          <option key={m.id} value={m.name}>
+                            {m.name} ({m.role})
+                          </option>
+                        ))}
+                      <option value="__custom__">Other / Custom Name...</option>
+                    </select>
+                    {!teamMembers.some((m) => m.name === performedBy) && (
+                      <input
+                        id="ppm-performed-by"
+                        type="text"
+                        maxLength={120}
+                        value={performedBy}
+                        onChange={(e) => setPerformedBy(e.target.value)}
+                        placeholder="Engineer name"
+                        className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white"
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <input
+                    id="ppm-performed-by"
+                    type="text"
+                    maxLength={120}
+                    value={performedBy}
+                    onChange={(e) => setPerformedBy(e.target.value)}
+                    placeholder="Engineer or servicing company name"
+                    className="w-full px-3 py-2 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
+                  />
+                )}
               </div>
 
               <div>
@@ -1046,6 +1179,44 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
                 className="w-full px-3 py-2 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 resize-y"
               />
             </div>
+
+            {/* Failed-Statutory Quarantine & Auto-Remedial Control */}
+            {(conditionFound === 'Remedial Action Required' ||
+              (certFile && certOutcome === 'Fail') ||
+              (checklistEvaluation && checklistEvaluation.failedCount > 0) ||
+              Object.values(unitOutcomes).some((o) => o === 'Fail')) && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50/80 dark:bg-amber-950/30 dark:border-amber-800 p-3 space-y-2">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <div className="text-xs text-amber-950 dark:text-amber-100">
+                    <p className="font-bold">Failed Inspection Quarantine Active</p>
+                    <p className="text-[11px] text-amber-800 dark:text-amber-300 mt-0.5">
+                      Failed statutory/mandatory checks automatically log a tracked remedial reactive job for every failed asset.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-4 pt-1 pl-6 text-xs text-amber-950 dark:text-amber-100">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={holdNextDueOnFail}
+                      onChange={(e) => setHoldNextDueOnFail(e.target.checked)}
+                      className="rounded border-amber-400 text-amber-700 focus:ring-amber-500"
+                    />
+                    <span className="font-medium">Hold Next Due Date until remedial passes</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={markUnderRepairOnFail}
+                      onChange={(e) => setMarkUnderRepairOnFail(e.target.checked)}
+                      className="rounded border-amber-400 text-amber-700 focus:ring-amber-500"
+                    />
+                    <span className="font-medium">Mark failed asset(s) as Under Repair</span>
+                  </label>
+                </div>
+              </div>
+            )}
 
             {/* Optional Post-Sign-Off Defect / Follow-Up Escalation */}
             {onEscalateAfterComplete && (

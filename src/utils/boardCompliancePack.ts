@@ -652,7 +652,11 @@ export function buildBoardCompliancePack(
 
   // 4. Financial Governance & Purchase Orders
   const scopedPos = purchaseOrders.filter(
-    (po) => po.status !== 'cancelled' && po.status !== 'rejected' && matchesBuilding(po.building)
+    (po) =>
+      po.status !== 'draft' &&
+      po.status !== 'cancelled' &&
+      po.status !== 'rejected' &&
+      matchesBuilding(po.building)
   );
   const scopedCostCodes = costCodes.filter(
     (cc) => !cc.building || matchesBuilding(cc.building)
@@ -663,7 +667,13 @@ export function buildBoardCompliancePack(
     0
   );
   const effectivePoAmount = (po: PurchaseOrderRecord) =>
-    Number(po.invoicedGrossAmount ?? po.grossAmount) || 0;
+    Number(
+      (po.status === 'invoiced' || po.status === 'paid') &&
+        typeof po.invoicedGrossAmount === 'number' &&
+        po.invoicedGrossAmount > 0
+        ? po.invoicedGrossAmount
+        : po.grossAmount
+    ) || 0;
 
   const poDateIso = (po: PurchaseOrderRecord) => po.invoiceDate || po.issuedAt || po.requestedAt;
 
@@ -673,7 +683,7 @@ export function buildBoardCompliancePack(
   const periodMatchedPos = scopedPos.filter((po) =>
     isIsoInPeriod(poDateIso(po), periodType, reportMonth, reportYear)
   );
-  const ytdCommittedGross = (periodType === 'annual' ? yearScopedPos : scopedPos).reduce(
+  const ytdCommittedGross = yearScopedPos.reduce(
     (sum, po) => sum + effectivePoAmount(po),
     0
   );

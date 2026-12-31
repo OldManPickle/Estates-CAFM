@@ -142,6 +142,7 @@ interface AssetPassportModalProps {
   onSaveRegime?: (regime: AssetPpmRegime) => Promise<void> | void;
   onDeleteRegime?: (regimeId: string) => Promise<void> | void;
   onCompleteRegime?: (asset: AssetItem, regime: AssetPpmRegime) => void;
+  onSendPpmToContractor?: (asset: AssetItem, regime: AssetPpmRegime) => void;
   initialTab?: PassportTab;
   highlightedCalloutId?: string | null;
   highlightedReactiveJobId?: string | null;
@@ -236,6 +237,7 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
   onSaveRegime,
   onDeleteRegime,
   onCompleteRegime,
+  onSendPpmToContractor,
   initialTab = 'overview',
   highlightedCalloutId = null,
   highlightedReactiveJobId = null,
@@ -936,6 +938,7 @@ export const AssetPassportModal: React.FC<AssetPassportModalProps> = ({
               }
             : undefined
         }
+        onSendPpmToContractor={onSendPpmToContractor}
       />
     </div>
   );

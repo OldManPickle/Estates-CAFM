@@ -609,6 +609,7 @@ export interface ComplianceDocument {
   entityId: string;
   assetId?: string;
   assetCode?: string;
+  additionalAssetIds?: string[];
   building?: string;
   contractorId?: string;
   contractorName?: string;
@@ -619,6 +620,7 @@ export interface ComplianceDocument {
   issuedDate?: string; // YYYY-MM-DD
   expiryDate?: string; // YYYY-MM-DD
   outcome?: DocumentOutcome;
+  ramsReviewStatus?: 'pending_review' | 'approved' | 'rejected';
   storagePath: string; // tenants/{orgId}/{entityType}/{entityId}/{docId}_{fileName}
   downloadUrl: string;
   fileName: string;
@@ -840,6 +842,11 @@ export interface CommercialVisibilitySettings {
   defaultClientMarkupPct: number;
   allowCustomerApproveQuotes: boolean;
   allowCustomerRequestRevision: boolean;
+  approvalThresholdGbp?: number;
+  invoiceVarianceTolerancePct?: number;
+  inHouseHourlyRateGbp?: number;
+  enforceContractorComplianceGate?: boolean;
+  requireSegregationOfDuties?: boolean;
   updatedBy?: string;
   updatedAt: string;
 }
@@ -897,6 +904,7 @@ export interface PurchaseOrderRecord {
   invoicedGrossAmount?: number; // Final invoice gross for 3-way match variance
   invoiceNumber?: string;
   invoiceDate?: string; // YYYY-MM-DD
+  paidDate?: string; // YYYY-MM-DD
   poDocumentId?: string; // Linked ComplianceDocument ID (uploaded PO PDF)
   quoteDocumentId?: string; // Linked ComplianceDocument ID (uploaded contractor quote)
   invoiceDocumentId?: string; // Linked ComplianceDocument ID (uploaded contractor invoice / job costing)
@@ -934,12 +942,60 @@ export interface CostCodeBudget {
   updatedAt: string;
 }
 
+export interface InventorySkuItem {
+  id: string;
+  orgId: string;
+  skuCode: string;
+  name: string;
+  category: string;
+  unit: string;
+  unitCostGbp: number;
+  quantityOnHand: number;
+  reorderLevel: number;
+  binLocation?: string;
+  preferredSupplierName?: string;
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+export type TenantNotificationEventType =
+  | 'fault_logged'
+  | 'p1_dispatch'
+  | 'sla_warning'
+  | 'quote_submitted'
+  | 'revision_requested'
+  | 'po_approved'
+  | 'po_issued'
+  | 'invoice_variance'
+  | 'cert_expiring'
+  | 'ppm_failed'
+  | 'requester_reopened'
+  | 'compliance_override'
+  | 'low_stock_alert'
+  | 'job_completed';
+
+export interface TenantNotificationRecord {
+  id: string;
+  orgId: string;
+  eventType: TenantNotificationEventType;
+  severity: 'info' | 'warning' | 'critical';
+  title: string;
+  message: string;
+  entityType?: 'asset' | 'ppm' | 'reactive_job' | 'callout' | 'quote' | 'po' | 'contractor';
+  entityId?: string;
+  entityRef?: string;
+  actorName?: string;
+  read: boolean;
+  createdAt: string;
+}
+
 // Phase 4: Magic-Link Contractor Portal (Zero-Login External Uploads & Review Queue)
 export type ContractorLinkScopeType =
   | 'rfq_quote'
   | 'purchase_order'
   | 'callout'
-  | 'compliance_renewal';
+  | 'compliance_renewal'
+  | 'ppm';
 
 export type ContractorLinkStatus = 'active' | 'revoked';
 
@@ -947,7 +1003,8 @@ export type ContractorSubmissionType =
   | 'attendance_eta'
   | 'quote'
   | 'certificate'
-  | 'invoice';
+  | 'invoice'
+  | 'ppm_completion';
 
 export type ContractorSubmissionReviewStatus =
   | 'pending_review'
@@ -964,7 +1021,7 @@ export interface ContractorMagicLink {
   contractorId?: string;
   contractorName: string;
   contractorEmail?: string;
-  // Target entity references (scoped strictly to ONE RFQ, PO, Callout, or Contractor renewal)
+  // Target entity references (scoped strictly to ONE RFQ, PO, Callout, PPM, or Contractor renewal)
   rfqGroupId?: string;
   purchaseOrderId?: string;
   poNumber?: string;
@@ -975,6 +1032,7 @@ export interface ContractorMagicLink {
   reactiveJobRef?: string;
   ppmRegimeId?: string;
   ppmRegimeName?: string;
+  ppmChecklistSteps?: ChecklistStep[];
   assetId?: string;
   assetCode?: string;
   assetDescription?: string;
@@ -1024,6 +1082,10 @@ export interface ContractorPortalSubmission {
   attendanceStatus?: 'accepted' | 'scheduled' | 'attended' | 'completed';
   scheduledEta?: string; // YYYY-MM-DD or YYYY-MM-DDTHH:mm
   engineerName?: string;
+  // Contractor PPM completion payload
+  ppmCompletedDate?: string; // YYYY-MM-DD
+  ppmConditionFound?: string;
+  ppmChecklistResults?: ChecklistStepResult[];
   // Financial payload (Quote or Final Invoice)
   quotedGrossAmount?: number;
   quoteLineItems?: QuoteLineItem[];
@@ -1034,6 +1096,7 @@ export interface ContractorPortalSubmission {
   quoteVersion?: number;
   quoteGroupId?: string;
   linkedQuoteId?: string;
+  invoicedNetAmount?: number;
   invoicedGrossAmount?: number;
   invoiceNumber?: string;
   invoiceDate?: string; // YYYY-MM-DD

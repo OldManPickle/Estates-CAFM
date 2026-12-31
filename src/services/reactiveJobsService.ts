@@ -8,16 +8,20 @@ import {
   query,
   runTransaction,
   setDoc,
+  updateDoc,
   Unsubscribe,
+  where,
   writeBatch,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, isFirestoreQuotaError, OperationType } from '../firebase';
+import { auth, db, handleFirestoreError, isFirestoreQuotaError, OperationType } from '../firebase';
 import { AssetItem, ManagedTeamMember } from '../types';
 import { isInHouseCallout } from '../utils/calloutStorage';
 import {
   CreateReactiveJobInput,
   EngineerActor,
+  PermitToWorkRecord,
   ReactiveBreakdownJob,
+  ReactiveClientUpdate,
   ReactiveConsumedBarcode,
   ReactiveJobNote,
   ReactiveJobNoteType,
@@ -321,19 +325,54 @@ function sanitizeReactiveJobForFirestore(job: ReactiveBreakdownJob): ReactiveBre
   const safeConsumedBarcodes = Array.isArray(job.consumedBarcodes)
     ? job.consumedBarcodes
         .filter((b) => Boolean(b && typeof b === 'object' && typeof b.code === 'string'))
-        .slice(-50)
-        .map((b) => ({
-          code: b.code.trim().slice(0, 64),
-          label: (b.label || b.code).trim().slice(0, 160),
-          quantity: Math.max(1, Math.min(999, Math.round(Number(b.quantity) || 1))),
-          scannedAt: cleanOptionalString(b.scannedAt, 64) || nowIso,
-          scannedBy: cleanOptionalString(b.scannedBy, 128) || 'Field Engineer',
-        }))
+        .slice(-30)
+        .map((b) =>
+          stripUndefined({
+            code: b.code.trim().slice(0, 64),
+            label: (b.label || b.code).trim().slice(0, 160),
+            quantity: Math.max(1, Math.min(999, Math.round(Number(b.quantity) || 1))),
+            unitCostGbp:
+              typeof b.unitCostGbp === 'number' && Number.isFinite(b.unitCostGbp) && b.unitCostGbp >= 0
+                ? Math.round(b.unitCostGbp * 100) / 100
+                : undefined,
+            scannedAt: cleanOptionalString(b.scannedAt, 64) || nowIso,
+            scannedBy: cleanOptionalString(b.scannedBy, 128) || 'Field Engineer',
+          })
+        )
     : undefined;
+
+  const safeClientUpdates: ReactiveClientUpdate[] | undefined = Array.isArray(job.clientUpdates)
+    ? job.clientUpdates
+        .filter((n): n is ReactiveClientUpdate => Boolean(n && typeof n === 'object'))
+        .slice(-30)
+        .map((n, idx) =>
+          stripUndefined({
+            id: sanitizeDocId(
+              typeof n.id === 'string' && n.id.trim() ? n.id : `cu-${idx}-${Date.now().toString(36)}`
+            ),
+            timestamp: cleanOptionalString(n.timestamp, 64) || nowIso,
+            authorName:
+              (typeof n.authorName === 'string' ? n.authorName.trim() : 'Estates Team').slice(0, 128) ||
+              'Estates Team',
+            authorRole:
+              n.authorRole === 'engineer' || n.authorRole === 'admin' || n.authorRole === 'requester'
+                ? n.authorRole
+                : undefined,
+            text: (typeof n.text === 'string' ? n.text.trim() : 'Update').slice(0, 1000) || 'Update',
+          }) as ReactiveClientUpdate
+        )
+    : undefined;
+
+  const rawPausedSecs = Number(job.totalPausedSeconds);
+  const safePausedSeconds =
+    Number.isFinite(rawPausedSecs) && rawPausedSecs >= 0
+      ? Math.min(MAX_ACCUMULATED_WORK_SECONDS, Math.floor(rawPausedSecs))
+      : undefined;
 
   return stripUndefined({
     id: safeId,
     referenceNumber: safeRef,
+    publicTrackingToken: cleanOptionalString(job.publicTrackingToken, 64),
     tenantId: safeTenantId,
     tenantSlug: safeSlug,
     source: safeSource,
@@ -363,23 +402,41 @@ function sanitizeReactiveJobForFirestore(job: ReactiveBreakdownJob): ReactiveBre
     isPaused: Boolean(job.isPaused),
     pauseReason: cleanOptionalString(job.pauseReason, 128),
     accumulatedWorkSeconds: safeSeconds,
+    totalPausedSeconds: safePausedSeconds,
     activeTimerStartedAt: cleanOptionalString(job.activeTimerStartedAt, 64),
     startedAt: cleanOptionalString(job.startedAt, 64),
     pausedAt: cleanOptionalString(job.pausedAt, 64),
     completedAt: cleanOptionalString(job.completedAt, 64),
     completionSummary: cleanOptionalString(job.completionSummary, 1500),
+    failureCauseCode: cleanOptionalString(job.failureCauseCode, 120),
+    remedyCode: cleanOptionalString(job.remedyCode, 120),
+    customerSignOffName: cleanOptionalString(job.customerSignOffName, 120),
     requesterConfirmation: safeRequesterConfirmation,
     requesterConfirmedAt: cleanOptionalString(job.requesterConfirmedAt, 64),
     requesterConfirmationNote: cleanOptionalString(job.requesterConfirmationNote, 500),
+    clientUpdates: safeClientUpdates,
+    permitToWork: job.permitToWork,
     consumedBarcodes: safeConsumedBarcodes,
-    internalNotes: cleanOptionalString(job.internalNotes, 2000),
+    inHouseLabourCost:
+      typeof job.inHouseLabourCost === 'number' && Number.isFinite(job.inHouseLabourCost) && job.inHouseLabourCost >= 0
+        ? Math.round(job.inHouseLabourCost * 100) / 100
+        : undefined,
+    partsCost:
+      typeof job.partsCost === 'number' && Number.isFinite(job.partsCost) && job.partsCost >= 0
+        ? Math.round(job.partsCost * 100) / 100
+        : undefined,
+    internalNotes: cleanOptionalString(job.internalNotes, 3000),
     internalMargin:
       typeof job.internalMargin === 'number' && Number.isFinite(job.internalMargin)
         ? job.internalMargin
         : undefined,
     costCentreNotes: cleanOptionalString(job.costCentreNotes, 1000),
-    supplierRawQuotes: Array.isArray(job.supplierRawQuotes) ? job.supplierRawQuotes : undefined,
+    supplierRawQuotes: Array.isArray(job.supplierRawQuotes) ? job.supplierRawQuotes.slice(0, 10) : undefined,
     escalatedCalloutId: safeEscalatedCalloutId,
+    contractorId: cleanOptionalString(job.contractorId, 128),
+    contractorName: cleanOptionalString(job.contractorName, 200),
+    ppmRegimeId: cleanOptionalString(job.ppmRegimeId, 128),
+    ppmRegimeName: cleanOptionalString(job.ppmRegimeName, 160),
     notes: safeNotes,
     createdAt: safeCreatedAt,
     updatedAt: safeUpdatedAt,
@@ -1286,10 +1343,15 @@ export function subscribeTenantReactiveJobs(
   actor?: RbacActorContext
 ): Unsubscribe {
   const safeTenantId = sanitizeCompanyId(tenantId);
-  const q = query(
-    collection(db, 'tenants', safeTenantId, 'reactive_jobs'),
-    limit(150)
-  );
+  if (actor?.isReadOnlyClientApprover && actor.baseRole === 'standard_user') {
+    onData([]);
+    return () => {};
+  }
+  const colRef = collection(db, 'tenants', safeTenantId, 'reactive_jobs');
+  const q =
+    actor?.baseRole === 'standard_user' && actor.uid
+      ? query(colRef, where('reporterUid', '==', actor.uid), limit(150))
+      : query(colRef, limit(150));
 
   return onSnapshot(
     q,
@@ -1361,9 +1423,16 @@ export async function createReactiveBreakdownJob(
     );
   }
 
+  const isUnauthQrPortal = input.source === 'qr_portal' && !auth.currentUser;
+  const trackingToken =
+    input.source === 'qr_portal'
+      ? `trk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`
+      : undefined;
+
   const job: ReactiveBreakdownJob = stripUndefined({
     id: jobId,
     referenceNumber: refNum,
+    publicTrackingToken: trackingToken,
     tenantId: safeTenantId,
     tenantSlug: safeSlug,
     source: input.source,
@@ -1374,10 +1443,27 @@ export async function createReactiveBreakdownJob(
     assetDescription: input.assetDescription ? input.assetDescription.trim().slice(0, 300) : undefined,
     category: validCategory,
     urgency: validUrgency,
+    isStatutory: !isUnauthQrPortal && typeof input.isStatutory === 'boolean' ? input.isStatutory : undefined,
     description: cleanDesc,
+    reporterUid:
+      !isUnauthQrPortal && input.reporterUid
+        ? input.reporterUid.trim().slice(0, 128)
+        : undefined,
     reporterName: input.reporterName?.trim().slice(0, 120) || undefined,
     reporterEmail: input.reporterEmail?.trim().slice(0, 200) || undefined,
     photoThumbnail: cleanPhoto,
+    internalNotes:
+      !isUnauthQrPortal && input.internalNotes
+        ? input.internalNotes.trim().slice(0, 3000)
+        : undefined,
+    ppmRegimeId:
+      !isUnauthQrPortal && input.ppmRegimeId
+        ? input.ppmRegimeId.trim().slice(0, 128)
+        : undefined,
+    ppmRegimeName:
+      !isUnauthQrPortal && input.ppmRegimeName
+        ? input.ppmRegimeName.trim().slice(0, 160)
+        : undefined,
     status: 'reported' as const,
     assignedEngineerId:
       input.source === 'manual' && input.assignedEngineer?.id
@@ -1398,10 +1484,13 @@ export async function createReactiveBreakdownJob(
         : undefined,
     isPaused: false,
     accumulatedWorkSeconds: 0,
+    totalPausedSeconds: !isUnauthQrPortal ? 0 : undefined,
     notes: initialNotes,
     createdAt: nowIso,
     updatedAt: nowIso,
-    updatedBy: (input.createdBy || input.reporterName || 'QR Breakdown Portal').trim().slice(0, 128),
+    updatedBy: isUnauthQrPortal
+      ? undefined
+      : (input.createdBy || input.reporterName || 'Estates Team').trim().slice(0, 128),
   });
 
   upsertLocalReactiveJob(safeTenantId, job);
@@ -1409,26 +1498,37 @@ export async function createReactiveBreakdownJob(
   let syncedToCloud = false;
   if (options?.syncToCloud !== false) {
     try {
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'tenants', safeTenantId, 'reactive_jobs', job.id), job);
+      const writePromise = setDoc(
+        doc(db, 'tenants', safeTenantId, 'reactive_jobs', job.id),
+        job
+      );
+      const timeoutMs = input.source === 'qr_portal' ? 6000 : 12000;
+      await Promise.race([
+        writePromise,
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Cloud sync timed out')), timeoutMs)
+        ),
+      ]);
+      syncedToCloud = true;
+      // Sync public asset active ticket alert separately so existing alerts (createdAt preservation)
+      // or unauthenticated QR rules never abort the primary reactive_jobs write.
       if (job.assetId) {
-        const alertPayload: PublicAssetActiveTicketAlert = {
-          assetId: job.assetId,
-          tenantId: safeTenantId,
-          referenceNumber: job.referenceNumber,
-          status: 'active',
-          category: job.category,
-          summary: job.description.slice(0, 240),
-          createdAt: nowIso,
-          updatedAt: nowIso,
-        };
-        batch.set(
-          doc(db, 'tenants', safeTenantId, 'public_asset_alerts', job.assetId),
-          alertPayload
+        void syncPublicAssetTicketAlert(
+          safeTenantId,
+          job.assetId,
+          {
+            assetId: job.assetId,
+            tenantId: safeTenantId,
+            referenceNumber: job.referenceNumber,
+            status: 'active',
+            category: job.category,
+            summary: job.description.slice(0, 240),
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          },
+          true
         );
       }
-      await batch.commit();
-      syncedToCloud = true;
     } catch (err) {
       if (!isFirestoreQuotaError(err)) {
         console.warn('[ReactiveJobs] Cloud create deferred (saved locally):', err);
@@ -1675,6 +1775,8 @@ export async function confirmCompletedJobByRequester(
 ): Promise<ReactiveBreakdownJob> {
   const nowIso = new Date().toISOString();
   const cleanNote = (noteText || '').trim().slice(0, 500);
+  const nextStatus: ReactiveBreakdownJob['status'] =
+    confirmation === 'still_an_issue' ? 'reported' : job.status;
   const note = buildNote(
     confirmation === 'still_an_issue' ? 'reopened' : 'note',
     confirmation === 'fixed'
@@ -1684,14 +1786,78 @@ export async function confirmCompletedJobByRequester(
     actor.uid,
     nowIso
   );
+  const clientEntry = {
+    id: `cu-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    timestamp: nowIso,
+    authorName: actor.name.trim().slice(0, 128),
+    authorRole: 'requester' as const,
+    text:
+      confirmation === 'fixed'
+        ? cleanNote || 'Confirmed issue is fixed.'
+        : cleanNote || 'Reported that the issue is still occurring — reopened for Estates review.',
+  };
+
+  const safeTenantId = sanitizeCompanyId(job.tenantId);
+  const safeJobId = sanitizeDocId(job.id);
+
+  // Use targeted updateDoc when cloud-synced so standard_user updates satisfy Firestore's
+  // requester-confirmation field allowlist without overwriting stripped internal fields.
+  if (options?.syncToCloud !== false) {
+    try {
+      const jobRef = doc(db, 'tenants', safeTenantId, 'reactive_jobs', safeJobId);
+      let baseNotes = Array.isArray(job.notes) ? job.notes : [];
+      let baseClientUpdates = Array.isArray(job.clientUpdates) ? job.clientUpdates : [];
+      try {
+        const snap = await getDoc(jobRef);
+        if (snap.exists()) {
+          const data = snap.data() as Partial<ReactiveBreakdownJob>;
+          if (Array.isArray(data.notes)) baseNotes = data.notes;
+          if (Array.isArray(data.clientUpdates)) baseClientUpdates = data.clientUpdates;
+        }
+      } catch {
+        // Proceed with local notes fallback
+      }
+      const mergedNotes = appendBoundedNotes(baseNotes, note);
+      const mergedClientUpdates = [...baseClientUpdates.slice(-39), clientEntry];
+      const patch = stripUndefined({
+        status: nextStatus,
+        requesterConfirmation: confirmation,
+        requesterConfirmedAt: nowIso,
+        requesterConfirmationNote: cleanNote || undefined,
+        notes: mergedNotes,
+        clientUpdates: mergedClientUpdates,
+        updatedAt: nowIso,
+        updatedBy: actor.name.trim().slice(0, 128),
+      });
+      await updateDoc(jobRef, patch);
+      const updatedLocal: ReactiveBreakdownJob = {
+        ...job,
+        status: nextStatus,
+        requesterConfirmation: confirmation,
+        requesterConfirmedAt: nowIso,
+        requesterConfirmationNote: cleanNote || undefined,
+        notes: mergedNotes,
+        clientUpdates: mergedClientUpdates,
+        updatedAt: nowIso,
+        updatedBy: actor.name.trim().slice(0, 128),
+      };
+      upsertLocalReactiveJob(safeTenantId, updatedLocal);
+      return updatedLocal;
+    } catch (err) {
+      if (!isFirestoreQuotaError(err)) {
+        console.warn('[ReactiveJobs] Targeted requester confirmation update failed, falling back:', err);
+      }
+    }
+  }
 
   const updated: ReactiveBreakdownJob = {
     ...job,
-    status: confirmation === 'still_an_issue' ? 'reported' : job.status,
+    status: nextStatus,
     requesterConfirmation: confirmation,
     requesterConfirmedAt: nowIso,
     requesterConfirmationNote: cleanNote || undefined,
     notes: appendBoundedNotes(job.notes, note),
+    clientUpdates: [...(job.clientUpdates || []).slice(-39), clientEntry],
     updatedAt: nowIso,
     updatedBy: actor.name.trim().slice(0, 128),
   };
@@ -1700,7 +1866,7 @@ export async function confirmCompletedJobByRequester(
 }
 
 /**
- * Engineer barcode consumption on an assigned job (records SKU/part consumed).
+ * Engineer barcode consumption on an assigned job (records SKU/part consumed + parts cost roll-up).
  */
 export async function recordBarcodeConsumptionOnJob(
   job: ReactiveBreakdownJob,
@@ -1715,24 +1881,37 @@ export async function recordBarcodeConsumptionOnJob(
   }
   const cleanLabel = (entry.label || cleanCode).trim().slice(0, 120);
   const qty = Math.max(1, Math.min(999, Math.round(entry.quantity || 1)));
+  const unitCost =
+    typeof entry.unitCostGbp === 'number' && Number.isFinite(entry.unitCostGbp) && entry.unitCostGbp >= 0
+      ? Math.round(entry.unitCostGbp * 100) / 100
+      : undefined;
   const record: ReactiveConsumedBarcode = {
     code: cleanCode,
     label: cleanLabel,
     quantity: qty,
+    unitCostGbp: unitCost,
     scannedAt: nowIso,
     scannedBy: actor.name.trim().slice(0, 128),
   };
   const existing = Array.isArray(job.consumedBarcodes) ? job.consumedBarcodes : [];
+  const nextBarcodes = [...existing.slice(-29), record];
+  const computedPartsCost = Math.round(
+    nextBarcodes.reduce(
+      (sum, item) => sum + (item.unitCostGbp || 0) * Math.max(1, item.quantity || 1),
+      0
+    ) * 100
+  ) / 100;
   const note = buildNote(
     'note',
-    `Consumed stock: ${cleanLabel} (${cleanCode}) × ${qty}.`,
+    `Consumed stock: ${cleanLabel} (${cleanCode}) × ${qty}${unitCost ? ` (£${(unitCost * qty).toFixed(2)})` : ''}.`,
     actor.name,
     actor.uid,
     nowIso
   );
   const updated: ReactiveBreakdownJob = {
     ...job,
-    consumedBarcodes: [...existing.slice(-29), record],
+    consumedBarcodes: nextBarcodes,
+    partsCost: computedPartsCost > 0 ? computedPartsCost : job.partsCost,
     notes: appendBoundedNotes(job.notes, note),
     updatedAt: nowIso,
     updatedBy: actor.name.trim().slice(0, 128),
@@ -1777,17 +1956,22 @@ export async function startReactiveJob(
 ): Promise<ReactiveBreakdownJob> {
   const nowIso = new Date().toISOString();
   const note = buildNote('started', 'Work started on site.', actor.name, actor.uid, nowIso);
+  const alreadyAssigned = Boolean(job.assignedEngineerId || job.assignedEngineerName);
 
   const updated: ReactiveBreakdownJob = {
     ...job,
     status: 'ongoing',
-    assignedEngineerId: job.assignedEngineerId || (actor.id ? sanitizeDocId(actor.id) : undefined),
-    assignedEngineerUsername:
-      job.assignedEngineerUsername ||
-      (actor.username ? actor.username.trim().toLowerCase().slice(0, 64) : undefined),
-    assignedEngineerName: job.assignedEngineerName || actor.name.trim().slice(0, 128),
-    assignedAt: job.assignedAt || nowIso,
-    assignedBy: job.assignedBy || actor.name.trim().slice(0, 128),
+    ...(alreadyAssigned
+      ? {}
+      : {
+          assignedEngineerId: actor.id ? sanitizeDocId(actor.id) : undefined,
+          assignedEngineerUsername: actor.username
+            ? actor.username.trim().toLowerCase().slice(0, 64)
+            : undefined,
+          assignedEngineerName: actor.name.trim().slice(0, 128),
+          assignedAt: nowIso,
+          assignedBy: actor.name.trim().slice(0, 128),
+        }),
     isPaused: false,
     pauseReason: undefined,
     activeTimerStartedAt: nowIso,
@@ -1855,14 +2039,31 @@ export async function resumeReactiveJob(
   actor: EngineerActor,
   options?: { syncToCloud?: boolean }
 ): Promise<ReactiveBreakdownJob> {
-  const nowIso = new Date().toISOString();
-  const note = buildNote('resumed', 'Work resumed — timer restarted.', actor.name, actor.uid, nowIso);
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const pausedAtMs = job.pausedAt ? Date.parse(job.pausedAt) : NaN;
+  const pauseDeltaSec =
+    job.isPaused && Number.isFinite(pausedAtMs) && nowMs > pausedAtMs
+      ? Math.floor((nowMs - pausedAtMs) / 1000)
+      : 0;
+  const nextTotalPausedSeconds = Math.max(0, (job.totalPausedSeconds || 0) + pauseDeltaSec);
+  const note = buildNote(
+    'resumed',
+    pauseDeltaSec > 0
+      ? `Work resumed — timer restarted (SLA clock paused for ${formatWorkDurationShort(pauseDeltaSec)}).`
+      : 'Work resumed — timer restarted.',
+    actor.name,
+    actor.uid,
+    nowIso
+  );
 
   const updated: ReactiveBreakdownJob = {
     ...job,
     status: 'ongoing',
     isPaused: false,
     pauseReason: undefined,
+    pausedAt: undefined,
+    totalPausedSeconds: nextTotalPausedSeconds,
     activeTimerStartedAt: nowIso,
     notes: appendBoundedNotes(job.notes, note),
     updatedAt: nowIso,
@@ -1942,32 +2143,186 @@ export async function addReactiveJobNote(
   return persistReactiveJobUpdate(updated, options);
 }
 
+/**
+ * Post a client-facing status update visible to Standard Users & Public Status Tracker
+ * (strictly separated from internalNotes).
+ */
+export async function addClientFacingUpdateToJob(
+  job: ReactiveBreakdownJob,
+  message: string,
+  actor: { uid?: string; name: string; role?: 'admin' | 'engineer' | 'requester' },
+  options?: { syncToCloud?: boolean }
+): Promise<ReactiveBreakdownJob> {
+  const trimmed = message.trim().slice(0, 1000);
+  if (!trimmed) {
+    throw new Error('Please enter a client-facing update message.');
+  }
+  const nowIso = new Date().toISOString();
+  const entry = {
+    id: `cu-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    timestamp: nowIso,
+    authorName: actor.name.trim().slice(0, 128),
+    authorRole: actor.role || 'admin',
+    text: trimmed,
+  };
+  const updated: ReactiveBreakdownJob = {
+    ...job,
+    clientUpdates: [...(job.clientUpdates || []).slice(-39), entry],
+    notes: appendBoundedNotes(
+      job.notes,
+      buildNote('note', `[Client Update] ${trimmed}`, actor.name, actor.uid, nowIso)
+    ),
+    updatedAt: nowIso,
+    updatedBy: actor.name.trim().slice(0, 128),
+  };
+  return persistReactiveJobUpdate(updated, options);
+}
+
+/**
+ * Save internal engineering / dispatch notes (stripped from Standard User & Public views).
+ */
+export async function updateInternalNotesOnJob(
+  job: ReactiveBreakdownJob,
+  internalNotes: string,
+  actor: EngineerActor,
+  options?: { syncToCloud?: boolean }
+): Promise<ReactiveBreakdownJob> {
+  const nowIso = new Date().toISOString();
+  const clean = internalNotes.trim().slice(0, 2000);
+  const updated: ReactiveBreakdownJob = {
+    ...job,
+    internalNotes: clean || undefined,
+    updatedAt: nowIso,
+    updatedBy: actor.name.trim().slice(0, 128),
+  };
+  return persistReactiveJobUpdate(updated, options);
+}
+
+/**
+ * Issue, update, or close a Digital Permit-to-Work (PTW) on a reactive job.
+ */
+export async function updatePermitToWorkOnJob(
+  job: ReactiveBreakdownJob,
+  permitToWork: PermitToWorkRecord,
+  actor: EngineerActor,
+  options?: { syncToCloud?: boolean }
+): Promise<ReactiveBreakdownJob> {
+  const nowIso = new Date().toISOString();
+  const noteText =
+    permitToWork.status === 'issued'
+      ? `Permit-to-Work issued (${permitToWork.permitNumber} · ${permitToWork.permitTypes.join(', ')}) — valid until ${permitToWork.validUntil || 'completion'}.`
+      : permitToWork.status === 'closed'
+      ? `Permit-to-Work closed (${permitToWork.permitNumber}).`
+      : `Permit-to-Work updated (${permitToWork.permitNumber} · ${permitToWork.status}).`;
+  const updated: ReactiveBreakdownJob = {
+    ...job,
+    permitToWork,
+    notes: appendBoundedNotes(job.notes, buildNote('note', noteText, actor.name, actor.uid, nowIso)),
+    updatedAt: nowIso,
+    updatedBy: actor.name.trim().slice(0, 128),
+  };
+  return persistReactiveJobUpdate(updated, options);
+}
+
+/**
+ * Bulk reassign multiple reactive jobs to an engineer (or back to Unassigned queue).
+ */
+export async function bulkAssignReactiveJobs(
+  jobs: ReactiveBreakdownJob[],
+  engineer: { id?: string; username?: string; name: string } | null,
+  actor: EngineerActor,
+  options?: { syncToCloud?: boolean }
+): Promise<ReactiveBreakdownJob[]> {
+  const results: ReactiveBreakdownJob[] = [];
+  for (const job of jobs) {
+    const updated = await assignReactiveJob(job, engineer, actor, options);
+    results.push(updated);
+  }
+  return results;
+}
+
 export async function completeReactiveJob(
   job: ReactiveBreakdownJob,
   completionSummary: string,
   actor: EngineerActor,
-  options?: { syncToCloud?: boolean }
+  options?: {
+    syncToCloud?: boolean;
+    failureCauseCode?: string;
+    remedyCode?: string;
+    customerSignOffName?: string;
+    hourlyRateGbp?: number;
+  }
 ): Promise<ReactiveBreakdownJob> {
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
   const finalSeconds = computeElapsedWorkSeconds(job, nowMs);
+  const pausedAtMs = job.pausedAt ? Date.parse(job.pausedAt) : NaN;
+  const activePauseDelta =
+    job.isPaused && Number.isFinite(pausedAtMs) && nowMs > pausedAtMs
+      ? Math.floor((nowMs - pausedAtMs) / 1000)
+      : 0;
+  const nextTotalPausedSeconds = Math.max(0, (job.totalPausedSeconds || 0) + activePauseDelta);
   const cleanSummary =
     completionSummary.trim().slice(0, 1500) || 'Breakdown resolved and equipment returned to service.';
+  const cleanFailureCode = options?.failureCauseCode?.trim().slice(0, 80) || job.failureCauseCode;
+  const cleanRemedyCode = options?.remedyCode?.trim().slice(0, 80) || job.remedyCode;
+  const cleanSignOff = options?.customerSignOffName?.trim().slice(0, 120) || job.customerSignOffName;
+
+  const rate =
+    typeof options?.hourlyRateGbp === 'number' && Number.isFinite(options.hourlyRateGbp) && options.hourlyRateGbp > 0
+      ? options.hourlyRateGbp
+      : 0;
+  // Minimum 15-minute (0.25h) billable unit if an engineer logged any work time on an in-house fix
+  const computedLabourCost =
+    rate > 0 && finalSeconds > 0
+      ? Math.round(Math.max(0.25, finalSeconds / 3600) * rate * 100) / 100
+      : job.inHouseLabourCost;
+  const computedPartsCost =
+    typeof job.partsCost === 'number' && job.partsCost > 0
+      ? job.partsCost
+      : Math.round(
+          (job.consumedBarcodes || []).reduce(
+            (sum, item) => sum + (item.unitCostGbp || 0) * Math.max(1, item.quantity || 1),
+            0
+          ) * 100
+        ) / 100;
+
+  const closureDetailParts = [
+    cleanFailureCode ? `Cause: ${cleanFailureCode}` : '',
+    cleanRemedyCode ? `Remedy: ${cleanRemedyCode}` : '',
+    cleanSignOff ? `Signed off: ${cleanSignOff}` : '',
+  ].filter(Boolean);
+
+  const clientEntry = {
+    id: `cu-done-${Date.now().toString(36)}`,
+    timestamp: nowIso,
+    authorName: actor.name.trim().slice(0, 128),
+    authorRole: 'engineer' as const,
+    text: `Work completed: ${cleanSummary}`,
+  };
 
   const updated: ReactiveBreakdownJob = {
     ...job,
     status: 'completed',
     isPaused: false,
     pauseReason: undefined,
+    pausedAt: undefined,
+    totalPausedSeconds: nextTotalPausedSeconds,
     accumulatedWorkSeconds: finalSeconds,
     activeTimerStartedAt: undefined,
     completedAt: nowIso,
     completionSummary: cleanSummary,
+    failureCauseCode: cleanFailureCode,
+    remedyCode: cleanRemedyCode,
+    customerSignOffName: cleanSignOff,
+    inHouseLabourCost: computedLabourCost,
+    partsCost: computedPartsCost > 0 ? computedPartsCost : job.partsCost,
+    clientUpdates: [...(job.clientUpdates || []).slice(-39), clientEntry],
     notes: appendBoundedNotes(
       job.notes,
       buildNote(
         'completed',
-        `Completed (${formatWorkDurationShort(finalSeconds)}) — ${cleanSummary}`,
+        `Completed (${formatWorkDurationShort(finalSeconds)})${closureDetailParts.length ? ` [${closureDetailParts.join(' · ')}]` : ''} — ${cleanSummary}`,
         actor.name,
         actor.uid,
         nowIso
@@ -2003,6 +2358,7 @@ export async function reopenReactiveJob(
     status: 'ongoing',
     isPaused: true,
     pauseReason: 'Reopened for follow-up',
+    pausedAt: nowIso,
     activeTimerStartedAt: undefined,
     completedAt: undefined,
     notes: appendBoundedNotes(
@@ -2360,3 +2716,50 @@ export async function upsertReactiveJobFromCallout(
 
   return clean;
 }
+
+export interface PublicTicketStatusSummary {
+  referenceNumber: string;
+  status: ReactiveBreakdownJob['status'];
+  isAssigned: boolean;
+  isPaused?: boolean;
+  site: string;
+  location: string;
+  category: PublicFaultCategory;
+  description: string;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string;
+  completionSummary?: string;
+  clientUpdates: ReactiveClientUpdate[];
+}
+
+/**
+ * Look up a safe, client-facing status summary by referenceNumber (zero internal notes or costs).
+ */
+export function findPublicTicketStatusLocally(
+  tenantId: string,
+  referenceNumber: string
+): PublicTicketStatusSummary | null {
+  const safeTenantId = sanitizeCompanyId(tenantId);
+  const needle = referenceNumber.trim().toUpperCase();
+  if (!needle) return null;
+  const jobs = loadLocalReactiveJobs(safeTenantId);
+  const match = jobs.find((j) => j.referenceNumber.toUpperCase() === needle);
+  if (!match) return null;
+  return {
+    referenceNumber: match.referenceNumber,
+    status: match.status,
+    isAssigned: Boolean(match.assignedEngineerId || match.assignedEngineerName),
+    isPaused: Boolean(match.isPaused),
+    site: match.site,
+    location: match.location,
+    category: match.category,
+    description: match.description,
+    createdAt: match.createdAt,
+    updatedAt: match.updatedAt,
+    completedAt: match.completedAt,
+    completionSummary: match.completionSummary,
+    clientUpdates: Array.isArray(match.clientUpdates) ? match.clientUpdates : [],
+  };
+}
+

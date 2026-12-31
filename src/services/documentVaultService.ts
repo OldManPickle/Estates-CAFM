@@ -402,6 +402,7 @@ export interface UploadComplianceDocumentInput {
   entityType: DocumentEntityType;
   entityId: string;
   assetId?: string;
+  additionalAssetIds?: string[];
   assetCode?: string;
   building?: string;
   contractorId?: string;
@@ -413,6 +414,7 @@ export interface UploadComplianceDocumentInput {
   issuedDate?: string;
   expiryDate?: string;
   outcome?: DocumentOutcome;
+  ramsReviewStatus?: ComplianceDocument['ramsReviewStatus'];
   notes?: string;
   uploadedBy: string;
   isDemoMode?: boolean;
@@ -486,13 +488,27 @@ export async function uploadComplianceDocument(
 
   if (isLocalFallback) {
     input.onProgress?.(100);
-    if (isImage) {
-      downloadUrl = await readSmallFileAsDataUrl(uploadBlob);
-    }
+    // Preserve small images AND small PDFs (<180KB) as data URLs for local/demo persistence
+    downloadUrl = await readSmallFileAsDataUrl(uploadBlob);
     if (!downloadUrl && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
       downloadUrl = URL.createObjectURL(uploadBlob);
     }
   }
+
+  const normalizedExtraAssetIds = Array.isArray(input.additionalAssetIds)
+    ? Array.from(
+        new Set(
+          input.additionalAssetIds
+            .map((id) => String(id || '').trim())
+            .filter((id) => Boolean(id) && id !== input.assetId)
+        )
+      ).slice(0, 60)
+    : undefined;
+
+  const cloudSafeUrl =
+    downloadUrl.startsWith('https://') || downloadUrl.startsWith('http://')
+      ? downloadUrl.slice(0, 2048)
+      : '';
 
   const record: ComplianceDocument = {
     id: docId,
@@ -500,6 +516,9 @@ export async function uploadComplianceDocument(
     entityType: input.entityType,
     entityId: input.entityId,
     ...(input.assetId ? { assetId: input.assetId } : {}),
+    ...(normalizedExtraAssetIds && normalizedExtraAssetIds.length > 0
+      ? { additionalAssetIds: normalizedExtraAssetIds }
+      : {}),
     ...(input.assetCode ? { assetCode: input.assetCode.trim().slice(0, 64) } : {}),
     ...(input.building ? { building: input.building.trim().slice(0, 128) } : {}),
     ...(input.contractorId ? { contractorId: input.contractorId } : {}),
@@ -511,6 +530,7 @@ export async function uploadComplianceDocument(
     ...(input.issuedDate ? { issuedDate: input.issuedDate.trim().slice(0, 32) } : {}),
     ...(input.expiryDate ? { expiryDate: input.expiryDate.trim().slice(0, 32) } : {}),
     ...(input.outcome ? { outcome: input.outcome } : {}),
+    ...(input.ramsReviewStatus ? { ramsReviewStatus: input.ramsReviewStatus } : {}),
     storagePath,
     downloadUrl: downloadUrl.startsWith('blob:') ? '' : downloadUrl,
     fileName: safeFileName,
@@ -523,9 +543,12 @@ export async function uploadComplianceDocument(
     ...(isLocalFallback ? { isLocalFallback: true } : {}),
   };
 
-  if (!input.isDemoMode && !isLocalFallback) {
+  if (!input.isDemoMode && !isQuotaCooldownActive()) {
     try {
-      await saveComplianceDocumentToCloud(record, cid);
+      const cloudRecord: ComplianceDocument = isLocalFallback
+        ? { ...record, downloadUrl: cloudSafeUrl, isLocalFallback: true }
+        : record;
+      await saveComplianceDocumentToCloud(cloudRecord, cid);
     } catch (err) {
       console.warn('Firestore metadata write fallback for compliance document:', err);
       record.isLocalFallback = true;
@@ -667,6 +690,7 @@ export async function updateComplianceDocumentMetadata(
       | 'issuedDate'
       | 'expiryDate'
       | 'outcome'
+      | 'ramsReviewStatus'
       | 'notes'
       | 'verifiedAt'
       | 'verifiedBy'

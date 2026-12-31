@@ -302,26 +302,82 @@ export const EngineerExecutionWorkspace: React.FC<EngineerExecutionWorkspaceProp
     setIsSyncingQueue(true);
     setActionNotice(null);
     try {
+      const liveJobMap = new Map<string, ReactiveBreakdownJob>(
+        reactiveJobs.map((j) => [j.id, j])
+      );
       const result = await flushEngineerOfflineQueue(activeCompany.id, async (queued) => {
-        const targetJob = reactiveJobs.find((j) => j.id === queued.jobId);
+        const targetJob = queued.jobId ? liveJobMap.get(queued.jobId) : undefined;
+        const nowIso = new Date().toISOString();
         if (queued.type === 'start_job' && targetJob) {
           await onStartJob(targetJob);
+          liveJobMap.set(targetJob.id, {
+            ...targetJob,
+            status: 'ongoing',
+            isPaused: false,
+            activeTimerStartedAt: nowIso,
+            startedAt: targetJob.startedAt || nowIso,
+            updatedAt: nowIso,
+          });
         } else if (queued.type === 'pause_job' && targetJob) {
-          await onPauseJob(
-            targetJob,
-            String(queued.payload.reason || 'Awaiting Parts'),
-            String(queued.payload.detail || '')
-          );
+          const reason = String(queued.payload.reason || 'Awaiting Parts');
+          const detail = String(queued.payload.detail || '');
+          await onPauseJob(targetJob, reason, detail);
+          liveJobMap.set(targetJob.id, {
+            ...targetJob,
+            status: 'ongoing',
+            isPaused: true,
+            pauseReason: reason,
+            pausedAt: nowIso,
+            activeTimerStartedAt: undefined,
+            updatedAt: nowIso,
+          });
         } else if (queued.type === 'resume_job' && targetJob) {
           await onResumeJob(targetJob);
-        } else if (queued.type === 'complete_job' && targetJob) {
-          await onCompleteJob(targetJob, String(queued.payload.summary || 'Completed on site.'));
-        } else if (queued.type === 'consume_barcode' && targetJob) {
-          await onConsumeBarcode(targetJob, {
-            code: String(queued.payload.code || ''),
-            label: String(queued.payload.label || ''),
-            quantity: Number(queued.payload.quantity || 1),
+          liveJobMap.set(targetJob.id, {
+            ...targetJob,
+            status: 'ongoing',
+            isPaused: false,
+            pauseReason: undefined,
+            activeTimerStartedAt: nowIso,
+            updatedAt: nowIso,
           });
+        } else if (queued.type === 'complete_job' && targetJob) {
+          const summary = String(queued.payload.summary || 'Completed on site.');
+          await onCompleteJob(targetJob, summary);
+          liveJobMap.set(targetJob.id, {
+            ...targetJob,
+            status: 'completed',
+            isPaused: false,
+            completionSummary: summary,
+            completedAt: nowIso,
+            updatedAt: nowIso,
+          });
+        } else if (queued.type === 'consume_barcode' && targetJob) {
+          const code = String(queued.payload.code || '');
+          const label = String(queued.payload.label || code);
+          const quantity = Number(queued.payload.quantity || 1);
+          await onConsumeBarcode(targetJob, { code, label, quantity });
+          liveJobMap.set(targetJob.id, {
+            ...targetJob,
+            consumedBarcodes: [
+              ...(targetJob.consumedBarcodes || []),
+              { code, label, quantity, scannedAt: nowIso, scannedBy: actor.displayName },
+            ],
+            updatedAt: nowIso,
+          });
+        } else if (queued.type === 'attach_photo' && targetJob) {
+          const slot = queued.payload.slot === 'after' ? 'after' : 'before';
+          const dataUrl = String(queued.payload.dataUrl || '');
+          if (dataUrl) {
+            await onAttachBeforeAfterPhoto(targetJob, slot, dataUrl);
+            liveJobMap.set(targetJob.id, {
+              ...targetJob,
+              ...(slot === 'before'
+                ? { beforePhotoThumbnail: dataUrl }
+                : { afterPhotoThumbnail: dataUrl }),
+              updatedAt: nowIso,
+            });
+          }
         } else if (queued.type === 'log_fault') {
           await onLogFault(
             queued.payload as unknown as Omit<

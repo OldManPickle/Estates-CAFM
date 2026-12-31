@@ -20,6 +20,7 @@ import {
   limit,
   onSnapshot,
   setDoc,
+  updateDoc,
   deleteDoc,
   writeBatch,
   getDocs,
@@ -3432,6 +3433,51 @@ export async function saveQuoteToCloud(
   }
 }
 
+export async function updateQuoteDecisionInCloud(
+  quoteId: string,
+  decision: {
+    status: ContractorQuote['status'];
+    customerDecisionBy?: string;
+    customerDecisionAt?: string;
+    customerDecisionNotes?: string;
+    revisionRequestReason?: string;
+    lockedAt?: string;
+    updatedAt: string;
+  },
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId);
+  const safeId = sanitizeDocId(quoteId);
+  const patch: Record<string, unknown> = {
+    status: decision.status,
+    updatedAt: decision.updatedAt,
+  };
+  if (decision.customerDecisionBy !== undefined) patch.customerDecisionBy = decision.customerDecisionBy;
+  if (decision.customerDecisionAt !== undefined) patch.customerDecisionAt = decision.customerDecisionAt;
+  if (decision.customerDecisionNotes !== undefined) {
+    patch.customerDecisionNotes = decision.customerDecisionNotes;
+  } else {
+    patch.customerDecisionNotes = deleteField();
+  }
+  if (decision.revisionRequestReason !== undefined) {
+    patch.revisionRequestReason = decision.revisionRequestReason;
+  } else {
+    patch.revisionRequestReason = deleteField();
+  }
+  if (decision.lockedAt !== undefined) {
+    patch.lockedAt = decision.lockedAt;
+  }
+  try {
+    await updateDoc(companyDocRef(QUOTES_PATH, safeId, cid), patch);
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `${companyPathLabel(QUOTES_PATH, cid)}/${safeId}`
+    );
+  }
+}
+
 export async function deleteQuoteFromCloud(
   quoteId: string,
   companyId?: string
@@ -3661,15 +3707,19 @@ export async function fetchContractorSubmissionsFromCloud(
       if (data && data.id) byId.set(data.id, { ...data, orgId: data.orgId || cid });
     });
 
-    // Only poll submissions from active, unexpired magic links (capped at 10) to avoid N+1 fan-out
-    const nowIso = new Date().toISOString();
-    const activeRecentTokens = links
-      .filter((l) => l.status === 'active' && (!l.expiresAt || l.expiresAt >= nowIso))
-      .slice(0, 10)
+    // Poll submissions from active AND recently expired (90-day) magic links in batches of 10 (up to 50 links)
+    // so companies with >10 open links or late submissions right before expiry never miss contractor uploads.
+    const ninetyDaysAgoIso = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+    const candidateTokens = [...links]
+      .filter((l) => l.status === 'active' || (l.expiresAt && l.expiresAt >= ninetyDaysAgoIso))
+      .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''))
+      .slice(0, 50)
       .map((l) => l.token);
-    if (activeRecentTokens.length > 0) {
+
+    for (let i = 0; i < candidateTokens.length; i += 10) {
+      const batchTokens = candidateTokens.slice(i, i + 10);
       const tokenResults = await Promise.all(
-        activeRecentTokens.map((t) => fetchPublicContractorSubmissionsForToken(t))
+        batchTokens.map((t) => fetchPublicContractorSubmissionsForToken(t))
       );
       for (const list of tokenResults) {
         for (const sub of list) {

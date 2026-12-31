@@ -247,6 +247,7 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
 
   const contractorPos = purchaseOrders.filter(
     (po) =>
+      po.status !== 'draft' &&
       po.status !== 'cancelled' &&
       po.status !== 'rejected' &&
       (po.contractorId === contractor.id ||
@@ -254,11 +255,18 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
           contractor.companyName.trim().toLowerCase())
   );
 
+  const effectivePoGross = (po: PurchaseOrderRecord) =>
+    (po.status === 'invoiced' || po.status === 'paid') &&
+    typeof po.invoicedGrossAmount === 'number' &&
+    po.invoicedGrossAmount > 0
+      ? po.invoicedGrossAmount
+      : Number(po.grossAmount) || 0;
+
   const currentYearPrefix = String(new Date().getFullYear());
   const ytdPoSpend = contractorPos
-    .filter((po) => (po.requestedAt || '').startsWith(currentYearPrefix))
-    .reduce((sum, po) => sum + (Number(po.grossAmount) || 0), 0);
-  const lifetimePoSpend = contractorPos.reduce((sum, po) => sum + (Number(po.grossAmount) || 0), 0);
+    .filter((po) => (po.invoiceDate || po.issuedAt || po.requestedAt || '').startsWith(currentYearPrefix))
+    .reduce((sum, po) => sum + effectivePoGross(po), 0);
+  const lifetimePoSpend = contractorPos.reduce((sum, po) => sum + effectivePoGross(po), 0);
   const poCostBreakdown = computePoCostBreakdown(contractorPos);
 
   const resolvedCallouts = contractorCallouts.filter((c) => c.isResolved || c.status === 'closed');

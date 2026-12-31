@@ -553,10 +553,23 @@ export async function syncPublicAssetTicketAlert(
   try {
     const alertRef = doc(db, 'tenants', safeTenantId, 'public_asset_alerts', safeAssetId);
     if (alert) {
+      let preservedCreatedAt = alert.createdAt;
+      try {
+        const existingSnap = await getDoc(alertRef);
+        if (existingSnap.exists()) {
+          const existingCreatedAt = existingSnap.data()?.createdAt;
+          if (typeof existingCreatedAt === 'string' && existingCreatedAt.trim()) {
+            preservedCreatedAt = existingCreatedAt.trim().slice(0, 64);
+          }
+        }
+      } catch {
+        // Proceed with incoming createdAt if pre-read fails
+      }
       await setDoc(alertRef, {
         ...alert,
         assetId: safeAssetId,
         tenantId: safeTenantId,
+        createdAt: preservedCreatedAt,
       });
     } else {
       await deleteDoc(alertRef);
@@ -1075,29 +1088,28 @@ export async function submitPublicReactiveReport(
     });
   }
 
-  // Atomically submit to Firestore (public create -> tenant-isolated public_reports + optional asset alert)
+  // Submit public_reports standalone so alert permissions never abort fault intake
   let syncedToCloud = false;
   try {
-    const batch = writeBatch(db);
-    batch.set(doc(db, 'tenants', safeTenantId, 'public_reports', report.id), report);
+    await setDoc(doc(db, 'tenants', safeTenantId, 'public_reports', report.id), report);
+    syncedToCloud = true;
     if (report.assetId) {
-      const alertPayload: PublicAssetActiveTicketAlert = {
-        assetId: report.assetId,
-        tenantId: safeTenantId,
-        referenceNumber: report.referenceNumber,
-        status: 'active',
-        category: report.category,
-        summary: report.description.slice(0, 240),
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      };
-      batch.set(
-        doc(db, 'tenants', safeTenantId, 'public_asset_alerts', report.assetId),
-        alertPayload
+      void syncPublicAssetTicketAlert(
+        safeTenantId,
+        report.assetId,
+        {
+          assetId: report.assetId,
+          tenantId: safeTenantId,
+          referenceNumber: report.referenceNumber,
+          status: 'active',
+          category: report.category,
+          summary: report.description.slice(0, 240),
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        },
+        true
       );
     }
-    await batch.commit();
-    syncedToCloud = true;
   } catch (err) {
     console.warn('[TenantPortal] Cloud report sync deferred (saved locally):', err);
   }

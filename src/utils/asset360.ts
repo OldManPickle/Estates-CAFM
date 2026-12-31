@@ -337,7 +337,7 @@ function matchesTenant(recordOrgId: string | undefined, tenantId?: string): bool
 }
 
 function isExcludedPoStatus(status: PurchaseOrderRecord['status']): boolean {
-  return status === 'rejected' || status === 'cancelled';
+  return status === 'draft' || status === 'rejected' || status === 'cancelled';
 }
 
 function formatDurationMonths(totalMonthsAbs: number): string {
@@ -881,6 +881,15 @@ export function buildAsset360Data(input: Asset360BuildInput): Asset360Data {
     if (po.assetId && assetIdSet.has(po.assetId)) return true;
     if (po.assetCode && assetCodeSet.has(norm(po.assetCode))) return true;
     if (po.additionalAssetIds?.some((id) => assetIdSet.has(id))) return true;
+    if (
+      po.assetCostAllocations?.some(
+        (alloc) =>
+          (alloc.assetId && assetIdSet.has(alloc.assetId)) ||
+          (alloc.assetCode && assetCodeSet.has(norm(alloc.assetCode)))
+      )
+    ) {
+      return true;
+    }
     if (po.calloutId && scopedCalloutIdSet.has(po.calloutId)) return true;
     if (po.reactiveJobId && scopedReactiveIdSet.has(po.reactiveJobId)) return true;
     if (po.ppmRegimeId && scopedRegimeIdSet.has(po.ppmRegimeId)) return true;
@@ -1151,9 +1160,46 @@ export function buildAsset360Data(input: Asset360BuildInput): Asset360Data {
   );
 
   for (const po of sortedPos) {
-    const gross = Number(po.grossAmount || 0);
-    const net = Number(po.netAmount || 0);
-    const split = classifyPoSpendBucket(po);
+    const baseGross =
+      (po.status === 'invoiced' || po.status === 'paid') &&
+      typeof po.invoicedGrossAmount === 'number' &&
+      po.invoicedGrossAmount > 0
+        ? po.invoicedGrossAmount
+        : Number(po.grossAmount || 0);
+    const baseNet =
+      (po.status === 'invoiced' || po.status === 'paid') &&
+      typeof po.invoicedNetAmount === 'number' &&
+      po.invoicedNetAmount > 0
+        ? po.invoicedNetAmount
+        : Number(po.netAmount || 0);
+
+    // Honour multi-asset cost allocation splits when present so Asset 360 never double-counts shared POs
+    let allocationFactor = 1;
+    if (Array.isArray(po.assetCostAllocations) && po.assetCostAllocations.length > 0) {
+      const matchedAllocations = po.assetCostAllocations.filter(
+        (alloc) =>
+          (alloc.assetId && assetIdSet.has(alloc.assetId)) ||
+          (alloc.assetCode && assetCodeSet.has(norm(alloc.assetCode)))
+      );
+      if (matchedAllocations.length > 0) {
+        const allocatedGross = matchedAllocations.reduce(
+          (sum, alloc) => sum + (Number(alloc.amountGbp) || 0),
+          0
+        );
+        const totalAllocPool = po.assetCostAllocations.reduce(
+          (sum, alloc) => sum + (Number(alloc.amountGbp) || 0),
+          0
+        );
+        const denom = totalAllocPool > 0 ? totalAllocPool : Number(po.grossAmount || 0);
+        if (denom > 0) {
+          allocationFactor = Math.min(1, Math.max(0, allocatedGross / denom));
+        }
+      }
+    }
+
+    const gross = Math.round(baseGross * allocationFactor * 100) / 100;
+    const net = Math.round(baseNet * allocationFactor * 100) / 100;
+    const split = classifyPoSpendBucket({ ...po, grossAmount: gross, netAmount: net });
     const isExcluded = isExcludedPoStatus(po.status);
 
     if (!isExcluded) {
@@ -1163,14 +1209,13 @@ export function buildAsset360Data(input: Asset360BuildInput): Asset360Data {
       reactiveBucketAmt += split.reactiveRepairs;
       sparesBucketAmt += split.sparesAndParts;
 
-      const reqMs = toUtcMs(po.requestedAt || po.updatedAt);
+      const reqMs = toUtcMs(po.invoiceDate || po.issuedAt || po.requestedAt || po.updatedAt);
       if (reqMs !== null && new Date(reqMs).getUTCFullYear() === currentYear) {
         ytdSpendGross += gross;
         ytdSpendNet += net;
       }
 
       if (
-        po.status === 'draft' ||
         po.status === 'pending_approval' ||
         po.status === 'approved' ||
         po.status === 'issued'
@@ -1199,6 +1244,23 @@ export function buildAsset360Data(input: Asset360BuildInput): Asset360Data {
       requestedAt: po.requestedAt || po.updatedAt,
       bucket: split.primaryBucket,
     });
+  }
+
+  // Fold in-house engineer labour & consumed spares costs from linked reactive jobs into True TCO
+  for (const rj of scopedReactiveJobs) {
+    const labour = Number(rj.inHouseLabourCost || 0);
+    const parts = Number(rj.partsCost || 0);
+    const inHouseTotal = Math.round((labour + parts) * 100) / 100;
+    if (inHouseTotal <= 0) continue;
+    lifetimeSpendGross += inHouseTotal;
+    lifetimeSpendNet += inHouseTotal;
+    reactiveBucketAmt += labour;
+    sparesBucketAmt += parts;
+    const jobMs = toUtcMs(rj.completedAt || rj.updatedAt || rj.createdAt);
+    if (jobMs !== null && new Date(jobMs).getUTCFullYear() === currentYear) {
+      ytdSpendGross += inHouseTotal;
+      ytdSpendNet += inHouseTotal;
+    }
   }
 
   const totalAllocated = Math.round((ppmBucketAmt + reactiveBucketAmt + sparesBucketAmt) * 100) / 100;
@@ -1258,10 +1320,20 @@ export function buildAsset360Data(input: Asset360BuildInput): Asset360Data {
   // -------------------------------------------------------------------------
   // 5. Paperwork & Compliance Vault (Worst-Case Expiry First)
   // -------------------------------------------------------------------------
+  const loggedDocIdSet = new Set<string>();
+  for (const a of scopedAssets) {
+    for (const log of a.maintenanceLogs || []) {
+      for (const did of log.documentIds || []) {
+        if (did) loggedDocIdSet.add(did);
+      }
+    }
+  }
   const docMap = new Map<string, ComplianceDocument>();
   for (const docItem of allDocuments) {
     const matchesDirect =
       (docItem.assetId && assetIdSet.has(docItem.assetId)) ||
+      (docItem.additionalAssetIds?.some((id) => assetIdSet.has(id)) ?? false) ||
+      loggedDocIdSet.has(docItem.id) ||
       (docItem.entityType === 'asset' && assetIdSet.has(docItem.entityId)) ||
       (docItem.assetCode && assetCodeSet.has(norm(docItem.assetCode)));
     const matchesLinked =

@@ -30,6 +30,7 @@ export interface DocumentUploadPayload {
   entityType: DocumentEntityType;
   entityId: string;
   assetId?: string;
+  additionalAssetIds?: string[];
   assetCode?: string;
   building?: string;
   contractorId?: string;
@@ -41,6 +42,7 @@ export interface DocumentUploadPayload {
   issuedDate?: string;
   expiryDate?: string;
   outcome?: DocumentOutcome;
+  ramsReviewStatus?: ComplianceDocument['ramsReviewStatus'];
   notes?: string;
   onProgress?: (percent: number) => void;
 }

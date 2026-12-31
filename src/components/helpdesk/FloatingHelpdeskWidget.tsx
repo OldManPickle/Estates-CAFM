@@ -211,7 +211,7 @@ export const FloatingHelpdeskWidget: React.FC<FloatingHelpdeskWidgetProps> = ({
             window.setTimeout(() => inputRef.current?.focus(), 120);
           }}
           aria-label="Open Estates CAFM AI Helpdesk Assistant"
-          className="fixed bottom-5 right-5 z-[60] inline-flex items-center gap-2 pl-3.5 pr-4 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white border border-slate-700/90 shadow-lg hover:shadow-xl transition cursor-pointer group"
+          className="fixed bottom-5 right-5 z-[40] inline-flex items-center gap-2 pl-3.5 pr-4 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white border border-slate-700/90 shadow-lg hover:shadow-xl transition cursor-pointer group"
         >
           <span className="w-6 h-6 rounded-full bg-[#EA580C] text-white flex items-center justify-center shrink-0">
             <Sparkles className="w-3.5 h-3.5" />

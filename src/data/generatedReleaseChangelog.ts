@@ -7,6 +7,31 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.1.2",
+    "date": "2026-12-30",
+    "title": "Bundle server.js for Cloud Run nodejs22 deploy & add .gcloudignore",
+    "badge": "Platform Update · Auto-Logged",
+    "type": "feature",
+    "summary": "Bundle server.js for Cloud Run nodejs22 deploy & add .gcloudignore (automatically captured from repository history).",
+    "phase": "Platform Update",
+    "commitHash": "47cae0a",
+    "source": "git_auto",
+    "keyChanges": [
+      {
+        "category": "Automated Release Notes",
+        "items": [
+          "Bundle server.js for Cloud Run nodejs22 deploy & add .gcloudignore"
+        ]
+      },
+      {
+        "category": "Modified Files",
+        "items": [
+          "Updated 3 files: .gcloudignore, .gitignore, package.json."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.1.1",
     "date": "2026-12-30",
     "title": "Security: harden Firestore rules (4/5 audit) & deploy Helpdesk/magic-link rules to production",

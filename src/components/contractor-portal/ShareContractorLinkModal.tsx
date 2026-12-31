@@ -46,6 +46,7 @@ export interface ShareContractorLinkTarget {
   reactiveJobRef?: string;
   ppmRegimeId?: string;
   ppmRegimeName?: string;
+  ppmChecklistSteps?: string[];
   assetId?: string;
   assetCode?: string;
   assetDescription?: string;
@@ -73,6 +74,7 @@ interface ShareContractorLinkModalProps {
 
 const ALL_SUBMISSION_TYPES: ContractorSubmissionType[] = [
   'attendance_eta',
+  'ppm_completion',
   'quote',
   'certificate',
   'invoice',
@@ -201,6 +203,9 @@ export const ShareContractorLinkModal: React.FC<ShareContractorLinkModalProps> =
         photoThumbnails: target.photoThumbnails?.length ? target.photoThumbnails : undefined,
         complianceWarnings: target.complianceWarnings?.length
           ? target.complianceWarnings
+          : undefined,
+        ppmChecklistSteps: target.ppmChecklistSteps?.length
+          ? target.ppmChecklistSteps
           : undefined,
         instructions: instructions.trim() || undefined,
         allowedSubmissions,

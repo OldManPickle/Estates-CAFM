@@ -60,6 +60,9 @@ function inferFaultCategoryFromSystem(system?: string): PublicFaultCategory {
   return 'Other';
 }
 
+import type { ComplianceDocument } from '../../types';
+import { evaluateContractorDispatchGate } from '../../utils/contractorComplianceGate';
+
 interface NewCalloutModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -68,6 +71,9 @@ interface NewCalloutModalProps {
   assets: AssetItem[];
   existingCallouts: CalloutRecord[];
   teamMembers?: ManagedTeamMember[];
+  complianceDocuments?: ComplianceDocument[];
+  enforceComplianceGate?: boolean;
+  isAdmin?: boolean;
   currentUser?: string | null;
   preselectedAssetId?: string;
   /** Optional explicit default between In-House Engineer and External Contractor */
@@ -94,6 +100,9 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
   assets,
   existingCallouts,
   teamMembers = [],
+  complianceDocuments = [],
+  enforceComplianceGate = true,
+  isAdmin = false,
   currentUser,
   preselectedAssetId,
   defaultAssignmentType,
@@ -226,6 +235,17 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
     () => contractors.find((c) => c.id === selectedContractorId),
     [contractors, selectedContractorId]
   );
+  const [complianceOverrideChecked, setComplianceOverrideChecked] = useState(false);
+  const [complianceOverrideReason, setComplianceOverrideReason] = useState('');
+  const contractorGate = useMemo(
+    () =>
+      assignmentType === 'contractor'
+        ? evaluateContractorDispatchGate(selectedContractor, complianceDocuments, {
+            enforceGate: enforceComplianceGate,
+          })
+        : { blocked: false, blockReasons: [], warnings: [], requiresAdminOverride: false, insuranceDaysRemaining: null },
+    [assignmentType, selectedContractor, complianceDocuments, enforceComplianceGate]
+  );
   const selectedTeamMember = useMemo(
     () => activeTeamMembers.find((m) => m.id === selectedEngineerId),
     [activeTeamMembers, selectedEngineerId]
@@ -301,6 +321,21 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
       return;
     }
 
+    if (assignmentType === 'contractor' && contractorGate.blocked) {
+      if (!isAdmin) {
+        setError(
+          `Compliance Gate Blocked: ${contractorGate.blockReasons.join(' ')} Update contractor insurance/status or ask an Admin to authorise an override.`
+        );
+        return;
+      }
+      if (!complianceOverrideChecked || complianceOverrideReason.trim().length < 5) {
+        setError(
+          'Compliance Gate Active: Tick the Admin Override box and enter a clear audit reason (minimum 5 characters) before dispatching.'
+        );
+        return;
+      }
+    }
+
     if (finalDesc.length < 3) {
       setError('Please describe the fault or breakdown details.');
       return;
@@ -349,8 +384,18 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
 
       // External Contractor Callout (or In-House fallback if onCreateReactiveJob wasn't supplied)
       const isInHouseFallback = assignmentType === 'in_house';
+      const uniqueCalloutId = `CO-${Date.now().toString(36).toUpperCase()}-${Math.random()
+        .toString(36)
+        .slice(2, 6)
+        .toUpperCase()}`;
+      const overrideAuditLine =
+        !isInHouseFallback && contractorGate.blocked && complianceOverrideChecked
+          ? `[ADMIN COMPLIANCE OVERRIDE · ${new Date().toISOString().slice(0, 10)} by ${
+              currentUser || 'Admin'
+            }] ${contractorGate.blockReasons.join(' ')} Reason: ${complianceOverrideReason.trim()}`
+          : undefined;
       const newRecord: CalloutRecord = {
-        id: initialRef,
+        id: uniqueCalloutId,
         referenceNumber: initialRef,
         calloutDateTime: new Date(calloutDateTime).toISOString(),
         assignmentType,
@@ -378,6 +423,7 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
         contractorAttended: false,
         isResolved: false,
         status: 'active',
+        ...(overrideAuditLine ? { engineerNotes: overrideAuditLine } : {}),
         loggedBy: loggedBy.trim() || currentUser || 'Estates Staff',
         updatedAt: new Date().toISOString(),
         updatedBy: currentUser || 'Estates Staff',
@@ -641,19 +687,67 @@ export const NewCalloutModal: React.FC<NewCalloutModalProps> = ({
             </div>
 
             {selectedContractor && (
-              <div className="px-3 py-2.5 bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div>
-                  <span className="font-bold text-blue-950 dark:text-blue-200 font-mono">
-                    {selectedContractor.emergencyPhone || selectedContractor.officePhone || 'No phone on file'}
-                  </span>
-                  <span className="text-blue-700 dark:text-blue-300 ml-2">
-                    Lead: {selectedContractor.primaryContactName || 'Service Desk'} · SLA:{' '}
-                    {selectedContractor.slaLevel || 'Standard'}
+              <div className="space-y-2">
+                <div className="px-3 py-2.5 bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div>
+                    <span className="font-bold text-blue-950 dark:text-blue-200 font-mono">
+                      {selectedContractor.emergencyPhone || selectedContractor.officePhone || 'No phone on file'}
+                    </span>
+                    <span className="text-blue-700 dark:text-blue-300 ml-2">
+                      Lead: {selectedContractor.primaryContactName || 'Service Desk'} · SLA:{' '}
+                      {selectedContractor.slaLevel || 'Standard'}
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-300">
+                    {selectedContractor.tradeCategory}
                   </span>
                 </div>
-                <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-300">
-                  {selectedContractor.tradeCategory}
-                </span>
+
+                {contractorGate.blocked && (
+                  <div className="rounded-lg border border-rose-300 bg-rose-50 dark:bg-rose-950/40 dark:border-rose-800 p-3 space-y-2 text-xs">
+                    <div className="font-bold text-rose-900 dark:text-rose-200">
+                      Compliance Gate — External Dispatch Blocked
+                    </div>
+                    <ul className="list-disc pl-4 space-y-0.5 text-rose-800 dark:text-rose-300">
+                      {contractorGate.blockReasons.map((r) => (
+                        <li key={r}>{r}</li>
+                      ))}
+                    </ul>
+                    {isAdmin ? (
+                      <div className="pt-1.5 border-t border-rose-200 dark:border-rose-800 space-y-2">
+                        <label className="flex items-center gap-2 cursor-pointer text-rose-950 dark:text-rose-100 font-semibold">
+                          <input
+                            type="checkbox"
+                            checked={complianceOverrideChecked}
+                            onChange={(e) => setComplianceOverrideChecked(e.target.checked)}
+                            className="rounded border-rose-400 text-rose-700"
+                          />
+                          <span>Authorise Admin Compliance Override (logged to audit trail)</span>
+                        </label>
+                        {complianceOverrideChecked && (
+                          <input
+                            type="text"
+                            value={complianceOverrideReason}
+                            onChange={(e) => setComplianceOverrideReason(e.target.value)}
+                            placeholder="Mandatory override reason (e.g. Emergency make-safe; updated cert received by email)..."
+                            className="w-full px-2.5 py-1.5 rounded-md border border-rose-300 bg-white text-slate-900 text-xs"
+                          />
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-rose-700 dark:text-rose-300">
+                        Update this supplier&rsquo;s insurance/status in Contractors or ask an Admin to authorise an emergency override.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {!contractorGate.blocked && contractorGate.warnings.length > 0 && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200">
+                    <span className="font-semibold">Compliance Advisory: </span>
+                    {contractorGate.warnings.join(' · ')}
+                  </div>
+                )}
               </div>
             )}
           </div>

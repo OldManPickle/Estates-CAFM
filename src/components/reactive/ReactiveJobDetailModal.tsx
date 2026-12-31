@@ -22,8 +22,12 @@ import { AssetItem, CompanyMemberRole, ComplianceDocument, ContractorQuote, Mana
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 import {
   EngineerActor,
+  FAILURE_CAUSE_CODES,
   PAUSE_REASON_PRESETS,
+  PermitToWorkRecord,
+  PermitToWorkType,
   ReactiveBreakdownJob,
+  REMEDY_CODES,
 } from '../../types/reactiveJob';
 import { getDocumentsForReactiveJob } from '../../services/documentVaultService';
 import { EntityDocumentsPanel } from '../documents/EntityDocumentsPanel';
@@ -118,7 +122,18 @@ interface ReactiveJobDetailModalProps {
   onPause: (job: ReactiveBreakdownJob, reason: string, detail: string) => Promise<void>;
   onResume: (job: ReactiveBreakdownJob) => Promise<void>;
   onAddNote: (job: ReactiveBreakdownJob, text: string) => Promise<void>;
-  onComplete: (job: ReactiveBreakdownJob, summary: string) => Promise<void>;
+  onAddClientUpdate?: (job: ReactiveBreakdownJob, message: string) => Promise<void>;
+  onUpdateInternalNotes?: (job: ReactiveBreakdownJob, internalNotes: string) => Promise<void>;
+  onUpdatePermitToWork?: (job: ReactiveBreakdownJob, ptw: PermitToWorkRecord) => Promise<void>;
+  onComplete: (
+    job: ReactiveBreakdownJob,
+    summary: string,
+    closureMeta?: {
+      failureCauseCode?: string;
+      remedyCode?: string;
+      customerSignOffName?: string;
+    }
+  ) => Promise<void>;
   onReopen: (job: ReactiveBreakdownJob, reason: string) => Promise<void>;
   onLinkAsset: (job: ReactiveBreakdownJob, asset: AssetItem) => Promise<void>;
   onDelete?: (job: ReactiveBreakdownJob) => Promise<void>;
@@ -176,6 +191,9 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
   onPause,
   onResume,
   onAddNote,
+  onAddClientUpdate,
+  onUpdateInternalNotes,
+  onUpdatePermitToWork,
   onComplete,
   onReopen,
   onLinkAsset,
@@ -194,6 +212,17 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
 
   const [showCompletePanel, setShowCompletePanel] = useState(false);
   const [completionSummary, setCompletionSummary] = useState<string>('');
+  const [failureCauseCode, setFailureCauseCode] = useState<string>(FAILURE_CAUSE_CODES[0]);
+  const [remedyCode, setRemedyCode] = useState<string>(REMEDY_CODES[0]);
+  const [customerSignOffName, setCustomerSignOffName] = useState<string>('');
+
+  // Two-Way Client Updates, Internal Notes, and Digital Permit-to-Work (PTW)
+  const [clientUpdateInput, setClientUpdateInput] = useState<string>('');
+  const [internalNotesDraft, setInternalNotesDraft] = useState<string>(job?.internalNotes || '');
+  const [showPtwPanel, setShowPtwPanel] = useState<boolean>(false);
+  const [ptwSelectedTypes, setPtwSelectedTypes] = useState<PermitToWorkType[]>(['Electrical Isolation (LOTO)']);
+  const [ptwValidUntil, setPtwValidUntil] = useState<string>('');
+  const [ptwIsolationNote, setPtwIsolationNote] = useState<string>('');
 
   const [showReopenPanel, setShowReopenPanel] = useState(false);
   const [reopenReason, setReopenReason] = useState<string>('');
@@ -680,14 +709,72 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
             </form>
           )}
 
-          {/* Inline Complete Drawer */}
+          {/* Inline Complete Drawer with Mandatory Closure Gate */}
           {showCompletePanel && (
             <form
-              onSubmit={handleCompleteSubmit}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await runAction('complete', async () => {
+                  await onComplete(job, completionSummary, {
+                    failureCauseCode,
+                    remedyCode,
+                    customerSignOffName: customerSignOffName.trim() || undefined,
+                  });
+                  setShowCompletePanel(false);
+                  setCompletionSummary('');
+                  setCustomerSignOffName('');
+                });
+              }}
               className="rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 space-y-3"
             >
               <div className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
-                Complete Breakdown Job (Final Time: {formatWorkDurationShort(elapsedSeconds)})
+                Complete Breakdown Job — Closure Gate (Final Time: {formatWorkDurationShort(elapsedSeconds)})
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-emerald-950 dark:text-emerald-200 mb-1">
+                    Failure Cause Code *
+                  </label>
+                  <select
+                    value={failureCauseCode}
+                    onChange={(e) => setFailureCauseCode(e.target.value)}
+                    className="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-800 text-xs text-slate-900 dark:text-white"
+                  >
+                    {FAILURE_CAUSE_CODES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-emerald-950 dark:text-emerald-200 mb-1">
+                    Remedy Action Code *
+                  </label>
+                  <select
+                    value={remedyCode}
+                    onChange={(e) => setRemedyCode(e.target.value)}
+                    className="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-800 text-xs text-slate-900 dark:text-white"
+                  >
+                    {REMEDY_CODES.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-emerald-950 dark:text-emerald-200 mb-1">
+                    Customer Sign-Off Name (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={customerSignOffName}
+                    onChange={(e) => setCustomerSignOffName(e.target.value)}
+                    placeholder="e.g. Reception / Site Manager"
+                    className="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-800 text-xs text-slate-900 dark:text-white"
+                  />
+                </div>
               </div>
               <textarea
                 rows={3}
@@ -715,6 +802,236 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
               </div>
             </form>
           )}
+
+          {/* Digital Permit-to-Work (PTW) & Two-Way Client Updates / Internal Notes */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            {/* Client-Facing Updates Thread (visible on Standard User & Public Tracker) */}
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-900 dark:text-white">
+                  Client-Facing Updates (Visible to Requester)
+                </span>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  Requester Visible
+                </span>
+              </div>
+              {Array.isArray(job.clientUpdates) && job.clientUpdates.length > 0 ? (
+                <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                  {job.clientUpdates.map((cu) => (
+                    <div
+                      key={cu.id}
+                      className="text-xs rounded-lg bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5 text-slate-800 dark:text-slate-200"
+                    >
+                      <span className="font-semibold">{cu.authorName}: </span>
+                      {cu.text}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-500">
+                  No client-facing updates sent yet. Internal notes remain hidden from requesters.
+                </p>
+              )}
+              {onAddClientUpdate && (
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={clientUpdateInput}
+                    onChange={(e) => setClientUpdateInput(e.target.value)}
+                    placeholder="Send safe status update to requester..."
+                    className="flex-1 h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={!clientUpdateInput.trim() || busyAction !== null}
+                    onClick={() =>
+                      void runAction('clientUpdate', async () => {
+                        await onAddClientUpdate(job, clientUpdateInput.trim());
+                        setClientUpdateInput('');
+                      })
+                    }
+                    className="h-8 px-3 rounded-lg bg-slate-900 hover:bg-black text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    Send
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Internal Engineering Notes & Digital Permit-to-Work (PTW) */}
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-900 dark:text-white">
+                  Internal Notes &amp; Digital Permit-to-Work
+                </span>
+                {onUpdatePermitToWork && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPtwPanel((v) => !v)}
+                    className="text-[11px] font-semibold px-2 py-0.5 rounded-md border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 cursor-pointer"
+                  >
+                    {job.permitToWork?.status === 'issued'
+                      ? `PTW Active (${job.permitToWork.permitNumber})`
+                      : 'Issue PTW'}
+                  </button>
+                )}
+              </div>
+
+              {job.permitToWork && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-2 text-[11px] text-amber-950 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-mono font-bold">{job.permitToWork.permitNumber}</span> ·{' '}
+                    <span className="font-semibold">{job.permitToWork.permitTypes.join(', ')}</span>{' '}
+                    ({job.permitToWork.status})
+                  </div>
+                  {job.permitToWork.status === 'issued' && onUpdatePermitToWork && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void runAction('ptwClose', () =>
+                          onUpdatePermitToWork(job, {
+                            ...job.permitToWork!,
+                            status: 'closed',
+                            closedAt: new Date().toISOString(),
+                          })
+                        )
+                      }
+                      className="px-2 py-0.5 rounded bg-amber-800 text-white font-semibold cursor-pointer"
+                    >
+                      Close Permit
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {showPtwPanel && onUpdatePermitToWork && (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 space-y-2 text-xs">
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        'Hot Works',
+                        'Electrical Isolation (LOTO)',
+                        'Working at Height',
+                        'Confined Space',
+                        'Roof Access',
+                        'Pressure Systems',
+                      ] as PermitToWorkType[]
+                    ).map((pt) => {
+                      const active = ptwSelectedTypes.includes(pt);
+                      return (
+                        <button
+                          key={pt}
+                          type="button"
+                          onClick={() =>
+                            setPtwSelectedTypes((prev) =>
+                              prev.includes(pt)
+                                ? prev.length > 1
+                                  ? prev.filter((x) => x !== pt)
+                                  : prev
+                                : [...prev, pt]
+                            )
+                          }
+                          className={`px-2 py-0.5 rounded text-[11px] font-semibold border cursor-pointer ${
+                            active
+                              ? 'bg-slate-900 text-white border-slate-900'
+                              : 'bg-white text-slate-700 border-slate-200'
+                          }`}
+                        >
+                          {pt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={ptwIsolationNote}
+                      onChange={(e) => setPtwIsolationNote(e.target.value)}
+                      placeholder="Isolation / RAMS safety controls..."
+                      className="flex-1 h-8 px-2 rounded-md border border-slate-300 bg-white text-xs"
+                    />
+                    <input
+                      type="datetime-local"
+                      value={ptwValidUntil}
+                      onChange={(e) => setPtwValidUntil(e.target.value)}
+                      className="h-8 px-2 rounded-md border border-slate-300 bg-white text-[11px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void runAction('ptwIssue', async () => {
+                          await onUpdatePermitToWork(job, {
+                            permitNumber: `PTW-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`,
+                            permitTypes: ptwSelectedTypes,
+                            status: 'issued',
+                            issuedBy: currentActor.name,
+                            issuedAt: new Date().toISOString(),
+                            validUntil: ptwValidUntil || undefined,
+                            isolationConfirmed: true,
+                            notes: ptwIsolationNote.trim() || undefined,
+                          });
+                          setShowPtwPanel(false);
+                          setPtwIsolationNote('');
+                        })
+                      }
+                      className="h-8 px-3 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer"
+                    >
+                      Issue
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {onUpdateInternalNotes && (
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={internalNotesDraft}
+                    onChange={(e) => setInternalNotesDraft(e.target.value)}
+                    placeholder="Private Estates/Engineer note (hidden from requesters)..."
+                    className="flex-1 h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      void runAction('internalNote', () =>
+                        onUpdateInternalNotes(job, internalNotesDraft)
+                      )
+                    }
+                    className="h-8 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold cursor-pointer"
+                  >
+                    Save
+                  </button>
+                </div>
+              )}
+
+              {(job.inHouseLabourCost || job.partsCost || job.failureCauseCode) && (
+                <div className="flex flex-wrap gap-2 pt-1 text-[11px] text-slate-600">
+                  {job.failureCauseCode && (
+                    <span className="px-2 py-0.5 rounded bg-slate-100 font-medium">
+                      Cause: {job.failureCauseCode}
+                    </span>
+                  )}
+                  {job.remedyCode && (
+                    <span className="px-2 py-0.5 rounded bg-slate-100 font-medium">
+                      Remedy: {job.remedyCode}
+                    </span>
+                  )}
+                  {typeof job.inHouseLabourCost === 'number' && job.inHouseLabourCost > 0 && (
+                    <span className="px-2 py-0.5 rounded bg-slate-100 font-mono font-semibold">
+                      Labour: £{job.inHouseLabourCost.toFixed(2)}
+                    </span>
+                  )}
+                  {typeof job.partsCost === 'number' && job.partsCost > 0 && (
+                    <span className="px-2 py-0.5 rounded bg-slate-100 font-mono font-semibold">
+                      Spares: £{job.partsCost.toFixed(2)}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
 
           {/* Inline Reopen Drawer */}
           {showReopenPanel && (
@@ -811,12 +1128,12 @@ export const ReactiveJobDetailModal: React.FC<ReactiveJobDetailModalProps> = ({
                   building={job.site || undefined}
                   prefill={{
                     sourceType: 'reactive',
-                    title: `${job.reference}: ${job.title}`,
+                    title: `${job.referenceNumber}: ${job.description.slice(0, 80)}`,
                     assetId: job.assetId || undefined,
                     assetCode: job.assetCode || undefined,
                     building: job.site || undefined,
                     reactiveJobId: job.id,
-                    reactiveJobRef: job.reference,
+                    reactiveJobRef: job.referenceNumber,
                   }}
                   canEdit={(canManageJobs || isAdmin) && Boolean(onCreatePurchaseOrder)}
                   canApprove={canManageJobs || isAdmin}

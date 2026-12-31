@@ -313,9 +313,21 @@ export function computeAssetSpendSummary(
 
   const records = purchaseOrders
     .filter((po) => {
-      if (po.status === 'cancelled' || po.status === 'rejected') return false;
+      if (po.status === 'draft' || po.status === 'cancelled' || po.status === 'rejected') {
+        return false;
+      }
       if (po.assetId && po.assetId === assetId) return true;
       if (normCode && po.assetCode && po.assetCode.trim().toLowerCase() === normCode) return true;
+      if (po.additionalAssetIds?.includes(assetId)) return true;
+      if (
+        po.assetCostAllocations?.some(
+          (a) =>
+            a.assetId === assetId ||
+            (normCode && a.assetCode && a.assetCode.trim().toLowerCase() === normCode)
+        )
+      ) {
+        return true;
+      }
       return false;
     })
     .sort((a, b) => (b.requestedAt || '').localeCompare(a.requestedAt || ''));
@@ -326,12 +338,32 @@ export function computeAssetSpendSummary(
   let overBudgetCount = 0;
 
   for (const po of records) {
-    const effectiveGross =
+    const baseGross =
       (po.status === 'invoiced' || po.status === 'paid') &&
       typeof po.invoicedGrossAmount === 'number' &&
       po.invoicedGrossAmount > 0
         ? po.invoicedGrossAmount
         : po.grossAmount;
+
+    let factor = 1;
+    if (Array.isArray(po.assetCostAllocations) && po.assetCostAllocations.length > 0) {
+      const matched = po.assetCostAllocations.filter(
+        (a) =>
+          a.assetId === assetId ||
+          (normCode && a.assetCode && a.assetCode.trim().toLowerCase() === normCode)
+      );
+      if (matched.length > 0) {
+        const allocated = matched.reduce((s, a) => s + (Number(a.amountGbp) || 0), 0);
+        const pool = po.assetCostAllocations.reduce(
+          (s, a) => s + (Number(a.amountGbp) || 0),
+          0
+        );
+        const denom = pool > 0 ? pool : po.grossAmount;
+        if (denom > 0) factor = Math.min(1, Math.max(0, allocated / denom));
+      }
+    }
+
+    const effectiveGross = roundCurrency(baseGross * factor);
 
     if (po.status === 'invoiced' || po.status === 'paid') {
       lifetimeSpendGross += effectiveGross;
@@ -344,11 +376,12 @@ export function computeAssetSpendSummary(
       po.status === 'approved' ||
       po.status === 'issued'
     ) {
-      openCommittedGross += po.grossAmount;
-      lifetimeSpendGross += po.grossAmount;
+      const committedShare = roundCurrency(po.grossAmount * factor);
+      openCommittedGross += committedShare;
+      lifetimeSpendGross += committedShare;
       const dateMs = Date.parse(po.requestedAt);
       if (Number.isFinite(dateMs) && dateMs >= twelveMonthsAgoMs) {
-        last12MonthsSpendGross += po.grossAmount;
+        last12MonthsSpendGross += committedShare;
       }
     }
 

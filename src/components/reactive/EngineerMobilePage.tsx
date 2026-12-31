@@ -586,14 +586,25 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
     setSyncingQueue(true);
     try {
+      const liveJobMap = new Map<string, ReactiveBreakdownJob>(jobs.map((j) => [j.id, j]));
       const result = await flushEngineerOfflineQueue(offlineTenantId, async (action) => {
-        const targetJob = jobs.find((j) => j.id === action.jobId);
+        const targetJob = action.jobId ? liveJobMap.get(action.jobId) : undefined;
         if (!targetJob) return;
+        const nowIso = new Date().toISOString();
         if (action.type === 'start_job') {
           if (embeddedContext) {
             await embeddedContext.onStartJob(targetJob);
+            liveJobMap.set(targetJob.id, {
+              ...targetJob,
+              status: 'ongoing',
+              isPaused: false,
+              activeTimerStartedAt: nowIso,
+              startedAt: targetJob.startedAt || nowIso,
+              updatedAt: nowIso,
+            });
           } else {
             const updated = await startReactiveJob(targetJob, currentActor);
+            liveJobMap.set(updated.id, updated);
             applyStandaloneUpdate(updated);
           }
         } else if (action.type === 'pause_job') {
@@ -601,23 +612,51 @@ export const EngineerMobilePage: React.FC<EngineerMobilePageProps> = ({
           const detail = action.payload.detail ? String(action.payload.detail) : undefined;
           if (embeddedContext) {
             await embeddedContext.onPauseJob(targetJob, reason, detail);
+            liveJobMap.set(targetJob.id, {
+              ...targetJob,
+              status: 'ongoing',
+              isPaused: true,
+              pauseReason: reason,
+              pausedAt: nowIso,
+              activeTimerStartedAt: undefined,
+              updatedAt: nowIso,
+            });
           } else {
             const updated = await pauseReactiveJob(targetJob, reason, detail, currentActor);
+            liveJobMap.set(updated.id, updated);
             applyStandaloneUpdate(updated);
           }
         } else if (action.type === 'resume_job') {
           if (embeddedContext) {
             await embeddedContext.onResumeJob(targetJob);
+            liveJobMap.set(targetJob.id, {
+              ...targetJob,
+              status: 'ongoing',
+              isPaused: false,
+              pauseReason: undefined,
+              activeTimerStartedAt: nowIso,
+              updatedAt: nowIso,
+            });
           } else {
             const updated = await resumeReactiveJob(targetJob, currentActor);
+            liveJobMap.set(updated.id, updated);
             applyStandaloneUpdate(updated);
           }
         } else if (action.type === 'complete_job') {
           const summary = String(action.payload.summary || 'Completed on site');
           if (embeddedContext) {
             await embeddedContext.onCompleteJob(targetJob, summary);
+            liveJobMap.set(targetJob.id, {
+              ...targetJob,
+              status: 'completed',
+              isPaused: false,
+              completionSummary: summary,
+              completedAt: nowIso,
+              updatedAt: nowIso,
+            });
           } else {
             const updated = await completeReactiveJob(targetJob, summary, currentActor);
+            liveJobMap.set(updated.id, updated);
             applyStandaloneUpdate(updated);
           }
         }

@@ -133,14 +133,37 @@ export const ContractorMagicLinkPage: React.FC<ContractorMagicLinkPageProps> = (
   const [expiryDate, setExpiryDate] = useState<string>('');
   const [outcome, setOutcome] = useState<DocumentOutcome>('Pass');
 
+  // PPM Execution Portal (scopeType: 'ppm') state
+  const [ppmCompletedDate, setPpmCompletedDate] = useState<string>(
+    new Date().toISOString().slice(0, 10)
+  );
+  const [ppmConditionFound, setPpmConditionFound] = useState<string>('Satisfactory');
+  const [ppmSteps, setPpmSteps] = useState<
+    Array<{ label: string; passed: boolean; readingValue?: string; notes?: string }>
+  >([]);
+
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [successBanner, setSuccessBanner] = useState<string>('');
+
+  const initPpmStepsFromLink = (loadedLink: ContractorMagicLink | null) => {
+    const rawSteps =
+      loadedLink?.ppmChecklistSteps && loadedLink.ppmChecklistSteps.length > 0
+        ? loadedLink.ppmChecklistSteps
+        : [
+            'Visual inspection & safety isolation verified',
+            'Operational & statutory test checks completed per SFG20',
+            'Controls, interlocks & safety devices verified',
+            'Site left clean, safe & equipment returned to service',
+          ];
+    setPpmSteps(rawSteps.map((label) => ({ label, passed: true })));
+  };
 
   useEffect(() => {
     if (previewLink) {
       setLink(previewLink);
       setSubmissions(previewSubmissions || []);
+      initPpmStepsFromLink(previewLink);
       setLoading(false);
       if (previewLink.allowedSubmissions.length > 0) {
         setActiveTab(previewLink.allowedSubmissions[0]);
@@ -156,6 +179,7 @@ export const ContractorMagicLinkPage: React.FC<ContractorMagicLinkPageProps> = (
         if (cancelled) return;
         setLink(res.link);
         setSubmissions(res.submissions);
+        initPpmStepsFromLink(res.link);
         if (res.link?.allowedSubmissions?.length) {
           setActiveTab(res.link.allowedSubmissions[0]);
         }
@@ -192,7 +216,9 @@ export const ContractorMagicLinkPage: React.FC<ContractorMagicLinkPageProps> = (
 
   const isQuoteLockedForPortal = useMemo(() => {
     if (!link) return false;
-    if (link.isQuoteLocked) return true;
+    // Respect explicit unlock when Estates requests a revision (isQuoteLocked === false)
+    if (link.isQuoteLocked === true) return true;
+    if (link.isQuoteLocked === false) return false;
     return quoteSubmissions.some((s) => s.reviewStatus === 'accepted');
   }, [link, quoteSubmissions]);
 
@@ -451,13 +477,35 @@ export const ContractorMagicLinkPage: React.FC<ContractorMagicLinkPageProps> = (
             : undefined,
         invoiceNumber: activeTab === 'invoice' ? invoiceNumber.trim() : undefined,
         invoiceDate: activeTab === 'invoice' ? invoiceDate : undefined,
-        documentCategory: activeTab === 'certificate' ? docCategory : undefined,
-        certificateType: activeTab === 'certificate' ? certType : undefined,
+        documentCategory:
+          activeTab === 'certificate'
+            ? docCategory
+            : activeTab === 'ppm_completion' && fileMeta
+            ? 'statutory_certificate'
+            : undefined,
+        certificateType:
+          activeTab === 'certificate' || (activeTab === 'ppm_completion' && fileMeta)
+            ? certType
+            : undefined,
         certificateNumber:
-          activeTab === 'certificate' && certNumber.trim() ? certNumber.trim() : undefined,
-        issuedDate: activeTab === 'certificate' && issuedDate ? issuedDate : undefined,
-        expiryDate: activeTab === 'certificate' && expiryDate ? expiryDate : undefined,
-        outcome: activeTab === 'certificate' ? outcome : undefined,
+          (activeTab === 'certificate' || activeTab === 'ppm_completion') && certNumber.trim()
+            ? certNumber.trim()
+            : undefined,
+        issuedDate:
+          activeTab === 'certificate'
+            ? issuedDate || undefined
+            : activeTab === 'ppm_completion'
+            ? ppmCompletedDate
+            : undefined,
+        expiryDate:
+          (activeTab === 'certificate' || activeTab === 'ppm_completion') && expiryDate
+            ? expiryDate
+            : undefined,
+        outcome:
+          activeTab === 'certificate' || activeTab === 'ppm_completion' ? outcome : undefined,
+        ppmCompletedDate: activeTab === 'ppm_completion' ? ppmCompletedDate : undefined,
+        ppmConditionFound: activeTab === 'ppm_completion' ? ppmConditionFound : undefined,
+        ppmChecklistResults: activeTab === 'ppm_completion' ? ppmSteps : undefined,
         fileName: fileMeta?.fileName,
         contentType: fileMeta?.contentType,
         fileSizeBytes: fileMeta?.fileSizeBytes,
@@ -861,6 +909,150 @@ export const ContractorMagicLinkPage: React.FC<ContractorMagicLinkPageProps> = (
                       onChange={(e) => setScheduledEta(e.target.value)}
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                     />
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 1B: SFG20 PPM Checklist & Completion Sign-Off */}
+              {activeTab === 'ppm_completion' && (
+                <div className="space-y-4 pt-2 border-t border-slate-100">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        PPM Completion Date <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        type="date"
+                        value={ppmCompletedDate}
+                        onChange={(e) => setPpmCompletedDate(e.target.value)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Overall Condition Found
+                      </label>
+                      <select
+                        value={ppmConditionFound}
+                        onChange={(e) => setPpmConditionFound(e.target.value)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                      >
+                        <option value="Satisfactory">Satisfactory</option>
+                        <option value="Minor Advisory">Minor Advisory</option>
+                        <option value="Remedial Action Required">Remedial Action Required</option>
+                        <option value="Follow-up Visit Booked">Follow-up Visit Booked</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Certificate Outcome
+                      </label>
+                      <select
+                        value={outcome}
+                        onChange={(e) => setOutcome(e.target.value as DocumentOutcome)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                      >
+                        {DOCUMENT_OUTCOME_OPTIONS.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 overflow-hidden">
+                    <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-900">
+                        SFG20 Inspection Checklist ({ppmSteps.filter((s) => s.passed).length}/
+                        {ppmSteps.length} Passed)
+                      </span>
+                      <span className="text-[11px] text-slate-500">
+                        Failed items automatically flag a remedial work order on review
+                      </span>
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                      {ppmSteps.map((step, idx) => (
+                        <div
+                          key={idx}
+                          className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white"
+                        >
+                          <div className="text-xs font-medium text-slate-900 flex-1">
+                            {idx + 1}. {step.label}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <input
+                              type="text"
+                              value={step.readingValue || ''}
+                              onChange={(e) =>
+                                setPpmSteps((prev) =>
+                                  prev.map((s, i) =>
+                                    i === idx ? { ...s, readingValue: e.target.value } : s
+                                  )
+                                )
+                              }
+                              placeholder="Reading / value..."
+                              className="w-32 px-2 py-1 text-xs border border-slate-200 rounded-md"
+                            />
+                            <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPpmSteps((prev) =>
+                                    prev.map((s, i) => (i === idx ? { ...s, passed: true } : s))
+                                  )
+                                }
+                                className={`px-2 py-0.5 rounded cursor-pointer ${
+                                  step.passed ? 'bg-slate-900 text-white' : 'text-slate-600'
+                                }`}
+                              >
+                                Pass
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPpmSteps((prev) =>
+                                    prev.map((s, i) => (i === idx ? { ...s, passed: false } : s))
+                                  );
+                                  setPpmConditionFound('Remedial Action Required');
+                                }}
+                                className={`px-2 py-0.5 rounded cursor-pointer ${
+                                  !step.passed ? 'bg-rose-600 text-white' : 'text-slate-600'
+                                }`}
+                              >
+                                Fail
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Certificate Ref / Sheet No. (optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={certNumber}
+                        onChange={(e) => setCertNumber(e.target.value)}
+                        placeholder="e.g. CP15-2026-441"
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Certificate Expiry Date (optional)
+                      </label>
+                      <input
+                        type="date"
+                        value={expiryDate}
+                        onChange={(e) => setExpiryDate(e.target.value)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+                      />
+                    </div>
                   </div>
                 </div>
               )}

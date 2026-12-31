@@ -26,6 +26,7 @@ import {
   ShieldCheck,
   Trash2,
   UploadCloud,
+  Wrench,
   X,
   XCircle,
 } from 'lucide-react';
@@ -63,6 +64,24 @@ import {
   resolveContractorFromFields,
   type RelationalEntityType,
 } from '../../utils/relationalGraph';
+import {
+  getNextPrimaryPoAction,
+  validatePoTransition,
+} from '../../utils/poWorkflow';
+import { evaluateContractorDispatchGate } from '../../utils/contractorComplianceGate';
+import { SparesInventoryPanel } from './SparesInventoryPanel';
+import type { InventorySkuItem } from '../../types';
+
+export interface PoTransitionExtraInput {
+  invoiceNumber?: string;
+  invoiceDate?: string;
+  invoicedNetAmount?: number;
+  invoicedGrossAmount?: number;
+  paidDate?: string;
+  note?: string;
+  varianceOverrideReason?: string;
+  complianceOverrideReason?: string;
+}
 
 interface JobCostingViewProps {
   purchaseOrders: PurchaseOrderRecord[];
@@ -71,18 +90,28 @@ interface JobCostingViewProps {
   costCodes: CostCodeBudget[];
   documents: ComplianceDocument[];
   contractors: ContractorSupplier[];
+  inventorySkus?: InventorySkuItem[];
+  onSaveInventorySku?: (sku: InventorySkuItem) => Promise<void> | void;
+  onDeleteInventorySku?: (skuId: string) => Promise<void> | void;
   buildings: string[];
   companyName: string;
   orgId: string;
   approvalThresholdGbp: number;
   canEdit: boolean;
   canApprove: boolean;
+  isAdmin?: boolean;
+  currentActorName?: string;
   onChangeApprovalThreshold: (amount: number) => void;
   onCreatePo: (prefill?: PurchaseOrderPrefillContext) => void;
   onEditPo: (po: PurchaseOrderRecord) => void;
   onDeletePo: (po: PurchaseOrderRecord) => void;
   onApprovePo: (po: PurchaseOrderRecord) => void;
   onRejectPo: (po: PurchaseOrderRecord, reason: string) => void;
+  onTransitionPo?: (
+    po: PurchaseOrderRecord,
+    nextStatus: PurchaseOrderStatus,
+    extra?: PoTransitionExtraInput
+  ) => Promise<void> | void;
   onDownloadPoPdf: (po: PurchaseOrderRecord) => void;
   onSaveCostCode: (costCode: CostCodeBudget) => void;
   onDeleteCostCode: (costCodeId: string) => void;
@@ -133,18 +162,24 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
   costCodes,
   documents,
   contractors,
+  inventorySkus = [],
+  onSaveInventorySku,
+  onDeleteInventorySku,
   buildings,
   companyName,
   orgId,
   approvalThresholdGbp,
   canEdit,
   canApprove,
+  isAdmin = false,
+  currentActorName = 'Estates Manager',
   onChangeApprovalThreshold,
   onCreatePo,
   onEditPo,
   onDeletePo,
   onApprovePo,
   onRejectPo,
+  onTransitionPo,
   onDownloadPoPdf,
   onSaveCostCode,
   onDeleteCostCode,
@@ -165,7 +200,13 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
   onCustomerApproveQuote,
   onCustomerRequestRevision,
 }) => {
-  const [commercialTab, setCommercialTab] = useState<'pos' | 'quotes' | 'customer'>('pos');
+  const [workflowPoId, setWorkflowPoId] = useState<string | null>(null);
+  const [workflowMode, setWorkflowMode] = useState<'invoice' | 'compliance_override' | null>(null);
+  const [workflowInvoiceRef, setWorkflowInvoiceRef] = useState('');
+  const [workflowInvoiceGross, setWorkflowInvoiceGross] = useState('');
+  const [workflowOverrideReason, setWorkflowOverrideReason] = useState('');
+  const [workflowError, setWorkflowError] = useState<string | null>(null);
+  const [commercialTab, setCommercialTab] = useState<'pos' | 'quotes' | 'customer' | 'spares'>('pos');
   const [quoteSearch, setQuoteSearch] = useState('');
   const [quoteStatusFilter, setQuoteStatusFilter] = useState<string>('all');
   const [showSupersededQuotes, setShowSupersededQuotes] = useState(false);
@@ -437,7 +478,7 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
                 </button>
               </>
             )}
-            {onOpenContractorInbox && (
+            {canEdit && onOpenContractorInbox && (
               <button
                 type="button"
                 onClick={onOpenContractorInbox}
@@ -553,6 +594,27 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
             <Eye className="w-3.5 h-3.5" />
             <span>Customer Commercial View</span>
           </button>
+
+          {canEdit && (
+            <button
+              id="job-costing-tab-spares"
+              type="button"
+              onClick={() => setCommercialTab('spares')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                commercialTab === 'spares'
+                  ? 'bg-[#111827] text-white'
+                  : 'text-[#6B7280] hover:text-[#111827] hover:bg-[#F8F9FA]'
+              }`}
+            >
+              <Wrench className="w-3.5 h-3.5" />
+              <span>Spares &amp; Stock</span>
+              {inventorySkus.filter((s) => s.quantityOnHand <= s.reorderLevel).length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-400 text-slate-950">
+                  {inventorySkus.filter((s) => s.quantityOnHand <= s.reorderLevel).length} low
+                </span>
+              )}
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -578,6 +640,22 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
           )}
         </div>
       </div>
+
+      {/* TAB 4: Spares & Consumables Stock Register */}
+      {commercialTab === 'spares' && (
+        <SparesInventoryPanel
+          skus={inventorySkus}
+          orgId={orgId}
+          canEdit={canEdit}
+          onSaveSku={async (sku) => {
+            await onSaveInventorySku?.(sku);
+          }}
+          onDeleteSku={async (id) => {
+            await onDeleteInventorySku?.(id);
+          }}
+          onCreateRestockPo={(pf) => onCreatePo(pf)}
+        />
+      )}
 
       {/* TAB 2: Quotes & Multi-Bid RFQs */}
       {commercialTab === 'quotes' && (
@@ -1593,31 +1671,111 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {canApprove && po.status === 'pending_approval' && (
-                          <>
+                        {(() => {
+                          const primaryAction = getNextPrimaryPoAction(po, approvalThresholdGbp);
+                          const canRunPrimary =
+                            Boolean(primaryAction) &&
+                            Boolean(onTransitionPo) &&
+                            (primaryAction!.requiresApprover ? canApprove : canEdit);
+                          if (!primaryAction || !canRunPrimary) return null;
+                          if (po.status === 'pending_approval') {
+                            return (
+                              <>
+                                <button
+                                  type="button"
+                                  data-po-action="approve"
+                                  onClick={() => {
+                                    setWorkflowError(null);
+                                    const check = validatePoTransition(
+                                      po,
+                                      'approved',
+                                      currentActorName,
+                                      {
+                                        approvalThresholdGbp,
+                                        requireSegregationOfDuties:
+                                          resolvedVisibilitySettings.requireSegregationOfDuties,
+                                        isAdmin,
+                                      }
+                                    );
+                                    if (!check.allowed) {
+                                      setWorkflowPoId(po.id);
+                                      setWorkflowMode(null);
+                                      setWorkflowError(check.reason || 'Approval blocked by governance policy.');
+                                      return;
+                                    }
+                                    onApprovePo(po);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRejectingPoId(isRejecting ? null : po.id);
+                                    setRejectReason('');
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-colors cursor-pointer"
+                                >
+                                  <XCircle className="w-3.5 h-3.5" />
+                                  Reject
+                                </button>
+                              </>
+                            );
+                          }
+                          return (
                             <button
                               type="button"
-                              onClick={() => onApprovePo(po)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              Approve
-                            </button>
-                            <button
-                              type="button"
+                              data-po-action={primaryAction.nextStatus}
                               onClick={() => {
-                                setRejectingPoId(isRejecting ? null : po.id);
-                                setRejectReason('');
+                                setWorkflowError(null);
+                                if (primaryAction.opensInvoicePrompt) {
+                                  setWorkflowPoId(po.id);
+                                  setWorkflowMode('invoice');
+                                  setWorkflowInvoiceRef(po.invoiceNumber || '');
+                                  setWorkflowInvoiceGross(
+                                    typeof po.invoicedGrossAmount === 'number'
+                                      ? String(po.invoicedGrossAmount)
+                                      : String(po.grossAmount)
+                                  );
+                                  setWorkflowOverrideReason('');
+                                  return;
+                                }
+                                if (primaryAction.nextStatus === 'issued') {
+                                  const matchedContractor = resolveContractorFromFields(
+                                    contractors,
+                                    po.contractorId,
+                                    po.contractorName
+                                  );
+                                  const gate = evaluateContractorDispatchGate(
+                                    matchedContractor,
+                                    documents,
+                                    {
+                                      enforceGate:
+                                        resolvedVisibilitySettings.enforceContractorComplianceGate !==
+                                        false,
+                                    }
+                                  );
+                                  if (gate.blocked) {
+                                    setWorkflowPoId(po.id);
+                                    setWorkflowMode('compliance_override');
+                                    setWorkflowOverrideReason('');
+                                    setWorkflowError(gate.blockReasons.join(' '));
+                                    return;
+                                  }
+                                }
+                                void onTransitionPo?.(po, primaryAction.nextStatus);
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-colors"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
                             >
-                              <XCircle className="w-3.5 h-3.5" />
-                              Reject
+                              <CheckCircle2 className="w-3.5 h-3.5 text-teal-300" />
+                              {primaryAction.shortLabel}
                             </button>
-                          </>
-                        )}
+                          );
+                        })()}
 
-                        {onShareContractorLinkForPo && (
+                        {canEdit && onShareContractorLinkForPo && (
                           <button
                             type="button"
                             onClick={() => onShareContractorLinkForPo(po)}
@@ -1675,6 +1833,169 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
                       </div>
                     </div>
                   </div>
+
+                  {/* Inline Governance / 3-Way Invoice Match / Compliance Override Drawer */}
+                  {workflowPoId === po.id && (
+                    <div className="mt-3 pt-3 border-t border-slate-200 space-y-2.5">
+                      {workflowError && (
+                        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 font-medium">
+                          {workflowError}
+                        </div>
+                      )}
+
+                      {workflowMode === 'invoice' && (
+                        <div className="flex flex-wrap items-end gap-2">
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">
+                              Invoice Ref
+                            </label>
+                            <input
+                              type="text"
+                              value={workflowInvoiceRef}
+                              onChange={(e) => setWorkflowInvoiceRef(e.target.value)}
+                              placeholder="INV-2026-001"
+                              className="w-36 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-mono"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">
+                              Invoiced Gross (£)
+                            </label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={workflowInvoiceGross}
+                              onChange={(e) => setWorkflowInvoiceGross(e.target.value)}
+                              className="w-32 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-mono"
+                            />
+                          </div>
+                          <div className="flex-1 min-w-[200px]">
+                            <label className="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">
+                              Variance Override Reason (required if &gt;
+                              {resolvedVisibilitySettings.invoiceVarianceTolerancePct ?? 10}% over PO)
+                            </label>
+                            <input
+                              type="text"
+                              value={workflowOverrideReason}
+                              onChange={(e) => setWorkflowOverrideReason(e.target.value)}
+                              placeholder="e.g. Approved extra parts fitted on site..."
+                              className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const grossNum = Number(workflowInvoiceGross);
+                              if (!Number.isFinite(grossNum) || grossNum <= 0) {
+                                setWorkflowError('Enter a valid positive Invoiced Gross (£) amount.');
+                                return;
+                              }
+                              const check = validatePoTransition(po, 'invoiced', currentActorName, {
+                                invoiceVarianceTolerancePct:
+                                  resolvedVisibilitySettings.invoiceVarianceTolerancePct ?? 10,
+                                invoicedGrossAmount: grossNum,
+                                varianceOverrideReason: workflowOverrideReason,
+                              });
+                              if (!check.allowed) {
+                                setWorkflowError(check.reason || 'Invoice variance exceeds company tolerance.');
+                                return;
+                              }
+                              void onTransitionPo?.(po, 'invoiced', {
+                                invoiceNumber: workflowInvoiceRef.trim() || undefined,
+                                invoicedGrossAmount: grossNum,
+                                note: workflowOverrideReason.trim()
+                                  ? `3-Way Match Variance Override: ${workflowOverrideReason.trim()}`
+                                  : undefined,
+                                varianceOverrideReason: workflowOverrideReason.trim() || undefined,
+                              });
+                              setWorkflowPoId(null);
+                              setWorkflowMode(null);
+                              setWorkflowError(null);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                          >
+                            Save Invoice
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWorkflowPoId(null);
+                              setWorkflowMode(null);
+                              setWorkflowError(null);
+                            }}
+                            className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-600 text-xs font-semibold cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+
+                      {workflowMode === 'compliance_override' && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {isAdmin ? (
+                            <>
+                              <input
+                                type="text"
+                                value={workflowOverrideReason}
+                                onChange={(e) => setWorkflowOverrideReason(e.target.value)}
+                                placeholder="Admin Compliance Override reason (min 5 chars)..."
+                                className="flex-1 min-w-[220px] px-3 py-1.5 text-xs border border-rose-300 rounded-lg bg-white"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (workflowOverrideReason.trim().length < 5) {
+                                    setWorkflowError('Please provide an audited override reason (minimum 5 characters).');
+                                    return;
+                                  }
+                                  void onTransitionPo?.(po, 'issued', {
+                                    note: `ADMIN COMPLIANCE OVERRIDE ON PO ISSUE: ${workflowOverrideReason.trim()}`,
+                                    complianceOverrideReason: workflowOverrideReason.trim(),
+                                  });
+                                  setWorkflowPoId(null);
+                                  setWorkflowMode(null);
+                                  setWorkflowError(null);
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                              >
+                                Override &amp; Issue PO
+                              </button>
+                            </>
+                          ) : (
+                            <span className="text-xs text-rose-700 font-medium">
+                              Supplier compliance must be updated in Contractors (or overridden by an Admin) before issuing this PO.
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWorkflowPoId(null);
+                              setWorkflowMode(null);
+                              setWorkflowError(null);
+                            }}
+                            className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-600 text-xs font-semibold cursor-pointer"
+                          >
+                            Close
+                          </button>
+                        </div>
+                      )}
+
+                      {!workflowMode && (
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWorkflowPoId(null);
+                              setWorkflowError(null);
+                            }}
+                            className="px-3 py-1 rounded-lg border border-slate-300 bg-white text-slate-600 text-xs font-semibold cursor-pointer"
+                          >
+                            Dismiss
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Inline Rejection Reason Drawer */}
                   {isRejecting && (

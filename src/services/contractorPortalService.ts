@@ -55,6 +55,7 @@ export const SCOPE_TYPE_LABELS: Record<ContractorLinkScopeType, string> = {
   purchase_order: 'Purchase Order & Invoicing',
   callout: 'Contractor Callout & Attendance',
   compliance_renewal: 'Annual Compliance & Insurance Renewal',
+  ppm: 'SFG20 PPM Schedule & Sign-Off',
 };
 
 export const SUBMISSION_TYPE_LABELS: Record<ContractorSubmissionType, string> = {
@@ -62,6 +63,7 @@ export const SUBMISSION_TYPE_LABELS: Record<ContractorSubmissionType, string> = 
   quote: 'Contractor Quote / Estimate',
   certificate: 'Certificate / RAMS / Service Sheet',
   invoice: 'Final Invoice / Account',
+  ppm_completion: 'PPM Checklist & Completion Sign-Off',
 };
 
 export function generateContractorMagicToken(): string {
@@ -90,6 +92,9 @@ export function getDefaultAllowedSubmissions(
   }
   if (scopeType === 'rfq_quote') {
     return ['quote', 'certificate'];
+  }
+  if (scopeType === 'ppm') {
+    return ['ppm_completion', 'certificate', 'attendance_eta'];
   }
   return ['attendance_eta', 'quote', 'certificate', 'invoice'];
 }
@@ -208,8 +213,13 @@ export function buildComplianceDocumentFromSubmission(
       ? `${submission.certificateType} — `
       : '';
 
+  const safeDownloadUrl =
+    submission.downloadUrl && !(submission.downloadUrl.startsWith('data:') && submission.downloadUrl.length > 2048)
+      ? submission.downloadUrl.slice(0, 2048)
+      : '';
+
   return {
-    id: `DOC-CP-${submission.id}`,
+    id: `DOC-CP-${submission.id}`.slice(0, 128),
     orgId: submission.orgId,
     entityType,
     entityId,
@@ -217,32 +227,99 @@ export function buildComplianceDocumentFromSubmission(
     assetCode: submission.assetCode,
     building: submission.building,
     contractorId: submission.contractorId,
-    contractorName: submission.contractorName,
+    contractorName: submission.contractorName?.slice(0, 256),
     category,
-    title: `${titlePrefix}${submission.contractorName}${submission.poNumber ? ` (${submission.poNumber})` : submission.calloutRef ? ` (${submission.calloutRef})` : ''}`.slice(0, 190),
-    certificateType:
+    title: `${titlePrefix}${submission.contractorName}${submission.poNumber ? ` (${submission.poNumber})` : submission.calloutRef ? ` (${submission.calloutRef})` : ''}`.slice(0, 195),
+    certificateType: (
       submission.certificateType ||
       (submission.submissionType === 'invoice'
         ? 'Contractor Invoice / Job Costing'
         : submission.submissionType === 'quote'
         ? 'Contractor Quote / Remedial Estimate'
-        : 'PPM Service Sheet / Engineer Job Report'),
-    certificateNumber:
+        : 'PPM Service Sheet / Engineer Job Report')
+    ).slice(0, 128),
+    certificateNumber: (
       submission.submissionType === 'invoice'
         ? submission.invoiceNumber || submission.certificateNumber
-        : submission.certificateNumber || submission.invoiceNumber,
+        : submission.certificateNumber || submission.invoiceNumber
+    )?.slice(0, 64),
     issuedDate: submission.issuedDate || submission.invoiceDate || nowIso.slice(0, 10),
     expiryDate: submission.expiryDate,
-    outcome: submission.outcome || 'N/A',
-    storagePath:
+    outcome: ((submission.outcome as string) === 'Remedial Required' ? 'Advisory' : submission.outcome) || 'N/A',
+    storagePath: (
       submission.storagePath ||
-      `contractor_portal/${submission.orgId}/${submission.token}/${submission.fileName}`,
-    downloadUrl: submission.downloadUrl || '',
-    fileName: submission.fileName,
-    contentType: submission.contentType || 'application/pdf',
-    fileSizeBytes: submission.fileSizeBytes || 0,
-    notes: `Submitted via Contractor Portal by ${submission.submittedByName} and approved by ${reviewedBy}.${submission.notes ? ` ${submission.notes}` : ''}`,
-    uploadedBy: `${submission.submittedByName} (via Contractor Portal · Approved by ${reviewedBy})`,
+      `contractor_portal/${submission.orgId}/${submission.token}/${submission.fileName}`
+    ).slice(0, 512),
+    downloadUrl: safeDownloadUrl,
+    fileName: submission.fileName.slice(0, 200),
+    contentType: (
+      ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(submission.contentType || '')
+        ? submission.contentType
+        : 'application/pdf'
+    ) as ComplianceDocument['contentType'],
+    fileSizeBytes: Math.max(0, Math.min(15728640, submission.fileSizeBytes || 0)),
+    notes: `Submitted via Contractor Portal by ${submission.submittedByName} and approved by ${reviewedBy}.${submission.notes ? ` ${submission.notes}` : ''}`.slice(0, 1000),
+    uploadedBy: `${submission.submittedByName} (Approved by ${reviewedBy})`.slice(0, 128),
+    uploadedAt: submission.submittedAt || nowIso,
+    updatedAt: nowIso,
+    isLocalFallback: submission.isLocalFallback,
+  };
+}
+
+/**
+ * Converts an attached RAMS PDF on a Contractor Portal quote/certificate submission
+ * into a ComplianceDocument filed in the tenant's Compliance Vault.
+ */
+export function buildRamsDocumentFromSubmission(
+  submission: ContractorPortalSubmission,
+  reviewedBy: string
+): ComplianceDocument | null {
+  if (!submission.ramsFileName) return null;
+  const nowIso = new Date().toISOString();
+  const safeRamsUrl =
+    submission.ramsDownloadUrl &&
+    !(submission.ramsDownloadUrl.startsWith('data:') && submission.ramsDownloadUrl.length > 2048)
+      ? submission.ramsDownloadUrl.slice(0, 2048)
+      : '';
+  const entityType = submission.purchaseOrderId
+    ? 'purchase_order'
+    : submission.assetId
+    ? 'asset'
+    : submission.calloutId
+    ? 'callout'
+    : 'contractor';
+  const entityId =
+    submission.purchaseOrderId ||
+    submission.assetId ||
+    submission.calloutId ||
+    submission.contractorId ||
+    submission.token;
+
+  return {
+    id: `DOC-RAMS-${submission.id}`.slice(0, 128),
+    orgId: submission.orgId,
+    entityType,
+    entityId,
+    assetId: submission.assetId,
+    assetCode: submission.assetCode,
+    building: submission.building,
+    contractorId: submission.contractorId,
+    contractorName: submission.contractorName?.slice(0, 256),
+    category: 'rams',
+    title: `RAMS — ${submission.contractorName}${submission.calloutRef ? ` (${submission.calloutRef})` : ''}`.slice(0, 195),
+    certificateType: 'Risk Assessment & Method Statement (RAMS)',
+    issuedDate: nowIso.slice(0, 10),
+    outcome: 'Pass',
+    storagePath: (
+      submission.ramsStoragePath ||
+      `contractor_portal/${submission.orgId}/${submission.token}/${submission.ramsFileName}`
+    ).slice(0, 512),
+    downloadUrl: safeRamsUrl,
+    fileName: submission.ramsFileName.slice(0, 200),
+    contentType: 'application/pdf',
+    fileSizeBytes: 0,
+    notes: `RAMS attached by ${submission.submittedByName} via Contractor Portal and filed by ${reviewedBy}.`.slice(0, 1000),
+    uploadedBy: `${submission.submittedByName} (Approved by ${reviewedBy})`.slice(0, 128),
     uploadedAt: submission.submittedAt || nowIso,
     updatedAt: nowIso,
     isLocalFallback: submission.isLocalFallback,
@@ -507,8 +584,19 @@ export async function submitToContractorMagicLink(
 
   const isDemoOrg = link.orgId === 'demo-jam-college';
   if (!isDemoOrg && !isQuotaCooldownActive()) {
+    const cloudSafe: ContractorPortalSubmission = {
+      ...normalized,
+      downloadUrl:
+        normalized.downloadUrl && normalized.downloadUrl.length > 2048
+          ? ''
+          : normalized.downloadUrl,
+      ramsDownloadUrl:
+        normalized.ramsDownloadUrl && normalized.ramsDownloadUrl.length > 2048
+          ? ''
+          : normalized.ramsDownloadUrl,
+    };
     try {
-      await createPublicContractorSubmission(normalized);
+      await createPublicContractorSubmission(cloudSafe);
     } catch (err) {
       if (isFirestoreQuotaError(err)) markQuotaExceededNow();
       console.warn('Cloud contractor submission write warning:', err);

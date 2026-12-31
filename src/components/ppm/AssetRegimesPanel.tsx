@@ -52,6 +52,7 @@ interface AssetRegimesPanelProps {
   onSaveRegime?: (regime: AssetPpmRegime) => Promise<void> | void;
   onDeleteRegime?: (regimeId: string) => Promise<void> | void;
   onCompleteRegime?: (asset: AssetItem, regime: AssetPpmRegime) => void;
+  onSendPpmToContractor?: (asset: AssetItem, regime: AssetPpmRegime) => void;
 }
 
 const INPUT_CLASS =
@@ -67,6 +68,7 @@ export const AssetRegimesPanel: React.FC<AssetRegimesPanelProps> = ({
   onSaveRegime,
   onDeleteRegime,
   onCompleteRegime,
+  onSendPpmToContractor,
 }) => {
   const assetRegimes = useMemo(() => getRegimesForAsset(regimes, asset.id), [regimes, asset.id]);
   const allTemplates = useMemo(
@@ -513,6 +515,17 @@ export const AssetRegimesPanel: React.FC<AssetRegimesPanelProps> = ({
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
+                  {reg.active && onSendPpmToContractor && (
+                    <button
+                      type="button"
+                      onClick={() => onSendPpmToContractor(asset, reg)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300 hover:bg-teal-50 transition-colors cursor-pointer"
+                      title="Send zero-login PPM Checklist & Certificate Magic Link to Contractor"
+                    >
+                      <ClipboardCheck className="w-3.5 h-3.5" />
+                      <span>Contractor Portal</span>
+                    </button>
+                  )}
                   {reg.active && onCompleteRegime && (
                     <button
                       type="button"

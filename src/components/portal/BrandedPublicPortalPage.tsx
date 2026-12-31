@@ -48,7 +48,11 @@ import {
   registerLocalTenantBranding,
   resolvePublicPortalContext,
 } from '../../services/tenantPortalService';
-import { createReactiveBreakdownJob } from '../../services/reactiveJobsService';
+import {
+  createReactiveBreakdownJob,
+  findPublicTicketStatusLocally,
+  PublicTicketStatusSummary,
+} from '../../services/reactiveJobsService';
 
 interface BrandedPublicPortalPageProps {
   routeParams: PortalRouteParams;
@@ -158,8 +162,27 @@ export const BrandedPublicPortalPage: React.FC<BrandedPublicPortalPageProps> = (
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [submittedJob, setSubmittedJob] = useState<ReactiveBreakdownJob | null>(null);
+  const [lastSubmitSyncedToCloud, setLastSubmitSyncedToCloud] = useState<boolean>(true);
   const [copiedRef, setCopiedRef] = useState<boolean>(false);
+  const [copiedTrackLink, setCopiedTrackLink] = useState<boolean>(false);
   const [copiedPageUrl, setCopiedPageUrl] = useState<boolean>(false);
+
+  // Zero-Login Live Ticket Status Tracker (?track=BRK-...)
+  const [portalMode, setPortalMode] = useState<'report' | 'track'>(() => {
+    if (typeof window !== 'undefined') {
+      const p = new URLSearchParams(window.location.search);
+      if (p.get('track')) return 'track';
+    }
+    return 'report';
+  });
+  const [trackRefInput, setTrackRefInput] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('track') || '';
+    }
+    return '';
+  });
+  const [trackedStatus, setTrackedStatus] = useState<PublicTicketStatusSummary | null>(null);
+  const [trackNotFound, setTrackNotFound] = useState<boolean>(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -181,8 +204,8 @@ export const BrandedPublicPortalPage: React.FC<BrandedPublicPortalPageProps> = (
         setSite(previewAssetOverride.building);
         setLocationText(previewAssetOverride.location);
       } else {
-        setSite(routeParams.site || previewBrandingOverride.sites[0] || '');
-        setLocationText(routeParams.loc || '');
+        setSite((prev) => prev || routeParams.site || previewBrandingOverride.sites[0] || '');
+        setLocationText((prev) => prev || routeParams.loc || '');
       }
       return;
     }
@@ -202,8 +225,8 @@ export const BrandedPublicPortalPage: React.FC<BrandedPublicPortalPageProps> = (
           setLogoLoadError(false);
           setResolvedAsset(ctx.resolvedAsset);
           setActiveAlert(ctx.activeTicketAlert);
-          setSite(ctx.preFilledSite || ctx.branding.sites[0] || '');
-          setLocationText(ctx.preFilledLocation || '');
+          setSite((prev) => ctx.preFilledSite || prev || ctx.branding.sites[0] || '');
+          setLocationText((prev) => ctx.preFilledLocation || prev || '');
         }
       } catch (err) {
         if (!cancelled) {
@@ -227,6 +250,14 @@ export const BrandedPublicPortalPage: React.FC<BrandedPublicPortalPageProps> = (
     previewAssetOverride,
     previewActiveAlertOverride,
   ]);
+
+  useEffect(() => {
+    if (portalMode === 'track' && branding && trackRefInput.trim()) {
+      const found = findPublicTicketStatusLocally(branding.tenantId, trackRefInput);
+      setTrackedStatus(found);
+      setTrackNotFound(!found);
+    }
+  }, [portalMode, branding, trackRefInput]);
 
   const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -276,7 +307,7 @@ export const BrandedPublicPortalPage: React.FC<BrandedPublicPortalPageProps> = (
 
     setIsSubmitting(true);
     try {
-      const { job } = await createReactiveBreakdownJob(
+      const { job, syncedToCloud: didSync } = await createReactiveBreakdownJob(
         {
           tenantId: branding.tenantId,
           tenantSlug: branding.tenantSlug,
@@ -297,6 +328,8 @@ export const BrandedPublicPortalPage: React.FC<BrandedPublicPortalPageProps> = (
       );
 
       setSubmittedJob(job);
+      setLastSubmitSyncedToCloud(!syncToCloud || didSync);
+      setTrackRefInput(job.referenceNumber);
       if (job.assetId) {
         setActiveAlert({
           assetId: job.assetId,
@@ -351,12 +384,14 @@ export const BrandedPublicPortalPage: React.FC<BrandedPublicPortalPageProps> = (
 
   const handleResetForAnotherReport = () => {
     setSubmittedJob(null);
+    setLastSubmitSyncedToCloud(true);
     setDescription('');
     setEquipmentHint('');
     setPhotoThumbnail('');
     setUrgency('Urgent');
     setFormError(null);
     setCopiedRef(false);
+    setCopiedTrackLink(false);
     if (!resolvedAsset) {
       setLocationText(routeParams.loc || '');
     }
@@ -367,6 +402,22 @@ export const BrandedPublicPortalPage: React.FC<BrandedPublicPortalPageProps> = (
     navigator.clipboard?.writeText(submittedJob.referenceNumber);
     setCopiedRef(true);
     window.setTimeout(() => setCopiedRef(false), 2000);
+  };
+
+  const handleCopyTrackLink = () => {
+    if (!submittedJob || !branding || typeof window === 'undefined') return;
+    const url = `${window.location.origin}/?portal=${encodeURIComponent(branding.tenantSlug)}&track=${encodeURIComponent(submittedJob.referenceNumber)}`;
+    navigator.clipboard?.writeText(url);
+    setCopiedTrackLink(true);
+    window.setTimeout(() => setCopiedTrackLink(false), 2000);
+  };
+
+  const handleLookupTrackRef = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!branding || !trackRefInput.trim()) return;
+    const found = findPublicTicketStatusLocally(branding.tenantId, trackRefInput);
+    setTrackedStatus(found);
+    setTrackNotFound(!found);
   };
 
   const handleCopyStandaloneUrl = () => {
@@ -554,6 +605,32 @@ export const BrandedPublicPortalPage: React.FC<BrandedPublicPortalPageProps> = (
 
       {/* Main Content Container */}
       <main className="flex-1 w-full max-w-2xl mx-auto px-4 sm:px-6 py-5 sm:py-7 space-y-5">
+        {/* Zero-Login Mode Switcher: Report a Breakdown | Track Existing Ticket */}
+        <div className="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200">
+          <button
+            type="button"
+            onClick={() => setPortalMode('report')}
+            className={`flex-1 py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer ${
+              portalMode === 'report'
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            Report a Fault
+          </button>
+          <button
+            type="button"
+            onClick={() => setPortalMode('track')}
+            className={`flex-1 py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer ${
+              portalMode === 'track'
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            Track Ticket Status
+          </button>
+        </div>
+
         {/* Emergency Escalation Notice */}
         {branding.emergencyBannerText && (
           <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-start gap-3">
@@ -567,8 +644,120 @@ export const BrandedPublicPortalPage: React.FC<BrandedPublicPortalPageProps> = (
           </div>
         )}
 
-        {/* Receipt Confirmation View */}
-        {submittedJob ? (
+        {/* Zero-Login Public Ticket Status Tracker */}
+        {portalMode === 'track' ? (
+          <section className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5 shadow-xs">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Track Your Maintenance Request</h2>
+              <p className="text-xs text-slate-600 mt-1">
+                Enter your reference number (e.g. BRK-2026-0042) to see live progress without signing in.
+              </p>
+            </div>
+
+            <form onSubmit={handleLookupTrackRef} className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="text"
+                value={trackRefInput}
+                onChange={(e) => {
+                  setTrackRefInput(e.target.value);
+                  setTrackNotFound(false);
+                }}
+                placeholder="e.g. BRK-2026-0042"
+                className="flex-1 h-11 px-3.5 rounded-xl bg-slate-50 border border-slate-300 text-sm font-mono text-slate-900 focus:bg-white focus:outline-none focus:ring-2"
+              />
+              <button
+                type="submit"
+                style={{ backgroundColor: primaryColor, color: headerTextColor }}
+                className="h-11 px-5 rounded-xl text-sm font-semibold cursor-pointer hover:opacity-95"
+              >
+                Check Status
+              </button>
+            </form>
+
+            {trackNotFound && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+                No request matching <span className="font-mono font-bold">{trackRefInput}</span> was found on this device. Please double-check the reference number or contact the Estates helpdesk.
+              </div>
+            )}
+
+            {trackedStatus && (() => {
+              const stepIdx =
+                trackedStatus.status === 'completed'
+                  ? 3
+                  : trackedStatus.status === 'ongoing'
+                  ? 2
+                  : trackedStatus.isAssigned
+                  ? 1
+                  : 0;
+              const steps = ['Logged', 'Assigned', 'In Progress', 'Completed'];
+              return (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <span className="font-mono text-xs font-bold text-slate-900">
+                        {trackedStatus.referenceNumber}
+                      </span>
+                      <p className="text-sm font-semibold text-slate-900 mt-0.5">
+                        {trackedStatus.description}
+                      </p>
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        {trackedStatus.site} · {trackedStatus.location}
+                      </p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-900">
+                      {trackedStatus.isPaused ? 'On Hold (Parts/Access)' : steps[stepIdx]}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-2">
+                    {steps.map((label, idx) => (
+                      <div key={label} className="space-y-1">
+                        <div
+                          className={`h-1.5 rounded-full ${
+                            idx <= stepIdx ? 'bg-slate-900' : 'bg-slate-200'
+                          }`}
+                        />
+                        <p
+                          className={`text-[11px] ${
+                            idx <= stepIdx ? 'font-semibold text-slate-900' : 'text-slate-500'
+                          }`}
+                        >
+                          {label}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {trackedStatus.clientUpdates.length > 0 && (
+                    <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-1.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        Latest Updates
+                      </p>
+                      {trackedStatus.clientUpdates.slice(-5).map((cu) => (
+                        <div key={cu.id} className="text-xs text-slate-800 flex justify-between gap-2">
+                          <span>
+                            <span className="font-semibold">{cu.authorName}: </span>
+                            {cu.text}
+                          </span>
+                          <span className="text-[10px] text-slate-500 shrink-0">
+                            {new Date(cu.timestamp).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {trackedStatus.completionSummary && (
+                    <div className="bg-white rounded-xl border border-slate-200 p-3 text-xs text-slate-800">
+                      <span className="font-semibold">Resolution: </span>
+                      {trackedStatus.completionSummary}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </section>
+        ) : submittedJob ? (
           <section className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-6 animate-fadeIn">
             <div className="text-center space-y-3">
               <div
@@ -590,6 +779,19 @@ export const BrandedPublicPortalPage: React.FC<BrandedPublicPortalPageProps> = (
               </div>
             </div>
 
+            {!lastSubmitSyncedToCloud && (
+              <div className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 text-xs text-amber-950 flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold">Saved locally — cloud sync deferred</p>
+                  <p className="text-amber-800 mt-0.5">
+                    Your report was saved on this device, but cloud upload could not complete right now. Please screenshot reference{' '}
+                    <span className="font-mono font-bold">{submittedJob.referenceNumber}</span> or contact the Estates desk directly if urgent.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* BRK Reference Box */}
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -600,23 +802,42 @@ export const BrandedPublicPortalPage: React.FC<BrandedPublicPortalPageProps> = (
                   {submittedJob.referenceNumber}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={handleCopyRef}
-                className="inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold transition cursor-pointer whitespace-nowrap"
-              >
-                {copiedRef ? (
-                  <>
-                    <Check className="w-4 h-4 text-emerald-600" />
-                    <span>Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-4 h-4 text-slate-500" />
-                    <span>Copy Reference</span>
-                  </>
-                )}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyRef}
+                  className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                >
+                  {copiedRef ? (
+                    <>
+                      <Check className="w-4 h-4 text-emerald-600" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4 text-slate-500" />
+                      <span>Copy Ref</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyTrackLink}
+                  className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                >
+                  {copiedTrackLink ? (
+                    <>
+                      <Check className="w-4 h-4 text-emerald-600" />
+                      <span>Track Link Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <ExternalLink className="w-4 h-4 text-slate-500" />
+                      <span>Copy Live Status Link</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             {/* SLA & Summary Metadata */}

@@ -7,6 +7,7 @@ import {
   markQuotaExceededNow,
   saveCommercialVisibilitySettingsToCloud,
   saveQuoteToCloud,
+  updateQuoteDecisionInCloud,
 } from '../firebase';
 import type {
   CommercialVisibilitySettings,
@@ -151,6 +152,60 @@ export async function upsertCompanyQuote(
   return normalized;
 }
 
+export async function recordQuoteCustomerDecision(
+  quote: ContractorQuote,
+  decision: {
+    status: ContractorQuote['status'];
+    customerDecisionBy: string;
+    customerDecisionAt: string;
+    customerDecisionNotes?: string;
+    revisionRequestReason?: string;
+    lockedAt?: string;
+  },
+  options?: { isDemoMode?: boolean; companyId?: string; isReadOnlyApprover?: boolean }
+): Promise<ContractorQuote> {
+  const cid = sanitizeCompanyId(options?.companyId || quote.orgId || getActiveCompanyId());
+  const nowIso = new Date().toISOString();
+  const includeLockedAt = Boolean(decision.lockedAt && !options?.isReadOnlyApprover);
+  const updated: ContractorQuote = {
+    ...quote,
+    orgId: cid,
+    status: decision.status,
+    customerDecisionBy: decision.customerDecisionBy.trim().slice(0, 128),
+    customerDecisionAt: decision.customerDecisionAt,
+    customerDecisionNotes: decision.customerDecisionNotes?.trim().slice(0, 1500) || undefined,
+    revisionRequestReason: decision.revisionRequestReason?.trim().slice(0, 1500) || undefined,
+    ...(includeLockedAt ? { lockedAt: decision.lockedAt } : {}),
+    updatedAt: nowIso,
+  };
+
+  if (!options?.isDemoMode) {
+    const existing = loadLocalQuotes(cid).filter((item) => item.id !== updated.id);
+    saveLocalQuotes([updated, ...existing], cid);
+    if (!isQuotaCooldownActive()) {
+      try {
+        await updateQuoteDecisionInCloud(
+          updated.id,
+          {
+            status: updated.status,
+            customerDecisionBy: updated.customerDecisionBy,
+            customerDecisionAt: updated.customerDecisionAt,
+            customerDecisionNotes: updated.customerDecisionNotes,
+            revisionRequestReason: updated.revisionRequestReason,
+            ...(includeLockedAt ? { lockedAt: updated.lockedAt } : {}),
+            updatedAt: nowIso,
+          },
+          cid
+        );
+      } catch (err) {
+        if (isFirestoreQuotaError(err)) markQuotaExceededNow();
+        console.warn('Quote decision cloud sync warning:', err);
+      }
+    }
+  }
+  return updated;
+}
+
 export async function removeCompanyQuote(
   quoteId: string,
   options?: { isDemoMode?: boolean; companyId?: string }
@@ -258,23 +313,30 @@ export function buildQuoteFromPortalSubmission(params: {
     .toISOString()
     .slice(0, 10);
 
+  const safeHttpOrShortUrl = (url?: string): string | undefined => {
+    if (!url) return undefined;
+    if (url.startsWith('data:') && url.length > 2048) return undefined;
+    return url.slice(0, 2048);
+  };
+
   return {
-    id: `QT-${submission.id}`,
+    id: `QT-${submission.id}`.slice(0, 128),
     orgId,
     quoteNumber,
     quoteGroupId,
     version,
     rfqGroupId: submission.rfqGroupId || latestInGroup?.rfqGroupId,
-    title:
+    title: (
       params.title ||
       latestInGroup?.title ||
-      `${submission.assetCode ? `${submission.assetCode} — ` : ''}${submission.contractorName} Quote`,
-    scopeSummary: submission.notes || latestInGroup?.scopeSummary,
+      `${submission.assetCode ? `${submission.assetCode} — ` : ''}${submission.contractorName} Quote`
+    ).slice(0, 200),
+    scopeSummary: (submission.notes || latestInGroup?.scopeSummary)?.slice(0, 3000),
     status: 'submitted',
     sourceType,
     contractorId: submission.contractorId,
-    contractorName: submission.contractorName,
-    contractorEmail: submission.submittedByEmail,
+    contractorName: submission.contractorName.slice(0, 200),
+    contractorEmail: submission.submittedByEmail?.slice(0, 200),
     assetId: submission.assetId,
     assetCode: submission.assetCode,
     building: submission.building,
@@ -296,13 +358,13 @@ export function buildQuoteFromPortalSubmission(params: {
     clientVatAmount: totals.clientVatAmount,
     clientGrossAmount: totals.clientGrossAmount,
     validUntil: submission.quoteValidUntil || defaultValidUntil,
-    leadTime: submission.quoteLeadTime || latestInGroup?.leadTime,
-    warrantyPeriod: submission.quoteWarrantyPeriod || latestInGroup?.warrantyPeriod,
-    attachmentFileName: submission.fileName,
-    attachmentDownloadUrl: submission.downloadUrl,
-    ramsFileName: submission.ramsFileName,
-    ramsDownloadUrl: submission.ramsDownloadUrl,
-    submittedBy: `${submission.submittedByName} (Contractor Portal)`,
+    leadTime: (submission.quoteLeadTime || latestInGroup?.leadTime)?.slice(0, 120),
+    warrantyPeriod: (submission.quoteWarrantyPeriod || latestInGroup?.warrantyPeriod)?.slice(0, 120),
+    attachmentFileName: submission.fileName?.slice(0, 255),
+    attachmentDownloadUrl: safeHttpOrShortUrl(submission.downloadUrl),
+    ramsFileName: submission.ramsFileName?.slice(0, 255),
+    ramsDownloadUrl: safeHttpOrShortUrl(submission.ramsDownloadUrl),
+    submittedBy: `${submission.submittedByName} (Contractor Portal)`.slice(0, 128),
     submittedAt: submission.submittedAt || nowIso,
     updatedAt: nowIso,
   };
