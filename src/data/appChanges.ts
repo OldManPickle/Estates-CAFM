@@ -57,15 +57,66 @@ export const loadSessionChanges = (companyId?: string): SessionChangeLogEntry[] 
   }
 };
 
+const RECLAIMABLE_LOCAL_CACHE_KEYS = [
+  'jam_college_ppm_matrix_v1',
+  'jam_college_db_snapshots_v1',
+  'jam_college_live_demo_showcase_v1',
+  'estates_cafm_public_contractor_links_cache_v1',
+  'estates_cafm_public_contractor_subs_cache_v1',
+];
+
+const isStorageQuotaError = (err: unknown): boolean => {
+  if (!err || typeof err !== 'object') return false;
+  const name = (err as { name?: string }).name || '';
+  const message = (err as { message?: string }).message || '';
+  return (
+    name === 'QuotaExceededError' ||
+    name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    /quota/i.test(message)
+  );
+};
+
 export const saveSessionChanges = (entries: SessionChangeLogEntry[], companyId?: string): void => {
+  if (typeof localStorage === 'undefined') return;
   const resolvedCid = companyId || getActiveCompanyId();
   const key = scopedStorageKey(SESSION_CHANGES_STORAGE_KEY, resolvedCid);
+  const scoped = filterSessionChangesForCompany(entries, resolvedCid);
+
   try {
-    const scoped = filterSessionChangesForCompany(entries, resolvedCid);
-    localStorage.setItem(key, JSON.stringify(scoped.slice(0, 500)));
+    localStorage.setItem(key, JSON.stringify(scoped.slice(0, 300)));
+    return;
   } catch (e) {
-    console.error('Failed to save session changes:', e);
+    if (!isStorageQuotaError(e)) {
+      console.warn('Could not save session changes to localStorage:', e);
+      return;
+    }
   }
+
+  // Quota exceeded: clear regenerable non-essential caches first, then retry with progressively tighter bounds
+  try {
+    for (const cacheKey of RECLAIMABLE_LOCAL_CACHE_KEYS) {
+      localStorage.removeItem(cacheKey);
+    }
+  } catch {
+    // Ignore cleanup errors
+  }
+
+  const fallbackLimits = [150, 75, 30, 10];
+  for (const limit of fallbackLimits) {
+    try {
+      const compact = scoped.slice(0, limit).map((entry) => ({
+        ...entry,
+        details: entry.details && entry.details.length > 240
+          ? `${entry.details.slice(0, 237)}...`
+          : entry.details,
+      }));
+      localStorage.setItem(key, JSON.stringify(compact));
+      return;
+    } catch {
+      // Try next smaller bound
+    }
+  }
+  // If browser storage remains completely full, keep in-memory + Firestore state intact without throwing console errors
 };
 
 export const clearSessionChanges = (companyId?: string): void => {

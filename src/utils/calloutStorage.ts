@@ -116,11 +116,23 @@ export function loadCalloutsFromStorage(companyId?: string): CalloutRecord[] {
 }
 
 export function saveCalloutsToStorage(callouts: CalloutRecord[], companyId?: string): void {
+  if (typeof localStorage === 'undefined') return;
   const key = scopedStorageKey(CALLOUTS_STORAGE_KEY, companyId);
   try {
     localStorage.setItem(key, JSON.stringify(callouts));
-  } catch (err) {
-    console.error('Failed to save callouts to storage:', err);
+  } catch {
+    try {
+      localStorage.removeItem('jam_college_ppm_matrix_v1');
+      localStorage.removeItem('jam_college_db_snapshots_v1');
+      localStorage.removeItem('jam_college_live_demo_showcase_v1');
+      localStorage.setItem(key, JSON.stringify(callouts));
+    } catch {
+      try {
+        localStorage.setItem(key, JSON.stringify(callouts.slice(0, 150)));
+      } catch {
+        // Keep in-memory and Firestore state intact when browser storage quota is exhausted
+      }
+    }
   }
 }
 

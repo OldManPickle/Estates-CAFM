@@ -59,9 +59,11 @@ function formatAuditTime(iso: string): string {
   });
 }
 
+const EMPTY_PROVISIONED_PIN_USERS: ProvisionedCompanyPinUser[] = [];
+
 export const RlsIsolationAuditPanel: React.FC<RlsIsolationAuditPanelProps> = ({
   companies,
-  provisionedPinUsers = [],
+  provisionedPinUsers = EMPTY_PROVISIONED_PIN_USERS,
   onEnsurePinUsers,
 }) => {
   const activeCompanies = useMemo(

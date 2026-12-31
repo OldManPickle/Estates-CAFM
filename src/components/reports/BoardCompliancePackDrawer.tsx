@@ -83,6 +83,13 @@ const ANNUAL_COMMITTEE_PRESETS = [
   'Executive Leadership Annual Estates & Capital Summary',
 ];
 
+const EMPTY_PPM_REGIMES: AssetPpmRegime[] = [];
+const EMPTY_REACTIVE_JOBS: ReactiveBreakdownJob[] = [];
+const EMPTY_DOCUMENTS: ComplianceDocument[] = [];
+const EMPTY_CONTRACTORS: ContractorSupplier[] = [];
+const EMPTY_PURCHASE_ORDERS: PurchaseOrderRecord[] = [];
+const EMPTY_COST_CODES: CostCodeBudget[] = [];
+
 export const BoardCompliancePackStudio: React.FC<BoardCompliancePackStudioProps> = ({
   variant = 'page',
   isOpen = true,
@@ -92,13 +99,13 @@ export const BoardCompliancePackStudio: React.FC<BoardCompliancePackStudioProps>
   userDisplayName,
   buildings,
   assets,
-  ppmRegimes = [],
+  ppmRegimes = EMPTY_PPM_REGIMES,
   callouts,
-  reactiveJobs = [],
-  documents = [],
-  contractors = [],
-  purchaseOrders = [],
-  costCodes = [],
+  reactiveJobs = EMPTY_REACTIVE_JOBS,
+  documents = EMPTY_DOCUMENTS,
+  contractors = EMPTY_CONTRACTORS,
+  purchaseOrders = EMPTY_PURCHASE_ORDERS,
+  costCodes = EMPTY_COST_CODES,
   onLogReportActivity,
 }) => {
   const todayIso = useMemo(() => new Date().toISOString().split('T')[0], []);
@@ -220,11 +227,17 @@ export const BoardCompliancePackStudio: React.FC<BoardCompliancePackStudioProps>
   }, [isActive, companyId, periodMeta.periodKey]);
 
   // Keep auto commentary synced when building scope or live metrics change if user hasn't customised narrative
+  const autoBoardDecisionsKey = packData.autoBoardDecisions.join('\u0001');
   useEffect(() => {
     if (!isActive || hasCustomNarrative) return;
-    setExecutiveCommentary(packData.autoExecutiveCommentary);
-    setBoardDecisions(packData.autoBoardDecisions);
-  }, [isActive, hasCustomNarrative, packData.autoExecutiveCommentary, packData.autoBoardDecisions]);
+    setExecutiveCommentary((prev) =>
+      prev === packData.autoExecutiveCommentary ? prev : packData.autoExecutiveCommentary
+    );
+    setBoardDecisions((prev) =>
+      prev.join('\u0001') === autoBoardDecisionsKey ? prev : packData.autoBoardDecisions
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isActive, hasCustomNarrative, packData.autoExecutiveCommentary, autoBoardDecisionsKey]);
 
   const currentConfig: BoardPackConfig = useMemo(
     () => ({

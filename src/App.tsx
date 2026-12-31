@@ -1241,13 +1241,56 @@ export default function App() {
     );
   }, [activeImpersonatedMember, isDemoMode, user, teamMembers, userMembership]);
 
+  // Primitive-only demo preview overrides so normal authenticated updates to reactiveJobs/teamMembers
+  // NEVER invalidate rbacActor or re-trigger cloud subscriptions in a feedback loop.
+  const demoEngineerPreviewKey = useMemo(() => {
+    if (!isDemoMode || demoRbacPreview !== 'engineer') return '';
+    const m =
+      teamMembers.find((item) => item.role === 'engineer') ||
+      teamMembers.find((item) => item.role === 'standard') ||
+      null;
+    if (!m) return '';
+    return JSON.stringify({
+      name: m.name,
+      username: m.username,
+      id: m.id,
+      tradeTags: m.tradeTags || [],
+      siteIds: m.siteIds || [],
+    });
+  }, [isDemoMode, demoRbacPreview, teamMembers]);
+
+  const demoReporterPreviewKey = useMemo(() => {
+    if (
+      !isDemoMode ||
+      (demoRbacPreview !== 'standard_user' && demoRbacPreview !== 'client_approver')
+    ) {
+      return '';
+    }
+    const job = effectiveReactiveJobs.find((j) => Boolean(j.reporterName?.trim())) || null;
+    if (!job) return '';
+    return JSON.stringify({
+      reporterName: job.reporterName || '',
+      reporterEmail: job.reporterEmail || '',
+    });
+  }, [isDemoMode, demoRbacPreview, effectiveReactiveJobs]);
+
   // 3-Tier RBAC Actor Context (Admin | Engineer | Standard User + optional sub-role flags)
   const rbacActor = useMemo<RbacActorContext>(() => {
-    const demoEngineerMember =
-      teamMembers.find((m) => m.role === 'engineer') ||
-      teamMembers.find((m) => m.role === 'standard') ||
-      null;
-    const demoReporterJob = effectiveReactiveJobs.find((j) => Boolean(j.reporterName?.trim())) || null;
+    const demoEngineerMember = demoEngineerPreviewKey
+      ? (JSON.parse(demoEngineerPreviewKey) as {
+          name?: string;
+          username?: string;
+          id?: string;
+          tradeTags?: string[];
+          siteIds?: string[];
+        })
+      : null;
+    const demoReporterJob = demoReporterPreviewKey
+      ? (JSON.parse(demoReporterPreviewKey) as {
+          reporterName?: string;
+          reporterEmail?: string;
+        })
+      : null;
 
     const demoRoleOverride = isDemoMode
       ? demoRbacPreview === 'engineer'
@@ -1294,18 +1337,43 @@ export default function App() {
       demoRoleOverride,
     });
   }, [
-    teamMembers,
-    effectiveReactiveJobs,
+    demoEngineerPreviewKey,
+    demoReporterPreviewKey,
     isDemoMode,
     demoRbacPreview,
     portalRole,
     isSuperAdmin,
-    user,
+    user?.uid,
+    user?.email,
     currentTeamMemberRecord,
     userMembership,
     currentUserDisplayName,
     activeCompany,
   ]);
+
+  const rbacActorRef = useRef<RbacActorContext>(rbacActor);
+  rbacActorRef.current = rbacActor;
+
+  const rbacActorKey = useMemo(
+    () =>
+      [
+        rbacActor.baseRole,
+        rbacActor.rawRole,
+        rbacActor.isSuperAdmin ? '1' : '0',
+        rbacActor.isDemoMode ? '1' : '0',
+        rbacActor.uid || '',
+        rbacActor.memberId || '',
+        rbacActor.username || '',
+        rbacActor.email || '',
+        rbacActor.canApprovePOs ? '1' : '0',
+        rbacActor.canManageCompliance ? '1' : '0',
+        rbacActor.isReadOnlyClientApprover ? '1' : '0',
+        rbacActor.allowEngineerSelfAssign ? '1' : '0',
+        rbacActor.tradeTags.join(','),
+        rbacActor.siteIds.join(','),
+      ].join('|'),
+    [rbacActor]
+  );
 
   const rbacPermissions = useMemo(() => getRbacPermissions(rbacActor), [rbacActor]);
 
@@ -2073,9 +2141,10 @@ export default function App() {
     if (!shouldFetchDocuments) return;
     let cancelled = false;
     const targetCompanyId = activeCompanyId;
+    const actorSnapshot = rbacActorRef.current;
     fetchWithCache(
-      makeTenantCacheKey(targetCompanyId, `compliance_documents_${rbacActor.baseRole}`),
-      () => fetchAllCompanyDocuments(targetCompanyId, rbacActor),
+      makeTenantCacheKey(targetCompanyId, `compliance_documents_${actorSnapshot.baseRole}`),
+      () => fetchAllCompanyDocuments(targetCompanyId, actorSnapshot),
       { ttlMs: DEFAULT_COLLECTION_TTL_MS }
     )
       .then((docs) => {
@@ -2089,7 +2158,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [shouldFetchDocuments, activeCompanyId, rbacActor]);
+  }, [shouldFetchDocuments, activeCompanyId, rbacActorKey]);
 
   // Demand-gated, SWR-cached Multi-Frequency PPM Regimes & Checklist Templates cloud fetch
   const shouldFetchPpmRegimes = Boolean(
@@ -2141,11 +2210,12 @@ export default function App() {
     if (!shouldFetchPurchaseOrders) return;
     let cancelled = false;
     const targetCompanyId = activeCompanyId;
-    const commercialScopeTag = `${rbacActor.baseRole}_${rbacActor.isReadOnlyClientApprover ? 'client' : 'std'}_${rbacActor.canApprovePOs ? 'po' : 'nopo'}`;
+    const actorSnapshot = rbacActorRef.current;
+    const commercialScopeTag = `${actorSnapshot.baseRole}_${actorSnapshot.isReadOnlyClientApprover ? 'client' : 'std'}_${actorSnapshot.canApprovePOs ? 'po' : 'nopo'}`;
     Promise.all([
       fetchWithCache(
         makeTenantCacheKey(targetCompanyId, `purchase_orders_${commercialScopeTag}`),
-        () => fetchAllCompanyPurchaseOrders(targetCompanyId, rbacActor),
+        () => fetchAllCompanyPurchaseOrders(targetCompanyId, actorSnapshot),
         { ttlMs: DEFAULT_COLLECTION_TTL_MS }
       ),
       fetchWithCache(
@@ -2155,7 +2225,7 @@ export default function App() {
       ),
       fetchWithCache(
         makeTenantCacheKey(targetCompanyId, `quotes_and_visibility_${commercialScopeTag}`),
-        () => fetchAllCompanyQuotesAndSettings(targetCompanyId, rbacActor),
+        () => fetchAllCompanyQuotesAndSettings(targetCompanyId, actorSnapshot),
         { ttlMs: DEFAULT_COLLECTION_TTL_MS }
       ),
     ])
@@ -2173,7 +2243,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [shouldFetchPurchaseOrders, activeCompanyId, rbacActor]);
+  }, [shouldFetchPurchaseOrders, activeCompanyId, rbacActorKey]);
 
   // Cached cloud fetch for Explicit Asset Groups (`asset_groups`) & Smart Name Alias Rules
   useEffect(() => {
@@ -2199,7 +2269,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [isDemoMode, user?.uid, isCompanyScopeReady, cloudSyncStatus, activeCompanyId]);
+  }, [isDemoMode, user?.uid, isCompanyScopeReady, cloudSyncStatus === 'quota_exceeded', activeCompanyId]);
 
   // Demand-gated, SWR-cached Magic-Link Contractor Portal links & submissions cloud fetch
   const shouldFetchContractorPortal = Boolean(
@@ -2705,7 +2775,7 @@ export default function App() {
     user,
     isAdmin,
     isSuperAdmin,
-    rbacActor,
+    rbacActorKey,
     teamMembers,
     hasLoadedTeamMembersFromCloud,
     hasLoadedMembership,
@@ -2921,14 +2991,14 @@ export default function App() {
         }
         console.warn('Firestore reactive_jobs subscription error:', err);
       },
-      rbacActor
+      rbacActorRef.current
     );
 
     return () => {
       isUnsubscribed = true;
       unsubReactive();
     };
-  }, [shouldSyncReactiveJobs, activeCompanyId, rbacActor]);
+  }, [shouldSyncReactiveJobs, activeCompanyId, rbacActorKey]);
 
   // Reconcile persisted reactive_jobs whenever any job is assigned to an engineer not listed
   // under the company's Authorized Company Users, reassigning cleanly to listed company engineers
@@ -4790,6 +4860,9 @@ export default function App() {
     [buildCurrentCompanyBackupDataset]
   );
 
+  const buildCurrentCompanyBackupDatasetRef = useRef(buildCurrentCompanyBackupDataset);
+  buildCurrentCompanyBackupDatasetRef.current = buildCurrentCompanyBackupDataset;
+
   const refreshCompanyBackups = useCallback(async () => {
     if (!isAdmin && !isDemoMode) return;
     setIsLoadingCompanyBackups(true);
@@ -4799,7 +4872,7 @@ export default function App() {
           companyId: effectiveBackupCompanyId,
           companyName: DEMO_COMPANY_RECORD.name,
           companyCode: DEMO_COMPANY_RECORD.code,
-          data: buildCurrentCompanyBackupDataset(),
+          data: buildCurrentCompanyBackupDatasetRef.current(),
         });
         setCompanyBackups(seeded);
       } else {
@@ -4811,7 +4884,7 @@ export default function App() {
     } finally {
       setIsLoadingCompanyBackups(false);
     }
-  }, [effectiveBackupCompanyId, isAdmin, isDemoMode, buildCurrentCompanyBackupDataset]);
+  }, [effectiveBackupCompanyId, isAdmin, isDemoMode]);
 
   useEffect(() => {
     if ((!isAdmin && !isDemoMode) || (!isDemoMode && !isCompanyScopeReady)) {
@@ -4882,7 +4955,7 @@ export default function App() {
     isImpersonating,
     isLoadingCompanyBackups,
     isCreatingCompanyBackup,
-    cloudSyncStatus,
+    cloudSyncStatus === 'quota_exceeded',
     assets.length,
     contractors.length,
     callouts.length,
@@ -10729,6 +10802,48 @@ export default function App() {
     return 'admin';
   }, [isSuperAdmin, isDemoMode, rbacActor.baseRole, portalRole]);
 
+  const physicalAssetsOnly = useMemo(
+    () => assets.filter((a) => !a.isVirtualParent),
+    [assets]
+  );
+
+  const comparingRfqQuotes = useMemo(
+    () => (comparingRfqGroupId ? quotes.filter((q) => q.rfqGroupId === comparingRfqGroupId) : []),
+    [quotes, comparingRfqGroupId]
+  );
+
+  const customerCommercialQuotes = useMemo(
+    () =>
+      customerCommercialScope
+        ? quotes.filter((q) =>
+            customerCommercialScope.quotes.some(
+              (sq) => sq.id === q.id || sq.quoteGroupId === q.quoteGroupId
+            )
+          )
+        : [],
+    [quotes, customerCommercialScope]
+  );
+
+  const customerCommercialPurchaseOrders = useMemo(
+    () =>
+      customerCommercialScope
+        ? purchaseOrders.filter(
+            (po) =>
+              customerCommercialScope.purchaseOrders.some((spo) => spo.id === po.id) ||
+              customerCommercialScope.quotes.some((sq) => po.quoteId === sq.id)
+          )
+        : [],
+    [purchaseOrders, customerCommercialScope]
+  );
+
+  const previewContractorSubmissions = useMemo(
+    () =>
+      previewContractorLink
+        ? contractorSubmissions.filter((s) => s.token === previewContractorLink.token)
+        : [],
+    [contractorSubmissions, previewContractorLink]
+  );
+
   const handleOpenFrameworkGuideModal = useCallback(() => setIsFrameworkGuideOpen(true), []);
   const handleOpenUserGuideModal = useCallback(() => {
     setHelpdeskInitialSectionId(null);
@@ -14420,7 +14535,7 @@ export default function App() {
             quotes={quotes}
             commercialVisibilitySettings={commercialVisibilitySettings}
             costCodes={costCodes}
-            assets={assets.filter((a) => !a.isVirtualParent)}
+            assets={physicalAssetsOnly}
             contractors={contractors}
             buildings={buildings}
             documents={complianceDocuments}
@@ -14532,7 +14647,7 @@ export default function App() {
             onClose={() => setComparingRfqGroupId(null)}
             orgId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
             rfqGroupId={comparingRfqGroupId}
-            quotes={quotes.filter((q) => q.rfqGroupId === comparingRfqGroupId)}
+            quotes={comparingRfqQuotes}
             contractors={contractors}
             documents={complianceDocuments}
             purchaseOrders={purchaseOrders}
@@ -14558,13 +14673,8 @@ export default function App() {
             onClose={() => setCustomerCommercialScope(null)}
             companyName={activeCompanyDisplayName}
             scopeTitle={customerCommercialScope.title}
-            quotes={quotes.filter((q) =>
-              customerCommercialScope.quotes.some((sq) => sq.id === q.id || sq.quoteGroupId === q.quoteGroupId)
-            )}
-            purchaseOrders={purchaseOrders.filter((po) =>
-              customerCommercialScope.purchaseOrders.some((spo) => spo.id === po.id) ||
-              customerCommercialScope.quotes.some((sq) => po.quoteId === sq.id)
-            )}
+            quotes={customerCommercialQuotes}
+            purchaseOrders={customerCommercialPurchaseOrders}
             visibilitySettings={commercialVisibilitySettings}
             canConfigureVisibility={isDemoMode || canManageJobs || isAdmin}
             canConvertToPo={isDemoMode || canManageJobs || isAdmin}
@@ -14587,9 +14697,7 @@ export default function App() {
             <ContractorMagicLinkPage
               token={previewContractorLink.token}
               previewLink={previewContractorLink}
-              previewSubmissions={contractorSubmissions.filter(
-                (s) => s.token === previewContractorLink.token
-              )}
+              previewSubmissions={previewContractorSubmissions}
               onPreviewSubmitted={(sub) => {
                 setContractorSubmissions((prev) => [sub, ...prev.filter((item) => item.id !== sub.id)]);
               }}

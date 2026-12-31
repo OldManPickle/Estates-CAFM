@@ -1,4 +1,4 @@
-import React, { Suspense, useState, useEffect, useMemo } from 'react';
+import React, { Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import {
   Wrench,
   QrCode,
@@ -451,8 +451,15 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
     }
   }, [openPopoutTrigger]);
 
+  const lastHandledNewModalTriggerRef = useRef<number>(0);
   useEffect(() => {
-    if (openNewModalTrigger && openNewModalTrigger > 0 && onOpenNewJob) {
+    if (
+      openNewModalTrigger &&
+      openNewModalTrigger > 0 &&
+      openNewModalTrigger !== lastHandledNewModalTriggerRef.current &&
+      onOpenNewJob
+    ) {
+      lastHandledNewModalTriggerRef.current = openNewModalTrigger;
       onOpenNewJob(assignmentScope === 'contractor' ? 'contractor' : 'in_house');
     }
   }, [openNewModalTrigger, onOpenNewJob, assignmentScope]);

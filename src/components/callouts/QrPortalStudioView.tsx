@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Building2,
   Check,
@@ -281,25 +281,31 @@ export const QrPortalStudioView: React.FC<QrPortalStudioViewProps> = ({
     };
   }, [activeStickerItem.url]);
 
+  const attemptedQueueQrIdsRef = useRef<Set<string>>(new Set());
+
   // Render QR codes for queued stickers
   useEffect(() => {
     let mounted = true;
     const renderMissing = async () => {
       const next: Record<string, string> = {};
       for (const item of printQueue) {
-        if (!queueQrMap[item.id]) {
-          next[item.id] = await generateQrDataUrl(item.url, 260);
+        if (!attemptedQueueQrIdsRef.current.has(item.id)) {
+          attemptedQueueQrIdsRef.current.add(item.id);
+          const dataUrl = await generateQrDataUrl(item.url, 260);
+          if (dataUrl) {
+            next[item.id] = dataUrl;
+          }
         }
       }
       if (mounted && Object.keys(next).length > 0) {
         setQueueQrMap((prev) => ({ ...prev, ...next }));
       }
     };
-    renderMissing();
+    void renderMissing();
     return () => {
       mounted = false;
     };
-  }, [printQueue, queueQrMap]);
+  }, [printQueue]);
 
   // Publish zero-PII public asset card automatically when user selects an asset for QR generation
   useEffect(() => {
