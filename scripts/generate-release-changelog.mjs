@@ -1468,6 +1468,32 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  '4c2bd04': {
+    version: 'v2.25.1',
+    phase: 'Marketing & Helpdesk Docs',
+    badge: '25 Live UX Screenshots · Action Inbox Showcase',
+    type: 'enhancement',
+    title: 'Refreshed Homepage & Helpdesk Screenshots for the Expandable Light Sidebar Shell',
+    summary:
+      'Recaptured 25 live 1440×900 desktop screenshots across every Estates CAFM module showing the new Expandable Light Sidebar Shell, Single 56px Top Utility Bar, Inline Morning Triage Queue, and Live Action Inbox Drawer — updating both the public marketing Homepage and the in-app Helpdesk & Guides manual.',
+    keyChanges: [
+      {
+        category: '25 Refreshed Live Workspace Screenshots',
+        items: [
+          'Recaptured core workspace screenshots in public/screenshots/ including Home Overview, Command Palette, Customise Navigation, all 3 Connected Hub views, Asset Register, Asset 360° (Group, Auto-Grouping & Single Lifecycle), PPM Schedule, Reactive & Dispatch Desk/Timeline, Contractors, Certificate Vault, Compliance Audit Bundles, Job Costing POs & Quotes, Board Presentations Studio, Audit Trail, Risk & Compliance, My Jobs, and Data Hub.',
+          'Added a new live capture (public/screenshots/action-inbox-drawer.png) showcasing the slide-over Action Inbox Bell & Drawer with Approvals, Alerts, and Feed filters.',
+        ],
+      },
+      {
+        category: 'Homepage Hero & In-App Helpdesk Manual Updates',
+        items: [
+          'Updated the Homepage hero showcase in EstatesLandingPage.tsx with the refreshed Home & Triage tab plus a dedicated Action Inbox showcase tab.',
+          'Updated Helpdesk Sections 01 (Global Navigation) and 02 (Home Overview) in helpdeskKnowledgeBase.ts with the new Expandable Sidebar, 64px Icon Rail, + New ▾ Quick Create, Action Inbox Bell, Docked AI Helpdesk, and Morning Triage callouts & workflows.',
+          'Verified all 44 Homepage images and Helpdesk screenshots render crisply with zero broken images and zero console errors (153/153 tests passing).',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
