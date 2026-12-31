@@ -1434,6 +1434,40 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  '905ec47': {
+    version: 'v2.25.0',
+    phase: 'Executive UI & Navigation',
+    badge: 'Light Sidebar Shell · 56px Top Bar · Visual Polish',
+    type: 'enhancement',
+    title: 'Expandable Light Sidebar Shell, Single 56px Top Utility Bar & Visual Polish',
+    summary:
+      'Unified the Estates CAFM application chrome into a minimalist high-contrast light executive shell (with full Dark Mode support), replacing the double-row dark header with a collapsible 256px/64px expandable sidebar, a single 56px top utility bar, a slim 36px Demo + RBAC ribbon, docked AI Helpdesk controls, and tightened Morning Triage interactions.',
+    keyChanges: [
+      {
+        category: 'Expandable Collapsible Sidebar (256px Tree · 64px Icon Rail · Mobile Drawer)',
+        items: [
+          'Built SidebarNav (src/components/layout/SidebarNav.tsx) and sidebarNavigation.ts grouping every Estates CAFM module under collapsible Operations, Compliance & Suppliers, and Governance & Admin sections while honouring Navigation Customiser rules, RBAC permissions, and Super Admin gates.',
+          'Added inline expandable sub-option trees with 1px guide lines deep-linking directly into Workstream Canvas, Connector Map, Paperwork Gate, All Assets, Asset 360° & Groups, QR Sticker Studio, Action Board, 52-Week Matrix, Calendar View, Kanban & Dispatch, Occupant QR Portal, Vendor Directory, Magic Link Inbox, Purchase Orders, Quotes & RFQs, and Spares & Stock.',
+          'Added a 64px collapsed icon rail mode with hover flyout popovers (#sidebar-rail-flyout) for wide tables, plus an unobstructed 390px mobile slide-over drawer (#mobile-sidebar-drawer).',
+        ],
+      },
+      {
+        category: 'Single-Row 56px Top Utility Bar & Unified 36px Demo Ribbon',
+        items: [
+          'Refactored Header.tsx into a single-row 56px pure-white (and Dark Mode aware) utility bar featuring the current module title & count pill, Search (⌘K), one dark charcoal + New primary CTA, Action Inbox Bell, Data dropdown, compact ? Help menu (Standards, SOP, Guided Tour, Visual Manual, AI Helpdesk), Theme toggle, and Account / Impersonation menu.',
+          'Consolidated the stacked Demo Sandbox and RBAC Role Preview bars into a single slim 36px ribbon in DemoShowcaseBanner.tsx, reclaiming ~130px of above-the-fold workspace.',
+        ],
+      },
+      {
+        category: 'Docked AI Helpdesk & Morning Triage Polish',
+        items: [
+          'Docked the AI Helpdesk trigger into the bottom of the sidebar and suppressed the bottom-right floating launcher pill on desktop so it never overlaps table rows or triage buttons (while preserving it on the sidebar-free Standard User Portal).',
+          'Removed duplicated Board Pack and ⌘K buttons from HomeOverviewView.tsx, replaced MorningTriageQueue wide select + disabled Assign controls with a 1-click Assign ▾ popover, and fixed hard mid-word title slicing in actionInboxEngine.ts.',
+          'Added 4 new unit tests in src/utils/__tests__/sidebarNavigation.test.ts (153/153 passing) and verified full desktop, Dark Mode, RBAC, and 390x844 mobile browser QA.',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
