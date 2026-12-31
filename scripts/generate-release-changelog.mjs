@@ -1401,6 +1401,39 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  a0483e7: {
+    version: 'v2.24.0',
+    phase: 'Usability & Daily Triage',
+    badge: 'Quick Create · Action Inbox · Morning Triage',
+    type: 'enhancement',
+    title: 'Universal + New Quick Create, Live Action Inbox Drawer & Inline Morning Triage on Home',
+    summary:
+      'Eliminated repetitive tab-switching for Estates Admins and Managers by adding a universal + New Quick Create menu and Live Action Inbox Bell in the top header alongside an inline "Needs Your Action Today" Morning Triage Queue directly beneath the Home KPI strip.',
+    keyChanges: [
+      {
+        category: 'Universal + New Quick Create Menu & Live Action Inbox Bell (Option 1)',
+        items: [
+          'Upgraded the top-header + New dropdown (#header-quick-create-btn) with 1-click access to all 6 daily CAFM actions — Log Reactive Fault, Raise Contractor Callout, New Purchase Order, Sign Off PPM, Upload Certificate, and New Plant Asset — plus Personal Job and 24/7 Emergency Directory links, strictly RBAC-scoped.',
+          'Added the Live Action Inbox Bell (#header-action-inbox-btn) with real-time pending/unread badge right beside + New.',
+          'Built ActionInboxDrawer inside the standard SlideOverDrawer shell with All / Approvals / Alerts / Feed filter pills, Mark all read, and 1-click inline actions (Approve PO with Segregation of Duties governance validation, Inspect, Review Upload, Assign Now, Sign Off PPM, Send Renewal Link, Open Vault, and Restock PO).',
+        ],
+      },
+      {
+        category: 'Inline Morning Triage Queue on Home Dashboard (Option 2)',
+        items: [
+          'Mounted the "Needs Your Action Today" queue (#home-morning-triage) directly beneath the 4 KPI cards on the Home Overview, automatically scoped when clicking any Building Health card.',
+          'Added All / Faults / PPMs / Approvals / Compliance filter pills and inline 1-click triage controls: inline engineer assignment dropdown + Assign on urgent/emergency faults, Sign Off PPM, View + Approve on pending Purchase Orders, Review & File on contractor uploads, Send Renewal Link / Open Vault on expiring compliance items, and a calm collapsed "All caught up" bar when zero urgent items exist.',
+        ],
+      },
+      {
+        category: 'Shared RBAC Engine & Verification',
+        items: [
+          'Built pure RBAC- and building-scoped triage engine (src/utils/actionInboxEngine.ts) ensuring zero commercial, PO, or renewal exposure to Standard Users or Engineers.',
+          'Added unit test coverage in src/utils/__tests__/actionInboxEngine.test.ts (149/149 unit tests passing), verified zero TypeScript errors, clean production build, and full live browser E2E QA in JAM College Demo Mode.',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
