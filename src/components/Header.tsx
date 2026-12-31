@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { 
+  Bell,
   Building2, 
   UploadCloud, 
   CloudDownload, 
@@ -146,10 +147,16 @@ interface HeaderProps {
   highlightedTourView?: 'home' | 'table' | 'ppm-schedule' | 'risk-intelligence' | 'contractors' | 'reactive' | 'callouts' | 'audit-trail' | 'document-vault' | 'job-costing' | 'my-jobs' | 'data-hub' | 'customize-nav' | 'changelog' | null;
   onOpenOccupantPortal?: (mode?: 'report' | 'track') => void;
   onOpenEngineerMobile?: () => void;
+  onOpenNewReactiveFault?: () => void;
   onOpenNewCallout?: () => void;
+  onOpenNewPurchaseOrder?: () => void;
+  onOpenQuickSignOffPpm?: () => void;
+  onOpenQuickUploadCert?: () => void;
   onOpenNewPersonalJob?: () => void;
   onOpenEmergencyDirectory?: () => void;
   onOpenCommandPalette?: () => void;
+  actionInboxCount?: number;
+  onOpenActionInbox?: () => void;
   rbacActor?: RbacActorContext;
 }
 
@@ -226,10 +233,16 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   highlightedTourView = null,
   onOpenOccupantPortal,
   onOpenEngineerMobile,
+  onOpenNewReactiveFault,
   onOpenNewCallout,
+  onOpenNewPurchaseOrder,
+  onOpenQuickSignOffPpm,
+  onOpenQuickUploadCert,
   onOpenNewPersonalJob,
   onOpenEmergencyDirectory,
   onOpenCommandPalette,
+  actionInboxCount = 0,
+  onOpenActionInbox,
   rbacActor,
 }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -1133,7 +1146,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               </button>
             )}
 
-            {/* Primary Action: Unified + Create Quick-Create Menu */}
+            {/* Primary Action: Unified + New Quick-Create Menu */}
             <div className="relative" ref={quickCreateRef}>
               <button
                 id="header-quick-create-btn"
@@ -1142,26 +1155,20 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   setIsMoreMenuOpen(false);
                   setIsDropdownOpen(false);
                   setIsCompanySwitcherOpen(false);
-                  if (!onOpenNewCallout && !onOpenNewPersonalJob && !onOpenEmergencyDirectory) {
-                    onOpenNewAsset();
-                    return;
-                  }
                   setIsQuickCreateOpen((prev) => !prev);
                 }}
                 aria-expanded={isQuickCreateOpen}
                 aria-haspopup="menu"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#EA580C] hover:bg-[#C2410C] rounded-lg transition-colors shadow-2xs cursor-pointer whitespace-nowrap shrink-0"
-                title="Create a new Plant Asset, Callout, or Personal Job"
+                title="Quick Create: Fault, Callout, PO, PPM Sign-Off, Certificate, or Asset"
               >
                 <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>Create</span>
-                {(onOpenNewCallout || onOpenNewPersonalJob || onOpenEmergencyDirectory) && (
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 text-orange-100 transition-transform duration-150 ${
-                      isQuickCreateOpen ? 'rotate-180' : ''
-                    }`}
-                  />
-                )}
+                <span>New</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-orange-100 transition-transform duration-150 ${
+                    isQuickCreateOpen ? 'rotate-180' : ''
+                  }`}
+                />
               </button>
 
               {isQuickCreateOpen && (
@@ -1169,32 +1176,32 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   id="header-quick-create-menu"
                   role="menu"
                   aria-label="Quick create menu"
-                  className="absolute right-0 mt-2 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl z-50 p-1.5 space-y-0.5 animate-fadeIn text-slate-800 dark:text-slate-200"
+                  className="absolute right-0 mt-2 w-76 bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-700 rounded-xl shadow-xl z-50 p-1.5 space-y-0.5 animate-fadeIn text-[#111827] dark:text-slate-200"
                 >
-                  <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#6B7280] dark:text-slate-500">
                     Quick Create
                   </div>
 
-                  {isRbacAdmin && (
+                  {onOpenNewReactiveFault && (
                     <button
-                      id="new-asset-btn"
+                      id="quick-create-reactive-btn"
                       type="button"
                       role="menuitem"
                       onClick={() => {
                         setIsQuickCreateOpen(false);
-                        onOpenNewAsset();
+                        onOpenNewReactiveFault();
                       }}
-                      className="w-full text-left flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-orange-50/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      className="w-full text-left flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-[#F3F4F6] dark:hover:bg-slate-800 transition-colors cursor-pointer"
                     >
-                      <div className="p-1.5 rounded-md bg-orange-50 dark:bg-orange-950/70 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5">
-                        <TableProperties className="w-3.5 h-3.5" />
+                      <div className="p-1.5 rounded-md bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-400 shrink-0 mt-0.5">
+                        <Wrench className="w-3.5 h-3.5" />
                       </div>
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-900 dark:text-white">
-                          New Plant Asset
+                        <div className="text-xs font-semibold text-[#111827] dark:text-white">
+                          Log Reactive Fault
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                          Register equipment with SFG20 &amp; QR passport
+                        <div className="text-[11px] text-[#6B7280] dark:text-slate-400 leading-snug">
+                          Dispatch an in-house reactive breakdown job
                         </div>
                       </div>
                     </button>
@@ -1209,69 +1216,195 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                         setIsQuickCreateOpen(false);
                         onOpenNewCallout();
                       }}
-                      className="w-full text-left flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-rose-50/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      className="w-full text-left flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-[#F3F4F6] dark:hover:bg-slate-800 transition-colors cursor-pointer"
                     >
                       <div className="p-1.5 rounded-md bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-400 shrink-0 mt-0.5">
                         <PhoneCall className="w-3.5 h-3.5" />
                       </div>
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-900 dark:text-white">
-                          Log Reactive / Contractor Job
+                        <div className="text-xs font-semibold text-[#111827] dark:text-white">
+                          Raise Contractor Callout
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                          Choose in-house engineer or external contractor
+                        <div className="text-[11px] text-[#6B7280] dark:text-slate-400 leading-snug">
+                          Escalate to an external specialist supplier
                         </div>
                       </div>
                     </button>
                   )}
 
-                  {onOpenNewPersonalJob && (
+                  {onOpenNewPurchaseOrder && (
                     <button
-                      id="quick-create-job-btn"
+                      id="quick-create-po-btn"
                       type="button"
                       role="menuitem"
                       onClick={() => {
                         setIsQuickCreateOpen(false);
-                        onOpenNewPersonalJob();
+                        onOpenNewPurchaseOrder();
                       }}
-                      className="w-full text-left flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      className="w-full text-left flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-[#F3F4F6] dark:hover:bg-slate-800 transition-colors cursor-pointer"
                     >
-                      <div className="p-1.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0 mt-0.5">
-                        <ClipboardList className="w-3.5 h-3.5" />
+                      <div className="p-1.5 rounded-md bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5">
+                        <Receipt className="w-3.5 h-3.5" />
                       </div>
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-900 dark:text-white">
-                          Add Personal Job
+                        <div className="text-xs font-semibold text-[#111827] dark:text-white">
+                          New Purchase Order
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                          Create a card on your 4-stage My Jobs board
+                        <div className="text-[11px] text-[#6B7280] dark:text-slate-400 leading-snug">
+                          Raise governed PO linked to asset &amp; cost code
                         </div>
                       </div>
                     </button>
                   )}
 
-                  {onOpenEmergencyDirectory && (
-                    <div className="pt-1 mt-1 border-t border-slate-100 dark:border-slate-800">
-                      <button
-                        id="quick-create-emergency-btn"
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setIsQuickCreateOpen(false);
-                          onOpenEmergencyDirectory();
-                        }}
-                        className="w-full text-left flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-blue-50/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                      >
-                        <Users className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
-                        <span className="text-xs font-semibold text-blue-800 dark:text-blue-300">
-                          Open 24/7 Emergency Directory
-                        </span>
-                      </button>
+                  {onOpenQuickSignOffPpm && (
+                    <button
+                      id="quick-create-ppm-btn"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsQuickCreateOpen(false);
+                        onOpenQuickSignOffPpm();
+                      }}
+                      className="w-full text-left flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-[#F3F4F6] dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                    >
+                      <div className="p-1.5 rounded-md bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-400 shrink-0 mt-0.5">
+                        <ClipboardCheck className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[#111827] dark:text-white">
+                          Sign Off PPM
+                        </div>
+                        <div className="text-[11px] text-[#6B7280] dark:text-slate-400 leading-snug">
+                          Complete next overdue or due statutory check
+                        </div>
+                      </div>
+                    </button>
+                  )}
+
+                  {onOpenQuickUploadCert && (
+                    <button
+                      id="quick-create-cert-btn"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsQuickCreateOpen(false);
+                        onOpenQuickUploadCert();
+                      }}
+                      className="w-full text-left flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-[#F3F4F6] dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                    >
+                      <div className="p-1.5 rounded-md bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-400 shrink-0 mt-0.5">
+                        <FileCheck2 className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[#111827] dark:text-white">
+                          Upload Certificate
+                        </div>
+                        <div className="text-[11px] text-[#6B7280] dark:text-slate-400 leading-snug">
+                          File statutory cert, RAMS, or insurance PDF
+                        </div>
+                      </div>
+                    </button>
+                  )}
+
+                  {isRbacAdmin && (
+                    <button
+                      id="new-asset-btn"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsQuickCreateOpen(false);
+                        onOpenNewAsset();
+                      }}
+                      className="w-full text-left flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-[#F3F4F6] dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                    >
+                      <div className="p-1.5 rounded-md bg-orange-50 dark:bg-orange-950/70 text-[#EA580C] dark:text-orange-400 shrink-0 mt-0.5">
+                        <TableProperties className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[#111827] dark:text-white">
+                          New Plant Asset
+                        </div>
+                        <div className="text-[11px] text-[#6B7280] dark:text-slate-400 leading-snug">
+                          Register equipment with SFG20 &amp; QR passport
+                        </div>
+                      </div>
+                    </button>
+                  )}
+
+                  {(onOpenNewPersonalJob || onOpenEmergencyDirectory) && (
+                    <div className="pt-1 mt-1 border-t border-[#E5E7EB] dark:border-slate-800 space-y-0.5">
+                      {onOpenNewPersonalJob && (
+                        <button
+                          id="quick-create-job-btn"
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setIsQuickCreateOpen(false);
+                            onOpenNewPersonalJob();
+                          }}
+                          className="w-full text-left flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-[#F3F4F6] dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        >
+                          <ClipboardList className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
+                          <span className="text-xs font-medium text-[#111827] dark:text-slate-200">
+                            Add Personal Job
+                          </span>
+                        </button>
+                      )}
+                      {onOpenEmergencyDirectory && (
+                        <button
+                          id="quick-create-emergency-btn"
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setIsQuickCreateOpen(false);
+                            onOpenEmergencyDirectory();
+                          }}
+                          className="w-full text-left flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-blue-50/80 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        >
+                          <Users className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400 shrink-0" />
+                          <span className="text-xs font-semibold text-blue-800 dark:text-blue-300">
+                            Open 24/7 Emergency Directory
+                          </span>
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
               )}
             </div>
+
+            {/* Live Action Inbox Bell */}
+            {onOpenActionInbox && (
+              <button
+                id="header-action-inbox-btn"
+                type="button"
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  setIsDropdownOpen(false);
+                  setIsCompanySwitcherOpen(false);
+                  setIsQuickCreateOpen(false);
+                  onOpenActionInbox();
+                }}
+                className="relative inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700/90 text-slate-200 hover:text-white transition-colors cursor-pointer shrink-0"
+                title={
+                  actionInboxCount > 0
+                    ? `Action Inbox (${actionInboxCount} pending item${actionInboxCount === 1 ? '' : 's'})`
+                    : 'Action Inbox — All caught up'
+                }
+                aria-label={`Open Action Inbox${actionInboxCount > 0 ? ` (${actionInboxCount} pending)` : ''}`}
+              >
+                <Bell className="w-4 h-4" />
+                {actionInboxCount > 0 && (
+                  <span
+                    id="header-action-inbox-badge"
+                    className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold font-mono flex items-center justify-center border border-slate-900 shadow-xs"
+                  >
+                    {actionInboxCount > 99 ? '99+' : actionInboxCount}
+                  </span>
+                )}
+              </button>
+            )}
 
             {/* Import / Export Wide 2-Column Data Menu */}
             <div className="relative" ref={dropdownRef}>

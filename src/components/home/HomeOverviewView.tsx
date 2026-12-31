@@ -31,13 +31,20 @@ import {
   BSRIARisk,
   CalloutRecord,
   ComplianceDocument,
+  ContractorPortalSubmission,
   ContractorSupplier,
+  InventorySkuItem,
+  ManagedTeamMember,
   PersonalJob,
   PersonalJobPriority,
   PersonalJobStage,
+  PurchaseOrderRecord,
   SFG20Tier,
   SummaryStats,
+  TenantNotificationRecord,
 } from '../../types';
+import type { RbacActorContext } from '../../utils/rbac';
+import { buildActionInboxSummary } from '../../utils/actionInboxEngine';
 import { summarizeDocumentCompliance } from '../../services/documentVaultService';
 import { buildRolling12MonthPpmSchedule } from '../../utils/monthlyPpmSchedule';
 import { isAssetInactiveForPpm } from '../../utils/ppmCompletion';
@@ -134,7 +141,7 @@ interface HomeOverviewViewProps {
     asset: AssetItem,
     options?: { calloutId?: string | null; reactiveJobId?: string | null }
   ) => void;
-  onCompletePpmAsset: (asset: AssetItem) => void;
+  onCompletePpmAsset: (asset: AssetItem, regime?: AssetPpmRegime) => void;
   onOpenCalloutDetail: (callout: CalloutRecord) => void;
   onOpenUpdateCallout?: (callout: CalloutRecord) => void;
   onQuickSaveCallout?: (callout: CalloutRecord) => void;
@@ -146,6 +153,25 @@ interface HomeOverviewViewProps {
   onOpenFrameworkGuide: () => void;
   onOpenUserGuide: () => void;
   onOpenSiteCommercialView?: (building: string) => void;
+  // Option 2: Inline Morning Triage Queue data & handlers
+  purchaseOrders?: PurchaseOrderRecord[];
+  contractorSubmissions?: ContractorPortalSubmission[];
+  inventorySkus?: InventorySkuItem[];
+  notifications?: TenantNotificationRecord[];
+  teamMembers?: ManagedTeamMember[];
+  rbacActor?: RbacActorContext;
+  canManageJobs?: boolean;
+  canApprovePo?: boolean;
+  onAssignReactiveJob?: (
+    job: ReactiveBreakdownJob,
+    engineer: { id?: string; username?: string; name: string } | null
+  ) => Promise<void> | void;
+  onOpenReactiveJob?: (job: ReactiveBreakdownJob) => void;
+  onApprovePo?: (po: PurchaseOrderRecord) => Promise<void> | void;
+  onInspectPo?: (po: PurchaseOrderRecord) => void;
+  onOpenContractorReviewQueue?: () => void;
+  onSendRenewalLink?: (contractor: ContractorSupplier) => void;
+  onOpenDocumentVault?: (doc?: ComplianceDocument) => void;
 }
 
 type AttentionTab = 'overdue' | 'due_month' | 'callouts';
@@ -240,9 +266,54 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   onOpenFrameworkGuide,
   onOpenUserGuide,
   onOpenSiteCommercialView,
+  purchaseOrders = [],
+  contractorSubmissions = [],
+  inventorySkus = [],
+  notifications = [],
+  teamMembers = [],
+  rbacActor,
+  canManageJobs = false,
+  canApprovePo = false,
+  onAssignReactiveJob,
+  onOpenReactiveJob,
+  onApprovePo,
+  onInspectPo,
+  onOpenContractorReviewQueue,
+  onSendRenewalLink,
+  onOpenDocumentVault,
 }) => {
   const [homeMode, setHomeMode] = useState<HomeMode>('overview');
   const [selectedBuilding, setSelectedBuilding] = useState<string>('ALL');
+
+  const morningTriageSummary = useMemo(
+    () =>
+      buildActionInboxSummary({
+        assets,
+        ppmRegimes,
+        reactiveJobs,
+        purchaseOrders,
+        contractorSubmissions,
+        contractors,
+        documents,
+        inventorySkus,
+        notifications,
+        selectedBuilding,
+        rbacActor,
+      }),
+    [
+      assets,
+      ppmRegimes,
+      reactiveJobs,
+      purchaseOrders,
+      contractorSubmissions,
+      contractors,
+      documents,
+      inventorySkus,
+      notifications,
+      selectedBuilding,
+      rbacActor,
+    ]
+  );
   const [breakdownMode, setBreakdownMode] = useState<BreakdownMode>('bsria');
   const [attentionTab, setAttentionTab] = useState<AttentionTab>('overdue');
   const [slaTargetPct, setSlaTargetPct] = useState<number>(() => loadStoredPpmSlaTarget());
@@ -853,6 +924,17 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
           onOpenBoardPack={onOpenBoardPack}
           onOpenUserGuide={onOpenUserGuide}
           onOpenSiteCommercialView={onOpenSiteCommercialView}
+          teamMembers={teamMembers}
+          morningTriageSummary={morningTriageSummary}
+          canManageJobs={canManageJobs}
+          canApprovePo={canApprovePo}
+          onAssignReactiveJob={onAssignReactiveJob}
+          onOpenReactiveJob={onOpenReactiveJob}
+          onApprovePo={onApprovePo}
+          onInspectPo={onInspectPo}
+          onOpenContractorReviewQueue={onOpenContractorReviewQueue}
+          onSendRenewalLink={onSendRenewalLink}
+          onOpenDocumentVault={onOpenDocumentVault}
         />
       ) : homeMode === 'work' ? (
         <>

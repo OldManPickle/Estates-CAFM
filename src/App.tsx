@@ -548,8 +548,10 @@ const PersonalJobModal = lazyWithRetry(() => import('./components/personal-jobs/
 const CloudSyncModal = lazyWithRetry(() => import('./components/CloudSyncModal').then((m) => ({ default: m.CloudSyncModal })));
 const RestoreBackupModal = lazyWithRetry(() => import('./components/RestoreBackupModal').then((m) => ({ default: m.RestoreBackupModal })));
 const CommandPaletteModal = lazyWithRetry(() => import('./components/shared/CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal })));
+const ActionInboxDrawer = lazyWithRetry(() => import('./components/shared/ActionInboxDrawer').then((m) => ({ default: m.ActionInboxDrawer })));
 const VisualConnectionMapDrawer = lazyWithRetry(() => import('./components/shared/VisualConnectionMapDrawer').then((m) => ({ default: m.VisualConnectionMapDrawer })));
 import type { ConnectionMapFocusTarget } from './components/shared/VisualConnectionMapDrawer';
+import { buildActionInboxSummary } from './utils/actionInboxEngine';
 
 const hasLocalFlag = (key: string): boolean => {
   try {
@@ -724,6 +726,7 @@ export default function App() {
   const [contractorImportNotice, setContractorImportNotice] = useState<{ count: number; mode: string } | null>(null);
   const [isEmergencyDirectoryOpen, setIsEmergencyDirectoryOpen] = useState<boolean>(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+  const [isActionInboxOpen, setIsActionInboxOpen] = useState<boolean>(false);
 
   // Global Cmd+K / Ctrl+K shortcut for instant Command Palette Quick Jump
   useEffect(() => {
@@ -11290,6 +11293,104 @@ export default function App() {
     setEditingAsset(null);
   }, [drawerStackCtrl, clearAllEntityDrawers]);
 
+  // Option 1 + Option 2: Live Action Inbox & Quick Create derived summary and handlers
+  const actionInboxSummary = useMemo(
+    () =>
+      buildActionInboxSummary({
+        assets,
+        ppmRegimes,
+        reactiveJobs: effectiveReactiveJobs,
+        purchaseOrders,
+        contractorSubmissions,
+        contractors,
+        documents: complianceDocuments,
+        inventorySkus,
+        notifications: tenantNotifications,
+        rbacActor,
+      }),
+    [
+      assets,
+      ppmRegimes,
+      effectiveReactiveJobs,
+      purchaseOrders,
+      contractorSubmissions,
+      contractors,
+      complianceDocuments,
+      inventorySkus,
+      tenantNotifications,
+      rbacActor,
+    ]
+  );
+
+  const canApprovePoForTriage = Boolean(
+    isDemoMode || isAdmin || canManageJobs || rbacPermissions.canApprovePOs
+  );
+
+  const handleApprovePoFromTriage = useCallback(
+    async (po: PurchaseOrderRecord): Promise<void> => {
+      const { validatePoTransition } = await import('./utils/poWorkflow');
+      const actor = currentIdentity || currentUserDisplayName || 'Estates Manager';
+      const check = validatePoTransition(po, 'approved', actor, {
+        approvalThresholdGbp: poApprovalThresholdGbp,
+        requireSegregationOfDuties: commercialVisibilitySettings.requireSegregationOfDuties,
+        isAdmin: isAdmin || isDemoMode,
+      });
+      if (!check.allowed) {
+        throw new Error(check.reason || 'Approval blocked by governance policy.');
+      }
+      await handleTransitionPurchaseOrder(po, 'approved');
+    },
+    [
+      commercialVisibilitySettings.requireSegregationOfDuties,
+      currentIdentity,
+      currentUserDisplayName,
+      handleTransitionPurchaseOrder,
+      isAdmin,
+      isDemoMode,
+      poApprovalThresholdGbp,
+    ]
+  );
+
+  const handleQuickSignOffPpm = useCallback(() => {
+    const topPpmItem = actionInboxSummary.items.find(
+      (item) => item.kind === 'ppm_overdue' && item.asset
+    );
+    if (topPpmItem?.asset) {
+      handleOpenSinglePpmComplete(
+        topPpmItem.asset,
+        topPpmItem.ppmRegime?.assignedTo || topPpmItem.asset.assignedTo,
+        undefined,
+        undefined,
+        topPpmItem.ppmRegime
+      );
+      return;
+    }
+    setActiveView('ppm-schedule');
+  }, [actionInboxSummary.items, handleOpenSinglePpmComplete]);
+
+  const handleMarkActionNotificationRead = useCallback(
+    (notificationId: string) => {
+      const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      setTenantNotifications((prev) =>
+        prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n))
+      );
+      void markNotificationRead(notificationId, {
+        isDemoMode,
+        companyId: effectiveOrgId,
+      });
+    },
+    [activeCompanyId, isDemoMode]
+  );
+
+  const handleMarkAllActionNotificationsRead = useCallback(() => {
+    const effectiveOrgId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+    setTenantNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    void markAllNotificationsRead({
+      isDemoMode,
+      companyId: effectiveOrgId,
+    });
+  }, [activeCompanyId, isDemoMode]);
+
   // Optional non-breaking URL deep-link hydration (?record=asset:AST-001) — runs at most once on initial load
   useEffect(() => {
     if (deepLinkCompletedRef.current || typeof window === 'undefined') return;
@@ -12255,12 +12356,37 @@ export default function App() {
             ? setActiveView('engineer-workspace')
             : setIsEngineerMobileOpen(true)
         }
-        onOpenNewCallout={() => {
+        onOpenNewReactiveFault={() => {
           setPreselectedAssetIdForCallout(undefined);
-          setNewJobDefaultType(undefined);
+          setNewJobDefaultType('in_house');
           setNewJobInitialContext(null);
           setIsNewCalloutOpen(true);
         }}
+        onOpenNewCallout={() => {
+          setPreselectedAssetIdForCallout(undefined);
+          setNewJobDefaultType('contractor');
+          setNewJobInitialContext(null);
+          setIsNewCalloutOpen(true);
+        }}
+        onOpenNewPurchaseOrder={
+          rbacActor.baseRole === 'admin' || canApprovePoForTriage
+            ? () => handleOpenCreatePo()
+            : undefined
+        }
+        onOpenQuickSignOffPpm={
+          rbacActor.baseRole !== 'standard_user' ? handleQuickSignOffPpm : undefined
+        }
+        onOpenQuickUploadCert={
+          rbacActor.baseRole !== 'standard_user'
+            ? () => handleHeaderSetActiveView('document-vault')
+            : undefined
+        }
+        actionInboxCount={actionInboxSummary.badgeCount}
+        onOpenActionInbox={
+          rbacActor.baseRole !== 'standard_user' || rbacActor.isReadOnlyClientApprover
+            ? () => setIsActionInboxOpen(true)
+            : undefined
+        }
         onOpenNewPersonalJob={() => handleOpenNewPersonalJob('aware')}
         onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
@@ -12552,7 +12678,15 @@ export default function App() {
               onOpenEditPersonalJob={handleOpenEditPersonalJob}
               onOpenAssetPassport={handleOpenAssetPassport}
               onOpenAssetBreakdownAudit={handleOpenAssetBreakdownAudit}
-              onCompletePpmAsset={(asset) => handleOpenSinglePpmComplete(asset)}
+              onCompletePpmAsset={(asset, regime) =>
+                handleOpenSinglePpmComplete(
+                  asset,
+                  regime?.assignedTo || asset.assignedTo,
+                  undefined,
+                  undefined,
+                  regime
+                )
+              }
               onOpenCalloutDetail={handleOpenCalloutDetail}
               onOpenUpdateCallout={(c) => setCalloutToUpdate(c)}
               onQuickSaveCallout={handleSaveCallout}
@@ -12574,6 +12708,23 @@ export default function App() {
                   purchaseOrders: sitePos,
                 });
               }}
+              purchaseOrders={purchaseOrders}
+              contractorSubmissions={contractorSubmissions}
+              inventorySkus={inventorySkus}
+              notifications={tenantNotifications}
+              teamMembers={teamMembers}
+              rbacActor={rbacActor}
+              canManageJobs={canManageJobs}
+              canApprovePo={canApprovePoForTriage}
+              onAssignReactiveJob={handleAssignReactiveJob}
+              onOpenReactiveJob={(job) =>
+                handleNavigateRelationalEntity('reactive', job.id, job.referenceNumber)
+              }
+              onApprovePo={handleApprovePoFromTriage}
+              onInspectPo={handleOpenEditPo}
+              onOpenContractorReviewQueue={() => setIsContractorReviewQueueOpen(true)}
+              onSendRenewalLink={handleOpenShareComplianceLink}
+              onOpenDocumentVault={() => handleHeaderSetActiveView('document-vault')}
             />
           ) : activeView === 'ppm-schedule' ? (
             <MonthlyPpmScheduleView
@@ -13878,6 +14029,56 @@ export default function App() {
             onOpenNewPo={() => handleOpenCreatePo()}
             onEditPo={handleOpenEditPo}
             onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
+          />
+        )}
+
+        {isActionInboxOpen && (
+          <ActionInboxDrawer
+            isOpen={isActionInboxOpen}
+            onClose={() => setIsActionInboxOpen(false)}
+            summary={actionInboxSummary}
+            canApprovePo={canApprovePoForTriage}
+            onApprovePo={handleApprovePoFromTriage}
+            onInspectPo={(po) => {
+              setIsActionInboxOpen(false);
+              handleOpenEditPo(po);
+            }}
+            onOpenContractorReviewQueue={() => {
+              setIsActionInboxOpen(false);
+              setIsContractorReviewQueueOpen(true);
+            }}
+            onOpenReactiveJob={(job) => {
+              setIsActionInboxOpen(false);
+              handleNavigateRelationalEntity('reactive', job.id, job.referenceNumber);
+            }}
+            onCompletePpm={(asset, regime) => {
+              setIsActionInboxOpen(false);
+              handleOpenSinglePpmComplete(
+                asset,
+                regime?.assignedTo || asset.assignedTo,
+                undefined,
+                undefined,
+                regime
+              );
+            }}
+            onOpenAssetPassport={(asset) => {
+              setIsActionInboxOpen(false);
+              handleOpenAssetPassport(asset);
+            }}
+            onSendRenewalLink={(contractor) => {
+              setIsActionInboxOpen(false);
+              handleOpenShareComplianceLink(contractor);
+            }}
+            onOpenDocumentVault={() => {
+              setIsActionInboxOpen(false);
+              handleHeaderSetActiveView('document-vault');
+            }}
+            onCreateRestockPo={(prefill) => {
+              setIsActionInboxOpen(false);
+              handleOpenCreatePo(prefill);
+            }}
+            onMarkNotificationRead={handleMarkActionNotificationRead}
+            onMarkAllNotificationsRead={handleMarkAllActionNotificationsRead}
           />
         )}
 

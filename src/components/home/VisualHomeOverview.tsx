@@ -21,14 +21,19 @@ import type {
   AssetPpmRegime,
   CalloutRecord,
   ComplianceDocument,
+  ContractorSupplier,
+  ManagedTeamMember,
+  PurchaseOrderRecord,
 } from '../../types';
 import type { ReactiveBreakdownJob } from '../../types/reactiveJob';
+import type { ActionInboxSummary } from '../../utils/actionInboxEngine';
 import {
   getDocumentExpiryStatus,
   summarizeDocumentCompliance,
 } from '../../services/documentVaultService';
 import { computeBuildingHealthSummaries } from './BuildingHealthGrid';
 import { ComplianceRing } from './ComplianceRing';
+import { MorningTriageQueue } from './MorningTriageQueue';
 import { getSystemVisualMeta } from '../../utils/visualSystemIcons';
 import { formatDateUk } from '../ppm/ppmScheduleTypes';
 import type { WorkspaceViewId } from './HomeOverviewView';
@@ -39,6 +44,10 @@ export interface VisualHomeOverviewProps {
   callouts: CalloutRecord[];
   reactiveJobs?: ReactiveBreakdownJob[];
   documents?: ComplianceDocument[];
+  teamMembers?: ManagedTeamMember[];
+  morningTriageSummary?: ActionInboxSummary;
+  canManageJobs?: boolean;
+  canApprovePo?: boolean;
   selectedBuilding: string;
   onSelectBuilding: (building: string) => void;
   ppmSlaMetrics: {
@@ -59,7 +68,7 @@ export interface VisualHomeOverviewProps {
   onFilterOverdueInRegister: () => void;
   onFilterBuildingInRegister: (building: string) => void;
   onOpenAssetPassport: (asset: AssetItem) => void;
-  onCompletePpmAsset: (asset: AssetItem) => void;
+  onCompletePpmAsset: (asset: AssetItem, regime?: AssetPpmRegime) => void;
   onOpenCalloutDetail: (callout: CalloutRecord) => void;
   onOpenNewAsset: () => void;
   onOpenNewCallout: () => void;
@@ -68,6 +77,16 @@ export interface VisualHomeOverviewProps {
   onOpenBoardPack?: () => void;
   onOpenUserGuide: () => void;
   onOpenSiteCommercialView?: (building: string) => void;
+  onAssignReactiveJob?: (
+    job: ReactiveBreakdownJob,
+    engineer: { id?: string; username?: string; name: string } | null
+  ) => Promise<void> | void;
+  onOpenReactiveJob?: (job: ReactiveBreakdownJob) => void;
+  onApprovePo?: (po: PurchaseOrderRecord) => Promise<void> | void;
+  onInspectPo?: (po: PurchaseOrderRecord) => void;
+  onOpenContractorReviewQueue?: () => void;
+  onSendRenewalLink?: (contractor: ContractorSupplier) => void;
+  onOpenDocumentVault?: (doc?: ComplianceDocument) => void;
 }
 
 interface AttentionCardItem {
@@ -89,6 +108,10 @@ export const VisualHomeOverview: React.FC<VisualHomeOverviewProps> = ({
   callouts,
   reactiveJobs = [],
   documents = [],
+  teamMembers = [],
+  morningTriageSummary,
+  canManageJobs = false,
+  canApprovePo = false,
   selectedBuilding,
   onSelectBuilding,
   ppmSlaMetrics,
@@ -111,6 +134,13 @@ export const VisualHomeOverview: React.FC<VisualHomeOverviewProps> = ({
   onOpenBoardPack,
   onOpenUserGuide,
   onOpenSiteCommercialView,
+  onAssignReactiveJob,
+  onOpenReactiveJob,
+  onApprovePo,
+  onInspectPo,
+  onOpenContractorReviewQueue,
+  onSendRenewalLink,
+  onOpenDocumentVault,
 }) => {
   const [showAllBuildings, setShowAllBuildings] = useState(false);
 
@@ -155,7 +185,7 @@ export const VisualHomeOverview: React.FC<VisualHomeOverviewProps> = ({
         continue;
       }
       total += 1;
-      if (job.priority === 'urgent' || job.priority === 'high') {
+      if (job.urgency === 'Emergency' || job.urgency === 'Urgent') {
         highPriority += 1;
       }
     }
@@ -439,6 +469,26 @@ export const VisualHomeOverview: React.FC<VisualHomeOverviewProps> = ({
           </div>
         </button>
       </section>
+
+      {/* Row 1.5: Inline "Needs Your Action Today" Morning Triage Queue */}
+      {morningTriageSummary && (
+        <MorningTriageQueue
+          summary={morningTriageSummary}
+          teamMembers={teamMembers}
+          selectedBuilding={selectedBuilding}
+          canManageJobs={canManageJobs}
+          canApprovePo={canApprovePo}
+          onAssignReactiveJob={onAssignReactiveJob}
+          onOpenReactiveJob={onOpenReactiveJob}
+          onCompletePpm={onCompletePpmAsset}
+          onOpenAssetPassport={onOpenAssetPassport}
+          onApprovePo={onApprovePo}
+          onInspectPo={onInspectPo}
+          onOpenContractorReviewQueue={onOpenContractorReviewQueue}
+          onSendRenewalLink={onSendRenewalLink}
+          onOpenDocumentVault={onOpenDocumentVault}
+        />
+      )}
 
       {/* Row 2: Visual Building Health Grid (Left) + Needs Attention Today Action Feed (Right) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
