@@ -95,11 +95,19 @@ export const ConnectedModuleConnectorMap: React.FC<ConnectedModuleConnectorMapPr
     else nodeRefs.current.delete(id);
   }, []);
 
+  const lastPathsSigRef = useRef<string>('');
+
   const recomputePaths = useCallback(() => {
     const container = containerRef.current;
     if (!container) return;
     const cRect = container.getBoundingClientRect();
-    setSvgSize({ width: container.scrollWidth, height: container.scrollHeight });
+    const nextWidth = container.scrollWidth;
+    const nextHeight = container.scrollHeight;
+    setSvgSize((prev) =>
+      prev.width === nextWidth && prev.height === nextHeight
+        ? prev
+        : { width: nextWidth, height: nextHeight }
+    );
 
     const nextPaths: ComputedSvgPath[] = [];
     const hasActiveFocus = Boolean(activeFocusId);
@@ -130,7 +138,13 @@ export const ConnectedModuleConnectorMap: React.FC<ConnectedModuleConnectorMapPr
         endY,
       });
     }
-    setPaths(nextPaths);
+    const nextSig = nextPaths
+      .map((p) => `${p.id}|${p.d}|${p.isHighlighted ? 1 : 0}|${p.hasActiveFocus ? 1 : 0}`)
+      .join(';');
+    if (lastPathsSigRef.current !== nextSig) {
+      lastPathsSigRef.current = nextSig;
+      setPaths(nextPaths);
+    }
   }, [board.edges, highlight.edgeIds, activeFocusId]);
 
   useLayoutEffect(() => {
@@ -142,12 +156,21 @@ export const ConnectedModuleConnectorMap: React.FC<ConnectedModuleConnectorMapPr
   useEffect(() => {
     const container = containerRef.current;
     if (!container || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => recomputePaths());
+    let rafId: number | null = null;
+    const scheduleRecompute = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        recomputePaths();
+      });
+    };
+    const ro = new ResizeObserver(scheduleRecompute);
     ro.observe(container);
-    window.addEventListener('resize', recomputePaths);
+    window.addEventListener('resize', scheduleRecompute);
     return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       ro.disconnect();
-      window.removeEventListener('resize', recomputePaths);
+      window.removeEventListener('resize', scheduleRecompute);
     };
   }, [recomputePaths]);
 

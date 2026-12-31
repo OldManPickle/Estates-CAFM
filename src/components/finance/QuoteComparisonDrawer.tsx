@@ -104,11 +104,20 @@ export const QuoteComparisonDrawer: React.FC<QuoteComparisonDrawerProps> = ({
     setShowClientFacingView(false);
     setShowRevisionForm(false);
     setRevisionReason('');
+  }, [isOpen, rfqGroupId]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const stillValid = selectedQuoteId && matrix.some((c) => c.quote.id === selectedQuoteId);
+    if (stillValid) return;
     const awarded = matrix.find((c) => c.quote.status === 'converted_to_po');
     const recommended = matrix.find((c) => c.isRecommended);
     const initial = awarded || recommended || matrix[0];
-    setSelectedQuoteId(initial ? initial.quote.id : '');
-  }, [isOpen, rfqGroupId, matrix]);
+    const nextId = initial ? initial.quote.id : '';
+    if (nextId !== selectedQuoteId) {
+      setSelectedQuoteId(nextId);
+    }
+  }, [isOpen, rfqGroupId, matrix, selectedQuoteId]);
 
   const selectedCol = useMemo(
     () => matrix.find((c) => c.quote.id === selectedQuoteId) || matrix[0] || null,
