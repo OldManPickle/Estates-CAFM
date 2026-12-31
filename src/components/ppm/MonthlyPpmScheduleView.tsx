@@ -110,6 +110,7 @@ interface MonthlyPpmScheduleViewProps {
     monthLabel: string,
     monthId?: string
   ) => void;
+  initialViewMode?: PpmScheduleViewMode;
 }
 
 function projectMonths(
@@ -306,6 +307,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
   onCompletePpmAsset,
   onCompletePpmGroup,
   onCompletePpmMonthBatch,
+  initialViewMode,
 }) => {
   const todayIso = useMemo(() => getTodayLocalIso(), []);
 
@@ -369,6 +371,7 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
 
   // Switchable planning view mode (persisted locally)
   const [viewMode, setViewMode] = useState<PpmScheduleViewMode>(() => {
+    if (initialViewMode) return initialViewMode;
     try {
       const saved = localStorage.getItem(PPM_VIEW_MODE_STORAGE_KEY);
       if (saved === 'action' || saved === 'board' || saved === 'calendar' || saved === 'matrix') {
@@ -379,6 +382,12 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
     }
     return 'action';
   });
+
+  React.useEffect(() => {
+    if (initialViewMode) {
+      setViewMode(initialViewMode);
+    }
+  }, [initialViewMode]);
 
   const handleChangeViewMode = (mode: PpmScheduleViewMode) => {
     setViewMode(mode);

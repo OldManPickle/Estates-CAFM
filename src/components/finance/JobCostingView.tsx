@@ -131,6 +131,7 @@ interface JobCostingViewProps {
   onUpdateCommercialVisibility?: (next: CommercialVisibilitySettings) => Promise<void> | void;
   onCustomerApproveQuote?: (quote: ContractorQuote, notes?: string) => Promise<void> | void;
   onCustomerRequestRevision?: (quote: ContractorQuote, reason: string) => Promise<void> | void;
+  initialCommercialTab?: 'pos' | 'quotes' | 'customer' | 'spares';
 }
 
 const STATUS_BADGE_STYLES: Record<string, string> = {
@@ -199,6 +200,7 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
   onUpdateCommercialVisibility,
   onCustomerApproveQuote,
   onCustomerRequestRevision,
+  initialCommercialTab,
 }) => {
   const [workflowPoId, setWorkflowPoId] = useState<string | null>(null);
   const [workflowMode, setWorkflowMode] = useState<'invoice' | 'compliance_override' | null>(null);
@@ -206,7 +208,14 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
   const [workflowInvoiceGross, setWorkflowInvoiceGross] = useState('');
   const [workflowOverrideReason, setWorkflowOverrideReason] = useState('');
   const [workflowError, setWorkflowError] = useState<string | null>(null);
-  const [commercialTab, setCommercialTab] = useState<'pos' | 'quotes' | 'customer' | 'spares'>('pos');
+  const [commercialTab, setCommercialTab] = useState<'pos' | 'quotes' | 'customer' | 'spares'>(
+    initialCommercialTab || 'pos'
+  );
+  React.useEffect(() => {
+    if (initialCommercialTab) {
+      setCommercialTab(initialCommercialTab);
+    }
+  }, [initialCommercialTab]);
   const [quoteSearch, setQuoteSearch] = useState('');
   const [quoteStatusFilter, setQuoteStatusFilter] = useState<string>('all');
   const [showSupersededQuotes, setShowSupersededQuotes] = useState(false);

@@ -65,9 +65,28 @@ export const MorningTriageQueue: React.FC<MorningTriageQueueProps> = ({
 }) => {
   const [filter, setFilter] = useState<MorningTriageFilter>('all');
   const [expanded, setExpanded] = useState(false);
-  const [selectedEngineerByJob, setSelectedEngineerByJob] = useState<Record<string, string>>({});
+  const [openAssignJobId, setOpenAssignJobId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+
+  React.useEffect(() => {
+    if (!openAssignJobId) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('[data-assign-popover]')) {
+        setOpenAssignJobId(null);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenAssignJobId(null);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [openAssignJobId]);
 
   const assignableEngineers = useMemo(
     () =>
@@ -86,11 +105,9 @@ export const MorningTriageQueue: React.FC<MorningTriageQueueProps> = ({
 
   const visibleRows = expanded ? filteredItems : filteredItems.slice(0, 6);
 
-  const handleAssignInline = async (item: ActionTriageItem) => {
+  const handleAssignInline = async (item: ActionTriageItem, member: ManagedTeamMember) => {
     if (!item.reactiveJob || !onAssignReactiveJob) return;
-    const pickedId = selectedEngineerByJob[item.reactiveJob.id];
-    const member = assignableEngineers.find((m) => m.id === pickedId);
-    if (!member) return;
+    setOpenAssignJobId(null);
     setBusyId(item.id);
     setNotice(null);
     try {
@@ -163,7 +180,7 @@ export const MorningTriageQueue: React.FC<MorningTriageQueueProps> = ({
     <section
       id="home-morning-triage"
       aria-label="Needs your action today"
-      className="rounded-2xl bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-800 shadow-2xs overflow-hidden"
+      className="rounded-2xl bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-800 shadow-2xs overflow-visible"
     >
       {/* Header + Filter Pills */}
       <div className="px-5 sm:px-6 py-4 border-b border-[#E5E7EB] dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
@@ -263,7 +280,7 @@ export const MorningTriageQueue: React.FC<MorningTriageQueueProps> = ({
             return (
               <div
                 key={item.id}
-                className="px-5 sm:px-6 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-[#F8F9FA] dark:hover:bg-slate-800/40 transition-colors"
+                className="px-5 sm:px-6 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-[#F8F9FA] dark:hover:bg-slate-800/40 transition-colors"
               >
                 {/* Left: Status dot + code chip + title/subtitle */}
                 <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
@@ -289,48 +306,83 @@ export const MorningTriageQueue: React.FC<MorningTriageQueueProps> = ({
                     {item.codeChip}
                   </button>
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs sm:text-sm font-semibold text-[#111827] dark:text-white truncate">
+                    <p
+                      title={item.title}
+                      className="text-xs sm:text-sm font-semibold text-[#111827] dark:text-white truncate"
+                    >
                       {item.title}
                     </p>
-                    <p className="text-[11px] text-[#6B7280] dark:text-slate-400 truncate">
+                    <p
+                      title={item.subtitle}
+                      className="text-[11px] text-[#6B7280] dark:text-slate-400 truncate"
+                    >
                       {item.subtitle}
                     </p>
                   </div>
                 </div>
 
                 {/* Right: Inline 1-Click Action Controls */}
-                <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
                   {item.kind === 'unassigned_fault' && item.reactiveJob && (
                     <>
                       {canManageJobs && onAssignReactiveJob && assignableEngineers.length > 0 && (
-                        <div className="inline-flex items-center gap-1.5">
-                          <select
-                            aria-label={`Assign engineer to ${item.reactiveJob.referenceNumber}`}
-                            value={selectedEngineerByJob[item.reactiveJob.id] || ''}
-                            onChange={(e) =>
-                              setSelectedEngineerByJob((prev) => ({
-                                ...prev,
-                                [item.reactiveJob!.id]: e.target.value,
-                              }))
-                            }
-                            className="h-8 px-2.5 rounded-lg border border-[#E5E7EB] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-[#111827] dark:text-white max-w-[175px]"
-                          >
-                            <option value="">Assign engineer...</option>
-                            {assignableEngineers.map((eng) => (
-                              <option key={eng.id} value={eng.id}>
-                                {eng.name}
-                              </option>
-                            ))}
-                          </select>
+                        <div className="relative" data-assign-popover="true">
                           <button
+                            id={`triage-assign-btn-${item.reactiveJob.referenceNumber}`}
                             type="button"
-                            disabled={isBusy || !selectedEngineerByJob[item.reactiveJob.id]}
-                            onClick={() => void handleAssignInline(item)}
-                            className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-[#111827] hover:bg-black text-white text-xs font-semibold transition cursor-pointer disabled:opacity-40"
+                            disabled={isBusy}
+                            aria-expanded={openAssignJobId === item.reactiveJob.id}
+                            aria-haspopup="menu"
+                            aria-label={`Assign engineer to ${item.reactiveJob.referenceNumber}`}
+                            onClick={() =>
+                              setOpenAssignJobId((prev) =>
+                                prev === item.reactiveJob!.id ? null : item.reactiveJob!.id
+                              )
+                            }
+                            className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-[#E5E7EB] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-[#F3F4F6] dark:hover:bg-slate-800 text-xs font-semibold text-[#111827] dark:text-slate-100 transition cursor-pointer disabled:opacity-50"
                           >
-                            <UserCheck className="w-3.5 h-3.5" />
+                            <UserCheck className="w-3.5 h-3.5 text-[#6B7280] dark:text-slate-400" />
                             <span>{isBusy ? 'Saving...' : 'Assign'}</span>
+                            <ChevronDown className="w-3 h-3 text-[#6B7280]" />
                           </button>
+
+                          {openAssignJobId === item.reactiveJob.id && (
+                            <div
+                              role="menu"
+                              className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-700 shadow-xl py-1 z-50"
+                            >
+                              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#6B7280] dark:text-slate-400 border-b border-[#E5E7EB] dark:border-slate-800">
+                                Assign Engineer
+                              </div>
+                              <div className="max-h-52 overflow-y-auto py-0.5">
+                                {assignableEngineers.map((eng) => {
+                                  const isCurrent =
+                                    item.reactiveJob?.assignedEngineerId === eng.id ||
+                                    item.reactiveJob?.assignedEngineerName === eng.name;
+                                  return (
+                                    <button
+                                      key={eng.id}
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => void handleAssignInline(item, eng)}
+                                      className={`w-full px-3 py-1.5 text-left text-xs flex items-center justify-between gap-2 transition cursor-pointer ${
+                                        isCurrent
+                                          ? 'bg-[#F3F4F6] dark:bg-slate-800 font-semibold text-[#111827] dark:text-white'
+                                          : 'text-[#374151] dark:text-slate-200 hover:bg-[#F8F9FA] dark:hover:bg-slate-800'
+                                      }`}
+                                    >
+                                      <span className="truncate">{eng.name}</span>
+                                      {isCurrent && (
+                                        <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 shrink-0">
+                                          Current
+                                        </span>
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       )}
                       {onOpenReactiveJob && (

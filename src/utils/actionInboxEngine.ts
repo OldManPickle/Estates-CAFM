@@ -177,7 +177,7 @@ export function buildActionInboxSummary(input: BuildActionInboxInput): ActionInb
         category: 'faults',
         severity: isEmergency ? 'critical' : isUrgent ? 'warning' : 'info',
         codeChip: job.referenceNumber,
-        title: `${job.urgency} · ${job.description.slice(0, 90)}`,
+        title: `${job.urgency} · ${job.description.trim()}`,
         subtitle: `${job.site}${job.location ? ` · ${job.location}` : ''}${
           isUnassigned ? ' · Unassigned' : ` · Assigned to ${job.assignedEngineerName}`
         }`,

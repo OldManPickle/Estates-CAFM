@@ -256,6 +256,8 @@ import {
   filterActiveBroadcastsForContext,
 } from './utils/platformAdminHelpers';
 import { Header } from './components/Header';
+import { SidebarNav } from './components/layout/SidebarNav';
+import type { SidebarSubItem } from './utils/sidebarNavigation';
 import { FooterClock } from './components/FooterClock';
 import type { ImportPpmSummary } from './components/ImportPpmScheduleModal';
 import type { AssetImportCommitMeta } from './components/FileUploadModal';
@@ -727,6 +729,20 @@ export default function App() {
   const [isEmergencyDirectoryOpen, setIsEmergencyDirectoryOpen] = useState<boolean>(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
   const [isActionInboxOpen, setIsActionInboxOpen] = useState<boolean>(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
+  const [activeSidebarSubItemId, setActiveSidebarSubItemId] = useState<string | null>(null);
+  const [connectedHubInitialTab, setConnectedHubInitialTab] = useState<
+    'workstreams' | 'connector-map' | 'paperwork-gate'
+  >('workstreams');
+  const [ppmInitialViewMode, setPpmInitialViewMode] = useState<
+    'action' | 'matrix' | 'calendar' | 'board' | undefined
+  >(undefined);
+  const [reactiveSidebarSubTab, setReactiveSidebarSubTab] = useState<
+    'board' | 'list' | 'timeline' | 'qr-page' | undefined
+  >(undefined);
+  const [jobCostingInitialTab, setJobCostingInitialTab] = useState<
+    'pos' | 'quotes' | 'customer' | 'spares' | undefined
+  >(undefined);
 
   // Global Cmd+K / Ctrl+K shortcut for instant Command Palette Quick Jump
   useEffect(() => {
@@ -12121,6 +12137,83 @@ export default function App() {
     setActiveView('reactive');
   }, []);
 
+  const handleOpenDockedAiHelpdesk = useCallback(() => {
+    setFloatingHelpdeskSignal({ nonce: Date.now() });
+  }, []);
+
+  const sidebarExpiringDocsCount = useMemo(
+    () =>
+      actionInboxSummary.items.filter((i) => i.kind === 'expiring_document').length,
+    [actionInboxSummary.items]
+  );
+
+  const handleSidebarSubTarget = useCallback(
+    (parentId: import('./utils/navigationLayout').NavSectionId, sub: SidebarSubItem) => {
+      setActiveSidebarSubItemId(sub.id);
+      const target = sub.target;
+      if (target.kind === 'connected-hub') {
+        setConnectedHubInitialTab(target.tab);
+        handleHeaderSetActiveView('connected-hub');
+        return;
+      }
+      if (target.kind === 'assets') {
+        if (target.action === 'all') {
+          handleHeaderSetActiveView('table');
+        } else if (target.action === 'asset-360') {
+          const firstAsset = scopedAssetsForRole[0] || assets[0];
+          if (firstAsset) {
+            handleOpenAsset360(firstAsset);
+          } else {
+            handleHeaderSetActiveView('table');
+          }
+        } else if (target.action === 'qr-stickers') {
+          handleOpenQRStickerSheet();
+        }
+        return;
+      }
+      if (target.kind === 'ppm') {
+        setPpmInitialViewMode(target.viewMode);
+        handleHeaderSetActiveView('ppm-schedule');
+        return;
+      }
+      if (target.kind === 'reactive') {
+        if (target.subTab === 'qr-page') {
+          setCalloutInitialQrAssetId(null);
+          setCalloutInitialSubTab('qr-studio');
+        } else {
+          setCalloutInitialSubTab('log');
+          setReactiveSidebarSubTab(target.subTab);
+        }
+        handleHeaderSetActiveView('reactive');
+        return;
+      }
+      if (target.kind === 'contractors') {
+        if (target.action === 'directory') {
+          handleHeaderSetActiveView('contractors');
+        } else if (target.action === 'magic-inbox') {
+          setIsContractorReviewQueueOpen(true);
+        } else if (target.action === 'emergency') {
+          handleOpenEmergencyDirectory();
+        }
+        return;
+      }
+      if (target.kind === 'job-costing') {
+        setJobCostingInitialTab(target.tab);
+        handleHeaderSetActiveView('job-costing');
+        return;
+      }
+      handleHeaderSetActiveView(parentId);
+    },
+    [
+      assets,
+      scopedAssetsForRole,
+      handleHeaderSetActiveView,
+      handleOpenAsset360,
+      handleOpenQRStickerSheet,
+      handleOpenEmergencyDirectory,
+    ]
+  );
+
   if (isAuthChecking) {
     return (
       <div className="min-h-screen bg-slate-100 dark:bg-slate-950 flex flex-col items-center justify-center p-6 text-slate-800 dark:text-slate-100 antialiased">
@@ -12261,8 +12354,8 @@ export default function App() {
       )}
       onNavigateEntity={handleNavigateRelationalEntity}
     >
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col antialiased transition-colors duration-150">
-      {/* Live Demo Banner (top bar when exploring the interactive sandbox) */}
+    <div className="min-h-screen bg-[#F8F9FA] dark:bg-slate-950 text-[#111827] dark:text-slate-100 flex flex-col antialiased transition-colors duration-150">
+      {/* Unified Slim 36px Demo Sandbox + 3-Tier RBAC Role Preview Ribbon */}
       {isDemoMode && (
         <Suspense fallback={null}>
           <DemoShowcaseBanner
@@ -12273,80 +12366,22 @@ export default function App() {
             onResetDemo={handleResetDemoSandbox}
             onOpenRequestAccess={() => setIsOnboardingWizardOpen(true)}
             onExitDemo={handleExitDemoMode}
+            demoRbacPreview={demoRbacPreview}
+            onSwitchDemoRbac={(mode) => {
+              setDemoRbacPreview(mode);
+              const targetView: AppViewId =
+                mode === 'admin'
+                  ? 'home'
+                  : mode === 'engineer'
+                  ? 'engineer-workspace'
+                  : 'standard-portal';
+              setActiveView(targetView);
+              setRbacRedirectNotice(null);
+            }}
+            demoAllowSelfAssign={demoAllowSelfAssign}
+            onToggleEngineerSelfAssign={(next) => void handleToggleEngineerSelfAssign(next)}
           />
         </Suspense>
-      )}
-
-      {/* Demo 3-Tier RBAC Role Preview Bar (Sandbox only — lets evaluators test Admin / Engineer / Standard User live) */}
-      {isDemoMode && (
-        <div
-          id="demo-rbac-role-bar"
-          className="bg-white border-b border-[#E5E7EB] text-[#111827] px-3 sm:px-5 lg:px-8 py-1.5"
-        >
-          <div className="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] mr-1">
-                RBAC Role Preview:
-              </span>
-              {(
-                [
-                  { id: 'admin', label: 'Admin', view: 'home' as AppViewId },
-                  { id: 'engineer', label: 'Engineer', view: 'engineer-workspace' as AppViewId },
-                  { id: 'standard_user', label: 'Standard User', view: 'standard-portal' as AppViewId },
-                  {
-                    id: 'client_approver',
-                    label: 'Standard + Client Approver',
-                    view: 'standard-portal' as AppViewId,
-                  },
-                ] as const
-              ).map((opt) => {
-                const isSelected = demoRbacPreview === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    id={`demo-rbac-switch-${opt.id}`}
-                    type="button"
-                    onClick={() => {
-                      setDemoRbacPreview(opt.id);
-                      setActiveView(opt.view);
-                      setRbacRedirectNotice(null);
-                    }}
-                    className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#111827] text-white border-[#111827]'
-                        : 'bg-[#F8F9FA] text-[#111827] border-[#E5E7EB] hover:bg-gray-100'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                id="demo-rbac-toggle-self-assign"
-                type="button"
-                onClick={() => void handleToggleEngineerSelfAssign(!demoAllowSelfAssign)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
-                  demoAllowSelfAssign
-                    ? 'bg-amber-50 text-amber-900 border-amber-300'
-                    : 'bg-[#F8F9FA] text-[#6B7280] border-[#E5E7EB] hover:text-[#111827]'
-                }`}
-                title="Toggle tenant-level allowEngineerSelfAssign setting (default OFF)"
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    demoAllowSelfAssign ? 'bg-amber-500' : 'bg-gray-400'
-                  }`}
-                />
-                <span>
-                  Engineer Self-Assign: <strong>{demoAllowSelfAssign ? 'ON' : 'OFF'}</strong>
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
       {/* Route Guard Redirect Notice */}
@@ -12374,9 +12409,63 @@ export default function App() {
         </div>
       )}
 
-      {/* Classic Top Navigation Header (Omitted completely for Standard User zero-training self-service portal) */}
+      {/* Unified Light Executive Workspace Shell: Expandable Left Sidebar + Right Main Column */}
+      <div className="flex-1 flex min-w-0">
+        {!(rbacActor.baseRole === 'standard_user' && activeView === 'standard-portal') && (
+          <SidebarNav
+            activeView={activeView === 'standard-portal' ? 'home' : activeView}
+            activeSubItemId={activeSidebarSubItemId}
+            onSelectView={(view) => {
+              setActiveSidebarSubItemId(null);
+              handleHeaderSetActiveView(view);
+            }}
+            onSelectSubTarget={handleSidebarSubTarget}
+            navigationLayout={navigationLayout}
+            isAdmin={isAdmin}
+            isSuperAdmin={Boolean(!isDemoMode && user && isSuperAdmin)}
+            isRealSuperAdmin={isRealSuperAdmin}
+            isDemoMode={isDemoMode}
+            rbacActor={rbacActor}
+            openReactiveCount={openReactiveCount}
+            activeCalloutsCount={activeCalloutsCount}
+            overdueAndSoonCount={summaryStats.overduePPMs + summaryStats.dueSoonPPMs}
+            expiringDocsCount={sidebarExpiringDocsCount}
+            personalJobsOpenCount={personalJobsOpenCount}
+            activeCompany={activeCompany}
+            companies={headerCompanies}
+            onSwitchCompany={handleHeaderSwitchCompany}
+            onReturnToSuperAdminDashboard={
+              isRealSuperAdmin && !isDemoMode ? handleExitCompanyToSuperAdminDashboard : undefined
+            }
+            onSelectSuperAdminModule={
+              isRealSuperAdmin && !isDemoMode
+                ? (mod) => {
+                    setImpersonatedMember(null);
+                    setSuperAdminModule(mod);
+                    setActiveView('companies');
+                  }
+                : undefined
+            }
+            cloudSyncStatus={cloudSyncStatus}
+            onOpenCloudSync={handleOpenCloudSyncModal}
+            onOpenAiHelpdesk={handleOpenDockedAiHelpdesk}
+            onOpenEngineerMobile={() =>
+              rbacActor.baseRole === 'engineer'
+                ? setActiveView('engineer-workspace')
+                : setIsEngineerMobileOpen(true)
+            }
+            highlightedTourView={highlightedTourView}
+            isMobileOpen={isMobileSidebarOpen}
+            onCloseMobile={() => setIsMobileSidebarOpen(false)}
+          />
+        )}
+
+        <div className="flex-1 min-w-0 flex flex-col">
+      {/* Single-Row 56px Top Utility Bar (Omitted completely for Standard User zero-training self-service portal) */}
       {!(rbacActor.baseRole === 'standard_user' && activeView === 'standard-portal') && (
       <Header
+        onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
+        onOpenAiHelpdesk={handleOpenDockedAiHelpdesk}
         onOpenNewAsset={handleOpenNewAssetModal}
         onOpenUpload={handleOpenUploadModal}
         onOpenPpmScheduleImport={handleOpenPpmScheduleImportModal}
@@ -12402,15 +12491,7 @@ export default function App() {
         onCloneSelected={handleCloneSelectedAssets}
         onCompleteSelectedPpms={handleCompleteHeaderSelectedPpms}
         selectedCount={selectedIds.length}
-        activeView={
-          activeView === 'asset-360'
-            ? 'table'
-            : activeView === 'engineer-workspace'
-            ? 'reactive'
-            : activeView === 'standard-portal'
-            ? 'home'
-            : activeView
-        }
+        activeView={activeView === 'standard-portal' ? 'home' : activeView}
         setActiveView={handleHeaderSetActiveView}
         navigationLayout={navigationLayout}
         lastSaved={lastSaved}
@@ -12861,6 +12942,7 @@ export default function App() {
               onCompletePpmGroup={handleCompletePpmGroup}
               onCompletePpmMonthBatch={handleCompletePpmMonthBatch}
               onEscalatePpmAsset={handleEscalatePpmAsset}
+              initialViewMode={ppmInitialViewMode}
             />
           ) : activeView === 'risk-intelligence' ? (
             <SummaryCards
@@ -12968,11 +13050,14 @@ export default function App() {
               onPublicReportSubmitted={handlePublicReportSubmitted}
               tenantBranding={tenantBranding}
               onTenantBrandingSaved={setTenantBranding}
-              initialSubTab={calloutInitialSubTab === 'qr-studio' ? 'qr-page' : undefined}
+              initialSubTab={
+                calloutInitialSubTab === 'qr-studio' ? 'qr-page' : reactiveSidebarSubTab
+              }
               initialQrAssetId={calloutInitialQrAssetId}
               onConsumeInitialSubTab={() => {
                 setCalloutInitialSubTab('log');
                 setCalloutInitialQrAssetId(null);
+                setReactiveSidebarSubTab(undefined);
               }}
               openPopoutTrigger={reactivePopoutTrigger}
               documents={complianceDocuments}
@@ -13008,6 +13093,7 @@ export default function App() {
             <UnifiedConnectedHubView
               key={`connected-hub-${activeCompanyId}`}
               dataset={relationalDataset}
+              initialTab={connectedHubInitialTab}
               canViewCommercial={Boolean(
                 isDemoMode
                   ? rbacActor.baseRole === 'admin' ||
@@ -13093,6 +13179,7 @@ export default function App() {
           ) : activeView === 'job-costing' ? (
             <JobCostingView
               key={`job-costing-${activeCompanyId}`}
+              initialCommercialTab={jobCostingInitialTab}
               purchaseOrders={scopedPurchaseOrdersForRole}
               quotes={scopedQuotesForRole}
               commercialVisibilitySettings={commercialVisibilitySettings}
@@ -13707,6 +13794,8 @@ export default function App() {
           <FooterClock />
         </div>
       </footer>
+        </div>
+      </div>
 
       {/* Modals (lazy-loaded on demand so inactive modal code never delays startup) */}
       <Suspense fallback={null}>
@@ -15045,7 +15134,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Persistent Floating Natural-Language Gemini AI Helpdesk Button */}
+      {/* Gemini AI Helpdesk Assistant (Docked in Sidebar on Desktop; floating launcher only on Standard Portal) */}
       <Suspense fallback={null}>
         <FloatingHelpdeskWidget
           currentView={activeView}
@@ -15053,6 +15142,7 @@ export default function App() {
           isSignedIn={Boolean(user && !isDemoMode)}
           learnedQas={helpdeskLearnedQas}
           externalOpenSignal={floatingHelpdeskSignal}
+          hideFloatingLauncher={!(rbacActor.baseRole === 'standard_user' && activeView === 'standard-portal')}
           onOpenFullHelpdesk={handleOpenHelpdeskSection}
           onNavigateToView={handleHeaderSetActiveView}
         />

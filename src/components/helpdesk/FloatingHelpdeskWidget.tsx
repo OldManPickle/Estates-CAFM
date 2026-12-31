@@ -42,6 +42,7 @@ export interface FloatingHelpdeskWidgetProps {
   isSignedIn: boolean;
   learnedQas: HelpdeskLearnedQa[];
   externalOpenSignal?: { nonce: number; prefillQuestion?: string } | null;
+  hideFloatingLauncher?: boolean;
   onOpenFullHelpdesk: (sectionId?: string) => void;
   onNavigateToView?: (view: AppViewId) => void;
 }
@@ -73,6 +74,7 @@ export const FloatingHelpdeskWidget: React.FC<FloatingHelpdeskWidgetProps> = ({
   isSignedIn,
   learnedQas,
   externalOpenSignal,
+  hideFloatingLauncher = false,
   onOpenFullHelpdesk,
   onNavigateToView,
 }) => {
@@ -202,7 +204,7 @@ export const FloatingHelpdeskWidget: React.FC<FloatingHelpdeskWidgetProps> = ({
   return (
     <>
       {/* Persistent Floating Natural-Language AI Help Button */}
-      {!isOpen && (
+      {!isOpen && !hideFloatingLauncher && (
         <button
           id="floating-helpdesk-btn"
           type="button"

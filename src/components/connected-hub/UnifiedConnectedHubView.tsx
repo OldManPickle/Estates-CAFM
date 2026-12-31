@@ -54,6 +54,9 @@ export const UnifiedConnectedHubView: React.FC<UnifiedConnectedHubViewProps> = (
   onApprovePoPayment,
 }) => {
   const [activeTab, setActiveTab] = useState<ConnectedHubTabId>(initialTab);
+  React.useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
   const [selectedBuilding, setSelectedBuilding] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [workstreamFilter, setWorkstreamFilter] = useState<WorkstreamFilterKey>('all');

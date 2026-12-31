@@ -861,32 +861,6 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
             </button>
           </div>
 
-          {onOpenBoardPack && (
-            <button
-              id="home-header-board-pack-btn"
-              type="button"
-              onClick={onOpenBoardPack}
-              className="inline-flex h-9 items-center gap-1.5 px-3 rounded-xl text-xs font-semibold leading-none text-white bg-slate-900 hover:bg-slate-800 dark:bg-orange-600 dark:hover:bg-orange-500 shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
-              title="Create or present Monthly Governor / Board Compliance Pack (Admins)"
-            >
-              <Presentation className="w-3.5 h-3.5 text-orange-400 dark:text-white shrink-0" />
-              <span>Board Pack</span>
-            </button>
-          )}
-
-          {onOpenCommandPalette && (
-            <button
-              id="home-quick-jump-btn"
-              type="button"
-              onClick={onOpenCommandPalette}
-              className="hidden sm:inline-flex h-9 items-center gap-2 px-3 rounded-xl text-xs font-medium leading-none text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200/90 dark:border-slate-700 shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
-              title="Instant jump to any asset, PPM regime, certificate, or contractor (Cmd/Ctrl+K)"
-            >
-              <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <kbd className="cafm-kbd text-slate-500 dark:text-slate-300 border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800">⌘K</kbd>
-            </button>
-          )}
-
           {/* Calm Today Date Pill */}
           <div className="hidden md:inline-flex h-9 items-center gap-1.5 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 shadow-2xs whitespace-nowrap">
             <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
