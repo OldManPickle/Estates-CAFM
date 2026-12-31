@@ -108,6 +108,27 @@ export const HELPDESK_SECTIONS: HelpdeskSectionDoc[] = [
     ],
     screenshots: [
       {
+        src: '/screenshots/home-overview.png',
+        title: 'Expandable Light Sidebar Shell & Single 56px Top Utility Bar',
+        caption:
+          'All Estates CAFM modules sit cleanly inside a collapsible 256px pure-white left sidebar grouped under Operations, Compliance & Suppliers, and Governance & Admin — with expandable inline sub-option trees, a 64px collapsed icon rail with hover flyouts, and a single 56px top utility bar.',
+        callouts: [
+          { num: 1, label: 'Expandable Sidebar & 64px Icon Rail', detail: 'Click chevrons (▸) beside modules to jump straight to sub-views (52-Week Matrix, Quotes & RFQs, Spares, QR Portal), or click « to collapse to a 64px icon rail.' },
+          { num: 2, label: 'Single 56px Top Utility Bar', detail: 'Holds Global Search (⌘K), one dark + New Quick Create CTA, Live Action Inbox Bell, Data menu, ? Help menu, Theme toggle, and Account switcher.' },
+          { num: 3, label: 'Docked AI Helpdesk & Engineer Mobile', detail: 'Pinned cleanly to the bottom of the sidebar so zero floating buttons ever overlap table rows or triage buttons.' },
+        ],
+      },
+      {
+        src: '/screenshots/action-inbox-drawer.png',
+        title: 'Live Action Inbox Bell & Slide-Over Drawer',
+        caption:
+          'Click the top-bar Bell icon from any screen to open the slide-over Action Inbox with All, Approvals, Alerts, and Feed filters plus 1-click PO approval, PPM sign-off, and contractor renewal dispatch.',
+        callouts: [
+          { num: 1, label: 'Live Pending Badge', detail: 'Displays real-time RBAC-scoped counts of pending PO approvals, contractor uploads, urgent faults, and unread workflow notifications.' },
+          { num: 2, label: 'Inline 1-Click Actions', detail: 'Approve POs (with Segregation of Duties checks), Assign faults, Sign Off PPMs, Review uploads, or Restock low spares directly from the drawer.' },
+        ],
+      },
+      {
         src: '/screenshots/command-palette.png',
         title: 'Global Command Palette (⌘K / Ctrl+K)',
         caption:
@@ -120,12 +141,12 @@ export const HELPDESK_SECTIONS: HelpdeskSectionDoc[] = [
       },
       {
         src: '/screenshots/customize-navigation.png',
-        title: 'Customize Navigation — Drag-and-Drop Bar Studio',
+        title: 'Customise Navigation — Sidebar Visibility & Label Studio',
         caption:
-          'Move any section between Main Navigation Bar, More Dropdown, and Hidden, rename tab labels for your estate terminology, or reset to Compact / Default presets.',
+          'Show or hide sections, rename module labels for your estate terminology, or reset to Compact / Default presets — changes sync live into the expandable sidebar.',
         callouts: [
-          { num: 1, label: 'Main Navigation Bar Zone', detail: 'Items pinned here appear permanently along the top dark bar for one-click access.' },
-          { num: 2, label: 'More Dropdown Zone', detail: 'Secondary modules stay neatly organised inside the More dropdown with live badge counts.' },
+          { num: 1, label: 'Visible Sidebar Modules', detail: 'Active items appear under Operations, Compliance & Suppliers, and Governance & Admin with live badge counts.' },
+          { num: 2, label: 'Hidden Modules', detail: 'Tuck away modules your team does not use while keeping Home protected.' },
           { num: 3, label: 'Inline Rename & Presets', detail: 'Click the pencil icon on any section card to rename it (up to 28 chars) or click Reset to Default.' },
         ],
       },
@@ -133,17 +154,26 @@ export const HELPDESK_SECTIONS: HelpdeskSectionDoc[] = [
     buttons: [
       {
         id: 'btn-nav-quick-create',
-        label: '+ Quick Create',
-        location: 'Top Header Right Toolbar',
+        label: '+ New ▾ (Quick Create)',
+        location: '56px Top Utility Bar',
         action:
-          'Opens the universal quick-create menu to add a New Asset, Log In-House Reactive Fault, Log External Contractor Callout, Raise Purchase Order, or Add Contractor without leaving your current screen.',
-        connectsTo: ['Asset Register', 'Reactive & Callouts', 'Job Costing & POs', 'Contractors & Suppliers'],
+          'Opens the universal quick-create menu from any screen: Log Reactive Fault, Raise Contractor Callout, New Purchase Order, Sign Off PPM, Upload Certificate, New Plant Asset, Add Personal Job, or 24/7 Emergency Directory.',
+        connectsTo: ['Reactive & Callouts', 'Job Costing & POs', 'PPM Schedule', 'Certificate Vault', 'Asset Register'],
+        roles: ['admin', 'manager', 'engineer'],
+      },
+      {
+        id: 'btn-nav-action-inbox',
+        label: 'Action Inbox Bell',
+        location: '56px Top Utility Bar (beside + New)',
+        action:
+          'Opens the slide-over Action Inbox Drawer displaying RBAC-scoped pending PO approvals, contractor uploads, urgent unassigned faults, overdue PPMs, expiring compliance items, and workflow notifications with 1-click actions.',
+        connectsTo: ['Job Costing & POs', 'Reactive & Callouts', 'PPM Schedule', 'Certificate Vault', 'Contractors & Suppliers'],
         roles: ['admin', 'manager', 'engineer'],
       },
       {
         id: 'btn-nav-command-palette',
-        label: 'Search / ⌘K',
-        location: 'Top Header Right Toolbar',
+        label: 'Search... ⌘K',
+        location: '56px Top Utility Bar',
         action:
           'Opens the instant keyboard Command Palette to search across all assets, jobs, contractors, POs, and modules, or trigger global actions.',
         connectsTo: ['All 16 Modules', 'Universal Slide-Over Drawer Stack'],
@@ -152,68 +182,77 @@ export const HELPDESK_SECTIONS: HelpdeskSectionDoc[] = [
       },
       {
         id: 'btn-nav-more',
-        label: 'More ▾',
-        location: 'Top Main Navigation Bar',
+        label: 'Sidebar Collapse («) & Sub-Tree Chevrons (▸)',
+        location: 'Left Expandable Sidebar',
         action:
-          'Opens the secondary modules menu (Certificate Vault, Job Costing & POs, Audit Trail, My Jobs, Risk & Compliance, Contractors, Occupant Portal, Data Hub, Helpdesk, Change Log, Users & Backups) plus Customize Navigation.',
-        connectsTo: ['All Secondary Modules', 'Customize Navigation'],
+          'Expand chevrons beside Connected Hub, Asset Register, PPM Schedule, Reactive & Callouts, Contractors, and Job Costing & POs for 1-click sub-view jumps, or click « to collapse to a 64px icon rail with hover flyouts.',
+        connectsTo: ['All 16 Modules', 'Customise Sidebar'],
         roles: ['admin', 'manager', 'engineer', 'super_admin'],
       },
       {
         id: 'btn-nav-data',
         label: 'Data ▾',
-        location: 'Top Header Right Toolbar',
+        location: '56px Top Utility Bar',
         action:
-          'Quick dropdown for Data Hub, Board Presentations, Excel/CSV/PDF exports, Statutory & 30-Day Compliance Packs, QR Sticker Sheets, and Smart Imports.',
+          'Quick dropdown for Smart Imports, Excel/CSV/PDF exports, Statutory & 30-Day Compliance Packs, Board Compliance Pack Studio, QR Sticker Sheets, and Full Data Hub.',
         connectsTo: ['Data Hub', 'Board Presentations', 'Compliance Bundles'],
         roles: ['admin', 'manager'],
       },
       {
         id: 'btn-nav-helpdesk',
-        label: 'Helpdesk / ?',
-        location: 'Top Header Right Toolbar & More Menu',
+        label: 'AI Helpdesk & ? Help Menu',
+        location: 'Bottom of Left Sidebar & 56px Top Utility Bar',
         action:
-          'Opens the full-page interactive Helpdesk & Button Reference (this guide) with screenshots, button connection maps, and natural-language AI search.',
-        connectsTo: ['Full-Page Helpdesk', 'Floating Gemini AI Assistant'],
+          'Docked AI Helpdesk button opens the conversational Gemini assistant without covering rows; ? Help menu provides SFG20 & BSRIA Standards, SOP User Guide, Guided Tour, and the full Visual Helpdesk Manual.',
+        connectsTo: ['Full-Page Helpdesk', 'Docked Gemini AI Assistant'],
         roles: ['admin', 'manager', 'engineer', 'standard_user', 'super_admin'],
         targetView: 'helpdesk',
       },
       {
         id: 'btn-nav-customize',
-        label: 'Customize Navigation',
-        location: 'Bottom of More ▾ Dropdown',
+        label: 'Customise Sidebar',
+        location: 'Bottom of Sidebar Module List',
         action:
-          'Opens the drag-and-drop Navigation Customizer so each user can arrange Main Bar vs Dropdown vs Hidden modules and save custom tab labels locally.',
-        connectsTo: ['Top Main Navigation Bar', 'More ▾ Dropdown'],
+          'Opens the Navigation Customiser so each user can show/hide modules and save custom labels locally.',
+        connectsTo: ['Left Expandable Sidebar'],
         roles: ['admin', 'manager', 'super_admin'],
         targetView: 'customize-nav',
       },
       {
         id: 'btn-nav-theme',
         label: 'Light / Dark Theme Toggle',
-        location: 'Top Header Right Toolbar',
-        action: 'Switches instantly between Estates CAFM minimalist high-contrast Light Mode and Dark Mode.',
+        location: '56px Top Utility Bar',
+        action: 'Switches instantly between Estates CAFM minimalist high-contrast Light Mode and Dark Mode across the sidebar, top bar, and workspace.',
         connectsTo: ['Workspace Appearance Preference'],
         roles: ['admin', 'manager', 'engineer', 'standard_user', 'super_admin'],
       },
       {
         id: 'btn-nav-cloud-sync',
-        label: 'Cloud Sync Status Pill',
-        location: 'Top Header Right Toolbar',
+        label: 'Workspace Switcher & Cloud Sync',
+        location: 'Top of Left Sidebar & User Account Menu',
         action:
-          'Displays real-time Firebase Firestore connection health (Synced / Syncing / Offline) and opens the Cloud Sync & Diagnostics modal.',
+          'Displays the active tenant workspace and real-time Firebase Firestore connection health (Synced / Syncing / Offline), plus instant company switching for Super Admins.',
         connectsTo: ['Firestore Tenant Database', 'Offline Sync Queue'],
         roles: ['admin', 'manager', 'engineer', 'super_admin'],
       },
     ],
     workflows: [
       {
-        title: 'Pin your most-used sections to the Main Navigation Bar',
-        outcome: 'Job Costing & POs or Certificate Vault sits permanently on your top bar for 1-click access.',
+        title: 'Jump directly to any sub-tab from the Expandable Sidebar',
+        outcome: 'Reach 52-Week PPM Matrix, Quotes & RFQs, Spares & Stock, or Occupant QR Portal in 1 click.',
         steps: [
-          'Click More ▾ in the top navigation bar and select Customize Navigation.',
-          'Drag any section card (e.g., Certificate Vault or Job Costing & POs) from the More Dropdown column into the Main Navigation Bar column.',
-          'Optionally click the pencil icon on a card to rename it for your organisation, then click Done.',
+          'Click the chevron (▸) beside PPM Schedule, Reactive & Callouts, Asset Register, Contractors, Connected Hub, or Job Costing & POs.',
+          'Select the indented sub-option directly under the module tree.',
+          'Click « at the top of the sidebar whenever you want a 64px icon rail with hover flyouts for maximum table width.',
+        ],
+      },
+      {
+        title: 'Clear approvals & urgent items from the Action Inbox Bell',
+        outcome: 'Approve POs, assign urgent faults, or sign off PPMs without losing your place.',
+        steps: [
+          'Click the Action Inbox Bell beside + New in the 56px top utility bar.',
+          'Filter by Approvals, Alerts, or Feed to focus on what needs your sign-off.',
+          'Click Approve PO, Sign Off PPM, Review Upload, or Assign Now directly inside the slide-over drawer.',
         ],
       },
       {
@@ -266,13 +305,23 @@ export const HELPDESK_SECTIONS: HelpdeskSectionDoc[] = [
     screenshots: [
       {
         src: '/screenshots/home-overview.png',
-        title: 'Visual Home Overview — Morning Estates Command',
+        title: 'Visual Home Overview & Inline Morning Triage Queue',
         caption:
-          'Single-vantage executive summary pairing live SFG20 PPM compliance rings, open reactive demand, certificate alerts, and clickable building cards.',
+          'Single-vantage executive summary pairing 4 live KPI health cards with the inline Needs Your Action Today triage queue and clickable Campus Building Health cards inside the Expandable Light Sidebar Shell.',
         callouts: [
-          { num: 1, label: 'Headline KPI Strip', detail: 'Click any metric card (PPM Compliance, Open Reactives, Certificate Alerts, PO Spend) to jump directly into the filtered module.' },
-          { num: 2, label: 'Today’s Priority Queue', detail: 'Automatically surfaces overdue statutory assets, urgent reactive faults, and certificates expiring within 30 days.' },
-          { num: 3, label: 'Quick Action Bar', detail: 'One-click shortcuts to Log Reactive Fault, Board Pack Studio, Emergency 24/7 Contractor Directory, and User Guide / Helpdesk.' },
+          { num: 1, label: 'Headline KPI Strip', detail: 'Compliance Health ring, Overdue PPMs, Open Faults, and Expiring Certs — click any metric card to jump directly into the filtered module.' },
+          { num: 2, label: 'Needs Your Action Today (Morning Triage)', detail: 'Filter by All, Faults, PPMs, Approvals, or Compliance; assign urgent faults via the 1-click Assign ▾ popover, sign off PPMs, approve POs, or send contractor renewal links right on Home.' },
+          { num: 3, label: 'Building Health Scoping', detail: 'Click any Campus Building Health card (or the All Buildings ▾ filter) to scope KPIs and Morning Triage instantly to that building.' },
+        ],
+      },
+      {
+        src: '/screenshots/action-inbox-drawer.png',
+        title: 'Action Inbox Slide-Over Drawer (Accessible from Any Module)',
+        caption:
+          'Click the top-bar Bell icon from anywhere in Estates CAFM to clear PO approvals, contractor uploads, urgent faults, and overdue PPMs inline.',
+        callouts: [
+          { num: 1, label: 'Approvals, Alerts & Feed Tabs', detail: 'Focus quickly on commercial approvals, compliance alerts, or workflow feed items.' },
+          { num: 2, label: 'Governance-Safe 1-Click Actions', detail: 'Inline PO approval automatically enforces delegated thresholds and Segregation of Duties.' },
         ],
       },
     ],

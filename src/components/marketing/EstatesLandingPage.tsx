@@ -131,10 +131,18 @@ const HERO_PREVIEW_TABS = [
   },
   {
     id: 'home',
-    label: 'Home Overview',
+    label: 'Home & Triage',
     src: '/screenshots/home-overview.png',
-    url: 'estatescafm.com/app/home',
-    caption: 'Visual KPI tiles, campus building health rings & prioritised Needs Attention Today feed',
+    url: 'estatescafm.com/app/home — Expandable Light Sidebar & Morning Triage',
+    caption: 'Expandable light sidebar with inline sub-trees, single 56px utility bar, KPI health rings & inline Needs Your Action Today triage queue',
+    route: { kind: 'module-detail', slug: 'home-overview' } as MarketingRoute,
+  },
+  {
+    id: 'action-inbox',
+    label: 'Action Inbox',
+    src: '/screenshots/action-inbox-drawer.png',
+    url: 'estatescafm.com/app/home — Live Action Inbox & + New Quick Create',
+    caption: 'Slide-over Action Inbox Bell with Approvals, Alerts & Feed pills plus 1-click PO approval, PPM sign-off & contractor renewal dispatch',
     route: { kind: 'module-detail', slug: 'home-overview' } as MarketingRoute,
   },
   {
