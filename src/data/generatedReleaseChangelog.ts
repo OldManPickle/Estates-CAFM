@@ -7,6 +7,31 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.1.4",
+    "date": "2026-12-31",
+    "title": "Merge remote-tracking branch 'origin/main'",
+    "badge": "Platform Update · Auto-Logged",
+    "type": "enhancement",
+    "summary": "Merge remote-tracking branch 'origin/main' (automatically captured from repository history).",
+    "phase": "Platform Update",
+    "commitHash": "312fdef",
+    "source": "git_auto",
+    "keyChanges": [
+      {
+        "category": "Automated Release Notes",
+        "items": [
+          "Merge remote-tracking branch 'origin/main'"
+        ]
+      },
+      {
+        "category": "Modified Files",
+        "items": [
+          "Updated 1 file: src/App.tsx."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.24.0",
     "date": "2026-12-31",
     "title": "Universal + New Quick Create, Live Action Inbox Drawer & Inline Morning Triage on Home",
@@ -37,6 +62,31 @@ export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
         "items": [
           "Built pure RBAC- and building-scoped triage engine (src/utils/actionInboxEngine.ts) ensuring zero commercial, PO, or renewal exposure to Standard Users or Engineers.",
           "Added unit test coverage in src/utils/__tests__/actionInboxEngine.test.ts (149/149 unit tests passing), verified zero TypeScript errors, clean production build, and full live browser E2E QA in JAM College Demo Mode."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "v2.1.3",
+    "date": "2026-12-31",
+    "title": "Optimize rendering performance and prevent state update loops",
+    "badge": "Platform Update · Auto-Logged",
+    "type": "enhancement",
+    "summary": "Optimize re-renders across multiple components by preventing redundant state updates, memoizing primitive keys, and leveraging refs for tracking queue states and triggers.",
+    "phase": "Platform Update",
+    "commitHash": "fab0ba5",
+    "source": "git_auto",
+    "keyChanges": [
+      {
+        "category": "Automated Release Notes",
+        "items": [
+          "Optimize re-renders across multiple components by preventing redundant state updates, memoizing primitive keys, and leveraging refs for tracking queue states and triggers."
+        ]
+      },
+      {
+        "category": "Modified Files",
+        "items": [
+          "Updated 9 files: src/App.tsx, src/components/admin/RlsIsolationAuditPanel.tsx, src/components/callouts/QrPortalStudioView.tsx, src/components/connected-hub/ConnectedModuleConnectorMap.tsx, src/components/finance/QuoteComparisonDrawer.tsx, src/components/reactive/ReactiveBreakdownView.tsx (+3 more files)."
         ]
       }
     ]
