@@ -132,7 +132,9 @@ service cloud.firestore {
 
     function canApproveCompanyPOs(cid) {
       return canManageCompanyJobs(cid)
-        || (isMemberOf(cid) && myMembership().get('canApprovePOs', false) == true);
+        || (isMemberOf(cid)
+          && !isReadOnlyClientApproverOf(cid)
+          && myMembership().get('canApprovePOs', false) == true);
     }
 
     function canManageCompanyCompliance(cid) {
@@ -561,7 +563,7 @@ service cloud.firestore {
         && optStr(data, 'assignedTo', 128)
         && (!('estimatedHours' in data) || data.estimatedHours is number)
         && optStr(data, 'sfg20Code', 32)
-        && optStr(data, 'sfg20Tier', 32)
+        && (!('sfg20Tier' in data) || data.sfg20Tier == '' || data.sfg20Tier in ['Statutory', 'Mandatory', 'Optimal', 'Discretionary'])
         && optStr(data, 'maintenanceNotes', 2000)
         && optStr(data, 'updatedAt', 64)
         && optStr(data, 'updatedBy', 128)
@@ -902,7 +904,7 @@ service cloud.firestore {
           'quoteDocumentId', 'ramsDocumentId', 'attachmentFileName', 'attachmentDownloadUrl',
           'ramsFileName', 'ramsDownloadUrl', 'submittedBy', 'submittedAt',
           'customerDecisionBy', 'customerDecisionAt', 'customerDecisionNotes',
-          'revisionRequestReason', 'lockedAt', 'updatedAt'
+          'revisionRequestReason', 'lockedAt', 'clientVisible', 'updatedAt'
         ])
         && isValidId(data.id)
         && isValidCompanyId(data.orgId)
@@ -921,6 +923,12 @@ service cloud.firestore {
         && reqStr(data, 'submittedBy', 1, 128)
         && reqStr(data, 'submittedAt', 10, 64)
         && reqStr(data, 'updatedAt', 10, 64)
+        && (!('clientVisible' in data)
+          || (data.clientVisible is bool
+            && (data.clientVisible == false
+              || (!('magicLinkToken' in data)
+                && !('internalNotes' in data)
+                && data.status != 'draft'))))
         && optStr(data, 'supersededByQuoteId', 128)
         && optStr(data, 'rfqGroupId', 128)
         && optStr(data, 'scopeSummary', 3000)
@@ -1190,8 +1198,8 @@ service cloud.firestore {
         && (!('ppmRegimeId' in sub) || ('ppmRegimeId' in link && sub.ppmRegimeId == link.ppmRegimeId))
         && (!('assetId' in sub) || ('assetId' in link && sub.assetId == link.assetId))
         && (!('rfqGroupId' in sub) || ('rfqGroupId' in link && sub.rfqGroupId == link.rfqGroupId))
-        && (!('storagePath' in sub) || sub.get('isLocalFallback', false) == true || sub.storagePath.matches('^contractor_portal/' + link.orgId + '/' + token + '/.*'))
-        && (!('ramsStoragePath' in sub) || sub.get('isLocalFallback', false) == true || sub.ramsStoragePath.matches('^contractor_portal/' + link.orgId + '/' + token + '/.*'));
+        && (!('storagePath' in sub) || (sub.get('isLocalFallback', false) == true && sub.storagePath == '') || sub.storagePath.matches('^contractor_portal/' + link.orgId + '/' + token + '/.*'))
+        && (!('ramsStoragePath' in sub) || (sub.get('isLocalFallback', false) == true && sub.ramsStoragePath == '') || sub.ramsStoragePath.matches('^contractor_portal/' + link.orgId + '/' + token + '/.*'));
     }
 
     function isValidPersonalJob(data) {
@@ -1643,6 +1651,7 @@ service cloud.firestore {
         && inc.fileName == ex.fileName
         && inc.contentType == ex.contentType
         && inc.fileSizeBytes == ex.fileSizeBytes
+        && inc.get('downloadUrl', '') == ex.get('downloadUrl', '')
         && (ex.category != 'statutory_certificate' || inc.category == 'statutory_certificate')
         && (!('verifiedAt' in ex) || (inc.get('verifiedAt', '') == ex.verifiedAt && inc.get('verifiedBy', '') == ex.get('verifiedBy', '')));
     }
@@ -1812,7 +1821,9 @@ service cloud.firestore {
               && incoming().orgId == existing().orgId
               && (canManageCompanyCompliance(companyId)
                 || (isEngineerOf(companyId)
-                  && incoming().diff(existing()).affectedKeys().hasOnly(['lastCompletedDate', 'nextDueDate', 'notes', 'updatedAt'])))));
+                  && existing().get('closedLoopStatus', 'compliant') == 'compliant'
+                  && incoming().diff(existing()).affectedKeys().hasOnly(['lastCompletedDate', 'nextDueDate', 'notes', 'updatedAt', 'closedLoopStatus', 'certificateHoldUntil', 'remedialJobId'])
+                  && (!('closedLoopStatus' in incoming()) || incoming().closedLoopStatus in ['compliant', 'remedial_open', 'awaiting_certificate'])))));
         allow delete: if canManageCompanyCompliance(companyId) && isValidId(regimeId);
       }
 
@@ -1849,7 +1860,13 @@ service cloud.firestore {
       }
 
       match /quotes/{quoteId} {
-        allow get, list: if canViewCompanyCommercial(companyId);
+        // Queryable clientVisible boolean enforces zero exposure of magicLinkToken, internalNotes, or draft supplier quotes to read-only client approvers
+        allow get: if canApproveCompanyPOs(companyId)
+          || (isReadOnlyClientApproverOf(companyId)
+            && (resource == null || resource.data.clientVisible == true));
+        allow list: if canApproveCompanyPOs(companyId)
+          || (isReadOnlyClientApproverOf(companyId)
+            && resource.data.clientVisible == true);
         allow create, update: if isValidId(quoteId)
           && isValidQuote(incoming())
           && ((resource == null
@@ -1868,6 +1885,7 @@ service cloud.firestore {
               && quoteAuditPreserved(existing(), incoming())
               && (canApproveCompanyPOs(companyId)
                 || (isReadOnlyClientApproverOf(companyId)
+                  && existing().get('clientVisible', false) == true
                   && existing().status in ['submitted', 'revision_requested']
                   && incoming().status in ['revision_requested', 'approved', 'rejected']
                   && 'customerDecisionBy' in incoming()
@@ -2001,7 +2019,7 @@ service cloud.firestore {
       match /personal_job_snapshots/{snapshotId} {
         allow get: if canAccessCompany(companyId)
           && isValidId(snapshotId)
-          && existing().ownerUid == request.auth.uid;
+          && (resource == null || existing().ownerUid == request.auth.uid);
         allow list: if canAccessCompany(companyId)
           && existing().ownerUid == request.auth.uid;
         allow create, update: if canAccessCompany(companyId)
@@ -2048,7 +2066,11 @@ service cloud.firestore {
           && (!('companyId' in incoming()) || incoming().companyId == companyId)
           && ((resource == null
               && incoming().id == jobId
-              && ((incoming().ownerUid == request.auth.uid && !('assignedByUid' in incoming()))
+              && ((incoming().ownerUid == request.auth.uid
+                  && !('assignedByUid' in incoming())
+                  && !('assignedByName' in incoming())
+                  && (!('ownerMemberId' in incoming()) || (hasMembershipDoc() && incoming().ownerMemberId == myMembership().memberId))
+                  && (!('ownerUsername' in incoming()) || (hasMembershipDoc() && incoming().ownerUsername == myMembership().username)))
                 || (canManageCompanyJobs(companyId)
                   && 'assignedByUid' in incoming()
                   && incoming().assignedByUid == request.auth.uid
@@ -2171,7 +2193,7 @@ service cloud.firestore {
     match /personal_job_snapshots/{snapshotId} {
       allow get: if canAccessCompany('goodenough')
         && isValidId(snapshotId)
-        && existing().ownerUid == request.auth.uid;
+        && (resource == null || existing().ownerUid == request.auth.uid);
       allow list: if canAccessCompany('goodenough')
         && existing().ownerUid == request.auth.uid;
       allow create, update: if canAccessCompany('goodenough')
@@ -2249,7 +2271,9 @@ service cloud.firestore {
             && incoming().orgId == existing().orgId
             && (canManageCompanyCompliance('goodenough')
               || (isEngineerOf('goodenough')
-                && incoming().diff(existing()).affectedKeys().hasOnly(['lastCompletedDate', 'nextDueDate', 'notes', 'updatedAt'])))));
+                && existing().get('closedLoopStatus', 'compliant') == 'compliant'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['lastCompletedDate', 'nextDueDate', 'notes', 'updatedAt', 'closedLoopStatus', 'certificateHoldUntil', 'remedialJobId'])
+                && (!('closedLoopStatus' in incoming()) || incoming().closedLoopStatus in ['compliant', 'remedial_open', 'awaiting_certificate'])))));
       allow delete: if canManageCompanyCompliance('goodenough') && isValidId(regimeId);
     }
 
@@ -2306,7 +2330,13 @@ service cloud.firestore {
     }
 
     match /quotes/{quoteId} {
-      allow get, list: if canViewCompanyCommercial('goodenough');
+      // Queryable clientVisible boolean enforces zero exposure of magicLinkToken, internalNotes, or draft supplier quotes to read-only client approvers
+      allow get: if canApproveCompanyPOs('goodenough')
+        || (isReadOnlyClientApproverOf('goodenough')
+          && (resource == null || resource.data.clientVisible == true));
+      allow list: if canApproveCompanyPOs('goodenough')
+        || (isReadOnlyClientApproverOf('goodenough')
+          && resource.data.clientVisible == true);
       allow create, update: if isValidId(quoteId)
         && isValidQuote(incoming())
         && ((resource == null
@@ -2325,6 +2355,7 @@ service cloud.firestore {
             && quoteAuditPreserved(existing(), incoming())
             && (canApproveCompanyPOs('goodenough')
               || (isReadOnlyClientApproverOf('goodenough')
+                && existing().get('clientVisible', false) == true
                 && existing().status in ['submitted', 'revision_requested']
                 && incoming().status in ['revision_requested', 'approved', 'rejected']
                 && 'customerDecisionBy' in incoming()
@@ -2517,7 +2548,11 @@ service cloud.firestore {
         && (!('companyId' in incoming()) || incoming().companyId == 'goodenough')
         && ((resource == null
             && incoming().id == jobId
-            && ((incoming().ownerUid == request.auth.uid && !('assignedByUid' in incoming()))
+            && ((incoming().ownerUid == request.auth.uid
+                && !('assignedByUid' in incoming())
+                && !('assignedByName' in incoming())
+                && (!('ownerMemberId' in incoming()) || (hasMembershipDoc() && incoming().ownerMemberId == myMembership().memberId))
+                && (!('ownerUsername' in incoming()) || (hasMembershipDoc() && incoming().ownerUsername == myMembership().username)))
               || (canManageCompanyJobs('goodenough')
                 && 'assignedByUid' in incoming()
                 && incoming().assignedByUid == request.auth.uid
@@ -2734,22 +2769,35 @@ service cloud.firestore {
               && incoming().tenantId == tenantId
               && (
                 (
-                  canAccessCompany(tenantId)
-                  && !isReadOnlyClientApproverOf(tenantId)
-                  && (!isStandardUserOf(tenantId)
-                    || (
-                      incoming().status == 'reported'
-                      && incoming().isPaused == false
-                      && incoming().accumulatedWorkSeconds == 0
-                      && (!('reporterUid' in incoming()) || incoming().reporterUid == request.auth.uid)
-                      && incoming().keys().hasOnly([
-                        'id', 'referenceNumber', 'publicTrackingToken', 'tenantId', 'tenantSlug', 'source',
-                        'site', 'location', 'assetId', 'assetCode', 'assetDescription',
-                        'category', 'urgency', 'description', 'reporterUid', 'reporterName', 'reporterEmail',
-                        'photoThumbnail', 'status', 'isPaused', 'accumulatedWorkSeconds', 'notes',
-                        'createdAt', 'updatedAt', 'updatedBy'
-                      ])
-                    ))
+                  canManageCompanyJobs(tenantId)
+                )
+                || (
+                  isEngineerOf(tenantId)
+                  && incoming().status in ['reported', 'ongoing']
+                  && incoming().isPaused == false
+                  && incoming().accumulatedWorkSeconds == 0
+                  && (!('reporterUid' in incoming()) || incoming().reporterUid == request.auth.uid)
+                  && (!('assignedEngineerId' in incoming()) || incoming().assignedEngineerId == myMembership().memberId)
+                  && (!('assignedEngineerUsername' in incoming()) || incoming().assignedEngineerUsername == myMembership().username)
+                  && !('permitToWork' in incoming())
+                  && !('internalMargin' in incoming())
+                  && !('costCentreNotes' in incoming())
+                  && !('supplierRawQuotes' in incoming())
+                  && !('isStatutory' in incoming())
+                )
+                || (
+                  isStandardUserOf(tenantId)
+                  && incoming().status == 'reported'
+                  && incoming().isPaused == false
+                  && incoming().accumulatedWorkSeconds == 0
+                  && (!('reporterUid' in incoming()) || incoming().reporterUid == request.auth.uid)
+                  && incoming().keys().hasOnly([
+                    'id', 'referenceNumber', 'publicTrackingToken', 'tenantId', 'tenantSlug', 'source',
+                    'site', 'location', 'assetId', 'assetCode', 'assetDescription',
+                    'category', 'urgency', 'description', 'reporterUid', 'reporterName', 'reporterEmail',
+                    'photoThumbnail', 'status', 'isPaused', 'accumulatedWorkSeconds', 'notes',
+                    'createdAt', 'updatedAt', 'updatedBy'
+                  ])
                 )
                 || (
                   isActiveCompany(tenantId)
@@ -3010,7 +3058,7 @@ service cloud.firestore {
         allow get: if isSignedIn()
           && request.auth.uid == userId
           && isValidId(sessionId)
-          && existing().ownerUid == request.auth.uid;
+          && (resource == null || existing().ownerUid == request.auth.uid);
         allow list: if isSignedIn()
           && request.auth.uid == userId
           && resource.data.ownerUid == request.auth.uid;
@@ -3041,7 +3089,7 @@ service cloud.firestore {
             && request.auth.uid == userId
             && isValidId(sessionId)
             && isValidId(messageId)
-            && existing().ownerUid == request.auth.uid
+            && (resource == null || existing().ownerUid == request.auth.uid)
             && exists(/databases/$(database)/documents/users/$(userId)/helpdesk_sessions/$(sessionId))
             && get(/databases/$(database)/documents/users/$(userId)/helpdesk_sessions/$(sessionId)).data.ownerUid == request.auth.uid;
           allow list: if isSignedIn()
