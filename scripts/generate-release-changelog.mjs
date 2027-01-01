@@ -1674,6 +1674,39 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  a910c76: {
+    version: 'v2.31.0',
+    phase: 'Site-Wide Visual Pipelines',
+    badge: 'All 6 Modules · Single & Grouped Assets',
+    type: 'feature',
+    title: 'Full Site-Wide Visual Lifecycle Pipeline Rollout (Single & Grouped Assets), Home Launchpad & Homepage/Helpdesk Screenshots',
+    summary:
+      'Extended the Hero Connected Stepper + Multi-Row Milestone Swimlane Table + 1-Click Next Action visual pipeline architecture across every core module of Estates CAFM—unifying Single Assets and Grouped Assets across PPM Schedules, Quotes & POs, Certificate Vault, Contractors & Sign-In Gate, Asset Register, My Jobs, and Home Overview—paired with 4 live 1440×900 Light Mode screenshots on the Homepage and Helpdesk.',
+    keyChanges: [
+      {
+        category: 'Shared Visual Pipeline Component & 6 Module Engines',
+        items: [
+          'Built reusable src/components/shared/VisualLifecyclePipeline.tsx supporting 4, 5, 6, and 7-stage Hero Connected Stepper cards, Multi-Row Swimlane tables with segmented exception filters, 25-row pagination, single-line group chips, and RFC 4180 CSV export.',
+          'Built pure engine src/utils/siteWideVisualPipelines.ts with full Single Asset and Grouped Asset resolution (Explicit Groups + Same-Name Site Sets) across all 6 modules: 6-stage SFG20 PPM Pipeline, 6-stage Commercial Quote & PO Pipeline (with multi-asset cost splits & 3-way match variance alerts), 5-stage Statutory Compliance Vault Pipeline, 5-stage Contractor Access & PTW Pipeline, 5-stage Asset & Grouped Plant Lifecycle Pipeline, and 4-stage In-House My Jobs Pipeline.',
+          'Added 6 unit tests in src/utils/__tests__/siteWideVisualPipelines.test.ts bringing the full suite to 173/173 passing.',
+        ],
+      },
+      {
+        category: 'Site-Wide Module Integration & Home Launchpad',
+        items: [
+          'Wired Visual Pipeline views cleanly alongside every existing tab/view in MonthlyPpmScheduleView.tsx, JobCostingView.tsx, DocumentVaultView.tsx, PermitsAndGateView.tsx, AssetTable.tsx, and PersonalJobTrackerView.tsx while preserving 100% of existing views, tenant isolation, and RBAC rules.',
+          'Added a compact 6-tile Site-Wide Visual Lifecycle Pipelines launchpad strip to Home Overview (VisualHomeOverview.tsx) with live active counts, exception dots, and 1-click navigation straight into each module pipeline.',
+        ],
+      },
+      {
+        category: 'Homepage & Helpdesk Live Screenshots',
+        items: [
+          'Captured 4 verified 1440×900 Light Mode screenshots (ppm-visual-pipeline.png, commercial-po-pipeline.png, compliance-vault-pipeline.png, asset-lifecycle-pipeline.png) with zero horizontal clipping and zero console errors.',
+          'Featured all 4 live screenshots across EstatesLandingPage.tsx (Hero Preview Tabs, Unified Visual Architecture showcase, Asset 360° showcase, and Document Vault showcase) and embedded them with numbered callouts in src/data/helpdeskKnowledgeBase.ts (Asset Register, PPM Schedule, Certificate Vault, and Job Costing & POs).',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
