@@ -327,7 +327,7 @@ service cloud.firestore {
         && optStr(data, 'parentGroupId', 128)
         && optStr(data, 'parentGroupName', 160)
         && (!('assetQuantity' in data) || data.assetQuantity is number)
-        && (!('sfg20Tier' in data) || data.sfg20Tier in ['Statutory', 'Mandatory', 'Discretionary'])
+        && (!('sfg20Tier' in data) || data.sfg20Tier in ['Statutory', 'Mandatory', 'Optimal', 'Discretionary'])
         && optStr(data, 'sfg20Code', 32)
         && (!('bsriaRisk' in data) || data.bsriaRisk in ['Critical', 'High', 'Medium', 'Low'])
         && (!('bsriaScore' in data) || data.bsriaScore is number)
@@ -730,7 +730,11 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'orgId', 'assetId', 'regimeName', 'sfg20ScheduleCode', 'sfg20Tier',
-          'frequency', 'anchorMode', 'nextDueDate', 'lastCompletedDate', 'assignedTo',
+          'sfg20SkillSet', 'frequency', 'baselineFrequency', 'tailoredReason',
+          'riskAssessmentRef', 'tailoredApprovedBy', 'tailoredApprovedAt',
+          'tailoredReviewDate', 'besaScheduleVersion', 'closedLoopStatus',
+          'remedialJobId', 'certificateHoldUntil', 'retestPassedAt', 'retestPassedBy',
+          'retestNotes', 'anchorMode', 'nextDueDate', 'lastCompletedDate', 'assignedTo',
           'contractorId', 'checklistTemplateId', 'requiresCertificate', 'estimatedHours',
           'active', 'notes', 'updatedAt'
         ])
@@ -738,8 +742,22 @@ service cloud.firestore {
         && isValidCompanyId(data.orgId)
         && reqStr(data, 'assetId', 1, 128)
         && reqStr(data, 'regimeName', 1, 160)
-        && data.sfg20Tier in ['Statutory', 'Mandatory', 'Discretionary']
+        && data.sfg20Tier in ['Statutory', 'Mandatory', 'Optimal', 'Discretionary']
+        && optStr(data, 'sfg20SkillSet', 64)
         && data.frequency in ['Daily', 'Weekly', 'Monthly', 'Bi-Monthly', 'Quarterly', 'Semi-Annual', 'Annual', '2-Year', '3-Year', '5-Year', 'None']
+        && (!('baselineFrequency' in data) || data.baselineFrequency in ['Daily', 'Weekly', 'Monthly', 'Bi-Monthly', 'Quarterly', 'Semi-Annual', 'Annual', '2-Year', '3-Year', '5-Year', 'None'])
+        && optStr(data, 'tailoredReason', 1000)
+        && optStr(data, 'riskAssessmentRef', 128)
+        && optStr(data, 'tailoredApprovedBy', 128)
+        && optStr(data, 'tailoredApprovedAt', 32)
+        && optStr(data, 'tailoredReviewDate', 32)
+        && optStr(data, 'besaScheduleVersion', 64)
+        && (!('closedLoopStatus' in data) || data.closedLoopStatus in ['compliant', 'remedial_open', 'awaiting_certificate'])
+        && optStr(data, 'remedialJobId', 128)
+        && optStr(data, 'certificateHoldUntil', 32)
+        && optStr(data, 'retestPassedAt', 64)
+        && optStr(data, 'retestPassedBy', 128)
+        && optStr(data, 'retestNotes', 1000)
         && data.anchorMode in ['from_completion', 'fixed_schedule']
         && reqStr(data, 'nextDueDate', 1, 32)
         && reqStr(data, 'assignedTo', 1, 128)
@@ -3123,7 +3141,7 @@ service cloud.firestore {
         && reqStr(data, 'code', 1, 64)
         && reqStr(data, 'title', 1, 200)
         && reqStr(data, 'category', 1, 128)
-        && data.sfg20Tier in ['Statutory', 'Mandatory', 'Discretionary']
+        && data.sfg20Tier in ['Statutory', 'Mandatory', 'Optimal', 'Discretionary']
         && data.frequency in ['Daily', 'Weekly', 'Monthly', 'Bi-Monthly', 'Quarterly', 'Semi-Annual', 'Annual', '2-Year', '3-Year', '5-Year', 'None']
         && reqStr(data, 'version', 1, 32)
         && data.estimatedMinutes is number && data.estimatedMinutes >= 0 && data.estimatedMinutes <= 10000
@@ -3155,7 +3173,7 @@ service cloud.firestore {
         && reqStr(data, 'categoryCode', 1, 32)
         && reqStr(data, 'assetSystem', 1, 128)
         && optStr(data, 'defaultSfg20Code', 64)
-        && data.defaultSfg20Tier in ['Statutory', 'Mandatory', 'Discretionary']
+        && data.defaultSfg20Tier in ['Statutory', 'Mandatory', 'Optimal', 'Discretionary']
         && data.expectedLifespanYears is number && data.expectedLifespanYears >= 1 && data.expectedLifespanYears <= 100
         && data.customFields is list && data.customFields.size() <= 40
         && (data.customFields.size() == 0

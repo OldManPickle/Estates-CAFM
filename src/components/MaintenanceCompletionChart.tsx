@@ -239,14 +239,15 @@ export const MaintenanceCompletionChart: React.FC<MaintenanceCompletionChartProp
     let statutoryCompliant = 0;
     let recentCompletions30d = 0;
 
-    // 1. SFG20 Tier buckets
-    const tiersOrder: SFG20Tier[] = ['Statutory', 'Mandatory', 'Discretionary'];
+    // 1. SFG20 Tier buckets (4-colour official SFG20 model)
+    const tiersOrder: SFG20Tier[] = ['Statutory', 'Mandatory', 'Optimal', 'Discretionary'];
     const tierBuckets: Record<
       SFG20Tier,
       { onSchedule: number; dueSoon: number; overdue: number; unscheduled: number }
     > = {
       Statutory: { onSchedule: 0, dueSoon: 0, overdue: 0, unscheduled: 0 },
       Mandatory: { onSchedule: 0, dueSoon: 0, overdue: 0, unscheduled: 0 },
+      Optimal: { onSchedule: 0, dueSoon: 0, overdue: 0, unscheduled: 0 },
       Discretionary: { onSchedule: 0, dueSoon: 0, overdue: 0, unscheduled: 0 },
     };
 
@@ -277,7 +278,9 @@ export const MaintenanceCompletionChart: React.FC<MaintenanceCompletionChartProp
 
     for (const asset of physicalAssets) {
       const tier: SFG20Tier =
-        asset.sfg20Tier === 'Statutory' || asset.sfg20Tier === 'Mandatory'
+        asset.sfg20Tier === 'Statutory' ||
+        asset.sfg20Tier === 'Mandatory' ||
+        asset.sfg20Tier === 'Optimal'
           ? asset.sfg20Tier
           : 'Discretionary';
       const buildingName = (asset.building || 'Unassigned').trim() || 'Unassigned';

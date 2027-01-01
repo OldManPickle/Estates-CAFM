@@ -622,6 +622,42 @@ export function buildSfg20LegalReminders(
     });
   }
 
+  // 2B. Surface SFG20 PPM regimes closed under an "Awaiting Contractor Certificate (7-day chase)" hold
+  for (const reg of input.ppmRegimes || []) {
+    if (!reg.active || reg.closedLoopStatus !== 'awaiting_certificate') continue;
+    const asset = assetById.get(reg.assetId);
+    if (!asset || asset.isVirtualParent || isAssetInactiveForPpm(asset)) continue;
+    const folderId = classifyAssetToSfg20Folder(asset);
+    const folderDef = SFG20_VAULT_FOLDER_MAP[folderId];
+    const holdUntil = reg.certificateHoldUntil;
+    const daysLeft = holdUntil ? diffDaysIso(todayIso, holdUntil) : 0;
+    const isPastChase = holdUntil ? daysLeft < 0 : false;
+    const assignedContractor =
+      (reg.contractorId ? contractorById.get(reg.contractorId) : undefined) ||
+      (reg.assignedTo ? contractorByName.get(reg.assignedTo.trim().toLowerCase()) : undefined);
+
+    reminders.push({
+      id: `legal-cert-hold-${reg.id}`,
+      status: isPastChase ? 'expired' : 'missing',
+      severity: 'critical',
+      folderId,
+      sfg20Tier: reg.sfg20Tier === 'Statutory' ? 'Statutory' : 'Mandatory',
+      sfg20Code: reg.sfg20ScheduleCode || asset.sfg20Code || folderDef.sfg20Code,
+      legislation: folderDef.legislation,
+      requiredDocumentTitle: `${reg.regimeName} — Pending Statutory Certificate`,
+      reasonDetail: `PPM signed off awaiting contractor certificate${
+        holdUntil ? ` (chase deadline ${holdUntil})` : ''
+      } · Asset ${asset.assetCode} (${asset.building || 'Campus'})`,
+      daysDelta: holdUntil ? daysLeft : undefined,
+      expiryDate: holdUntil,
+      building: asset.building,
+      asset,
+      contractor: assignedContractor,
+      suggestedCategory: 'statutory_certificate',
+      suggestedCertificateType: folderDef.defaultCertificateType,
+    });
+  }
+
   // 3. Check Contractor Public Liability Insurance expiry (SFG20 Pink / HSE Mandatory)
   for (const contractor of input.contractors || []) {
     if (contractor.status === 'Inactive' || !contractor.insuranceExpiry) continue;

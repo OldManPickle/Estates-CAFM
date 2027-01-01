@@ -1,4 +1,19 @@
-export type SFG20Tier = 'Statutory' | 'Mandatory' | 'Discretionary';
+export type SFG20Tier = 'Statutory' | 'Mandatory' | 'Optimal' | 'Discretionary';
+
+export type Sfg20SkillSet =
+  | 'Gas Safe'
+  | 'Electrical / 18th Ed'
+  | 'L8 Water Hygiene'
+  | 'BAFE Fire'
+  | 'LOLER / LEIA Lift'
+  | 'F-Gas / HVAC'
+  | 'Asbestos / H&S'
+  | 'General / Caretaker';
+
+export type Sfg20ClosedLoopStatus =
+  | 'compliant'
+  | 'remedial_open'
+  | 'awaiting_certificate';
 
 export type BSRIARisk = 'Critical' | 'High' | 'Medium' | 'Low';
 
@@ -35,6 +50,12 @@ export interface MaintenanceLogEntry {
   inspectionOutcome?: PerAssetInspectionOutcome; // Per-unit Pass / Fail / N/A sign-off for grouped PPMs
   serialNumberSnapshot?: string; // Serial / tag recorded during grouped unit sign-off
   unitInspectionNote?: string; // Optional per-unit defect or inspection remark
+  closedLoopStatus?: Sfg20ClosedLoopStatus; // SFG20 closed-loop statutory sign-off state
+  remedialJobId?: string; // Linked reactive breakdown ID raised from checklist failure
+  certificateHoldUntil?: string; // YYYY-MM-DD chase deadline when closed awaiting contractor cert
+  retestPassedAt?: string; // ISO timestamp when post-remedial re-test passed
+  retestPassedBy?: string; // Competent person signing off closed-loop re-test
+  retestNotes?: string; // Re-test reading / certificate reference
   createdAt?: string; // ISO Timestamp
 }
 
@@ -681,7 +702,21 @@ export interface AssetPpmRegime {
   regimeName: string;
   sfg20ScheduleCode?: string;
   sfg20Tier: SFG20Tier;
+  sfg20SkillSet?: Sfg20SkillSet; // Official SFG20 competency / trade set required
   frequency: PPMFrequency;
+  baselineFrequency?: PPMFrequency; // Original SFG20 baseline frequency when tailored
+  tailoredReason?: string; // Formal risk-assessed justification when frequency deviates from baseline
+  riskAssessmentRef?: string; // Linked RA document / reference code
+  tailoredApprovedBy?: string; // Competent person / Estates Director approving deviation
+  tailoredApprovedAt?: string; // YYYY-MM-DD approval date
+  tailoredReviewDate?: string; // YYYY-MM-DD mandatory review date for tailored frequency
+  besaScheduleVersion?: string; // e.g. 'SFG20 v2027.01' from BYO BESA import
+  closedLoopStatus?: Sfg20ClosedLoopStatus; // 'compliant' | 'remedial_open' | 'awaiting_certificate'
+  remedialJobId?: string; // Linked open remedial job holding SFG20 compliance
+  certificateHoldUntil?: string; // YYYY-MM-DD deadline for contractor cert upload
+  retestPassedAt?: string; // ISO timestamp when post-remedial re-test cleared compliance
+  retestPassedBy?: string;
+  retestNotes?: string;
   anchorMode: 'from_completion' | 'fixed_schedule';
   nextDueDate: string; // YYYY-MM-DD
   lastCompletedDate?: string; // YYYY-MM-DD

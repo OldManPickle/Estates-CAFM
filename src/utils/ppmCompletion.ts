@@ -5,6 +5,7 @@ import {
   MaintenanceLogEntry,
   PerAssetInspectionSignOff,
   PPMFrequency,
+  Sfg20ClosedLoopStatus,
 } from '../types';
 
 export const PPM_CONDITION_OPTIONS = [
@@ -47,6 +48,10 @@ export interface CompletePpmPayload {
   /** Explicit execution source: in-house engineer vs external contractor */
   performedByType?: 'in_house' | 'contractor';
   contractorId?: string;
+  /** SFG20 closed-loop statutory sign-off status (compliant, remedial_open, or awaiting_certificate) */
+  closedLoopStatus?: Sfg20ClosedLoopStatus;
+  /** Chase deadline (YYYY-MM-DD) when closed awaiting contractor certificate PDF */
+  certificateHoldUntil?: string;
 }
 
 export interface PpmCompletionTarget {
@@ -333,10 +338,20 @@ export function applyPpmCompletionToRegime(
         payload.scheduleMode || regime.anchorMode
       );
 
+  const closedLoopStatus: Sfg20ClosedLoopStatus = failed
+    ? 'remedial_open'
+    : payload.closedLoopStatus === 'awaiting_certificate'
+    ? 'awaiting_certificate'
+    : 'compliant';
+
   return {
     ...regime,
     lastCompletedDate: completedDate,
     ...(nextDueDate ? { nextDueDate } : {}),
+    closedLoopStatus,
+    ...(closedLoopStatus === 'awaiting_certificate' && payload.certificateHoldUntil
+      ? { certificateHoldUntil: payload.certificateHoldUntil }
+      : { certificateHoldUntil: undefined }),
     updatedAt: nowIso,
   };
 }
@@ -423,6 +438,14 @@ export function applyPpmCompletionToAsset(
     ...(cleanCertSummary ? { certificateSummary: cleanCertSummary } : {}),
     ...(payload.regimeId ? { regimeId: payload.regimeId } : {}),
     ...(payload.regimeName ? { regimeName: payload.regimeName.slice(0, 160) } : {}),
+    ...(failedForAsset
+      ? { closedLoopStatus: 'remedial_open' as Sfg20ClosedLoopStatus }
+      : payload.closedLoopStatus === 'awaiting_certificate'
+      ? {
+          closedLoopStatus: 'awaiting_certificate' as Sfg20ClosedLoopStatus,
+          ...(payload.certificateHoldUntil ? { certificateHoldUntil: payload.certificateHoldUntil } : {}),
+        }
+      : { closedLoopStatus: 'compliant' as Sfg20ClosedLoopStatus }),
     ...(payload.checklistTemplateId ? { checklistTemplateId: payload.checklistTemplateId } : {}),
     ...(cleanChecklistResults ? { checklistResults: cleanChecklistResults } : {}),
     ...(typeof failedStepCount === 'number' ? { failedStepCount } : {}),

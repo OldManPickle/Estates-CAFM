@@ -517,6 +517,7 @@ const BoardCompliancePackStudio = lazyWithRetry(() => import('./components/repor
 const HelpdeskView = lazyWithRetry(() => import('./components/helpdesk/HelpdeskView').then((m) => ({ default: m.HelpdeskView })));
 const FloatingHelpdeskWidget = lazyWithRetry(() => import('./components/helpdesk/FloatingHelpdeskWidget').then((m) => ({ default: m.FloatingHelpdeskWidget })));
 const UnifiedConnectedHubView = lazyWithRetry(() => import('./components/connected-hub/UnifiedConnectedHubView').then((m) => ({ default: m.UnifiedConnectedHubView })));
+const Sfg20ComplianceHubView = lazyWithRetry(() => import('./components/compliance/Sfg20ComplianceHubView').then((m) => ({ default: m.Sfg20ComplianceHubView })));
 import { EntityPeekProvider } from './components/shared/EntityPeekContext';
 import { fetchApprovedLearnedQas } from './services/helpdeskAiService';
 import type { HelpdeskLearnedQa } from './utils/helpdeskEngine';
@@ -743,6 +744,9 @@ export default function App() {
   const [jobCostingInitialTab, setJobCostingInitialTab] = useState<
     'pos' | 'quotes' | 'customer' | 'spares' | undefined
   >(undefined);
+  const [riskSubTab, setRiskSubTab] = useState<'overview' | 'sfg20-governance' | 'sfg20-resources'>(
+    'overview',
+  );
 
   // Global Cmd+K / Ctrl+K shortcut for instant Command Palette Quick Jump
   useEffect(() => {
@@ -12202,6 +12206,11 @@ export default function App() {
         handleHeaderSetActiveView('job-costing');
         return;
       }
+      if (target.kind === 'risk') {
+        setRiskSubTab(target.tab);
+        handleHeaderSetActiveView('risk-intelligence');
+        return;
+      }
       handleHeaderSetActiveView(parentId);
     },
     [
@@ -12945,25 +12954,81 @@ export default function App() {
               initialViewMode={ppmInitialViewMode}
             />
           ) : activeView === 'risk-intelligence' ? (
-            <SummaryCards
-              key={`summary-${activeCompanyId}`}
-              stats={summaryStats}
-              assets={assets}
-              buildings={buildings}
-              currentSFGFilter={filters.sfg20Tier}
-              onFilterSFG={handleFilterSFGFromSummary}
-              currentGroupFilter={filters.assetGroupFilter}
-              onFilterGroup={handleFilterGroupFromSummary}
-              currentDueFilter={filters.ppmDueStatus}
-              onFilterDue={handleFilterDueFromSummary}
-              currentBuildingFilter={filters.building}
-              currentBSRIAFilter={filters.bsriaRisk}
-              onFilterBuilding={handleFilterBuildingFromSummary}
-              onFilterBSRIA={handleFilterBSRIAFromSummary}
-              onFilterBuildingAndRisk={handleFilterBuildingAndRiskFromSummary}
-              activeView="risk-intelligence"
-              onNavigateToRegister={handleNavigateToRegister}
-            />
+            <div key={`risk-hub-${activeCompanyId}`} className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-800 rounded-xl px-3.5 py-2.5">
+                <div className="inline-flex items-center rounded-lg bg-[#F3F4F6] dark:bg-slate-950 p-1 border border-[#E5E7EB] dark:border-slate-800">
+                  {(
+                    [
+                      { id: 'overview', label: 'BSRIA Risk Heatmap & KPIs' },
+                      { id: 'sfg20-governance', label: 'SFG20 Governance & Tailoring' },
+                      { id: 'sfg20-resources', label: 'SFG20 Resource & Closed-Loop' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      id={`risk-subtab-${tab.id}`}
+                      type="button"
+                      onClick={() => setRiskSubTab(tab.id)}
+                      className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                        riskSubTab === tab.id
+                          ? 'bg-white dark:bg-slate-800 text-[#111827] dark:text-white shadow-xs'
+                          : 'text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[11px] font-medium text-[#6B7280] dark:text-slate-400 hidden sm:inline">
+                  Official 4-Colour SFG20 (Red · Pink · Amber · Green) &amp; BSRIA Governance
+                </span>
+              </div>
+
+              {riskSubTab === 'overview' ? (
+                <SummaryCards
+                  key={`summary-${activeCompanyId}`}
+                  stats={summaryStats}
+                  assets={assets}
+                  buildings={buildings}
+                  currentSFGFilter={filters.sfg20Tier}
+                  onFilterSFG={handleFilterSFGFromSummary}
+                  currentGroupFilter={filters.assetGroupFilter}
+                  onFilterGroup={handleFilterGroupFromSummary}
+                  currentDueFilter={filters.ppmDueStatus}
+                  onFilterDue={handleFilterDueFromSummary}
+                  currentBuildingFilter={filters.building}
+                  currentBSRIAFilter={filters.bsriaRisk}
+                  onFilterBuilding={handleFilterBuildingFromSummary}
+                  onFilterBSRIA={handleFilterBSRIAFromSummary}
+                  onFilterBuildingAndRisk={handleFilterBuildingAndRiskFromSummary}
+                  activeView="risk-intelligence"
+                  onNavigateToRegister={handleNavigateToRegister}
+                />
+              ) : (
+                <Sfg20ComplianceHubView
+                  assets={scopedAssetsForRole}
+                  ppmRegimes={ppmRegimes}
+                  contractors={contractors}
+                  teamMembers={teamMembers}
+                  reactiveJobs={effectiveReactiveJobs}
+                  documents={scopedDocumentsForRole}
+                  activeCompanyId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
+                  activeCompanyName={activeCompanyDisplayName}
+                  currentUserName={currentUserDisplayName}
+                  canEdit={isDemoMode || rbacPermissions.canManageComplianceVault || isAdmin}
+                  initialSubTab={riskSubTab === 'sfg20-resources' ? 'resources' : 'governance'}
+                  onSubTabChange={(nextTab) => {
+                    setRiskSubTab(nextTab === 'resources' ? 'sfg20-resources' : 'sfg20-governance');
+                    setActiveSidebarSubItemId(
+                      nextTab === 'resources' ? 'risk-sfg20-resources' : 'risk-sfg20-governance',
+                    );
+                  }}
+                  onSaveRegime={handleSavePpmRegime}
+                  onOpenAssetPassport={handleOpenAssetPassport}
+                  onOpenDocumentVault={() => handleHeaderSetActiveView('document-vault')}
+                />
+              )}
+            </div>
           ) : activeView === 'reactive' || activeView === 'callouts' ? (
             <ReactiveBreakdownView
               key={`reactive-${activeCompanyId}`}

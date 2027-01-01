@@ -120,6 +120,7 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
   const [certExpiryDate, setCertExpiryDate] = useState<string>('');
   const [certOutcome, setCertOutcome] = useState<DocumentOutcome>('Pass');
   const [requireStatutoryCert, setRequireStatutoryCert] = useState<boolean>(false);
+  const [awaitingContractorCert, setAwaitingContractorCert] = useState<boolean>(false);
   const [selectedChecklistId, setSelectedChecklistId] = useState<string>('');
   const [checklistValues, setChecklistValues] = useState<Record<string, string | number>>({});
   const [checklistNotes, setChecklistNotes] = useState<Record<string, string>>({});
@@ -194,6 +195,7 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
     setCertExpiryDate('');
     setCertOutcome('Pass');
     setRequireStatutoryCert(Boolean(target.regime?.requiresCertificate));
+    setAwaitingContractorCert(false);
     setSelectedChecklistId(target.regime?.checklistTemplateId || '');
     setChecklistValues({});
     setChecklistNotes({});
@@ -349,9 +351,14 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
       return;
     }
 
-    if (requireStatutoryCert && (hasStatutorySelected || target.regime?.requiresCertificate) && !certFile) {
+    if (
+      requireStatutoryCert &&
+      (hasStatutorySelected || target.regime?.requiresCertificate) &&
+      !certFile &&
+      !awaitingContractorCert
+    ) {
       setErrorMessage(
-        'A statutory certificate or service sheet attachment is required before closing this PPM.'
+        'Upload the statutory certificate PDF now, or tick "Awaiting Contractor Certificate (7-day chase hold)" to flag the SFG20 Closed-Loop Gate.'
       );
       return;
     }
@@ -464,6 +471,16 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
         ...(uploadedDocIds ? { documentIds: uploadedDocIds } : {}),
         ...(certificateSummary ? { certificateSummary } : {}),
         ...(certFile ? { certificateOutcome: certOutcome } : {}),
+        ...(awaitingContractorCert && !certFile
+          ? {
+              closedLoopStatus: 'awaiting_certificate' as const,
+              certificateHoldUntil: (() => {
+                const d = new Date();
+                d.setDate(d.getDate() + 7);
+                return d.toISOString().slice(0, 10);
+              })(),
+            }
+          : {}),
         holdNextDueOnFail,
         markUnderRepairOnFail,
         ...(target.regime ? { regimeId: target.regime.id, regimeName: target.regime.regimeName } : {}),
@@ -1356,14 +1373,31 @@ export const CompletePpmModal: React.FC<CompletePpmModalProps> = ({
                   )}
                 </div>
 
-                {hasStatutorySelected && !certFile && (
-                  <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-[11px] text-amber-900 dark:text-amber-200">
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                    <span>
-                      This sign-off includes <strong>Statutory SFG20</strong> plant. Upload the
-                      Gas Safe, EICR, LOLER, L8, or BAFE PDF certificate now to link it directly to
-                      the asset&apos;s compliance audit trail.
-                    </span>
+                {(hasStatutorySelected || target.regime?.requiresCertificate) && !certFile && (
+                  <div className="space-y-2 px-3 py-2.5 rounded-lg bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-[11px] text-amber-900 dark:text-amber-200">
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                      <span>
+                        This sign-off includes <strong>Statutory SFG20</strong> plant. Upload the
+                        Gas Safe, EICR, LOLER, L8, or BAFE PDF certificate now to close the SFG20
+                        compliance loop immediately.
+                      </span>
+                    </div>
+                    <label className="flex items-center gap-2 pt-1.5 border-t border-amber-200/70 dark:border-amber-800/60 cursor-pointer select-none font-semibold text-amber-950 dark:text-amber-100">
+                      <input
+                        type="checkbox"
+                        checked={awaitingContractorCert}
+                        onChange={(e) => {
+                          setAwaitingContractorCert(e.target.checked);
+                          if (e.target.checked) setErrorMessage(null);
+                        }}
+                        className="rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                      />
+                      <span>
+                        Awaiting Contractor Certificate (7-day chase hold — adds automatic SFG20
+                        Legal Reminder in Vault &amp; Closed-Loop Gate)
+                      </span>
+                    </label>
                   </div>
                 )}
 

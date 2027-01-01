@@ -18,7 +18,8 @@ export type SidebarSubTarget =
   | { kind: 'ppm'; viewMode: 'action' | 'matrix' | 'calendar' | 'board' }
   | { kind: 'reactive'; subTab: 'board' | 'list' | 'timeline' | 'qr-page' }
   | { kind: 'contractors'; action: 'directory' | 'magic-inbox' | 'emergency' }
-  | { kind: 'job-costing'; tab: 'pos' | 'quotes' | 'spares' | 'customer' };
+  | { kind: 'job-costing'; tab: 'pos' | 'quotes' | 'spares' | 'customer' }
+  | { kind: 'risk'; tab: 'overview' | 'sfg20-governance' | 'sfg20-resources' };
 
 export interface SidebarSubItem {
   id: string;
@@ -172,6 +173,23 @@ const SUB_ITEMS_BY_SECTION: Partial<Record<NavSectionId, SidebarSubItem[]>> = {
       id: 'sub-costing-customer',
       label: 'Client Commercial View',
       target: { kind: 'job-costing', tab: 'customer' },
+    },
+  ],
+  'risk-intelligence': [
+    {
+      id: 'sub-risk-overview',
+      label: 'Risk Heatmap & KPIs',
+      target: { kind: 'risk', tab: 'overview' },
+    },
+    {
+      id: 'sub-risk-sfg20-gov',
+      label: 'SFG20 Governance & Tailoring',
+      target: { kind: 'risk', tab: 'sfg20-governance' },
+    },
+    {
+      id: 'sub-risk-sfg20-res',
+      label: 'SFG20 Resource & Sign-Off',
+      target: { kind: 'risk', tab: 'sfg20-resources' },
     },
   ],
 };

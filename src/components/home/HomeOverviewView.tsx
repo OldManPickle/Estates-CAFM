@@ -569,6 +569,7 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
     const sfgCounts: Record<SFG20Tier, number> = {
       Statutory: 0,
       Mandatory: 0,
+      Optimal: 0,
       Discretionary: 0,
     };
     for (const a of physicalAssets) {
@@ -577,24 +578,31 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
     return [
       {
         key: 'Statutory',
-        label: 'Statutory (Legal)',
+        label: 'Statutory (Red)',
         count: sfgCounts.Statutory,
         percent: Math.round((sfgCounts.Statutory / total) * 100),
         color: '#DC2626',
       },
       {
         key: 'Mandatory',
-        label: 'Mandatory (Core)',
+        label: 'Mandatory (Pink)',
         count: sfgCounts.Mandatory,
         percent: Math.round((sfgCounts.Mandatory / total) * 100),
+        color: '#DB2777',
+      },
+      {
+        key: 'Optimal',
+        label: 'Optimal (Amber)',
+        count: sfgCounts.Optimal,
+        percent: Math.round((sfgCounts.Optimal / total) * 100),
         color: '#D97706',
       },
       {
         key: 'Discretionary',
-        label: 'Discretionary',
+        label: 'Discretionary (Green)',
         count: sfgCounts.Discretionary,
         percent: Math.round((sfgCounts.Discretionary / total) * 100),
-        color: '#0284C7',
+        color: '#16A34A',
       },
     ];
   }, [physicalAssets, breakdownMode]);

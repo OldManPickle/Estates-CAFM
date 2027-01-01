@@ -488,9 +488,10 @@ function normalizeFrequencyValue(val: string, fallback: PPMFrequency): PPMFreque
 function normalizeSfg20Tier(val: string, fallback: SFG20Tier): SFG20Tier {
   const s = val.trim().toLowerCase();
   if (!s) return fallback;
-  if (s.includes('statut') || s === 'yes' || s === 'true') return 'Statutory';
-  if (s.includes('mandat')) return 'Mandatory';
-  if (s.includes('discret') || s === 'no' || s === 'false') return 'Discretionary';
+  if (s.includes('statut') || s === 'red' || s === 'yes' || s === 'true') return 'Statutory';
+  if (s.includes('mandat') || s === 'pink') return 'Mandatory';
+  if (s.includes('optim') || s === 'amber') return 'Optimal';
+  if (s.includes('discret') || s === 'green' || s === 'no' || s === 'false') return 'Discretionary';
   return fallback;
 }
 

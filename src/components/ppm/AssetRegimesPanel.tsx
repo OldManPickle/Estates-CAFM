@@ -40,7 +40,18 @@ const FREQUENCY_OPTIONS: PPMFrequency[] = [
   '5-Year',
 ];
 
-const TIER_OPTIONS: SFG20Tier[] = ['Statutory', 'Mandatory', 'Discretionary'];
+const TIER_OPTIONS: SFG20Tier[] = ['Statutory', 'Mandatory', 'Optimal', 'Discretionary'];
+
+const SKILL_SET_OPTIONS: Array<import('../../types').Sfg20SkillSet> = [
+  'Gas Safe',
+  'Electrical / 18th Ed',
+  'L8 Water Hygiene',
+  'BAFE Fire',
+  'LOLER / LEIA Lift',
+  'F-Gas / HVAC',
+  'Asbestos / H&S',
+  'General / Caretaker',
+];
 
 interface AssetRegimesPanelProps {
   asset: AssetItem;
@@ -81,6 +92,7 @@ export const AssetRegimesPanel: React.FC<AssetRegimesPanelProps> = ({
   const [regimeName, setRegimeName] = useState('');
   const [sfg20ScheduleCode, setSfg20ScheduleCode] = useState('');
   const [sfg20Tier, setSfg20Tier] = useState<SFG20Tier>(asset.sfg20Tier || 'Statutory');
+  const [sfg20SkillSet, setSfg20SkillSet] = useState<import('../../types').Sfg20SkillSet | ''>('');
   const [frequency, setFrequency] = useState<PPMFrequency>('Monthly');
   const [anchorMode, setAnchorMode] = useState<'from_completion' | 'fixed_schedule'>('fixed_schedule');
   const [nextDueDate, setNextDueDate] = useState(
@@ -99,6 +111,7 @@ export const AssetRegimesPanel: React.FC<AssetRegimesPanelProps> = ({
     setRegimeName('');
     setSfg20ScheduleCode(asset.sfg20Code || '');
     setSfg20Tier(asset.sfg20Tier || 'Statutory');
+    setSfg20SkillSet('');
     setFrequency('Monthly');
     setAnchorMode('fixed_schedule');
     setNextDueDate(
@@ -118,6 +131,7 @@ export const AssetRegimesPanel: React.FC<AssetRegimesPanelProps> = ({
     setRegimeName(reg.regimeName);
     setSfg20ScheduleCode(reg.sfg20ScheduleCode || '');
     setSfg20Tier(reg.sfg20Tier);
+    setSfg20SkillSet(reg.sfg20SkillSet || '');
     setFrequency(reg.frequency);
     setAnchorMode(reg.anchorMode);
     setNextDueDate(reg.nextDueDate);
@@ -135,6 +149,7 @@ export const AssetRegimesPanel: React.FC<AssetRegimesPanelProps> = ({
     try {
       const existing = editingId ? assetRegimes.find((r) => r.id === editingId) : undefined;
       const record: AssetPpmRegime = {
+        ...(existing ? existing : {}),
         id:
           editingId ||
           `REG-${asset.id}-${Date.now().toString(36).toUpperCase()}`,
@@ -143,6 +158,7 @@ export const AssetRegimesPanel: React.FC<AssetRegimesPanelProps> = ({
         regimeName: regimeName.trim(),
         ...(sfg20ScheduleCode.trim() ? { sfg20ScheduleCode: sfg20ScheduleCode.trim() } : {}),
         sfg20Tier,
+        ...(sfg20SkillSet ? { sfg20SkillSet } : {}),
         frequency,
         anchorMode,
         nextDueDate: nextDueDate || new Date().toISOString().slice(0, 10),
@@ -341,6 +357,26 @@ export const AssetRegimesPanel: React.FC<AssetRegimesPanelProps> = ({
 
             <div>
               <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                SFG20 Skill Set
+              </label>
+              <select
+                value={sfg20SkillSet}
+                onChange={(e) =>
+                  setSfg20SkillSet(e.target.value as import('../../types').Sfg20SkillSet | '')
+                }
+                className={INPUT_CLASS}
+              >
+                <option value="">Auto-infer from asset</option>
+                {SKILL_SET_OPTIONS.map((sk) => (
+                  <option key={sk} value={sk}>
+                    {sk}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Next Due Date *
               </label>
               <input
@@ -471,15 +507,27 @@ export const AssetRegimesPanel: React.FC<AssetRegimesPanelProps> = ({
                     <span
                       className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
                         reg.sfg20Tier === 'Statutory'
-                          ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300'
+                          ? 'bg-red-100 dark:bg-red-950/60 text-red-800 dark:text-red-300'
                           : reg.sfg20Tier === 'Mandatory'
+                          ? 'bg-pink-100 dark:bg-pink-950/60 text-pink-800 dark:text-pink-300'
+                          : reg.sfg20Tier === 'Optimal'
                           ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
-                          : 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300'
+                          : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
                       }`}
                     >
                       {reg.sfg20Tier}
                       {reg.sfg20ScheduleCode ? ` · ${reg.sfg20ScheduleCode}` : ''}
                     </span>
+                    {reg.sfg20SkillSet && (
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                        {reg.sfg20SkillSet}
+                      </span>
+                    )}
+                    {reg.tailoredReason && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/50 text-[10px] font-semibold text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
+                        Tailored
+                      </span>
+                    )}
                     {!reg.active && (
                       <span className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-400">
                         Paused
