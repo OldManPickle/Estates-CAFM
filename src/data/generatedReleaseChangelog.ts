@@ -7,6 +7,92 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.28.0",
+    "date": "2027-01-01",
+    "title": "Digital Permits-to-Work (PTW), Zero-Hardware Reception QR Kiosk, Emergency Muster Roll, Homepage & Helpdesk Showcase",
+    "badge": "Digital Permits-to-Work · 60-Min Fire-Watch · Reception QR Kiosk",
+    "type": "feature",
+    "summary": "Replaced paper clipboard permits and standalone contractor sign-in subscriptions with an integrated UK HSE Permits-to-Work & Contractor Sign-In Gate: live automated Public Liability Insurance, RAMS, and CAR 2012 Asbestos verification, 60-minute Hot Works fire-watch countdowns, Dual Digital Signatures, automatic Vault PDF filing, 1-click Emergency Fire Muster Roll, Zero-Hardware Reception QR Kiosk, Firestore rules, Homepage showcase, and Helpdesk Section 17.",
+    "phase": "UK HSE Permits & Contractor Access Control",
+    "commitHash": "8ba6eae",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "Permits-to-Work & Contractor Sign-In Gate Command Desk",
+        "items": [
+          "Built src/utils/permitToWorkEngine.ts and src/components/permits/PermitsAndGateView.tsx under Contractors & Suppliers → Permits & Sign-In Gate with 4 live exception KPI cards (Contractors On Site Now, Active Permits-to-Work, Blocked at Gate, Hot Works Fire-Watch Active).",
+          "Added Live On-Site & Gate Log with automated PLI/Accreditation/RAMS/Asbestos checks, red Blocked at Gate exception recovery (1-click Send Renewal Magic Link + Admin Override with mandatory audit justification), and 1-click Emergency Fire Muster Roll PDF & CSV export.",
+          "Wired Blocked at Gate arrivals and active Hot Works Fire-Watch countdowns directly into Home Morning Triage and the Live Action Inbox Bell (src/utils/actionInboxEngine.ts)."
+        ]
+      },
+      {
+        "category": "Digital PTW Drawer (60-Min Hot Works Timer, Dual Signatures & Vault Auto-Filing)",
+        "items": [
+          "Built src/components/permits/DigitalPermitDrawer.tsx supporting 6 UK HSE high-risk permit types (Hot Works, Working at Height, Electrical Isolation LOTO, Confined Space, Roof Access, Excavation) with clickable Lifecycle Chain, Fire Alarm Panel Zone isolation logging, mandatory CAR 2012 Asbestos warning acknowledgement, and live ticking 60-minute post-work Fire-Watch timer.",
+          "Added Dual Digital Signatures (Issuing Estates Officer + Accepting Competent Person with interactive signature canvas), branded A4 Permit PDF export, automatic filing into the SFG20 Document Vault (Asbestos & H&S folder), and immutable Firestore security rules (permits_to_work & contractor_site_visits)."
+        ]
+      },
+      {
+        "category": "Zero-Hardware Reception QR Kiosk, Homepage Showcase & Helpdesk Section 17",
+        "items": [
+          "Built src/components/permits/ReceptionQrKioskModal.tsx with scannable reception QR code, printable A4 Reception QR Poster, zero-login Mobile Contractor Arrival Gate, Digital Site Pass issuance, and 1-tap Sign Out auto-logging verified site hours back to linked Reactive Jobs.",
+          "Added 3 live 1440×900 Light Mode screenshots to public/screenshots/, updated the Homepage Hero carousel + dedicated interactive 3-view Permits & Sign-In Gate showcase section, and added Helpdesk Section 17 documenting every button and workflow (indexed for Gemini AI Helpdesk Q&A).",
+          "Verified 164/164 unit tests passing (including 3 new PTW & Gate engine suites), 0 TypeScript errors, clean production build, and live browser QA across all 3 screens."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "v2.1.7",
+    "date": "2027-01-01",
+    "title": "Security(rules): harden quotes clientVisible invariant, reactive_jobs engineer create & personal_jobs self-create",
+    "badge": "Rules · Auto-Logged",
+    "type": "compliance",
+    "summary": "Security(rules): harden quotes clientVisible invariant, reactive_jobs engineer create & personal_jobs self-create (automatically captured from repository history).",
+    "phase": "Rules",
+    "commitHash": "b382324",
+    "source": "git_auto",
+    "keyChanges": [
+      {
+        "category": "Automated Release Notes",
+        "items": [
+          "Security(rules): harden quotes clientVisible invariant, reactive_jobs engineer create & personal_jobs self-create"
+        ]
+      },
+      {
+        "category": "Modified Files",
+        "items": [
+          "Updated 1 file: firestore.rules."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "v2.1.6",
+    "date": "2027-01-01",
+    "title": "Add v2.27.0 Gold-Standard SFG20 Compliance Suite entry",
+    "badge": "Changelog · Auto-Logged",
+    "type": "compliance",
+    "summary": "Add v2.27.0 Gold-Standard SFG20 Compliance Suite entry (automatically captured from repository history).",
+    "phase": "Changelog",
+    "commitHash": "75f1c16",
+    "source": "git_auto",
+    "keyChanges": [
+      {
+        "category": "Automated Release Notes",
+        "items": [
+          "Add v2.27.0 Gold-Standard SFG20 Compliance Suite entry"
+        ]
+      },
+      {
+        "category": "Modified Files",
+        "items": [
+          "Updated 1 file: scripts/generate-release-changelog.mjs."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.27.0",
     "date": "2027-01-01",
     "title": "Gold-Standard SFG20 Compliance Suite — 4-Colour Governance, Tailoring Register, BESA CSV Diff, Resource Planner & Closed-Loop Gate",
