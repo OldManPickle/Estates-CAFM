@@ -56,6 +56,11 @@ interface DocumentUploadModalProps {
   defaultAsset?: AssetItem | null;
   defaultContractor?: ContractorSupplier | null;
   defaultCategory?: DocumentCategory;
+  defaultCertificateType?: string;
+  defaultTitle?: string;
+  defaultBuilding?: string;
+  defaultNotes?: string;
+  preselectedFile?: File | null;
   assets?: AssetItem[];
   contractors?: ContractorSupplier[];
   heading?: string;
@@ -76,6 +81,11 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
   defaultAsset,
   defaultContractor,
   defaultCategory = 'statutory_certificate' as DocumentCategory,
+  defaultCertificateType,
+  defaultTitle,
+  defaultBuilding,
+  defaultNotes,
+  preselectedFile,
   assets = [],
   contractors = [],
   heading,
@@ -105,25 +115,51 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
 
   const isEntityLocked = Boolean(defaultEntityId || defaultAsset || defaultContractor);
 
+  const certificateTypeOptions = useMemo(() => {
+    if (defaultCertificateType && !UK_CERTIFICATE_TYPES.includes(defaultCertificateType)) {
+      return [defaultCertificateType, ...UK_CERTIFICATE_TYPES];
+    }
+    return UK_CERTIFICATE_TYPES;
+  }, [defaultCertificateType]);
+
   useEffect(() => {
     if (!isOpen) return;
-    setFile(null);
     setCategory(defaultCategory);
-    setTitle('');
+
+    let initialFile: File | null = null;
+    let initialError: string | null = null;
+    if (preselectedFile) {
+      const check = validateDocumentFile(preselectedFile);
+      if (check.valid) {
+        initialFile = preselectedFile;
+      } else {
+        initialError = check.error || 'Unsupported file.';
+      }
+    }
+    setFile(initialFile);
+
+    const derivedTitle =
+      defaultTitle?.trim() ||
+      (initialFile
+        ? initialFile.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 140)
+        : '');
+    setTitle(derivedTitle);
+
     setCertificateType(
-      defaultCategory === 'insurance'
-        ? 'Public & Employers Liability Insurance'
-        : defaultCategory === 'rams'
-        ? 'RAMS (Risk Assessment & Method Statement)'
-        : defaultCategory === 'accreditation'
-        ? 'SafeContractor / CHAS / BAFE / NICEIC Accreditation'
-        : defaultCategory === 'fault_photo'
-        ? 'Before / After Fault Photo'
-        : defaultCategory === 'om_manual'
-        ? 'O&M Manual / As-Built Drawing'
-        : defaultCategory === 'service_sheet'
-        ? 'PPM Service Sheet / Engineer Job Report'
-        : UK_CERTIFICATE_TYPES[0]
+      defaultCertificateType?.trim() ||
+        (defaultCategory === 'insurance'
+          ? 'Public & Employers Liability Insurance'
+          : defaultCategory === 'rams'
+          ? 'RAMS (Risk Assessment & Method Statement)'
+          : defaultCategory === 'accreditation'
+          ? 'SafeContractor / CHAS / BAFE / NICEIC Accreditation'
+          : defaultCategory === 'fault_photo'
+          ? 'Before / After Fault Photo'
+          : defaultCategory === 'om_manual'
+          ? 'O&M Manual / As-Built Drawing'
+          : defaultCategory === 'service_sheet'
+          ? 'PPM Service Sheet / Engineer Job Report'
+          : UK_CERTIFICATE_TYPES[0])
     );
     setCertificateNumber('');
     setIssuedDate(new Date().toISOString().slice(0, 10));
@@ -131,7 +167,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
     setOutcome(
       defaultCategory === 'fault_photo' || defaultCategory === 'om_manual' ? 'N/A' : 'Pass'
     );
-    setNotes('');
+    setNotes(defaultNotes?.trim() || '');
     setSelectedEntityMode(
       defaultEntityType === 'contractor' || Boolean(defaultContractor) ? 'contractor' : 'asset'
     );
@@ -139,8 +175,18 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
     setSelectedContractorId(defaultContractor?.id || '');
     setIsUploading(false);
     setProgress(0);
-    setErrorMessage(null);
-  }, [isOpen, defaultCategory, defaultEntityType, defaultAsset, defaultContractor]);
+    setErrorMessage(initialError);
+  }, [
+    isOpen,
+    defaultCategory,
+    defaultEntityType,
+    defaultAsset,
+    defaultContractor,
+    defaultCertificateType,
+    defaultTitle,
+    defaultNotes,
+    preselectedFile,
+  ]);
 
   const physicalAssets = useMemo(
     () =>
@@ -217,7 +263,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
         entityId,
         assetId: linkedAsset?.id,
         assetCode: linkedAsset?.assetCode,
-        building: linkedAsset?.building,
+        building: linkedAsset?.building || defaultBuilding || undefined,
         contractorId: linkedContractor?.id,
         contractorName: linkedContractor?.companyName,
         category,
@@ -467,7 +513,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
                     onChange={(e) => setCertificateType(e.target.value)}
                     className={INPUT_CLASS}
                   >
-                    {UK_CERTIFICATE_TYPES.map((ct) => (
+                    {certificateTypeOptions.map((ct) => (
                       <option key={ct} value={ct}>
                         {ct}
                       </option>

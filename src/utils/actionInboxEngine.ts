@@ -12,6 +12,7 @@ import type { ReactiveBreakdownJob } from '../types/reactiveJob';
 import type { RbacActorContext } from './rbac';
 import { getDaysUntilExpiry } from '../services/documentVaultService';
 import { isAssetInactiveForPpm } from './ppmCompletion';
+import { buildSfg20LegalReminders } from './sfg20DocumentVault';
 
 export type ActionInboxCategory =
   | 'faults'
@@ -371,6 +372,34 @@ export function buildActionInboxSummary(input: BuildActionInboxInput): ActionInb
         document: doc,
       });
     }
+
+    // Also surface legally required MISSING SFG20 Red statutory certificates
+    const legalGaps = buildSfg20LegalReminders({
+      assets: input.assets || [],
+      ppmRegimes: input.ppmRegimes || [],
+      documents: input.documents || [],
+      contractors: input.contractors || [],
+      leadDays: 30,
+      referenceDate: now,
+    }).reminders.filter(
+      (r) => r.status === 'missing' && matchesBuilding(r.building, selectedBuilding)
+    );
+
+    for (const gap of legalGaps.slice(0, 4)) {
+      items.push({
+        id: `triage-missing-cert-${gap.id}`,
+        kind: 'expiring_cert',
+        category: 'compliance',
+        severity: 'critical',
+        codeChip: 'Missing Statutory Cert',
+        title: `${gap.requiredDocumentTitle}${gap.asset ? ` (${gap.asset.assetCode})` : ''}`,
+        subtitle: `${gap.legislation} · ${gap.building || 'Campus'} · Upload required`,
+        building: gap.building,
+        sortWeight: 17,
+        asset: gap.asset,
+        contractor: gap.contractor,
+      });
+    }
   }
 
   // 6. Low-Stock Spares Reorder Alerts
@@ -445,7 +474,8 @@ export function buildActionInboxSummary(input: BuildActionInboxInput): ActionInb
       i.kind === 'contractor_submission' ||
       i.kind === 'low_stock' ||
       (i.kind === 'unassigned_fault' && i.severity === 'critical') ||
-      (i.kind === 'expiring_insurance' && i.severity === 'critical')
+      (i.kind === 'expiring_insurance' && i.severity === 'critical') ||
+      (i.kind === 'expiring_cert' && i.codeChip === 'Missing Statutory Cert')
   ).length;
   const badgeCount = liveActionCount + unreadNotifications.length;
 

@@ -1215,13 +1215,46 @@ export const HELPDESK_SECTIONS: HelpdeskSectionDoc[] = [
     screenshots: [
       {
         src: '/screenshots/certificate-vault.png',
-        title: 'Compliance Certificate Vault — Expiry Traffic-Light Register',
+        title: 'SFG20 Compliance Folder Explorer — 10 Statutory & Operational Folders',
         caption:
-          'Filter certificates by Valid, Expiring ≤30 Days, or Expired, by UK statutory stream, or by building, with instant PDF preview and verification.',
+          'Browse all compliance files organised by SFG20 Discipline, Building / Site, or Document Type—with plain-English guidance on what belongs in each folder, SFG20 Red Coverage %, and 1-click Download All (.zip).',
         callouts: [
-          { num: 1, label: 'Expiry Health Counters', detail: 'Instant KPI pills showing Valid %, Expiring ≤30d (amber), and Expired (red) counts.' },
-          { num: 2, label: 'Category & Building Filters', detail: 'Isolate Gas Safety, Fire Safety, Water Hygiene, RAMS, or Contractor Insurance in one click.' },
-          { num: 3, label: 'Upload & Verify Actions', detail: 'Upload new PDFs/images directly to tenant-isolated Firebase Storage and record formal Admin verification.' },
+          { num: 1, label: '4 SFG20 Executive KPI Cards', detail: 'Track SFG20 Red Statutory Coverage %, Missing Legal Certs, Expiring renewals (30/60/90d), and Total Files & Size.' },
+          { num: 2, label: 'Statutory Upload Reminders Banner', detail: 'Highlights missing, expired, and soon-to-expire legal certificates synced live to Home Morning Triage and Action Inbox.' },
+          { num: 3, label: 'Smart Folder Cards + ZIP Export', detail: 'Switch between SFG20 Discipline, Building / Site, and Document Type folders with 1-click ZIP downloads and pre-tagged Upload.' },
+        ],
+      },
+      {
+        src: '/screenshots/vault-folder-inspector.png',
+        title: 'Split Folder Inspector — Persistent Tree, Drag-and-Drop & 1-Click Downloads',
+        caption:
+          'Open any SFG20 folder to browse files beside a persistent folder tree, drag-and-drop PDFs directly into the folder, view folder-level legal gaps, and preview or download every file or folder .zip.',
+        callouts: [
+          { num: 1, label: 'Left Vault Folders Tree', detail: 'Jump rapidly between all 10 SFG20 folders with live file counts and red/amber compliance exception dots.' },
+          { num: 2, label: 'Inline Drag-and-Drop Zone', detail: 'Drop any PDF or photo directly into the folder to auto-fill category, UK statutory standard, and building.' },
+          { num: 3, label: 'Preview, Download & Folder .zip', detail: 'Every file is 100% downloadable in 1 click, alongside structured folder .zip bundles with an SFG20 CSV audit index.' },
+        ],
+      },
+      {
+        src: '/screenshots/vault-legal-reminders.png',
+        title: 'SFG20 Legal Paperwork Reminders & Compliance Gap Tracker',
+        caption:
+          'Automatically cross-checks all SFG20 Red (Statutory) & Pink (Mandatory) assets, regimes, certificates, and contractor insurance against a configurable 30d / 60d / 90d renewal window.',
+        callouts: [
+          { num: 1, label: 'Configurable 30d / 60d / 90d Window', detail: 'Choose your company renewal warning threshold and filter by Missing Cert, Expired, Expiring, or SFG20 Red Only.' },
+          { num: 2, label: 'Upload Certificate & Chase Contractor', detail: 'Pre-fill the Upload Drawer with the exact Asset & UK Standard, or send a zero-login Magic Link to the assigned contractor.' },
+          { num: 3, label: 'Export Legal Gap Report (PDF)', detail: 'Download a landscape A4 audit PDF detailing every statutory gap and UK legislation citation for governors or HSE inspections.' },
+        ],
+      },
+      {
+        src: '/screenshots/vault-all-files.png',
+        title: 'Searchable All Files Register — Plain-English Summaries & Instant Downloads',
+        caption:
+          'Filter across Document Types, Expiry States, and Buildings with clickable SFG20 Folder chips, linked Asset/Contractor passports, and 1-click Preview & Download on every row.',
+        callouts: [
+          { num: 1, label: 'Document & What It Is', detail: 'Plain-English description of every certificate or report alongside its certificate reference number.' },
+          { num: 2, label: 'SFG20 Folder & Linked Record Chips', detail: 'Click any SFG20 folder chip to inspect that folder, or click the Asset/Contractor chip to open its passport.' },
+          { num: 3, label: '100% Downloadable Actions', detail: 'Preview, Download, or Delete directly from the register without dead links.' },
         ],
       },
       {

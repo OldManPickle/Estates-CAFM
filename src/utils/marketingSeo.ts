@@ -402,6 +402,24 @@ export function getMarketingSeoMetadata(route: MarketingRoute): MarketingSeoMeta
         ],
       };
 
+    case 'document-vault':
+      return {
+        title: 'SFG20 Compliance Certificate & Document Vault | Estates CAFM',
+        description:
+          'Organise UK statutory certificates in SFG20 folders with automated legal upload reminders, 1-click file & ZIP downloads in Estates CAFM.',
+        canonicalUrl,
+        ogImage: `${SITE_ORIGIN}/screenshots/certificate-vault.png`,
+        ogImageAlt:
+          'Estates CAFM SFG20 Compliance Certificate and Document Vault showing statutory folders, legal upload reminders, and ZIP downloads',
+        ogType: 'website',
+        jsonLd: [
+          buildBreadcrumbSchema([
+            { name: 'Home', path: '/' },
+            { name: 'Document Vault', path: '/document-vault' },
+          ]),
+        ],
+      };
+
     case 'modules-hub':
       return {
         title: '10 Connected CAFM Modules | Estates CAFM UK',

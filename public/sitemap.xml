@@ -61,6 +61,12 @@
     <priority>0.85</priority>
   </url>
   <url>
+    <loc>https://estatescafm.com/document-vault</loc>
+    <lastmod>2027-01-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
     <loc>https://estatescafm.com/modules</loc>
     <lastmod>2026-12-30</lastmod>
     <changefreq>monthly</changefreq>

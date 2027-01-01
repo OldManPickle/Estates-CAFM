@@ -9,6 +9,7 @@ import {
   CreditCard,
   Database,
   Download,
+  FolderOpen,
   GraduationCap,
   HeartHandshake,
   History,
@@ -128,6 +129,14 @@ const HERO_PREVIEW_TABS = [
     url: 'estatescafm.com/app/visual-map — 10-Module Asset & Costing Graph',
     caption: 'Estates CAFM Visual Map: Trace any PO, multi-asset cost split, Contractor, Quote, Job, Cost Code or Certificate in one clickable graph',
     route: { kind: 'visual-map' } as MarketingRoute,
+  },
+  {
+    id: 'document-vault',
+    label: 'Document Vault',
+    src: '/screenshots/certificate-vault.png',
+    url: 'estatescafm.com/app/document-vault — SFG20 Folders & Legal Upload Reminders',
+    caption: 'Estates CAFM Document Vault: 10 UK SFG20 folders with plain-English guidance, automated legal upload reminders & 1-click file/ZIP downloads',
+    route: { kind: 'document-vault' } as MarketingRoute,
   },
   {
     id: 'home',
@@ -454,6 +463,73 @@ const ASSET_360_SCREENSHOTS = [
   },
 ] as const;
 
+const DOCUMENT_VAULT_SCREENSHOTS = [
+  {
+    id: 'folder-explorer',
+    label: 'SFG20 Folder Explorer',
+    badge: '10 UK SFG20 Folders',
+    src: '/screenshots/certificate-vault.png',
+    url: 'estatescafm.com/app/document-vault — SFG20 Compliance Folder Explorer',
+    alt: 'Estates CAFM SFG20 Compliance Certificate and Document Vault showing 4 KPI cards, SFG20 Red Coverage ring, Statutory Upload Reminders banner, and 10 SFG20 discipline folders with plain-English descriptions, ZIP and Upload buttons',
+    headline: 'Every certificate, RAMS PDF, PO & manual organised into UK SFG20 folders',
+    caption:
+      'No more hunting through messy shared drives before an inspection. Switch seamlessly between SFG20 Discipline, Building / Site, and Document Type folders—with every folder clearly explaining what documents belong inside, exact UK legislation, and 1-click ZIP downloads.',
+    points: [
+      '4 executive KPI cards track SFG20 Red Statutory Coverage %, Missing Legal Certs, Expiring renewals & Total Size',
+      'Group folders dynamically by SFG20 Discipline, Building / Site, or Document Type in one click',
+      'Download any single folder or your entire estate vault as a structured .zip with an SFG20 CSV audit index',
+    ],
+  },
+  {
+    id: 'split-folder',
+    label: 'Split Folder Inspector',
+    badge: 'Drag-Drop & ZIP',
+    src: '/screenshots/vault-folder-inspector.png',
+    url: 'estatescafm.com/app/document-vault — Split Folder Contents View',
+    alt: 'Estates CAFM Document Vault Split Folder Inspector open to Fire and Life Safety showing persistent left Vault Folders tree, breadcrumb, UK legislation standard, inline drag-and-drop upload bar, folder reminders, and 1-click Preview and Download buttons',
+    headline: 'Browse folders with a persistent tree, drag-and-drop uploads & 1-click downloads',
+    caption:
+      'Click into any SFG20 discipline to inspect its contents alongside a persistent left-hand folder tree. Drag and drop any PDF or photo directly into the folder to auto-tag its UK compliance standard, view plain-English file summaries, and preview or download every file in 1 click.',
+    points: [
+      'Inline drag-and-drop zone auto-fills category, SFG20 standard, and building on upload',
+      'Folder-level legal reminders highlight missing or expired certificates right inside the folder',
+      '1-click Preview, Download, and Download Folder (.zip) on 100% of files available to your team',
+    ],
+  },
+  {
+    id: 'legal-reminders',
+    label: 'SFG20 Legal Reminders',
+    badge: '30d / 60d / 90d Alerts',
+    src: '/screenshots/vault-legal-reminders.png',
+    url: 'estatescafm.com/app/document-vault — SFG20 Legal Paperwork Reminders',
+    alt: 'Estates CAFM SFG20 Legal Paperwork Reminders and Gap Tracker displaying MISSING CERT and SFG20 Red Statutory badges, UK legislation citations, configurable 30d 60d 90d expiry window, Export Legal Gap Report PDF, Chase Contractor, and Upload Certificate buttons',
+    headline: 'Automatic reminders whenever legally required certificates are missing or expiring',
+    caption:
+      'Estates CAFM cross-checks every SFG20 Red (Statutory) and Pink (Mandatory) asset, regime, certificate, and contractor insurance policy against your chosen 30, 60, or 90-day renewal window—and syncs alerts straight into Home Morning Triage and the Live Action Inbox.',
+    points: [
+      'Flags MISSING, EXPIRED, and DUE IN Xd certificates with exact UK legislation (RRO 2005, Gas Safety 1998, EAWR 1989, L8, LOLER)',
+      '1-click Upload Certificate pre-fills the exact Asset, Category & UK Standard; Chase Contractor sends a Magic Link',
+      'Export a board-ready Legal Gap Report PDF in one click for governors, insurers, or HSE audits',
+    ],
+  },
+  {
+    id: 'all-files',
+    label: 'All Files Register',
+    badge: '100% Downloadable',
+    src: '/screenshots/vault-all-files.png',
+    url: 'estatescafm.com/app/document-vault — Searchable All Files Register',
+    alt: 'Estates CAFM Document Vault All Files register table showing plain-English document descriptions, clickable SFG20 Folder chips, linked Asset and Contractor chips, colour-coded expiry badges, and Preview and Download buttons on every file',
+    headline: 'Instant search, plain-English descriptions & 1-click downloads across every file',
+    caption:
+      'Filter across Document Types, Expiry States, and Buildings to locate any statutory certificate, RAMS PDF, quote, or O&M manual in seconds. Every row links straight to its Asset Passport or Contractor Profile and downloads cleanly with zero dead links.',
+    points: [
+      'Every record displays a plain-English description of what it is alongside its SFG20 folder chip',
+      'Click any Asset or Contractor chip to jump straight to its full slide-over passport',
+      '1-click Preview & Download works on every single file—plus CSV Index & full-vault ZIP exports',
+    ],
+  },
+] as const;
+
 const BOARD_PACK_SCREENSHOTS = [
   {
     id: 'presentation',
@@ -578,6 +654,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
   const [activeUnifiedArchShotId, setActiveUnifiedArchShotId] = useState<string>('dispatch-desk');
   const [activeConnectedMapShotId, setActiveConnectedMapShotId] = useState<string>('po-hub');
   const [activeAsset360ShotId, setActiveAsset360ShotId] = useState<string>('group-overview');
+  const [activeDocumentVaultShotId, setActiveDocumentVaultShotId] = useState<string>('folder-explorer');
   const [activeBoardPackShotId, setActiveBoardPackShotId] = useState<string>('presentation');
   const [activeSecurityShotId, setActiveSecurityShotId] = useState<string>('slots');
   const modulesDropdownRef = useRef<HTMLDivElement | null>(null);
@@ -731,6 +808,19 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
               <span>Visual Map</span>
             </a>
 
+            <a
+              id="landing-nav-document-vault-link"
+              href={routeToPath({ kind: 'document-vault' })}
+              onClick={(e) => {
+                e.preventDefault();
+                navigateToRoute({ kind: 'document-vault' });
+              }}
+              className={`inline-flex items-center gap-1.5 ${navLinkClass('document-vault')}`}
+            >
+              <FolderOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <span>Document Vault</span>
+            </a>
+
             {/* Modules & Features Dropdown + Hub Page Link */}
             <div className="relative" ref={modulesDropdownRef}>
               <button
@@ -757,10 +847,10 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                 <div
                   role="menu"
                   aria-label="Platform features and module pages"
-                  className="absolute left-1/2 -translate-x-1/2 mt-3 w-[680px] max-w-[94vw] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-3 z-50 animate-fadeIn"
+                  className="absolute left-1/2 -translate-x-1/2 mt-3 w-[740px] max-w-[94vw] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-3 z-50 animate-fadeIn"
                 >
                   {/* Signature Brand Pillars Strip */}
-                  <div className="grid grid-cols-2 gap-2 pb-2.5 mb-2.5 border-b border-slate-100 dark:border-slate-800">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pb-2.5 mb-2.5 border-b border-slate-100 dark:border-slate-800">
                     <a
                       role="menuitem"
                       href={routeToPath({ kind: 'asset-360' })}
@@ -802,6 +892,28 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                         </div>
                         <p className="text-[11px] text-slate-300 leading-snug mt-0.5">
                           10-module asset &amp; PO cost graph with split allocations
+                        </p>
+                      </div>
+                    </a>
+                    <a
+                      role="menuitem"
+                      href={routeToPath({ kind: 'document-vault' })}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        navigateToRoute({ kind: 'document-vault' });
+                      }}
+                      className="p-2.5 rounded-xl bg-slate-900 text-white hover:bg-slate-800 transition-colors flex items-start gap-2.5"
+                    >
+                      <FolderOpen className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-bold">Document Vault</span>
+                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-emerald-500/20 text-emerald-300">
+                            SFG20
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-300 leading-snug mt-0.5">
+                          SFG20 folders, legal upload reminders &amp; 1-click ZIPs
                         </p>
                       </div>
                     </a>
@@ -1034,6 +1146,17 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
               >
                 <Network className="w-4 h-4" aria-hidden="true" />
                 <span>Visual Map (10-Module Graph)</span>
+              </a>
+              <a
+                href={routeToPath({ kind: 'document-vault' })}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateToRoute({ kind: 'document-vault' });
+                }}
+                className="py-2 text-left font-semibold text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-2"
+              >
+                <FolderOpen className="w-4 h-4" aria-hidden="true" />
+                <span>Document Vault (SFG20 Folders &amp; Reminders)</span>
               </a>
               <div className="pl-3 border-l-2 border-orange-200 dark:border-orange-900/60 space-y-1 my-1">
                 <a
@@ -1392,17 +1515,17 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => navigateToRoute({ kind: 'module-detail', slug: 'certificate-vault' })}
+                    onClick={() => navigateToRoute({ kind: 'document-vault' })}
                     className="cafm-card-lift cafm-surface-card text-left rounded-xl p-5 cursor-pointer"
                   >
                     <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-950 dark:text-white">
                       {demoBundle.documents.length}
                     </div>
                     <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mt-1">
-                      Certificate Vault Docs
+                      SFG20 Document Vault
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Automated RAG expiry tracking
+                      10 statutory folders &amp; legal reminders
                     </div>
                   </button>
 
@@ -1435,18 +1558,18 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                   <div className="max-w-3xl space-y-2.5">
                     <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold tracking-wide text-[#EA580C] dark:text-orange-400">
                       <Sparkles className="w-4 h-4" />
-                      <span>Signature to Estates CAFM · Asset Management &amp; Commercial Cost Control</span>
+                      <span>Signature to Estates CAFM · Asset Management, Cost Control &amp; SFG20 Compliance</span>
                     </p>
                     <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
-                      Two flagship engines built into the heart of Estates CAFM: Asset 360° &amp; Visual Map.
+                      Three flagship engines built into the heart of Estates CAFM: Asset 360°, Visual Map &amp; Document Vault.
                     </h2>
                     <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                      Every Estates CAFM workspace comes powered by <strong className="text-slate-900 dark:text-white">Asset 360°</strong> for full single &amp; grouped plant lifecycle costing and <strong className="text-slate-900 dark:text-white">Visual Map</strong> to trace every job, contractor, quote, and Purchase Order split across your estate.
+                      Every Estates CAFM workspace comes powered by <strong className="text-slate-900 dark:text-white">Asset 360°</strong> for full single &amp; grouped plant lifecycle costing, <strong className="text-slate-900 dark:text-white">Visual Map</strong> to trace every job, contractor, quote, and PO split, and our <strong className="text-slate-900 dark:text-white">Compliance Document Vault</strong> for SFG20-structured folders, legal upload reminders, and 1-click ZIP downloads.
                     </p>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                   {/* Brand Pillar 01: Estates CAFM Asset 360° */}
                   <article className="cafm-card-lift rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950 overflow-hidden flex flex-col justify-between shadow-xs">
                     <div>
@@ -1466,58 +1589,58 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                         <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-950/90 text-white text-[11px] font-bold tracking-wide">
                             <Layers className="w-3.5 h-3.5 text-orange-400" />
-                            <span>Estates CAFM Asset 360°</span>
+                            <span>Asset 360°</span>
                           </span>
                           <span className="px-2 py-1 rounded-md bg-[#EA580C] text-white text-[10px] font-bold uppercase tracking-wider">
-                            Assets &amp; Lifecycle Costing
+                            Lifecycle &amp; TCO
                           </span>
                         </div>
                       </a>
 
-                      <div className="p-6 sm:p-7 space-y-4">
-                        <div className="space-y-2">
-                          <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-950 dark:text-white">
+                      <div className="p-5 sm:p-6 space-y-3.5">
+                        <div className="space-y-1.5">
+                          <h3 className="text-lg sm:text-xl font-bold tracking-tight text-slate-950 dark:text-white">
                             Complete asset lifecycle, smart grouping &amp; Total Cost of Ownership
                           </h3>
-                          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                            Inspect a single boiler or automatically group identical units (boilers, fire extinguishers, AHUs) by site &amp; name—monitoring elapsed life, statutory risk, verified certificates, and PPM vs. Reactive vs. Spares spend on one screen.
+                          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                            Inspect a single boiler or automatically group identical units (boilers, fire extinguishers, AHUs) by site &amp; name—monitoring elapsed life, statutory risk, and PPM vs. Reactive vs. Spares spend.
                           </p>
                         </div>
 
-                        <ul className="space-y-2 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+                        <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
                           <li className="flex items-start gap-2">
-                            <CheckCircle2 className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" />
-                            <span>Automatic Same-Name (Site-Scoped) &amp; Explicit Plant Groups with serials intact</span>
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#EA580C] shrink-0 mt-0.5" />
+                            <span>Automatic Same-Name &amp; Explicit Plant Groups with serials intact</span>
                           </li>
                           <li className="flex items-start gap-2">
-                            <CheckCircle2 className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" />
-                            <span>Installed → End-of-Life progress bars with Warranty &amp; Mid-Life Overhaul markers</span>
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#EA580C] shrink-0 mt-0.5" />
+                            <span>Installed → End-of-Life bars with Warranty &amp; Overhaul markers</span>
                           </li>
                           <li className="flex items-start gap-2">
-                            <CheckCircle2 className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" />
-                            <span>YTD &amp; Lifetime Asset TCO split cleanly across PPM, Reactive Repairs &amp; Spares</span>
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#EA580C] shrink-0 mt-0.5" />
+                            <span>YTD &amp; Lifetime Asset TCO split across PPM, Reactive &amp; Spares</span>
                           </li>
                         </ul>
                       </div>
                     </div>
 
-                    <div className="px-6 sm:px-7 py-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
+                    <div className="px-5 sm:px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2.5">
                       <button
                         id="landing-pillar-open-asset-360-btn"
                         type="button"
                         onClick={() => navigateToRoute({ kind: 'asset-360' })}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-[#EA580C] dark:hover:bg-[#C2410C] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-[#EA580C] dark:hover:bg-[#C2410C] transition-colors cursor-pointer"
                       >
-                        <span>Explore Asset 360° Page</span>
-                        <ArrowRight className="w-4 h-4" />
+                        <span>Explore Asset 360°</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => handleLaunchTour('asset-360')}
-                        className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#EA580C] dark:text-orange-400 hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#EA580C] dark:text-orange-400 hover:underline cursor-pointer"
                       >
-                        <Play className="w-3.5 h-3.5 fill-current" />
-                        <span>Try Asset 360° Live</span>
+                        <Play className="w-3 h-3 fill-current" />
+                        <span>Try Live</span>
                       </button>
                     </div>
                   </article>
@@ -1541,90 +1664,170 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                         <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-950/90 text-white text-[11px] font-bold tracking-wide">
                             <Network className="w-3.5 h-3.5 text-orange-400" />
-                            <span>Estates CAFM Visual Map</span>
+                            <span>Visual Map</span>
                           </span>
                           <span className="px-2 py-1 rounded-md bg-[#EA580C] text-white text-[10px] font-bold uppercase tracking-wider">
-                            10-Module Cost Graph
+                            10-Module Graph
                           </span>
                         </div>
                       </a>
 
-                      <div className="p-6 sm:p-7 space-y-4">
-                        <div className="space-y-2">
-                          <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-950 dark:text-white">
+                      <div className="p-5 sm:p-6 space-y-3.5">
+                        <div className="space-y-1.5">
+                          <h3 className="text-lg sm:text-xl font-bold tracking-tight text-slate-950 dark:text-white">
                             Click-to-pivot 10-module graph for jobs, PO splits &amp; budget control
                           </h3>
-                          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                            Open any Purchase Order, Asset, Quote, or Job to see every connected record on one interactive canvas—complete with proportional multi-asset invoice splits, 3-way match variance alerts, and live UK nominal cost code bars.
+                          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                            Open any Purchase Order, Asset, Quote, or Job to see every connected record on one interactive canvas—with multi-asset invoice splits, 3-way match variance alerts, and UK cost code bars.
                           </p>
                         </div>
 
-                        <ul className="space-y-2 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+                        <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
                           <li className="flex items-start gap-2">
-                            <CheckCircle2 className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" />
-                            <span>Bidirectionally links all 10 modules: Assets, PPMs, Jobs, Contractors, Quotes, POs &amp; Certs</span>
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#EA580C] shrink-0 mt-0.5" />
+                            <span>Links Assets, PPMs, Jobs, Contractors, Quotes, POs &amp; Certs</span>
                           </li>
                           <li className="flex items-start gap-2">
-                            <CheckCircle2 className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" />
-                            <span>Split shared contractor POs (e.g. 60% / £532.80 &amp; 40% / £355.20) across multiple assets</span>
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#EA580C] shrink-0 mt-0.5" />
+                            <span>Split shared contractor POs (e.g. 60% / 40%) across multiple assets</span>
                           </li>
                           <li className="flex items-start gap-2">
-                            <CheckCircle2 className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" />
-                            <span>Compare side-by-side bids, catch invoice overruns &amp; pivot across nodes with breadcrumbs</span>
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#EA580C] shrink-0 mt-0.5" />
+                            <span>Compare bids, catch invoice overruns &amp; pivot with breadcrumbs</span>
                           </li>
                         </ul>
                       </div>
                     </div>
 
-                    <div className="px-6 sm:px-7 py-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
+                    <div className="px-5 sm:px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2.5">
                       <button
                         id="landing-pillar-open-visual-map-btn"
                         type="button"
                         onClick={() => navigateToRoute({ kind: 'visual-map' })}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-[#EA580C] dark:hover:bg-[#C2410C] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-[#EA580C] dark:hover:bg-[#C2410C] transition-colors cursor-pointer"
                       >
-                        <span>Explore Visual Map Page</span>
-                        <ArrowRight className="w-4 h-4" />
+                        <span>Explore Visual Map</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => handleLaunchTour('visual-map')}
-                        className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#EA580C] dark:text-orange-400 hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#EA580C] dark:text-orange-400 hover:underline cursor-pointer"
                       >
-                        <Play className="w-3.5 h-3.5 fill-current" />
-                        <span>Open Visual Map Live</span>
+                        <Play className="w-3 h-3 fill-current" />
+                        <span>Try Live</span>
+                      </button>
+                    </div>
+                  </article>
+
+                  {/* Brand Pillar 03: Estates CAFM Compliance Certificate & Document Vault */}
+                  <article className="cafm-card-lift rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-950 overflow-hidden flex flex-col justify-between shadow-xs">
+                    <div>
+                      <a
+                        href={routeToPath({ kind: 'document-vault' })}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          navigateToRoute({ kind: 'document-vault' });
+                        }}
+                        className="block relative aspect-[16/10] bg-slate-900 border-b border-slate-200 dark:border-slate-800 overflow-hidden group"
+                      >
+                        <img
+                          src="/screenshots/certificate-vault.png"
+                          alt="Estates CAFM SFG20 Compliance Certificate and Document Vault showing statutory folders, legal upload reminders, and ZIP downloads"
+                          className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
+                        />
+                        <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-950/90 text-white text-[11px] font-bold tracking-wide">
+                            <FolderOpen className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>Document Vault</span>
+                          </span>
+                          <span className="px-2 py-1 rounded-md bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wider">
+                            SFG20 Compliance
+                          </span>
+                        </div>
+                      </a>
+
+                      <div className="p-5 sm:p-6 space-y-3.5">
+                        <div className="space-y-1.5">
+                          <h3 className="text-lg sm:text-xl font-bold tracking-tight text-slate-950 dark:text-white">
+                            SFG20 folders, legal upload reminders &amp; 1-click ZIP downloads
+                          </h3>
+                          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                            Organise CP15, EICR, LOLER, L8, RAMS, insurance &amp; O&amp;M manuals into 10 UK SFG20 folders—with automated statutory gap reminders, drag-and-drop filing, and instant folder ZIP exports.
+                          </p>
+                        </div>
+
+                        <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+                          <li className="flex items-start gap-2">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                            <span>Group folders by SFG20 Discipline, Building, or Document Type</span>
+                          </li>
+                          <li className="flex items-start gap-2">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                            <span>Legal reminders for Missing, Expired &amp; 30/60/90d renewals</span>
+                          </li>
+                          <li className="flex items-start gap-2">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                            <span>100% downloadable files + structured SFG20 folder .zip bundles</span>
+                          </li>
+                        </ul>
+                      </div>
+                    </div>
+
+                    <div className="px-5 sm:px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2.5">
+                      <button
+                        id="landing-pillar-open-document-vault-btn"
+                        type="button"
+                        onClick={() => navigateToRoute({ kind: 'document-vault' })}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 transition-colors cursor-pointer"
+                      >
+                        <span>Explore Document Vault</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleLaunchTour('document-vault')}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                      >
+                        <Play className="w-3 h-3 fill-current" />
+                        <span>Try Live</span>
                       </button>
                     </div>
                   </article>
                 </div>
 
                 {/* Unifying Brand Architecture Strip */}
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-900 text-white px-5 py-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-900 text-white px-5 py-4 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
                   <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
                     <span className="px-2 py-0.5 rounded bg-orange-500/20 text-orange-300 font-bold uppercase tracking-wider text-[10px]">
                       The Estates CAFM Loop
                     </span>
-                    <span className="text-slate-200">Smart Asset Grouping</span>
-                    <span className="text-slate-500">→</span>
                     <span className="text-white font-semibold">Asset 360° Lifecycle &amp; TCO</span>
                     <span className="text-slate-500">↔</span>
                     <span className="text-white font-semibold">Visual Map 10-Module Graph</span>
-                    <span className="text-slate-500">→</span>
-                    <span className="text-slate-200">Multi-Asset PO Splits &amp; SHA-256 Board Packs</span>
+                    <span className="text-slate-500">↔</span>
+                    <span className="text-emerald-300 font-semibold">SFG20 Document Vault &amp; Legal Reminders</span>
                   </div>
-                  <div className="flex items-center gap-3 shrink-0 text-xs">
+                  <div className="flex flex-wrap items-center gap-3 shrink-0 text-xs">
                     <a
                       href="#asset-360-lifecycle"
                       className="text-orange-400 hover:text-orange-300 font-semibold whitespace-nowrap"
                     >
-                      See 4 Asset 360° Views ↓
+                      4 Asset 360° Views ↓
                     </a>
                     <span className="text-slate-600" aria-hidden="true">|</span>
                     <a
                       href="#connected-cafm-map"
                       className="text-orange-400 hover:text-orange-300 font-semibold whitespace-nowrap"
                     >
-                      See 4 Visual Map Views ↓
+                      4 Visual Map Views ↓
+                    </a>
+                    <span className="text-slate-600" aria-hidden="true">|</span>
+                    <a
+                      href="#document-vault-showcase"
+                      className="text-emerald-400 hover:text-emerald-300 font-semibold whitespace-nowrap"
+                    >
+                      4 Document Vault Views ↓
                     </a>
                   </div>
                 </div>
@@ -2780,6 +2983,160 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
               })()}
             </section>
 
+            {/* 5. SFG20 COMPLIANCE CERTIFICATE & DOCUMENT VAULT — Interactive 4-View Showcase */}
+            <section
+              id="document-vault-showcase"
+              className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+            >
+              {(() => {
+                const activeShot =
+                  DOCUMENT_VAULT_SCREENSHOTS.find((s) => s.id === activeDocumentVaultShotId) ||
+                  DOCUMENT_VAULT_SCREENSHOTS[0];
+                return (
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+                    {/* Header */}
+                    <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+                      <div className="max-w-3xl space-y-3">
+                        <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold tracking-wide text-emerald-700 dark:text-emerald-400">
+                          <FolderOpen className="w-4 h-4" />
+                          <span>Estates CAFM Document Vault · SFG20 Folders, Legal Reminders &amp; 1-Click ZIPs</span>
+                        </p>
+                        <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
+                          Every statutory certificate organised into SFG20 folders—with automated legal upload reminders.
+                        </h2>
+                        <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                          Stop chasing expired Gas Safe CP15, EICR, LOLER, and L8 paperwork across scattered drives. The <strong className="text-slate-900 dark:text-white">Compliance Certificate &amp; Document Vault</strong> gives every company a clean folder explorer explaining what belongs inside, flags missing or expiring statutory certs automatically, and lets users download any single file or entire folder as a <code className="text-xs font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">.zip</code> audit bundle in one click.
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 shrink-0">
+                        <button
+                          id="landing-open-document-vault-page-btn"
+                          type="button"
+                          onClick={() => navigateToRoute({ kind: 'document-vault' })}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-semibold text-slate-900 dark:text-white bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                        >
+                          <span>Full Document Vault Page</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                        <button
+                          id="landing-try-document-vault-live-btn"
+                          type="button"
+                          onClick={() => handleLaunchTour('document-vault')}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 transition-colors cursor-pointer"
+                        >
+                          <FolderOpen className="w-4 h-4" />
+                          <span>Try Document Vault Live</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Interactive Screenshot Tabs */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {DOCUMENT_VAULT_SCREENSHOTS.map((shot, idx) => {
+                        const isSelected = shot.id === activeShot.id;
+                        return (
+                          <button
+                            key={shot.id}
+                            id={`document-vault-shot-tab-${shot.id}`}
+                            type="button"
+                            onClick={() => setActiveDocumentVaultShotId(shot.id)}
+                            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-slate-900 dark:bg-emerald-600 text-white border-slate-900 dark:border-emerald-600 shadow-xs'
+                                : 'bg-[#F8FAFC] dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <span className="font-mono text-[11px] opacity-75">0{idx + 1}</span>
+                            <span>{shot.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Interactive Screenshot Frame + Highlights */}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                      <div className="lg:col-span-8">
+                        <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950 shadow-xl">
+                          <div className="h-9 px-3.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
+                            </div>
+                            <span className="text-[11px] font-mono text-slate-400 truncate">
+                              {activeShot.url}
+                            </span>
+                            <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0">
+                              {activeShot.badge}
+                            </span>
+                          </div>
+                          <img
+                            src={activeShot.src}
+                            alt={activeShot.alt}
+                            loading="lazy"
+                            className="w-full h-auto block bg-slate-950"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="lg:col-span-4 space-y-5">
+                        <div className="space-y-2.5">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                            {activeShot.badge}
+                          </span>
+                          <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-950 dark:text-white leading-snug">
+                            {activeShot.headline}
+                          </h3>
+                          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {activeShot.caption}
+                          </p>
+                        </div>
+
+                        <ul className="space-y-2.5">
+                          {activeShot.points.map((pt) => (
+                            <li
+                              key={pt}
+                              className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-200"
+                            >
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                              <span>{pt}</span>
+                            </li>
+                          ))}
+                        </ul>
+
+                        <div className="pt-2 grid grid-cols-4 gap-2">
+                          {DOCUMENT_VAULT_SCREENSHOTS.map((thumb) => {
+                            const selected = thumb.id === activeShot.id;
+                            return (
+                              <button
+                                key={thumb.id}
+                                type="button"
+                                onClick={() => setActiveDocumentVaultShotId(thumb.id)}
+                                className={`rounded-lg overflow-hidden border transition cursor-pointer ${
+                                  selected
+                                    ? 'border-emerald-600 ring-2 ring-emerald-600/25'
+                                    : 'border-slate-200 dark:border-slate-700 opacity-70 hover:opacity-100'
+                                }`}
+                                title={thumb.label}
+                              >
+                                <img
+                                  src={thumb.src}
+                                  alt={`Estates CAFM Document Vault preview: ${thumb.label}`}
+                                  loading="lazy"
+                                  className="w-full aspect-video object-cover object-top"
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+            </section>
+
             {/* 5A. MONTHLY GOVERNOR / BOARD COMPLIANCE PACK — Interactive Live Deck Showcase */}
             <section
               id="board-compliance-pack"
@@ -3520,6 +3877,18 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                     className="font-semibold text-slate-800 dark:text-slate-200 hover:text-[#EA580C] dark:hover:text-orange-400"
                   >
                     Estates CAFM Visual Map
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href={routeToPath({ kind: 'document-vault' })}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigateToRoute({ kind: 'document-vault' });
+                    }}
+                    className="font-semibold text-slate-800 dark:text-slate-200 hover:text-[#EA580C] dark:hover:text-orange-400"
+                  >
+                    Compliance Document Vault
                   </a>
                 </li>
                 <li>

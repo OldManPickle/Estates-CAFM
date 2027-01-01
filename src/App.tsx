@@ -13168,6 +13168,8 @@ export default function App() {
               documents={scopedDocumentsForRole}
               assets={scopedAssetsForRole}
               contractors={contractors}
+              ppmRegimes={ppmRegimes}
+              activeCompanyId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
               activeCompanyName={activeCompanyDisplayName}
               canDelete={isDemoMode || rbacPermissions.canManageComplianceVault}
               isDemoMode={isDemoMode}
@@ -13175,6 +13177,7 @@ export default function App() {
               onDeleteDocument={handleDeleteComplianceDocument}
               onOpenAssetPassport={handleOpenAssetPassport}
               onOpenContractorPassport={handleOpenContractorPassport}
+              onChaseContractor={handleOpenShareComplianceLink}
             />
           ) : activeView === 'job-costing' ? (
             <JobCostingView

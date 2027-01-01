@@ -2,6 +2,7 @@ export type MarketingTopSectionId =
   | 'home'
   | 'asset-360'
   | 'visual-map'
+  | 'document-vault'
   | 'live-speed'
   | 'modules'
   | 'features'
@@ -28,6 +29,7 @@ export type MarketingRoute =
   | { kind: 'home' }
   | { kind: 'asset-360' }
   | { kind: 'visual-map' }
+  | { kind: 'document-vault' }
   | { kind: 'live-speed' }
   | { kind: 'modules-hub' }
   | { kind: 'module-detail'; slug: MarketingModuleSlug }
@@ -1173,6 +1175,61 @@ export const VISUAL_MAP_PAGE_SCREENSHOTS: MarketingScreenshotSpec[] = [
   },
 ];
 
+export const DOCUMENT_VAULT_PAGE_SCREENSHOTS: MarketingScreenshotSpec[] = [
+  {
+    src: '/screenshots/certificate-vault.png',
+    alt: 'Estates CAFM SFG20 Compliance Certificate and Document Vault showing 4 KPI cards, SFG20 Red Coverage ring, Statutory Upload Reminders banner, Folder View grouped by SFG20 Discipline, and plain-English folder cards with ZIP and Upload actions',
+    caption:
+      'SFG20 Compliance Folder Explorer organises all certificates, RAMS, POs, and manuals into 10 UK statutory folders—with plain-English descriptions of what belongs inside.',
+    urlLabel: 'estatescafm.com/app/document-vault — SFG20 Folder Explorer',
+    device: 'desktop',
+    highlights: [
+      '4 executive KPI cards track SFG20 Red Statutory Coverage %, Missing Legal Certs, Expiring renewals, and Total Files & Size',
+      'Switch instantly between Folder View grouped by SFG20 Discipline, Building / Site, or Document Type',
+      'Every folder displays UK legislation, file counts, exception pills, 1-click Download ZIP, and pre-tagged Upload',
+    ],
+  },
+  {
+    src: '/screenshots/vault-folder-inspector.png',
+    alt: 'Estates CAFM Document Vault Split Folder Inspector open to Fire and Life Safety showing persistent left Vault Folders tree, breadcrumb, UK legislation standard, inline drag-and-drop upload bar, folder reminders, and 1-click Preview and Download buttons',
+    caption:
+      'Split Folder Inspector pairs a persistent folder tree with inline drag-and-drop auto-filing, folder-level legal gaps, and 1-click Preview, Download & ZIP.',
+    urlLabel: 'estatescafm.com/app/document-vault — Fire & Life Safety Folder',
+    device: 'desktop',
+    highlights: [
+      'Drag and drop any PDF or certificate photo directly into a folder to auto-tag its SFG20 category, legislation, and building',
+      'Every file explains what it is in plain English alongside linked Asset / Contractor chips, Pass/Fail badges, and expiry countdowns',
+      '1-click Preview, single-file Download, and Download Folder (.zip) bundle files with an audit CSV index & manifest',
+    ],
+  },
+  {
+    src: '/screenshots/vault-legal-reminders.png',
+    alt: 'Estates CAFM SFG20 Legal Paperwork Reminders and Gap Tracker displaying MISSING CERT and SFG20 Red Statutory badges, UK legislation citations, configurable 30d 60d 90d expiry window, Export Legal Gap Report PDF, Chase Contractor, and Upload Certificate buttons',
+    caption:
+      'Automated SFG20 Legal Paperwork Reminders flag missing, expired, and soon-to-expire statutory certificates with exact UK legislation and 1-click remediation.',
+    urlLabel: 'estatescafm.com/app/document-vault — SFG20 Legal Reminders',
+    device: 'desktop',
+    highlights: [
+      'Cross-checks every SFG20 Red (Statutory) and Pink (Mandatory) asset, regime, certificate, and contractor insurance policy',
+      'Configurable 30d / 60d / 90d renewal alert windows per company—synced automatically into Home Morning Triage & Action Inbox',
+      '1-click Upload Certificate pre-fills the exact Asset, Category, and UK Standard; Chase Contractor sends a zero-login Magic Link',
+    ],
+  },
+  {
+    src: '/screenshots/vault-all-files.png',
+    alt: 'Estates CAFM Document Vault All Files register table showing plain-English document descriptions, clickable SFG20 Folder chips, linked Asset and Contractor chips, colour-coded expiry badges, and Preview and Download buttons on every file',
+    caption:
+      'Searchable All Files Register makes 100% of company documents instantly previewable and downloadable—with zero dead links.',
+    urlLabel: 'estatescafm.com/app/document-vault — All Files Register',
+    device: 'desktop',
+    highlights: [
+      'Filter across Document Types, Expiry States (Expired, ≤30d, 31–60d, Valid), Buildings, and instant keyword search',
+      '100% of records support 1-click Preview & Download (fetching exact uploaded files or generating branded SFG20 Compliance PDFs)',
+      'Export the full vault as a structured SFG20 .zip archive or CSV audit index in one click for HSE inspectors and governors',
+    ],
+  },
+];
+
 export function getMarketingModuleBySlug(
   slug: string
 ): MarketingModulePageData | undefined {
@@ -1187,6 +1244,8 @@ export function routeToPath(route: MarketingRoute): string {
       return '/asset-360';
     case 'visual-map':
       return '/visual-map';
+    case 'document-vault':
+      return '/document-vault';
     case 'live-speed':
       return '/live-speed';
     case 'modules-hub':
@@ -1220,8 +1279,8 @@ export function routeToHash(route: MarketingRoute): string {
 
 /**
  * Parses either clean path routes (`/features/ppm-scheduling`, `/vs/legacy-cafm`, `/pricing`,
- * `/faq`, `/asset-360`, `/visual-map`, `/modules/ppm-schedule`) or legacy hash routes (`#/asset-360`,
- * `#/modules/ppm-schedule`) into a typed MarketingRoute.
+ * `/faq`, `/asset-360`, `/visual-map`, `/document-vault`, `/modules/ppm-schedule`) or legacy hash routes
+ * into a typed MarketingRoute.
  */
 export function parseMarketingRoute(hash: string, pathname = '/'): MarketingRoute {
   const cleanHash = (hash || '').trim();
@@ -1232,6 +1291,7 @@ export function parseMarketingRoute(hash: string, pathname = '/'): MarketingRout
   } else if (
     cleanHash === '#asset-360' ||
     cleanHash === '#visual-map' ||
+    cleanHash === '#document-vault' ||
     cleanHash === '#live-speed' ||
     cleanHash === '#modules' ||
     cleanHash === '#field-proof' ||
@@ -1262,6 +1322,9 @@ export function parseMarketingRoute(hash: string, pathname = '/'): MarketingRout
   if (normalized === '/visual-map' || normalized === '/modules/visual-map') {
     return { kind: 'visual-map' };
   }
+  if (normalized === '/document-vault' || normalized === '/certificate-vault') {
+    return { kind: 'document-vault' };
+  }
   if (normalized === '/live-speed') return { kind: 'live-speed' };
   if (normalized === '/modules') return { kind: 'modules-hub' };
   if (normalized === '/field-proof') return { kind: 'field-proof' };
@@ -1287,6 +1350,8 @@ export function getActiveTopSection(route: MarketingRoute): MarketingTopSectionI
       return 'asset-360';
     case 'visual-map':
       return 'visual-map';
+    case 'document-vault':
+      return 'document-vault';
     case 'live-speed':
       return 'live-speed';
     case 'modules-hub':
