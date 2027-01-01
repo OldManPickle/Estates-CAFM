@@ -562,6 +562,17 @@ export const HELPDESK_SECTIONS: HelpdeskSectionDoc[] = [
     ],
     screenshots: [
       {
+        src: '/screenshots/asset-lifecycle-pipeline.png',
+        title: 'Asset & Grouped Plant Lifecycle Pipeline (5-Stage Tracker)',
+        caption:
+          'Switch the Asset Register into Pipeline mode to inspect both Grouped Plant Sets and Single Serial Assets across Commissioned, In Service, Mid-Life Overhaul, End-of-Life Watch, and Replace / Retire.',
+        callouts: [
+          { num: 1, label: 'Hero 5-Stage Lifecycle Stepper', detail: 'Click any grouped fleet or individual asset row to inspect its full 5-stage lifespan bar, % elapsed, and worst-case compliance cue.' },
+          { num: 2, label: 'Grouped & Single Asset Filters', detail: 'Filter instantly by All, Grouped Assets, Single Assets, PPM Overdue, End-of-Life Watch, or With PO Spend.' },
+          { num: 3, label: '1-Click Group 360° & PO Spend', detail: 'See cumulative Lifetime PO Spend and jump directly into Group 360° or Asset 360° from the rightmost Next Action button.' },
+        ],
+      },
+      {
         src: '/screenshots/asset-register.png',
         title: 'Asset Register — Filterable Table & Grouping Controls',
         caption:
@@ -850,6 +861,17 @@ export const HELPDESK_SECTIONS: HelpdeskSectionDoc[] = [
       'brief email',
     ],
     screenshots: [
+      {
+        src: '/screenshots/ppm-visual-pipeline.png',
+        title: 'SFG20 PPM Lifecycle Pipeline — Single & Grouped Assets (6 Stages)',
+        caption:
+          'Visualise every single asset and grouped plant PPM across 6 stages: Scheduled (SFG20) → Contractor Booked → RAMS & Gate OK → SFG20 Checklist → Cert to Vault → PO & Closed.',
+        callouts: [
+          { num: 1, label: '6-Stage Hero Stepper Card', detail: 'Highlights the active or blocked stage (such as RAMS Missing or Overdue Statutory PPM) with clickable group/asset and PO chips.' },
+          { num: 2, label: 'Grouped Assets & Exception Filters', detail: 'Filter by All, Grouped Assets, Overdue, Due ≤14d, In-House, or Contractor with overdue items automatically sorted to the top.' },
+          { num: 3, label: '1-Click Resolve, Upload Cert & Complete', detail: 'Trigger overdue sign-offs, upload certificates to the Vault, or open linked Purchase Orders straight from each swimlane row.' },
+        ],
+      },
       {
         src: '/screenshots/ppm-schedule.png',
         title: 'Rolling 12-Month / 52-Week PPM Schedule',
@@ -1248,6 +1270,17 @@ export const HELPDESK_SECTIONS: HelpdeskSectionDoc[] = [
     ],
     screenshots: [
       {
+        src: '/screenshots/compliance-vault-pipeline.png',
+        title: 'Statutory Compliance Vault Pipeline — Single & Grouped Certificates (5 Stages)',
+        caption:
+          'Track every legal certificate visually from Statutory Rule Active and 60d Reminder through Certificate Uploaded, Expiry Gate countdown, and SHA-256 Verified & Sealed.',
+        callouts: [
+          { num: 1, label: '5-Stage Compliance Stepper', detail: 'Inspect exact expiry countdowns (e.g. Expired 12d ago or 18d Left) and verification status for single and grouped asset certificates.' },
+          { num: 2, label: 'Expired, Expiring & Grouped Filters', detail: 'Filter immediately by Expired, Expiring ≤30d, Grouped Assets, Awaiting Verify, or Verified with CSV export.' },
+          { num: 3, label: '1-Click Upload Renewed PDF & Verify', detail: 'Launch a pre-filled renewal upload modal or verify and SHA-256 seal certificates directly from each pipeline row.' },
+        ],
+      },
+      {
         src: '/screenshots/certificate-vault.png',
         title: 'SFG20 Compliance Folder Explorer — 10 Statutory & Operational Folders',
         caption:
@@ -1390,6 +1423,17 @@ export const HELPDESK_SECTIONS: HelpdeskSectionDoc[] = [
       'ledger',
     ],
     screenshots: [
+      {
+        src: '/screenshots/commercial-po-pipeline.png',
+        title: 'Commercial, Quote & PO Pipeline — Single & Multi-Asset Splits (6 Stages)',
+        caption:
+          'Track every Quote and Purchase Order across Job & Asset Linked → Quotes Compared → PO Approved → Verified On Site → 3-Way Match → Paid & Synced, with grouped multi-asset cost splits and variance alerts.',
+        callouts: [
+          { num: 1, label: '6-Stage Commercial Hero Stepper', detail: 'Shows linked asset or grouped plant network, cost code, PO total, and live approval or 3-way match status.' },
+          { num: 2, label: 'Variance & Grouped Split Filters', detail: 'Filter by Quotes, PO Approval, Variance Alerts (e.g. +£156 vs Quote), Grouped / Multi-Asset Splits, or Ready to Pay.' },
+          { num: 3, label: '1-Click Approve PO, Review Variance & Convert', detail: 'Approve Purchase Orders, inspect invoice variances, or convert winning quotes into POs in a single click.' },
+        ],
+      },
       {
         src: '/screenshots/job-costing-pos.png',
         title: 'Job Costing & Purchase Orders Workspace',

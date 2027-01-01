@@ -750,13 +750,22 @@ export default function App() {
     'workstreams' | 'connector-map' | 'paperwork-gate'
   >('workstreams');
   const [ppmInitialViewMode, setPpmInitialViewMode] = useState<
-    'action' | 'matrix' | 'calendar' | 'board' | undefined
+    'pipeline' | 'action' | 'matrix' | 'calendar' | 'board' | undefined
   >(undefined);
   const [reactiveSidebarSubTab, setReactiveSidebarSubTab] = useState<
     'pipeline' | 'board' | 'list' | 'timeline' | 'qr-page' | undefined
   >(undefined);
   const [jobCostingInitialTab, setJobCostingInitialTab] = useState<
-    'pos' | 'quotes' | 'customer' | 'spares' | undefined
+    'pipeline' | 'pos' | 'quotes' | 'customer' | 'spares' | undefined
+  >(undefined);
+  const [vaultInitialTab, setVaultInitialTab] = useState<
+    'pipeline' | 'folders' | 'files' | 'reminders' | undefined
+  >(undefined);
+  const [permitsInitialTab, setPermitsInitialTab] = useState<
+    'pipeline' | 'live_gate' | 'active_permits' | 'history' | undefined
+  >(undefined);
+  const [assetRegisterInitialViewMode, setAssetRegisterInitialViewMode] = useState<
+    'pipeline' | 'cards' | 'table' | undefined
   >(undefined);
   const [riskSubTab, setRiskSubTab] = useState<'overview' | 'sfg20-governance' | 'sfg20-resources'>(
     'overview',
@@ -13119,18 +13128,48 @@ export default function App() {
               onOpenContractorReviewQueue={() => setIsContractorReviewQueueOpen(true)}
               onSendRenewalLink={handleOpenShareComplianceLink}
               onOpenDocumentVault={() => handleHeaderSetActiveView('document-vault')}
+              contractorVisitsCount={contractorSiteVisits.length}
+              onOpenModulePipeline={(target) => {
+                if (target === 'reactive') {
+                  setReactiveSidebarSubTab('pipeline');
+                  handleHeaderSetActiveView('reactive');
+                } else if (target === 'ppm') {
+                  setPpmInitialViewMode('pipeline');
+                  handleHeaderSetActiveView('ppm-schedule');
+                } else if (target === 'commercial') {
+                  setJobCostingInitialTab('pipeline');
+                  handleHeaderSetActiveView('job-costing');
+                } else if (target === 'vault') {
+                  setVaultInitialTab('pipeline');
+                  handleHeaderSetActiveView('document-vault');
+                } else if (target === 'gate') {
+                  setContractorsSubTab('ptw-gate');
+                  setPermitsInitialTab('pipeline');
+                  handleHeaderSetActiveView('contractors');
+                } else if (target === 'assets') {
+                  setAssetRegisterInitialViewMode('pipeline');
+                  handleHeaderSetActiveView('table');
+                }
+              }}
             />
           ) : activeView === 'ppm-schedule' ? (
             <MonthlyPpmScheduleView
               key={`ppm-${activeCompanyId}`}
               assets={assets}
               ppmRegimes={ppmRegimes}
+              explicitGroups={explicitAssetGroups}
+              aliasRules={assetAliasRules}
               contractors={contractors}
+              purchaseOrders={scopedPurchaseOrdersForRole}
+              documents={scopedDocumentsForRole}
+              siteVisits={contractorSiteVisits}
               callouts={linkedCallouts}
               reactiveJobs={effectiveReactiveJobs}
               buildings={buildings}
               activeCompanyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
               onOpenAssetPassport={handleOpenAssetPassport}
+              onOpenGroupedAssets360={handleOpenGroupCardIn360}
+              onOpenPurchaseOrder={handleOpenEditPo}
               onOpenAssetBreakdownAudit={handleOpenAssetBreakdownAudit}
               onOpenCalloutDetail={handleOpenCalloutDetail}
               onOpenContractorPassport={handleOpenContractorPassport}
@@ -13435,12 +13474,15 @@ export default function App() {
               key={`document-vault-${activeCompanyId}`}
               documents={scopedDocumentsForRole}
               assets={scopedAssetsForRole}
+              explicitGroups={explicitAssetGroups}
+              aliasRules={assetAliasRules}
               contractors={contractors}
               ppmRegimes={ppmRegimes}
               activeCompanyId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
               activeCompanyName={activeCompanyDisplayName}
               canDelete={isDemoMode || rbacPermissions.canManageComplianceVault}
               isDemoMode={isDemoMode}
+              initialTab={vaultInitialTab}
               onUploadDocument={handleUploadComplianceDocument}
               onDeleteDocument={handleDeleteComplianceDocument}
               onOpenAssetPassport={handleOpenAssetPassport}
@@ -13453,6 +13495,10 @@ export default function App() {
               initialCommercialTab={jobCostingInitialTab}
               purchaseOrders={scopedPurchaseOrdersForRole}
               quotes={scopedQuotesForRole}
+              assets={scopedAssetsForRole}
+              explicitGroups={explicitAssetGroups}
+              aliasRules={assetAliasRules}
+              siteVisits={contractorSiteVisits}
               commercialVisibilitySettings={commercialVisibilitySettings}
               costCodes={costCodes}
               documents={scopedDocumentsForRole}
@@ -13510,6 +13556,7 @@ export default function App() {
               onDeleteInventorySku={handleDeleteInventorySku}
               onNavigateEntity={handleNavigateRelationalEntity}
               onOpenConnectionMap={openConnectionMap}
+              onOpenContractorPassport={handleOpenContractorPassport}
               onInspectAssetByCode={(code) => {
                 const found = assets.find(
                   (a) => a.assetCode.trim().toLowerCase() === code.trim().toLowerCase()
@@ -13642,11 +13689,14 @@ export default function App() {
                   canEdit={isDemoMode || canManageJobs || rbacPermissions.canManageComplianceVault || isAdmin}
                   contractors={contractors}
                   assets={scopedAssetsForRole}
+                  explicitGroups={explicitAssetGroups}
+                  aliasRules={assetAliasRules}
                   reactiveJobs={effectiveReactiveJobs}
                   purchaseOrders={purchaseOrders}
                   documents={scopedDocumentsForRole}
                   permits={permitsToWork}
                   visits={contractorSiteVisits}
+                  initialTab={permitsInitialTab}
                   onSavePermit={handleSavePermitToWork}
                   onSaveVisit={handleSaveSiteVisit}
                   onSignOutVisit={handleSignOutSiteVisit}
@@ -14192,6 +14242,7 @@ export default function App() {
                 tenantId={relationalTenantId}
                 relationalDataset={relationalDataset}
                 documents={complianceDocuments}
+                initialViewMode={assetRegisterInitialViewMode}
                 onOpenGroupIn360={handleOpenGroupCardIn360}
                 onInspectAssetGroup={(grp) => handleInspectAssetGroup(grp.memberAssets, grp.name)}
                 onExportGroupAuditBundle={(grp) => void handleExportGroupAuditBundlePdf(grp)}

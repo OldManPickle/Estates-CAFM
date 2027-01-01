@@ -16,6 +16,7 @@ import {
   Copy,
   FileSpreadsheet,
   Filter,
+  GitBranch,
   Grid3X3,
   LayoutList,
   Mail,
@@ -31,11 +32,16 @@ import {
 } from 'lucide-react';
 import {
   AssetItem,
+  AssetNameAliasRule,
   AssetPpmRegime,
   CalloutAssignmentType,
   CalloutPriority,
   CalloutRecord,
+  ComplianceDocument,
+  ContractorSiteVisitRecord,
   ContractorSupplier,
+  ExplicitAssetGroup,
+  PurchaseOrderRecord,
 } from '../../types';
 import type { ReactiveBreakdownJob } from '../../types/reactiveJob';
 import {
@@ -68,6 +74,16 @@ import { PpmSlaIndicator } from './PpmSlaIndicator';
 import { JobStatusStepper } from '../shared/JobStatusStepper';
 import { EntityChip } from '../shared/EntityChip';
 import { EntityCompletenessBadges } from '../shared/PaperworkCompletenessBadges';
+import {
+  VisualLifecyclePipeline,
+  exportGenericPipelineCsv,
+} from '../shared/VisualLifecyclePipeline';
+import {
+  PPM_PIPELINE_STAGES,
+  buildPpmLifecyclePipeline,
+  type PpmPipelineMeta,
+} from '../../utils/siteWideVisualPipelines';
+import type { AssetGroupRollupCard } from '../../utils/assetGrouping';
 
 const PPM_VIEW_MODE_STORAGE_KEY = 'estates_cafm_ppm_schedule_view_mode_v2';
 
@@ -81,12 +97,19 @@ export interface PpmEscalationRequest {
 interface MonthlyPpmScheduleViewProps {
   assets: AssetItem[];
   ppmRegimes?: AssetPpmRegime[];
+  explicitGroups?: ExplicitAssetGroup[];
+  aliasRules?: AssetNameAliasRule[];
   contractors: ContractorSupplier[];
+  purchaseOrders?: PurchaseOrderRecord[];
+  documents?: ComplianceDocument[];
+  siteVisits?: ContractorSiteVisitRecord[];
   callouts?: CalloutRecord[];
   reactiveJobs?: ReactiveBreakdownJob[];
   buildings: string[];
   activeCompanyName: string;
   onOpenAssetPassport: (asset: AssetItem) => void;
+  onOpenGroupedAssets360?: (group: AssetGroupRollupCard) => void;
+  onOpenPurchaseOrder?: (po: PurchaseOrderRecord) => void;
   onOpenAssetBreakdownAudit?: (asset: AssetItem) => void;
   onOpenCalloutDetail?: (callout: CalloutRecord) => void;
   onOpenContractorPassport: (contractor: ContractorSupplier) => void;
@@ -292,12 +315,19 @@ function projectMonths(
 export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = React.memo(({
   assets,
   ppmRegimes = [],
+  explicitGroups = [],
+  aliasRules = [],
   contractors,
+  purchaseOrders = [],
+  documents = [],
+  siteVisits = [],
   callouts = [],
   reactiveJobs = [],
   buildings,
   activeCompanyName,
   onOpenAssetPassport,
+  onOpenGroupedAssets360,
+  onOpenPurchaseOrder,
   onOpenAssetBreakdownAudit,
   onOpenCalloutDetail,
   onOpenContractorPassport,
@@ -310,6 +340,20 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
   initialViewMode,
 }) => {
   const todayIso = useMemo(() => getTodayLocalIso(), []);
+
+  const ppmPipelineData = useMemo(
+    () =>
+      buildPpmLifecyclePipeline({
+        assets,
+        explicitGroups,
+        aliasRules,
+        contractors,
+        purchaseOrders,
+        documents,
+        siteVisits,
+      }),
+    [assets, explicitGroups, aliasRules, contractors, purchaseOrders, documents, siteVisits]
+  );
 
   // Index active (open) callouts & reactive jobs per asset so engineers spot already-escalated PPMs
   const openJobsByAssetKey = useMemo(() => {
@@ -374,7 +418,13 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
     if (initialViewMode) return initialViewMode;
     try {
       const saved = localStorage.getItem(PPM_VIEW_MODE_STORAGE_KEY);
-      if (saved === 'action' || saved === 'board' || saved === 'calendar' || saved === 'matrix') {
+      if (
+        saved === 'pipeline' ||
+        saved === 'action' ||
+        saved === 'board' ||
+        saved === 'calendar' ||
+        saved === 'matrix'
+      ) {
         return saved;
       }
     } catch {
@@ -1186,12 +1236,27 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
             })}
           </div>
 
-          {/* 4-Way View Mode Switcher */}
+          {/* 5-Way View Mode Switcher */}
           <div
             role="tablist"
             aria-label="Schedule display mode"
             className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 rounded-lg self-start xl:self-auto shrink-0 flex-wrap"
           >
+            <button
+              id="ppm-view-mode-pipeline"
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'pipeline'}
+              onClick={() => handleChangeViewMode('pipeline')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                viewMode === 'pipeline'
+                  ? 'bg-[#111827] dark:bg-teal-600 text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <GitBranch className="w-3.5 h-3.5" />
+              <span>Visual Pipeline</span>
+            </button>
             <button
               id="ppm-view-mode-action"
               type="button"
@@ -1433,7 +1498,73 @@ export const MonthlyPpmScheduleView: React.FC<MonthlyPpmScheduleViewProps> = Rea
         )}
 
       {/* 4. Active View Canvas */}
-      {viewMode === 'action' ? (
+      {viewMode === 'pipeline' ? (
+        <VisualLifecyclePipeline<PpmPipelineMeta>
+          id="ppm-visual-lifecycle-pipeline"
+          title="SFG20 PPM Lifecycle Pipeline — Single & Grouped Assets"
+          subtitle="Track every planned preventative maintenance task and grouped asset set across all 6 statutory, safety, certificate, and PO stages"
+          tableHeading="All Planned Maintenance by Stage"
+          columnLabels={{
+            entity: 'PPM Schedule / Asset or Group',
+            owner: 'Servicing Team',
+            paperwork: 'Compliance & Gate',
+            value: 'PO / Value',
+          }}
+          stageDefinitions={PPM_PIPELINE_STAGES}
+          rows={ppmPipelineData.rows}
+          filterTabs={ppmPipelineData.filterTabs}
+          exportCsvFilename="ppm-visual-lifecycle-pipeline.csv"
+          emptyTitle="No PPM schedules match this filter"
+          emptyDescription="Try clearing the search or switching to All schedules."
+          onRowAssetChipClick={(row) => {
+            if (row.meta.kind === 'group' && row.meta.group && onOpenGroupedAssets360) {
+              onOpenGroupedAssets360(row.meta.group);
+            } else if (row.meta.asset) {
+              onOpenAssetPassport(row.meta.asset);
+            }
+          }}
+          onRowOwnerClick={(row) => {
+            if (row.meta.contractor) {
+              onOpenContractorPassport(row.meta.contractor);
+            } else if (row.meta.asset) {
+              onOpenAssetPassport(row.meta.asset);
+            }
+          }}
+          onStageNodeClick={(row, node) => {
+            if (node.stage === 6 && row.meta.po && onOpenPurchaseOrder) {
+              onOpenPurchaseOrder(row.meta.po);
+            } else if (node.stage === 2 && row.meta.contractor) {
+              onOpenContractorPassport(row.meta.contractor);
+            } else if (row.meta.kind === 'group' && row.meta.group && onOpenGroupedAssets360) {
+              onOpenGroupedAssets360(row.meta.group);
+            } else if (row.meta.asset) {
+              onOpenAssetPassport(row.meta.asset);
+            }
+          }}
+          onNextActionClick={(row) => {
+            const actionId = row.nextAction.id;
+            if (actionId === 'complete_group' && row.meta.group && onCompletePpmMonthBatch) {
+              onCompletePpmMonthBatch(row.meta.group.memberAssets, row.title);
+              return;
+            }
+            if (actionId === 'complete_ppm' && row.meta.asset && onCompletePpmAsset) {
+              onCompletePpmAsset(row.meta.asset, row.meta.asset.assignedTo);
+              return;
+            }
+            if (actionId === 'open_po' && row.meta.po && onOpenPurchaseOrder) {
+              onOpenPurchaseOrder(row.meta.po);
+              return;
+            }
+            if (row.meta.kind === 'group' && row.meta.group && onOpenGroupedAssets360) {
+              onOpenGroupedAssets360(row.meta.group);
+              return;
+            }
+            if (row.meta.asset) {
+              onOpenAssetPassport(row.meta.asset);
+            }
+          }}
+        />
+      ) : viewMode === 'action' ? (
         <PpmActionBoardView
           projection={activeProjection}
           todayIso={todayIso}

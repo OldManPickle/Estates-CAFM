@@ -99,6 +99,38 @@ const HERO_PREVIEW_TABS = [
     route: { kind: 'module-detail', slug: 'reactive-qr' } as MarketingRoute,
   },
   {
+    id: 'ppm-visual-pipeline',
+    label: 'SFG20 PPM Pipeline',
+    src: '/screenshots/ppm-visual-pipeline.png',
+    url: 'estatescafm.com/app/ppm-schedule — SFG20 PPM Lifecycle Pipeline (Single & Grouped Assets)',
+    caption: 'SFG20 PPM Lifecycle Pipeline: Track single units and grouped asset sets across 6 visual stages — Scheduled → Contractor Booked → RAMS & Gate → SFG20 Checklist → Cert to Vault → PO & Closed',
+    route: { kind: 'module-detail', slug: 'ppm-schedule' } as MarketingRoute,
+  },
+  {
+    id: 'commercial-po-pipeline',
+    label: 'Quotes & PO Pipeline',
+    src: '/screenshots/commercial-po-pipeline.png',
+    url: 'estatescafm.com/app/job-costing — Commercial, Quote & PO Pipeline (Multi-Asset Splits)',
+    caption: 'Commercial, Quote & PO Pipeline: Visualise every quote, approved PO, verified contractor site visit, 3-way invoice match variance, and grouped multi-asset cost split across 6 connected stages',
+    route: { kind: 'module-detail', slug: 'job-costing' } as MarketingRoute,
+  },
+  {
+    id: 'compliance-vault-pipeline',
+    label: 'Compliance Pipeline',
+    src: '/screenshots/compliance-vault-pipeline.png',
+    url: 'estatescafm.com/app/document-vault — Statutory Compliance Vault Pipeline (Single & Grouped)',
+    caption: 'Statutory Compliance Pipeline: Track every CP12, EICR, LOLER, L8 & Fire certificate from SFG20 rule & 60-day reminder through upload, expiry countdown gate, and SHA-256 verification',
+    route: { kind: 'document-vault' } as MarketingRoute,
+  },
+  {
+    id: 'asset-lifecycle-pipeline',
+    label: 'Asset & Group Pipeline',
+    src: '/screenshots/asset-lifecycle-pipeline.png',
+    url: 'estatescafm.com/app/assets — Asset & Grouped Plant Lifecycle Pipeline',
+    caption: 'Asset & Grouped Plant Pipeline: Track identical grouped fleets and single serial assets across Commissioning, Active Service, Mid-Life Overhaul, End-of-Life Watch & Lifetime PO Spend',
+    route: { kind: 'asset-360' } as MarketingRoute,
+  },
+  {
     id: 'connected-hub-workstreams',
     label: 'Connected Hub',
     src: '/screenshots/connected-hub-workstreams.png',
@@ -301,6 +333,40 @@ const UNIFIED_VISUAL_ARCHITECTURE_SCREENSHOTS = [
     ],
   },
   {
+    id: 'ppm-visual-pipeline',
+    label: '6-Stage SFG20 PPM Pipeline',
+    badge: 'Single & Grouped Assets',
+    src: '/screenshots/ppm-visual-pipeline.png',
+    url: 'estatescafm.com/app/ppm-schedule — SFG20 PPM Lifecycle Pipeline (Single & Grouped Assets)',
+    alt: 'Estates CAFM SFG20 PPM Lifecycle Pipeline showing 6-stage connected horizontal stepper for grouped Eyebolts and Fall Arrest Anchorage System and multi-row swimlane table combining Grouped Assets and Single Assets with RAMS Missing alerts, Overdue badges, linked PO spend, and 1-click Resolve Overdue, Upload Cert, and Complete Checklist buttons',
+    headline: 'Manage planned maintenance across single units & grouped asset fleets visually',
+    caption:
+      'Every SFG20 Red (Statutory), Pink (Mandatory), Amber, and Green schedule—whether a single lift or a grouped bank of boilers or fire extinguishers—moves across one clear 6-stage pipeline with RAMS checks, checklist completion, Vault certificates, and linked PO values.',
+    points: [
+      'Unified Single & Grouped Asset rows: group identical fire extinguishers, boilers, or eyebolts while keeping serial records intact',
+      '6 visual stages: Scheduled (SFG20) → Contractor Booked → RAMS & Gate OK → SFG20 Checklist → Cert to Vault → PO & Closed',
+      'Exception sorting automatically floats Overdue tasks and RAMS Missing gates to the top with 1-click Resolve Overdue & Upload Cert',
+      'Click any asset, group chip, contractor pill, or PO amount to open Asset 360°, Contractor Passport, or Purchase Order instantly',
+    ],
+  },
+  {
+    id: 'commercial-po-pipeline',
+    label: '6-Stage Quotes & PO Pipeline',
+    badge: '3-Way Match & Split POs',
+    src: '/screenshots/commercial-po-pipeline.png',
+    url: 'estatescafm.com/app/job-costing — Commercial, Quote & PO Pipeline (Single & Multi-Asset Splits)',
+    alt: 'Estates CAFM Commercial Quote and PO Pipeline showing 6-stage connected stepper for PO-2026-0001 with Grouped Primary Heating Network chip and multi-row swimlane table featuring Grouped Split POs, +£156 3-way match variance alert, Pending Quotes, and 1-click Approve PO, Review Variance, and Convert to PO actions',
+    headline: 'Connect every Quote, Purchase Order, site visit & multi-asset split in one visual tracker',
+    caption:
+      'See commercial control at a glance without digging through spreadsheets. Every contractor quote and Purchase Order tracks across 6 stages—automatically surfacing multi-asset/grouped cost splits, verified contractor attendance, and 3-way invoice variances in amber or red.',
+    points: [
+      '6 commercial stages: Job & Asset Linked → Quotes Compared → PO Approved → Verified On Site → 3-Way Match → Paid & Synced',
+      'Surfaces Grouped Plant & Multi-Asset Split POs directly alongside individual asset orders so TCO reconciles automatically',
+      'Flags invoice variances immediately (e.g. +£156 vs Quote) before Finance authorises payment',
+      '1-click Approve PO (£), Review Variance, Compare Quotes, and Convert to PO directly from every pipeline row',
+    ],
+  },
+  {
     id: 'dispatch-desk',
     label: 'Reactive & SLA Dispatch',
     badge: 'Live Capacity & Dual SLAs',
@@ -439,6 +505,22 @@ const CONNECTED_CAFM_SCREENSHOTS = [
 
 const ASSET_360_SCREENSHOTS = [
   {
+    id: 'asset-lifecycle-pipeline',
+    label: 'Asset & Grouped Plant Pipeline',
+    badge: '5-Stage Lifecycle · Groups',
+    src: '/screenshots/asset-lifecycle-pipeline.png',
+    url: 'estatescafm.com/app/assets — Asset & Grouped Plant Lifecycle Pipeline (Single & Grouped)',
+    alt: 'Estates CAFM Asset and Grouped Plant Lifecycle Pipeline showing 5-stage horizontal stepper for Grouped Duplex Submersible Sewage Ejector and Sump Pump Set at 81% Lifespan (End-of-Life Watch) and multi-row swimlane table with Grouped Assets and Single Assets, PPM Overdue highlights, Linked PO counts, Lifetime PO Spend, and Open Group 360 buttons',
+    headline: 'Visualise every single asset & grouped plant fleet from commissioning to replacement',
+    caption:
+      'Switch the Asset Register into Visual Pipeline mode to track every grouped plant set (such as modular boiler banks, fire extinguisher sets, or sump pumps) and single serial unit across 5 lifecycle stages—with live lifespan %, overdue PPM alerts, contractor ownership, and lifetime PO spend.',
+    points: [
+      '5 visual lifecycle stages: Commissioned → In Service → Mid-Life Overhaul → End-of-Life Watch → Replace / Retire',
+      'Shows Grouped Plant Sets (×2, ×3, ×4 units) alongside Single Serial Assets with 1-click Open Group 360° drill-down',
+      'Links every asset and group directly to its servicing contractor, SFG20 PPM status, and cumulative Lifetime PO Spend (£)',
+    ],
+  },
+  {
     id: 'group-overview',
     label: 'Grouped Plant & Lifecycle View',
     badge: 'Group Roll-Up · Risk-Honest',
@@ -505,6 +587,22 @@ const ASSET_360_SCREENSHOTS = [
 ] as const;
 
 const DOCUMENT_VAULT_SCREENSHOTS = [
+  {
+    id: 'compliance-vault-pipeline',
+    label: '5-Stage Compliance Pipeline',
+    badge: 'Single & Grouped Certs',
+    src: '/screenshots/compliance-vault-pipeline.png',
+    url: 'estatescafm.com/app/document-vault — Statutory Compliance Vault Pipeline',
+    alt: 'Estates CAFM Statutory Compliance Vault Pipeline showing 5-stage horizontal stepper for SAFED-2026-1904 LOLER 6-Month Thorough Examination Report expiring in 18 days and multi-row swimlane table with Expired BS 5839 Fire Alarm certificate, Grouped Heating Network CP15 gas certificate, SHA-256 verification status, and Upload Renewed PDF, Renew Certificate, and Verify and Seal buttons',
+    headline: 'Track every statutory certificate across 5 audit stages—for single & grouped assets',
+    caption:
+      'See every legal certificate move visually from Statutory Rule Active and 60-day Reminder through Certificate Uploaded, Expiry Gate countdown, and SHA-256 Verified & Sealed. Expired certificates float automatically to the top in rose red with a 1-click Upload Renewed PDF button.',
+    points: [
+      '5 audit stages: Statutory Rule Active → 60d Reminder Sent → Certificate Uploaded → Expiry Gate → Verified & Sealed',
+      'Supports both Single-Asset certificates (LOLER, EICR, Fire Panel) and Grouped-Asset certificates (Heating Network CP15 ×4)',
+      '1-click Upload Renewed PDF, Renew Certificate, and Verify & Seal actions right from every pipeline row',
+    ],
+  },
   {
     id: 'folder-explorer',
     label: 'SFG20 Folder Explorer',

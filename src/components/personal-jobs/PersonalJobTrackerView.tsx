@@ -15,6 +15,8 @@ import {
   AlertTriangle,
   Shuffle,
   GripVertical,
+  Columns3,
+  GitBranch,
   UserPlus,
   UserCheck,
   User,
@@ -32,6 +34,15 @@ import {
   classifyPersonalJobDueStatus,
 } from './PersonalJobsDashboard';
 import { JobStatusStepper } from '../shared/JobStatusStepper';
+import {
+  VisualLifecyclePipeline,
+  exportGenericPipelineCsv,
+} from '../shared/VisualLifecyclePipeline';
+import {
+  PERSONAL_JOBS_STAGES,
+  buildPersonalJobsPipeline,
+  type PersonalJobPipelineMeta,
+} from '../../utils/siteWideVisualPipelines';
 
 interface PersonalJobTrackerViewProps {
   jobs: PersonalJob[];
@@ -152,6 +163,7 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
   onAddExampleJobs,
 }) => {
   const [boardMode, setBoardMode] = useState<'mine' | 'assigned'>('mine');
+  const [layoutMode, setLayoutMode] = useState<'pipeline' | 'kanban'>('kanban');
   const [assigneeFilter, setAssigneeFilter] = useState<string>('all');
   const [stageFilter, setStageFilter] = useState<'all' | PersonalJobStage>('all');
   const [priorityFilter, setPriorityFilter] = useState<'all' | PersonalJobPriority>('all');
@@ -232,6 +244,11 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
     }
     return map;
   }, [assets]);
+
+  const personalPipelineData = useMemo(
+    () => buildPersonalJobsPipeline({ jobs: activeJobs }),
+    [activeJobs]
+  );
 
   const stageCounts = useMemo(() => {
     const counts: Record<PersonalJobStage, number> = {
@@ -635,6 +652,42 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+            <div
+              role="tablist"
+              aria-label="Personal jobs display mode"
+              className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+            >
+              <button
+                id="my-jobs-mode-pipeline-btn"
+                type="button"
+                role="tab"
+                aria-selected={layoutMode === 'pipeline'}
+                onClick={() => setLayoutMode('pipeline')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  layoutMode === 'pipeline'
+                    ? 'bg-[#111827] dark:bg-teal-600 text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <GitBranch className="w-3.5 h-3.5" />
+                <span>Visual Pipeline</span>
+              </button>
+              <button
+                id="my-jobs-mode-kanban-btn"
+                type="button"
+                role="tab"
+                aria-selected={layoutMode === 'kanban'}
+                onClick={() => setLayoutMode('kanban')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  layoutMode === 'kanban'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Columns3 className="w-3.5 h-3.5" />
+                <span>Kanban Board</span>
+              </button>
+            </div>
             {!isAssignedView && onAddExampleJobs && (
               <button
                 id="add-example-personal-jobs-btn"
@@ -916,6 +969,49 @@ export const PersonalJobTrackerView: React.FC<PersonalJobTrackerViewProps> = ({
             )}
           </div>
         </div>
+      ) : layoutMode === 'pipeline' ? (
+        <VisualLifecyclePipeline<PersonalJobPipelineMeta>
+          id="my-jobs-visual-pipeline"
+          title={
+            isAssignedView
+              ? 'Assigned Team Jobs — 4-Stage Visual Pipeline'
+              : 'My In-House Jobs — 4-Stage Visual Pipeline'
+          }
+          subtitle="Track every in-house task from assignment through active work, parts/PO escalation, and completion"
+          tableHeading="All In-House Jobs by Stage"
+          columnLabels={{
+            entity: 'Task & Linked Asset',
+            owner: 'Assignee',
+            paperwork: 'Priority & Escalation',
+            value: 'Due / Stage',
+          }}
+          stageDefinitions={PERSONAL_JOBS_STAGES}
+          rows={personalPipelineData.rows}
+          filterTabs={personalPipelineData.filterTabs}
+          exportCsvFilename="my-jobs-visual-pipeline.csv"
+          emptyTitle="No in-house tasks match this filter"
+          emptyDescription="Try clearing the search or switching back to All tasks."
+          onRowAssetChipClick={(row) => {
+            if (row.meta.job.linkedAssetId) {
+              onOpenLinkedAsset(row.meta.job.linkedAssetId);
+            } else {
+              onOpenEditJob(row.meta.job);
+            }
+          }}
+          onStageNodeClick={(row) => onOpenEditJob(row.meta.job)}
+          onNextActionClick={(row) => {
+            const actionId = row.nextAction.id;
+            if (actionId === 'start_job') {
+              triggerMoveWithLandingAnimation(row.meta.job.id, 'started');
+              return;
+            }
+            if (actionId === 'complete_job') {
+              triggerMoveWithLandingAnimation(row.meta.job.id, 'completed');
+              return;
+            }
+            onOpenEditJob(row.meta.job);
+          }}
+        />
       ) : (
         /* 4-Column Kanban Board (or Focused Stage Grid when filtered to a single stage) */
         <div

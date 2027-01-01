@@ -21,6 +21,7 @@ import {
   Folder,
   FolderOpen,
   Fuel,
+  GitBranch,
   HardHat,
   Image as ImageIcon,
   Layers,
@@ -39,12 +40,14 @@ import {
 } from 'lucide-react';
 import type {
   AssetItem,
+  AssetNameAliasRule,
   AssetPpmRegime,
   ComplianceDocument,
   ContractorSupplier,
   DocumentCategory,
   DocumentEntityType,
   DocumentExpiryStatus,
+  ExplicitAssetGroup,
 } from '../../types';
 import {
   DOCUMENT_CATEGORY_LABELS,
@@ -75,24 +78,37 @@ import {
 import { renderExpiryBadge } from './EntityDocumentsPanel';
 import { DocumentUploadModal, DocumentUploadPayload } from './DocumentUploadModal';
 import { LoadMoreBar } from '../shared/LoadMoreBar';
+import {
+  VisualLifecyclePipeline,
+  exportGenericPipelineCsv,
+} from '../shared/VisualLifecyclePipeline';
+import {
+  COMPLIANCE_VAULT_STAGES,
+  buildComplianceVaultPipeline,
+  type VaultPipelineMeta,
+} from '../../utils/siteWideVisualPipelines';
 
 interface DocumentVaultViewProps {
   documents: ComplianceDocument[];
   assets: AssetItem[];
+  explicitGroups?: ExplicitAssetGroup[];
+  aliasRules?: AssetNameAliasRule[];
   contractors: ContractorSupplier[];
   ppmRegimes?: AssetPpmRegime[];
   activeCompanyId?: string;
   activeCompanyName: string;
   canDelete?: boolean;
   isDemoMode?: boolean;
+  initialTab?: VaultViewTab;
   onUploadDocument: (payload: DocumentUploadPayload) => Promise<ComplianceDocument>;
   onDeleteDocument: (doc: ComplianceDocument) => Promise<void> | void;
+  onVerifyDocument?: (doc: ComplianceDocument) => Promise<void> | void;
   onOpenAssetPassport?: (asset: AssetItem) => void;
   onOpenContractorPassport?: (contractor: ContractorSupplier) => void;
   onChaseContractor?: (contractor: ContractorSupplier) => void;
 }
 
-type VaultViewTab = 'folders' | 'files' | 'reminders';
+export type VaultViewTab = 'pipeline' | 'folders' | 'files' | 'reminders';
 type ExpiryFilter = 'all' | DocumentExpiryStatus;
 type ReminderStatusFilter = 'all' | 'missing' | 'expired' | 'expiring_soon' | 'statutory_only';
 
@@ -153,18 +169,38 @@ const ACCENT_ICON_STYLES: Record<Sfg20VaultFolderDefinition['accent'], string> =
 export const DocumentVaultView: React.FC<DocumentVaultViewProps> = ({
   documents,
   assets,
+  explicitGroups = [],
+  aliasRules = [],
   contractors,
   ppmRegimes = [],
   activeCompanyId = 'default',
   activeCompanyName,
   canDelete = false,
+  initialTab,
   onUploadDocument,
   onDeleteDocument,
+  onVerifyDocument,
   onOpenAssetPassport,
   onOpenContractorPassport,
   onChaseContractor,
 }) => {
-  const [activeTab, setActiveTab] = useState<VaultViewTab>('folders');
+  const [activeTab, setActiveTab] = useState<VaultViewTab>(initialTab || 'folders');
+
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
+
+  const vaultPipelineData = useMemo(
+    () =>
+      buildComplianceVaultPipeline({
+        documents,
+        assets,
+        explicitGroups,
+        aliasRules,
+        contractors,
+      }),
+    [documents, assets, explicitGroups, aliasRules, contractors]
+  );
   const [groupMode, setGroupMode] = useState<VaultFolderGroupMode>('sfg20');
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -827,12 +863,28 @@ export const DocumentVaultView: React.FC<DocumentVaultViewProps> = ({
 
       {/* Main Mode Switcher & Search Toolbar */}
       <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
-        {/* 3-Tab Segmented Switcher */}
+        {/* 4-Tab Segmented Switcher */}
         <div
           role="tablist"
           aria-label="Document Vault views"
-          className="inline-flex items-center rounded-lg bg-[#F3F4F6] dark:bg-slate-950 p-1 border border-[#E5E7EB] dark:border-slate-800"
+          className="inline-flex items-center flex-wrap rounded-lg bg-[#F3F4F6] dark:bg-slate-950 p-1 border border-[#E5E7EB] dark:border-slate-800"
         >
+          <button
+            id="vault-tab-pipeline"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'pipeline'}
+            onClick={() => setActiveTab('pipeline')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+              activeTab === 'pipeline'
+                ? 'bg-[#111827] dark:bg-teal-600 text-white shadow-xs'
+                : 'text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-slate-200'
+            }`}
+          >
+            <GitBranch className="w-3.5 h-3.5" />
+            <span>Compliance Pipeline</span>
+          </button>
+
           <button
             type="button"
             role="tab"
@@ -921,24 +973,88 @@ export const DocumentVaultView: React.FC<DocumentVaultViewProps> = ({
           </div>
         )}
 
-        {/* Search Input */}
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={
-              activeTab === 'folders'
-                ? 'Filter folders, legislation or files...'
-                : activeTab === 'reminders'
-                ? 'Search legislation, asset, certificate...'
-                : 'Search file title, ref #, asset, contractor...'
-            }
-            className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#F8F9FA] dark:bg-slate-950 border border-[#E5E7EB] dark:border-slate-700 rounded-lg text-[#111827] dark:text-slate-100 outline-none focus:border-slate-400 dark:focus:border-teal-500"
-          />
-        </div>
+        {/* Search Input (hidden on Pipeline which has its own built-in search) */}
+        {activeTab !== 'pipeline' && (
+          <div className="relative flex-1 min-w-[200px] max-w-sm">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={
+                activeTab === 'folders'
+                  ? 'Filter folders, legislation or files...'
+                  : activeTab === 'reminders'
+                  ? 'Search legislation, asset, certificate...'
+                  : 'Search file title, ref #, asset, contractor...'
+              }
+              className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#F8F9FA] dark:bg-slate-950 border border-[#E5E7EB] dark:border-slate-700 rounded-lg text-[#111827] dark:text-slate-100 outline-none focus:border-slate-400 dark:focus:border-teal-500"
+            />
+          </div>
+        )}
       </div>
+
+      {/* =====================================================================
+          TAB 0: STATUTORY COMPLIANCE VISUAL PIPELINE (5 STAGES · SINGLE & GROUPED)
+      ====================================================================== */}
+      {activeTab === 'pipeline' && (
+        <VisualLifecyclePipeline<VaultPipelineMeta>
+          id="compliance-vault-visual-pipeline"
+          title="Statutory Compliance Vault Pipeline — Single & Grouped Certificates"
+          subtitle="Track every legal certificate from SFG20 statutory rule & 60-day reminder through inspection upload, expiry gate, and SHA-256 verification"
+          tableHeading="All Statutory & Compliance Certificates by Stage"
+          columnLabels={{
+            entity: 'Certificate / Asset or Group',
+            owner: 'Issuing Body / Contractor',
+            paperwork: 'Folder & Verification',
+            value: 'Expiry Countdown',
+          }}
+          stageDefinitions={COMPLIANCE_VAULT_STAGES}
+          rows={vaultPipelineData.rows}
+          filterTabs={vaultPipelineData.filterTabs}
+          exportCsvFilename="compliance-vault-pipeline.csv"
+          emptyTitle="No compliance certificates match this filter"
+          emptyDescription="Upload a certificate or switch back to All records."
+          onRowAssetChipClick={(row) => {
+            if (row.meta.asset && onOpenAssetPassport) {
+              onOpenAssetPassport(row.meta.asset);
+            }
+          }}
+          onRowOwnerClick={(row) => {
+            if (row.meta.contractor && onOpenContractorPassport) {
+              onOpenContractorPassport(row.meta.contractor);
+            }
+          }}
+          onStageNodeClick={(row) => {
+            void previewSingleVaultDocument(row.meta.document, activeCompanyName);
+          }}
+          onNextActionClick={(row) => {
+            const actionId = row.nextAction.id;
+            const doc = row.meta.document;
+            if (actionId === 'upload_renewed') {
+              setUploadPrefill({
+                entityType: doc.entityType,
+                asset: row.meta.asset || null,
+                contractor: row.meta.contractor || null,
+                category: doc.category,
+                certificateType: doc.certificateType,
+                title: doc.title,
+                building: doc.building,
+                heading: 'Upload Renewed Certificate',
+                subheading: `Replacing ${doc.title} (${doc.fileName})`,
+              });
+              setIsUploadOpen(true);
+              return;
+            }
+            if (actionId === 'verify_doc' && onVerifyDocument) {
+              void onVerifyDocument(doc);
+              setToastMessage(`Verified and sealed "${doc.title}" in the Compliance Vault.`);
+              return;
+            }
+            void previewSingleVaultDocument(doc, activeCompanyName);
+          }}
+        />
+      )}
 
       {/* =====================================================================
           TAB 1: SFG20 FOLDER VIEW (GRID OR SPLIT FOLDER CONTENTS INSPECTOR)

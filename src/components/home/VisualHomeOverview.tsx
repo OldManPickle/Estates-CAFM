@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   FileCheck2,
   FileText,
+  GitBranch,
   Layers,
   Plus,
   Presentation,
@@ -38,12 +39,16 @@ import { getSystemVisualMeta } from '../../utils/visualSystemIcons';
 import { formatDateUk } from '../ppm/ppmScheduleTypes';
 import type { WorkspaceViewId } from './HomeOverviewView';
 
+export type ModulePipelineTarget = 'reactive' | 'ppm' | 'commercial' | 'vault' | 'gate' | 'assets';
+
 export interface VisualHomeOverviewProps {
   assets: AssetItem[];
   ppmRegimes?: AssetPpmRegime[];
   callouts: CalloutRecord[];
   reactiveJobs?: ReactiveBreakdownJob[];
   documents?: ComplianceDocument[];
+  purchaseOrdersCount?: number;
+  contractorVisitsCount?: number;
   teamMembers?: ManagedTeamMember[];
   morningTriageSummary?: ActionInboxSummary;
   canManageJobs?: boolean;
@@ -63,6 +68,7 @@ export interface VisualHomeOverviewProps {
   dueSoonItems: AssetItem[];
   openCallouts: CalloutRecord[];
   onNavigateView: (view: WorkspaceViewId) => void;
+  onOpenModulePipeline?: (target: ModulePipelineTarget) => void;
   onSwitchToWorkQueue: () => void;
   onSwitchToInsights: () => void;
   onFilterOverdueInRegister: () => void;
@@ -108,6 +114,8 @@ export const VisualHomeOverview: React.FC<VisualHomeOverviewProps> = ({
   callouts,
   reactiveJobs = [],
   documents = [],
+  purchaseOrdersCount = 0,
+  contractorVisitsCount = 0,
   teamMembers = [],
   morningTriageSummary,
   canManageJobs = false,
@@ -120,6 +128,7 @@ export const VisualHomeOverview: React.FC<VisualHomeOverviewProps> = ({
   dueSoonItems,
   openCallouts,
   onNavigateView,
+  onOpenModulePipeline,
   onSwitchToWorkQueue,
   onSwitchToInsights,
   onFilterOverdueInRegister,
@@ -488,6 +497,113 @@ export const VisualHomeOverview: React.FC<VisualHomeOverviewProps> = ({
           onSendRenewalLink={onSendRenewalLink}
           onOpenDocumentVault={onOpenDocumentVault}
         />
+      )}
+
+      {/* Row 1.75: Site-Wide Visual Lifecycle Pipelines Launchpad */}
+      {onOpenModulePipeline && (
+        <section
+          id="home-visual-pipelines-strip"
+          aria-label="Site-wide visual lifecycle pipelines"
+          className="rounded-2xl bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-800 p-4 sm:p-5 shadow-2xs space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-[#111827] dark:bg-teal-600 text-white flex items-center justify-center shrink-0">
+                <GitBranch className="w-3.5 h-3.5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-[#111827] dark:text-white tracking-tight">
+                  Site-Wide Visual Lifecycle Pipelines
+                </h2>
+                <p className="text-[11px] text-[#6B7280] dark:text-slate-400">
+                  Jump directly into step-by-step milestone tracking for single &amp; grouped assets across every module
+                </p>
+              </div>
+            </div>
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280] dark:text-slate-400 bg-[#F8F9FA] dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 px-2 py-0.5 rounded-full">
+              All 6 Live Modules Connected
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">
+            {(
+              [
+                {
+                  id: 'reactive' as const,
+                  title: 'Reactive & Callouts',
+                  stages: '7 Stages',
+                  count: openCallouts.length + reactiveJobs.filter((j) => j.status !== 'completed').length,
+                  hasAlert: openCallouts.length > 0,
+                },
+                {
+                  id: 'ppm' as const,
+                  title: 'SFG20 PPM Schedule',
+                  stages: '6 Stages · Groups',
+                  count: assets.filter((a) => !a.isVirtualParent).length,
+                  hasAlert: overdueItems.length > 0,
+                },
+                {
+                  id: 'commercial' as const,
+                  title: 'Quotes & POs',
+                  stages: '6 Stages · Split POs',
+                  count: purchaseOrdersCount,
+                  hasAlert: false,
+                },
+                {
+                  id: 'vault' as const,
+                  title: 'Compliance Vault',
+                  stages: '5 Stages · Certs',
+                  count: docStats.total,
+                  hasAlert: docStats.expiredCount > 0 || expiringCertsCount > 0,
+                },
+                {
+                  id: 'gate' as const,
+                  title: 'Contractors & Gate',
+                  stages: '5 Stages · PTW',
+                  count: contractorVisitsCount,
+                  hasAlert: false,
+                },
+                {
+                  id: 'assets' as const,
+                  title: 'Assets & Groups',
+                  stages: '5 Stages · Lifespan',
+                  count: assets.filter((a) => !a.isVirtualParent).length,
+                  hasAlert: overdueItems.length > 0,
+                },
+              ]
+            ).map((tile) => (
+              <button
+                key={tile.id}
+                id={`home-pipeline-tile-${tile.id}`}
+                type="button"
+                onClick={() => onOpenModulePipeline(tile.id)}
+                className="group text-left rounded-xl border border-[#E5E7EB] dark:border-slate-800 bg-[#F8F9FA]/70 dark:bg-slate-950/60 hover:bg-white dark:hover:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 p-3 transition-all cursor-pointer flex flex-col justify-between gap-2"
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-[10px] font-semibold text-[#6B7280] dark:text-slate-400">
+                    {tile.stages}
+                  </span>
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      tile.hasAlert ? 'bg-amber-500' : 'bg-emerald-500'
+                    }`}
+                  />
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-[#111827] dark:text-white group-hover:text-teal-700 dark:group-hover:text-teal-300 transition-colors leading-snug">
+                    {tile.title}
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-[11px] text-[#6B7280] dark:text-slate-400">
+                    <span className="font-mono font-semibold text-[#111827] dark:text-slate-200 tabular-nums">
+                      {tile.count}
+                    </span>
+                    <ArrowRight className="w-3 h-3 text-slate-400 group-hover:translate-x-0.5 group-hover:text-[#111827] dark:group-hover:text-white transition-all" />
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* Row 2: Visual Building Health Grid (Left) + Needs Attention Today Action Feed (Right) */}

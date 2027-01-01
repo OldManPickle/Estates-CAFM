@@ -31,11 +31,15 @@ import {
   XCircle,
 } from 'lucide-react';
 import type {
+  AssetItem,
+  AssetNameAliasRule,
   CommercialVisibilitySettings,
   ComplianceDocument,
   ContractorQuote,
+  ContractorSiteVisitRecord,
   ContractorSupplier,
   CostCodeBudget,
+  ExplicitAssetGroup,
   PurchaseOrderRecord,
   PurchaseOrderStatus,
 } from '../../types';
@@ -60,6 +64,15 @@ import { CustomerCommercialPanel } from './CustomerCommercialDrawer';
 import { EntityChip } from '../shared/EntityChip';
 import { EntityCompletenessBadges } from '../shared/PaperworkCompletenessBadges';
 import { LoadMoreBar } from '../shared/LoadMoreBar';
+import {
+  VisualLifecyclePipeline,
+  exportGenericPipelineCsv,
+} from '../shared/VisualLifecyclePipeline';
+import {
+  COMMERCIAL_PIPELINE_STAGES,
+  buildCommercialPoPipeline,
+  type CommercialPipelineMeta,
+} from '../../utils/siteWideVisualPipelines';
 import {
   resolveContractorFromFields,
   type RelationalEntityType,
@@ -86,6 +99,10 @@ export interface PoTransitionExtraInput {
 interface JobCostingViewProps {
   purchaseOrders: PurchaseOrderRecord[];
   quotes?: ContractorQuote[];
+  assets?: AssetItem[];
+  explicitGroups?: ExplicitAssetGroup[];
+  aliasRules?: AssetNameAliasRule[];
+  siteVisits?: ContractorSiteVisitRecord[];
   commercialVisibilitySettings?: CommercialVisibilitySettings;
   costCodes: CostCodeBudget[];
   documents: ComplianceDocument[];
@@ -116,6 +133,7 @@ interface JobCostingViewProps {
   onSaveCostCode: (costCode: CostCodeBudget) => void;
   onDeleteCostCode: (costCodeId: string) => void;
   onInspectAssetByCode?: (assetCode: string) => void;
+  onOpenContractorPassport?: (contractor: ContractorSupplier) => void;
   onNavigateEntity?: (type: RelationalEntityType, id: string, label: string) => void;
   onOpenConnectionMap?: (type: RelationalEntityType, id: string, label?: string) => void;
   pendingContractorSubmissionsCount?: number;
@@ -131,7 +149,7 @@ interface JobCostingViewProps {
   onUpdateCommercialVisibility?: (next: CommercialVisibilitySettings) => Promise<void> | void;
   onCustomerApproveQuote?: (quote: ContractorQuote, notes?: string) => Promise<void> | void;
   onCustomerRequestRevision?: (quote: ContractorQuote, reason: string) => Promise<void> | void;
-  initialCommercialTab?: 'pos' | 'quotes' | 'customer' | 'spares';
+  initialCommercialTab?: 'pipeline' | 'pos' | 'quotes' | 'customer' | 'spares';
 }
 
 const STATUS_BADGE_STYLES: Record<string, string> = {
@@ -159,6 +177,10 @@ const THRESHOLD_PRESETS = [500, 1000, 2500, 5000, 10000];
 export const JobCostingView: React.FC<JobCostingViewProps> = ({
   purchaseOrders,
   quotes = [],
+  assets = [],
+  explicitGroups = [],
+  aliasRules = [],
+  siteVisits = [],
   commercialVisibilitySettings,
   costCodes,
   documents,
@@ -185,6 +207,7 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
   onSaveCostCode,
   onDeleteCostCode,
   onInspectAssetByCode,
+  onOpenContractorPassport,
   onNavigateEntity,
   onOpenConnectionMap,
   pendingContractorSubmissionsCount = 0,
@@ -208,14 +231,28 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
   const [workflowInvoiceGross, setWorkflowInvoiceGross] = useState('');
   const [workflowOverrideReason, setWorkflowOverrideReason] = useState('');
   const [workflowError, setWorkflowError] = useState<string | null>(null);
-  const [commercialTab, setCommercialTab] = useState<'pos' | 'quotes' | 'customer' | 'spares'>(
-    initialCommercialTab || 'pos'
-  );
+  const [commercialTab, setCommercialTab] = useState<
+    'pipeline' | 'pos' | 'quotes' | 'customer' | 'spares'
+  >(initialCommercialTab || 'pos');
   React.useEffect(() => {
     if (initialCommercialTab) {
       setCommercialTab(initialCommercialTab);
     }
   }, [initialCommercialTab]);
+
+  const commercialPipelineData = useMemo(
+    () =>
+      buildCommercialPoPipeline({
+        purchaseOrders,
+        quotes,
+        contractors,
+        assets,
+        explicitGroups,
+        aliasRules,
+        siteVisits,
+      }),
+    [purchaseOrders, quotes, contractors, assets, explicitGroups, aliasRules, siteVisits]
+  );
   const [quoteSearch, setQuoteSearch] = useState('');
   const [quoteStatusFilter, setQuoteStatusFilter] = useState<string>('all');
   const [showSupersededQuotes, setShowSupersededQuotes] = useState(false);
@@ -544,9 +581,32 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
         </div>
       </div>
 
-      {/* Commercial Workspace Switcher (Purchase Orders | Quotes & Multi-Bid | Customer View) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white border border-[#E5E7EB] p-2">
+      {/* Commercial Workspace Switcher (Visual PO Pipeline | Purchase Orders | Quotes & Multi-Bid | Customer View) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-800 p-2">
         <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            id="job-costing-tab-pipeline"
+            type="button"
+            onClick={() => setCommercialTab('pipeline')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              commercialTab === 'pipeline'
+                ? 'bg-[#111827] dark:bg-teal-600 text-white'
+                : 'text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-white hover:bg-[#F8F9FA] dark:hover:bg-slate-800'
+            }`}
+          >
+            <GitBranch className="w-3.5 h-3.5" />
+            <span>Visual PO Pipeline</span>
+            <span
+              className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                commercialTab === 'pipeline'
+                  ? 'bg-white/15 text-white'
+                  : 'bg-[#F3F4F6] dark:bg-slate-800 text-[#111827] dark:text-slate-200'
+              }`}
+            >
+              {commercialPipelineData.rows.length}
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={() => setCommercialTab('pos')}
@@ -649,6 +709,71 @@ export const JobCostingView: React.FC<JobCostingViewProps> = ({
           )}
         </div>
       </div>
+
+      {/* TAB 0: Visual Commercial & PO Lifecycle Pipeline */}
+      {commercialTab === 'pipeline' && (
+        <VisualLifecyclePipeline<CommercialPipelineMeta>
+          id="commercial-po-visual-pipeline"
+          title="Commercial, Quote & PO Pipeline — Single & Multi-Asset Splits"
+          subtitle={`Track every contractor quote, approved Purchase Order (${formatGbp(commercialPipelineData.totalValueGbp)} total), verified on-site visit, 3-way invoice match, and grouped asset cost split`}
+          tableHeading="All Active Quotes & Purchase Orders by Stage"
+          columnLabels={{
+            entity: 'PO / Quote & Asset Scope',
+            owner: 'Contractor',
+            paperwork: '3-Way Match & Split',
+            value: 'Value (GBP)',
+          }}
+          stageDefinitions={COMMERCIAL_PIPELINE_STAGES}
+          rows={commercialPipelineData.rows}
+          filterTabs={commercialPipelineData.filterTabs}
+          exportCsvFilename="commercial-po-visual-pipeline.csv"
+          emptyTitle="No Purchase Orders or Quotes match this filter"
+          emptyDescription="Try clearing the search or switching to All commercial records."
+          onRowAssetChipClick={(row) => {
+            if (row.meta.po && onOpenConnectionMap) {
+              onOpenConnectionMap('po', row.meta.po.id, row.meta.po.poNumber);
+            } else if (row.meta.asset?.assetCode && onInspectAssetByCode) {
+              onInspectAssetByCode(row.meta.asset.assetCode);
+            }
+          }}
+          onRowOwnerClick={(row) => {
+            if (row.meta.contractor && onOpenContractorPassport) {
+              onOpenContractorPassport(row.meta.contractor);
+            }
+          }}
+          onStageNodeClick={(row, node) => {
+            if (node.stage === 2 && row.meta.quote && onEditQuote) {
+              onEditQuote(row.meta.quote);
+            } else if (row.meta.po) {
+              onEditPo(row.meta.po);
+            } else if (row.meta.quote && onEditQuote) {
+              onEditQuote(row.meta.quote);
+            }
+          }}
+          onNextActionClick={(row) => {
+            const actionId = row.nextAction.id;
+            if (actionId === 'approve_po' && row.meta.po && canApprove) {
+              onApprovePo(row.meta.po);
+              return;
+            }
+            if (actionId === 'convert_quote' && row.meta.quote && onConvertQuoteToPo) {
+              void onConvertQuoteToPo(row.meta.quote);
+              return;
+            }
+            if (actionId === 'compare_rfq' && row.meta.quote?.rfqGroupId && onCompareRfqGroup) {
+              onCompareRfqGroup(row.meta.quote.rfqGroupId);
+              return;
+            }
+            if (row.meta.po) {
+              onEditPo(row.meta.po);
+              return;
+            }
+            if (row.meta.quote && onEditQuote) {
+              onEditQuote(row.meta.quote);
+            }
+          }}
+        />
+      )}
 
       {/* TAB 4: Spares & Consumables Stock Register */}
       {commercialTab === 'spares' && (

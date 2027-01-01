@@ -32,6 +32,7 @@ import {
   Copy, 
   Check, 
   CheckCircle2,
+  GitBranch,
   GitMerge,
   Layers, 
   LayoutGrid,
@@ -56,12 +57,21 @@ import {
   ShieldAlert,
   History
 } from 'lucide-react';
+import {
+  VisualLifecyclePipeline,
+  exportGenericPipelineCsv,
+} from './shared/VisualLifecyclePipeline';
+import {
+  ASSET_LIFECYCLE_STAGES,
+  buildAssetLifecyclePipeline,
+  type AssetLifecycleMeta,
+} from '../utils/siteWideVisualPipelines';
 
 const TABLE_DENSITY_STORAGE_KEY = 'estates_cafm_asset_table_density_v1';
 const ASSET_VIEW_MODE_STORAGE_KEY = 'estates_cafm_asset_view_mode_v1';
 const ASSET_GROUP_BY_STORAGE_KEY = 'estates_cafm_asset_group_by_v1';
 type TableDensity = 'comfortable' | 'compact';
-type AssetRegisterViewMode = 'cards' | 'table';
+export type AssetRegisterViewMode = 'pipeline' | 'cards' | 'table';
 
 interface AssetTableProps {
   assets: AssetItem[];
@@ -101,6 +111,7 @@ interface AssetTableProps {
   tenantId?: string;
   relationalDataset?: Partial<RelationalDataset>;
   documents?: ComplianceDocument[];
+  initialViewMode?: AssetRegisterViewMode;
   onOpenGroupIn360?: (group: AssetGroupRollupCard) => void;
   onInspectAssetGroup?: (group: AssetGroupRollupCard) => void;
   onExportGroupAuditBundle?: (group: AssetGroupRollupCard) => void;
@@ -150,6 +161,7 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
   tenantId,
   relationalDataset,
   documents = [],
+  initialViewMode,
   onOpenGroupIn360,
   onInspectAssetGroup,
   onExportGroupAuditBundle,
@@ -171,14 +183,32 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
     return 'comfortable';
   });
   const [assetViewMode, setAssetViewMode] = useState<AssetRegisterViewMode>(() => {
+    if (initialViewMode) return initialViewMode;
     try {
       const saved = localStorage.getItem(ASSET_VIEW_MODE_STORAGE_KEY);
-      if (saved === 'cards' || saved === 'table') return saved;
+      if (saved === 'pipeline' || saved === 'cards' || saved === 'table') return saved;
     } catch {
       // ignore storage read errors
     }
     return 'cards';
   });
+
+  React.useEffect(() => {
+    if (initialViewMode) setAssetViewMode(initialViewMode);
+  }, [initialViewMode]);
+
+  const assetPipelineData = useMemo(
+    () =>
+      buildAssetLifecyclePipeline({
+        assets,
+        explicitGroups,
+        aliasRules,
+        purchaseOrders: relationalDataset?.purchaseOrders || [],
+        documents,
+        contractors: relationalDataset?.contractors || [],
+      }),
+    [assets, explicitGroups, aliasRules, relationalDataset, documents]
+  );
   const [groupByMode, setGroupByMode] = useState<AssetRegisterGroupByMode>(() => {
     try {
       const saved = localStorage.getItem(ASSET_GROUP_BY_STORAGE_KEY);
@@ -769,12 +799,26 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
             </button>
           )}
 
-          {/* Visual Cards | Table View Switcher */}
+          {/* Pipeline | Visual Cards | Table View Switcher */}
           <div
             role="group"
             aria-label="Asset register layout"
             className="inline-flex items-center p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-800 border border-slate-200/90 dark:border-slate-700"
           >
+            <button
+              type="button"
+              id="asset-view-mode-pipeline-btn"
+              onClick={() => handleSetAssetViewMode('pipeline')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                assetViewMode === 'pipeline'
+                  ? 'bg-[#111827] dark:bg-teal-600 text-white shadow-2xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+              title="Visual Single & Grouped Asset Lifecycle Pipeline"
+            >
+              <GitBranch className="w-3.5 h-3.5" />
+              <span>Pipeline</span>
+            </button>
             <button
               type="button"
               id="asset-view-mode-cards-btn"
@@ -1054,7 +1098,73 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
         </div>
       )}
 
-      {groupByMode !== 'none' ? (
+      {assetViewMode === 'pipeline' ? (
+        <div className="p-4">
+          <VisualLifecyclePipeline<AssetLifecycleMeta>
+            id="asset-lifecycle-visual-pipeline"
+            title="Asset & Grouped Plant Lifecycle Pipeline — Single & Grouped Assets"
+            subtitle="Visualise every grouped plant set and individual asset across commissioning, active SFG20 PPM, PO spend, lifespan watch, and replacement planning"
+            tableHeading="All Grouped & Individual Assets by Lifecycle Stage"
+            columnLabels={{
+              entity: 'Asset / Grouped Plant Set',
+              owner: 'Servicing Contractor / Team',
+              paperwork: 'PPM & PO Cost Link',
+              value: 'Lifetime PO Spend',
+            }}
+            stageDefinitions={ASSET_LIFECYCLE_STAGES}
+            rows={assetPipelineData.rows}
+            filterTabs={assetPipelineData.filterTabs}
+            exportCsvFilename="asset-lifecycle-pipeline.csv"
+            emptyTitle="No assets or plant groups match this filter"
+            emptyDescription="Try clearing the search or switching back to All assets."
+            onRowAssetChipClick={(row) => {
+              if (row.meta.kind === 'group' && row.meta.group && onOpenGroupIn360) {
+                onOpenGroupIn360(row.meta.group);
+              } else if (row.meta.asset && onOpenAsset360) {
+                onOpenAsset360(row.meta.asset);
+              } else if (row.meta.asset && onOpenPassport) {
+                onOpenPassport(row.meta.asset);
+              }
+            }}
+            onRowOwnerClick={(row) => {
+              if (row.meta.contractor && onOpenContractorByName) {
+                onOpenContractorByName(row.meta.contractor.companyName, row.meta.contractor.id);
+              }
+            }}
+            onStageNodeClick={(row) => {
+              if (row.meta.kind === 'group' && row.meta.group && onOpenGroupIn360) {
+                onOpenGroupIn360(row.meta.group);
+              } else if (row.meta.asset && onOpenAsset360) {
+                onOpenAsset360(row.meta.asset);
+              }
+            }}
+            onNextActionClick={(row) => {
+              const actionId = row.nextAction.id;
+              if (actionId === 'complete_overdue') {
+                if (row.meta.kind === 'group' && row.meta.group && onCompleteSelectedPpms) {
+                  onCompleteSelectedPpms(row.meta.group.memberAssets);
+                  return;
+                }
+                if (row.meta.asset && onCompletePpm) {
+                  onCompletePpm(row.meta.asset);
+                  return;
+                }
+              }
+              if (row.meta.kind === 'group' && row.meta.group && onOpenGroupIn360) {
+                onOpenGroupIn360(row.meta.group);
+                return;
+              }
+              if (row.meta.asset && onOpenAsset360) {
+                onOpenAsset360(row.meta.asset);
+                return;
+              }
+              if (row.meta.asset && onOpenPassport) {
+                onOpenPassport(row.meta.asset);
+              }
+            }}
+          />
+        </div>
+      ) : groupByMode !== 'none' ? (
         <AssetGroupedCardsView
           groups={groupedAssetCards}
           onOpenGroup360={(grp) => {
@@ -1678,7 +1788,7 @@ export const AssetTable: React.FC<AssetTableProps> = React.memo(({
       )}
 
       {/* Pagination Footer */}
-      {groupByMode === 'none' && (
+      {groupByMode === 'none' && assetViewMode !== 'pipeline' && (
       <div className="px-5 py-3.5 bg-slate-50/70 dark:bg-slate-900/80 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
         <div className="flex items-center gap-4 flex-wrap">
           <div className="tabular-nums">

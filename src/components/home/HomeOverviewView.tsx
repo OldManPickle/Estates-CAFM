@@ -172,6 +172,8 @@ interface HomeOverviewViewProps {
   onOpenContractorReviewQueue?: () => void;
   onSendRenewalLink?: (contractor: ContractorSupplier) => void;
   onOpenDocumentVault?: (doc?: ComplianceDocument) => void;
+  contractorVisitsCount?: number;
+  onOpenModulePipeline?: (target: 'reactive' | 'ppm' | 'commercial' | 'vault' | 'gate' | 'assets') => void;
 }
 
 type AttentionTab = 'overdue' | 'due_month' | 'callouts';
@@ -281,6 +283,8 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
   onOpenContractorReviewQueue,
   onSendRenewalLink,
   onOpenDocumentVault,
+  contractorVisitsCount = 0,
+  onOpenModulePipeline,
 }) => {
   const [homeMode, setHomeMode] = useState<HomeMode>('overview');
   const [selectedBuilding, setSelectedBuilding] = useState<string>('ALL');
@@ -917,6 +921,9 @@ export const HomeOverviewView: React.FC<HomeOverviewViewProps> = React.memo(({
           onOpenContractorReviewQueue={onOpenContractorReviewQueue}
           onSendRenewalLink={onSendRenewalLink}
           onOpenDocumentVault={onOpenDocumentVault}
+          purchaseOrdersCount={purchaseOrders.length}
+          contractorVisitsCount={contractorVisitsCount}
+          onOpenModulePipeline={onOpenModulePipeline}
         />
       ) : homeMode === 'work' ? (
         <>

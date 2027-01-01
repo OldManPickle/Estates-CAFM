@@ -6,6 +6,7 @@ import {
   Download,
   FileCheck2,
   Flame,
+  GitBranch,
   LogOut,
   Plus,
   QrCode,
@@ -17,9 +18,11 @@ import {
 } from 'lucide-react';
 import type {
   AssetItem,
+  AssetNameAliasRule,
   ComplianceDocument,
   ContractorSiteVisitRecord,
   ContractorSupplier,
+  ExplicitAssetGroup,
   PermitToWorkRecord,
   PurchaseOrderRecord,
 } from '../../types';
@@ -36,6 +39,15 @@ import {
 } from '../../utils/permitToWorkEngine';
 import { DigitalPermitDrawer } from './DigitalPermitDrawer';
 import { ReceptionQrKioskModal } from './ReceptionQrKioskModal';
+import {
+  VisualLifecyclePipeline,
+  exportGenericPipelineCsv,
+} from '../shared/VisualLifecyclePipeline';
+import {
+  CONTRACTOR_GATE_STAGES,
+  buildContractorAccessPipeline,
+  type ContractorGatePipelineMeta,
+} from '../../utils/siteWideVisualPipelines';
 
 export interface PermitsAndGateViewProps {
   orgId: string;
@@ -45,11 +57,14 @@ export interface PermitsAndGateViewProps {
   canEdit: boolean;
   contractors: ContractorSupplier[];
   assets: AssetItem[];
+  explicitGroups?: ExplicitAssetGroup[];
+  aliasRules?: AssetNameAliasRule[];
   reactiveJobs: ReactiveBreakdownJob[];
   purchaseOrders: PurchaseOrderRecord[];
   documents: ComplianceDocument[];
   permits: PermitToWorkRecord[];
   visits: ContractorSiteVisitRecord[];
+  initialTab?: DeskTab;
   onSavePermit: (permit: PermitToWorkRecord, autoFileDoc?: ComplianceDocument) => Promise<void> | void;
   onSaveVisit: (visit: ContractorSiteVisitRecord) => Promise<void> | void;
   onSignOutVisit: (visit: ContractorSiteVisitRecord) => Promise<void> | void;
@@ -61,7 +76,7 @@ export interface PermitsAndGateViewProps {
   onOpenOnSiteLedger?: () => void;
 }
 
-type DeskTab = 'live_gate' | 'active_permits' | 'history';
+export type DeskTab = 'pipeline' | 'live_gate' | 'active_permits' | 'history';
 
 export const PermitsAndGateView: React.FC<PermitsAndGateViewProps> = ({
   orgId,
@@ -71,11 +86,14 @@ export const PermitsAndGateView: React.FC<PermitsAndGateViewProps> = ({
   canEdit,
   contractors,
   assets,
+  explicitGroups = [],
+  aliasRules = [],
   reactiveJobs,
   purchaseOrders,
   documents,
   permits,
   visits,
+  initialTab,
   onSavePermit,
   onSaveVisit,
   onSignOutVisit,
@@ -86,12 +104,30 @@ export const PermitsAndGateView: React.FC<PermitsAndGateViewProps> = ({
   onOpenDocumentVault,
   onOpenOnSiteLedger,
 }) => {
-  const [activeTab, setActiveTab] = useState<DeskTab>('live_gate');
+  const [activeTab, setActiveTab] = useState<DeskTab>(initialTab || 'live_gate');
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'on_site' | 'blocked' | 'signed_out'>('all');
   const [buildingFilter, setBuildingFilter] = useState<string>('all');
   const [nowTick, setNowTick] = useState<Date>(() => new Date());
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const gatePipelineData = useMemo(
+    () =>
+      buildContractorAccessPipeline({
+        visits,
+        permits,
+        contractors,
+        purchaseOrders,
+        assets,
+        explicitGroups,
+        aliasRules,
+        now: nowTick,
+      }),
+    [visits, permits, contractors, purchaseOrders, assets, explicitGroups, aliasRules, nowTick]
+  );
 
   // Drawers & Modals
   const [isPermitDrawerOpen, setIsPermitDrawerOpen] = useState(false);
@@ -468,10 +504,14 @@ export const PermitsAndGateView: React.FC<PermitsAndGateViewProps> = ({
 
       {/* Tabs + Filters Bar */}
       <div className="rounded-xl bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-800 overflow-hidden">
-        <div className="px-4 pt-3 border-b border-[#E5E7EB] dark:border-slate-800 flex items-center justify-between gap-4">
+        <div className="px-4 pt-3 border-b border-[#E5E7EB] dark:border-slate-800 flex items-center justify-between gap-4 overflow-x-auto">
           <div className="flex items-center gap-6" role="tablist">
             {(
               [
+                {
+                  id: 'pipeline' as const,
+                  label: `Visual Access Pipeline (${gatePipelineData.rows.length})`,
+                },
                 {
                   id: 'live_gate' as const,
                   label: `Live On-Site & Gate Log (${kpis.onSiteCount + kpis.blockedCount})`,
@@ -490,23 +530,90 @@ export const PermitsAndGateView: React.FC<PermitsAndGateViewProps> = ({
               return (
                 <button
                   key={t.id}
+                  id={`permits-tab-${t.id}`}
                   type="button"
                   role="tab"
                   aria-selected={active}
                   onClick={() => setActiveTab(t.id)}
-                  className={`pb-3 text-xs font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                  className={`pb-3 text-xs font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                     active
                       ? 'border-[#111827] dark:border-teal-400 text-[#111827] dark:text-white'
                       : 'border-transparent text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-slate-200'
                   }`}
                 >
-                  {t.label}
+                  {t.id === 'pipeline' && <GitBranch className="w-3.5 h-3.5" />}
+                  <span>{t.label}</span>
                 </button>
               );
             })}
           </div>
         </div>
 
+        {activeTab === 'pipeline' ? (
+          <div className="p-4">
+            <VisualLifecyclePipeline<ContractorGatePipelineMeta>
+              id="contractor-access-visual-pipeline"
+              title="Contractor Access, Gate & Permit-to-Work Pipeline"
+              subtitle="Track every contractor attendance across PLI & RAMS clearance, Reception QR Gate check-in, Hot Works fire-watch, and linked PO sign-off"
+              tableHeading="All Contractor Site Visits by Stage"
+              columnLabels={{
+                entity: 'Visit / Work & Asset Scope',
+                owner: 'Contractor & Engineer',
+                paperwork: 'PLI, RAMS & PO Gate',
+                value: 'PO / Time On Site',
+              }}
+              stageDefinitions={CONTRACTOR_GATE_STAGES}
+              rows={gatePipelineData.rows}
+              filterTabs={gatePipelineData.filterTabs}
+              exportCsvFilename="contractor-access-pipeline.csv"
+              emptyTitle="No contractor site visits match this filter"
+              emptyDescription="Open the Reception QR Kiosk to record a contractor sign-in or switch to All."
+              onRowAssetChipClick={(row) => {
+                if (row.meta.asset && onOpenAssetPassport) {
+                  onOpenAssetPassport(row.meta.asset);
+                }
+              }}
+              onRowOwnerClick={(row) => {
+                if (row.meta.contractor && onOpenContractorPassport) {
+                  onOpenContractorPassport(row.meta.contractor);
+                }
+              }}
+              onStageNodeClick={(row, node) => {
+                if (node.stage === 4 && row.meta.permit) {
+                  setSelectedPermit(row.meta.permit);
+                  setIsPermitDrawerOpen(true);
+                } else if (node.stage === 5 && row.meta.po && onOpenPoModal) {
+                  onOpenPoModal(row.meta.po);
+                } else if (row.meta.contractor && onOpenContractorPassport) {
+                  onOpenContractorPassport(row.meta.contractor);
+                }
+              }}
+              onNextActionClick={(row) => {
+                const actionId = row.nextAction.id;
+                if (actionId === 'send_renewal' && onSendRenewalLink) {
+                  onSendRenewalLink(row.meta.contractor || null, row.meta.visit.contractorName);
+                  return;
+                }
+                if (actionId === 'inspect_ptw' && row.meta.permit) {
+                  setSelectedPermit(row.meta.permit);
+                  setIsPermitDrawerOpen(true);
+                  return;
+                }
+                if (actionId === 'sign_out') {
+                  void onSignOutVisit(row.meta.visit);
+                  return;
+                }
+                if (row.meta.po && onOpenPoModal) {
+                  onOpenPoModal(row.meta.po);
+                  return;
+                }
+                if (row.meta.contractor && onOpenContractorPassport) {
+                  onOpenContractorPassport(row.meta.contractor);
+                }
+              }}
+            />
+          </div>
+        ) : (
         <div className="px-4 py-2.5 bg-[#F8F9FA]/60 dark:bg-slate-950/40 border-b border-[#E5E7EB] dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-60">
@@ -558,6 +665,7 @@ export const PermitsAndGateView: React.FC<PermitsAndGateViewProps> = ({
             <span>Export CSV</span>
           </button>
         </div>
+        )}
 
         {/* TAB 1: LIVE ON-SITE & GATE LOG */}
         {activeTab === 'live_gate' && (
