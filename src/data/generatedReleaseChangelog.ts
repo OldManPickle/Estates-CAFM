@@ -7,6 +7,60 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.30.0",
+    "date": "2027-01-01",
+    "title": "7-Stage Visual Job Lifecycle Pipeline (Live Collections), Homepage Showcase & Helpdesk Visual Guide Update",
+    "badge": "7-Stage Job Pipeline · Homepage & Helpdesk Screenshots",
+    "type": "feature",
+    "summary": "Launched the Visual Job Lifecycle Pipeline — End-to-End Tracker as the flagship default view under Reactive & Callouts, joining all live tenant collections across 7 connected operational, safety, and commercial stages, paired with live 1440×900 Light Mode screenshots across the Main Landing Page and Helpdesk Knowledge Base.",
+    "phase": "End-to-End Job Lifecycle Visibility",
+    "commitHash": "34ed429",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "7-Stage Visual Job Lifecycle Pipeline (Live Collections)",
+        "items": [
+          "Built src/utils/jobLifecyclePipelineEngine.ts and src/components/reactive/VisualJobLifecyclePipelineView.tsx joining live reactiveJobs, callouts, personalJobs, quotes, purchaseOrders, permitsToWork, contractorSiteVisits, complianceDocuments, assets, and contractors in real time.",
+          "Added the interactive 7-step Hero Progress Stepper (1. Reported QR → 2. In-House Triage → 3. Quotes Compared → 4. PO Approved £ → 5. Gate & PTW → 6. Cert & Vault → 7. Invoiced & Paid) with live ticking 60-min Hot Works Fire-Watch badges, rose-red Blocked at Gate highlights, and clickable stage circles.",
+          "Built the multi-row Live Swimlane Table with compact 7-node milestone bars, Owner pills, Paperwork readiness (RAMS / PTW / CERT / PO), Value (£ / Pending PO / In-House), All | In-House | Contractor | Exceptions | Completed tabs, 25-row pagination, CSV export, and 1-click context-aware Next Action buttons."
+        ]
+      },
+      {
+        "category": "Homepage & Helpdesk Live Screenshots",
+        "items": [
+          "Captured spotless 1440×900 Light Mode screenshots (public/screenshots/job-lifecycle-pipeline.png and public/screenshots/contractor-onsite-ledger.png) and featured them across the Main Landing Page Hero Carousel, Unified Visual Architecture showcase, and 4-slide Permits & Contractor Sign-In Gate showcase.",
+          "Updated Helpdesk Section 5 (Reactive & Callouts) and Section 17 (Permits & Sign-In Gate) in src/data/helpdeskKnowledgeBase.ts with both live screenshots, numbered callouts, and full button guides indexed for Gemini AI Helpdesk Q&A.",
+          "Verified 167/167 unit tests passing, 0 TypeScript errors, clean production build, and live browser QA."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "v2.1.10",
+    "date": "2027-01-01",
+    "title": "Add v2.29.0 Contractor On-Site Log & Commercial Guide entry",
+    "badge": "Changelog · Auto-Logged",
+    "type": "feature",
+    "summary": "Add v2.29.0 Contractor On-Site Log & Commercial Guide entry (automatically captured from repository history).",
+    "phase": "Changelog",
+    "commitHash": "2962e9e",
+    "source": "git_auto",
+    "keyChanges": [
+      {
+        "category": "Automated Release Notes",
+        "items": [
+          "Add v2.29.0 Contractor On-Site Log & Commercial Guide entry"
+        ]
+      },
+      {
+        "category": "Modified Files",
+        "items": [
+          "Updated 1 file: scripts/generate-release-changelog.mjs."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.29.0",
     "date": "2027-01-01",
     "title": "Admin & Manager Contractor On-Site Log, Monthly/Yearly Visual Attendance Guide & Commercial Quote/PO Tie-In",
