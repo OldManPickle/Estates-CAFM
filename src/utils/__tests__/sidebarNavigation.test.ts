@@ -59,7 +59,7 @@ test('buildSidebarNavGroups exposes all 3 groups and expandable sub-options for 
   const reactive = ops.find((i) => i.id === 'reactive');
   assert.ok(reactive);
   assert.equal(reactive.badge?.count, 9);
-  assert.equal(reactive.subItems.length, 4);
+  assert.equal(reactive.subItems.length, 5);
 
   const comp = groups[1].items;
   const costing = comp.find((i) => i.id === 'job-costing');

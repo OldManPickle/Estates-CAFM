@@ -967,8 +967,25 @@ export const HELPDESK_SECTIONS: HelpdeskSectionDoc[] = [
       'self assign',
       'open pool',
       'dispatch timeline',
+      'visual job pipeline',
+      '7 stage',
+      'lifecycle pipeline',
+      'next action',
+      'resolve block',
+      'fire watch',
     ],
     screenshots: [
+      {
+        src: '/screenshots/job-lifecycle-pipeline.png',
+        title: 'Visual Job Lifecycle Pipeline — 7-Stage End-to-End Tracker',
+        caption:
+          'Default view inside Reactive & Callouts showing every in-house and contractor job across 7 connected operational, safety, and commercial stages (Reported QR → In-House Triage → Quotes → PO Approved → Gate & PTW → Cert & Vault → Invoiced & Paid).',
+        callouts: [
+          { num: 1, label: 'Expanded 7-Step Hero Stepper', detail: 'Click any job row below to load its full 7-stage progress bar at the top; click any numbered stage circle to jump straight to that Job, Quote, PO, Permit-to-Work, or Vault Certificate.' },
+          { num: 2, label: 'Live Exception Highlights & Paperwork Badges', detail: 'Blocked at Gate (expired PLI) rows highlight in rose red and active 60-minute Hot Works Fire-Watch timers tick in amber, alongside live RAMS, PTW, CERT, and PO status.' },
+          { num: 3, label: '1-Click Context-Aware Next Action', detail: 'Move any job forward directly from the row using Resolve Block, View PTW Permit, Approve Quote, Approve PO, Raise PO, or Sign Off Cert.' },
+        ],
+      },
       {
         src: '/screenshots/reactive-dispatch.png',
         title: 'Unified Reactive & Contractor Callouts Desk',
@@ -1002,6 +1019,23 @@ export const HELPDESK_SECTIONS: HelpdeskSectionDoc[] = [
       },
     ],
     buttons: [
+      {
+        id: 'btn-reactive-visual-pipeline',
+        label: 'Visual Job Pipeline (7-Stage End-to-End Tracker)',
+        location: 'Reactive & Callouts → Sub-Tab Bar (Leftmost Tab) & Sidebar Sub-Item',
+        action: 'Displays the live 7-stage Hero Stepper and multi-row active swimlane table joining Reactive Jobs, Contractor Call-Outs, In-House Personal Jobs, Quotes, Purchase Orders, Reception Sign-In Gate visits, Permits-to-Work, and Compliance Vault documents.',
+        connectsTo: ['Job Costing & POs', 'Permits & Sign-In Gate', 'SFG20 Document Vault', 'Asset Register'],
+        roles: ['admin', 'manager', 'engineer'],
+        targetView: 'reactive',
+      },
+      {
+        id: 'btn-reactive-pipeline-next-action',
+        label: 'Next Action (Resolve Block / View PTW / Approve PO / Sign Off Cert)',
+        location: 'Visual Job Pipeline → Rightmost Column on Every Row',
+        action: 'Executes the exact next operational, safety, or commercial step needed to unblock or advance the job without searching other modules.',
+        connectsTo: ['Permits & Sign-In Gate', 'Quote Comparison', 'Purchase Order Approval', 'Document Vault'],
+        roles: ['admin', 'manager'],
+      },
       {
         id: 'btn-reactive-log-new',
         label: '+ Log Reactive Fault / Callout',
@@ -2267,8 +2301,44 @@ export const HELPDESK_SECTIONS: HelpdeskSectionDoc[] = [
           },
         ],
       },
+      {
+        src: '/screenshots/contractor-onsite-ledger.png',
+        title: 'Admin & Manager Contractor On-Site Log & Commercial Guide (Monthly / Yearly)',
+        caption:
+          'Dedicated Admin & Manager view under Contractors & Suppliers → On-Site Log & Cost Guide showing who was on site, when they signed in, which building/zone they worked in, and how every visit ties into Quotes, Purchase Orders, Invoiced spend, and £/hr.',
+        callouts: [
+          {
+            num: 1,
+            label: 'Monthly (Days 1–31) & Yearly (Jan–Dec) Visual Charts',
+            detail:
+              'Compare on-site contractor visits against linked PO spend (£) month by month; click any month column to drill straight into its daily attendance log.',
+          },
+          {
+            num: 2,
+            label: 'Where Contractors Were On Site (Building & Zone Presence)',
+            detail:
+              'Shows live headcount, total visits, verified hours, zones visited, and linked PO spend per building; click any building to filter the entire view.',
+          },
+          {
+            num: 3,
+            label: 'Work-Type Cost Split, Quote → PO → Invoiced Funnel & + Raise PO',
+            detail:
+              'Splits spend across PPM, Reactive, and Spares, flags unlinked visits missing a Purchase Order with 1-click + Raise PO, and exports CSV or A4 PDF reports.',
+          },
+        ],
+      },
     ],
     buttons: [
+      {
+        id: 'btn-ptw-onsite-ledger',
+        label: 'On-Site Log & Cost Guide (Monthly / Yearly)',
+        location: 'Contractors & Suppliers → Sub-Tab Bar & Sidebar Sub-Item (Admin & Manager)',
+        action:
+          'Opens the Monthly & Yearly Contractor On-Site Attendance visual guide and chronological log tied directly to Contractor Profiles, Quotes, Purchase Orders, Invoiced spend, effective £/hr, CSV/PDF reports, and 1-click + Raise PO on unlinked visits.',
+        connectsTo: ['Vendor Directory (YTD pills)', 'Contractor Passport (12-Month Strip)', 'Quotes & RFQs', 'Purchase Orders'],
+        roles: ['admin', 'manager'],
+        targetView: 'contractors',
+      },
       {
         id: 'btn-ptw-issue-new',
         label: '+ Issue Permit-to-Work',

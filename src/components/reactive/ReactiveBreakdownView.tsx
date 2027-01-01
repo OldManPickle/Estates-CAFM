@@ -29,6 +29,7 @@ import {
   ArrowRight,
   X,
   Calendar,
+  Zap,
 } from 'lucide-react';
 import {
   AssetItem,
@@ -86,7 +87,9 @@ const BrandedPublicPortalPage = lazyWithRetry(() =>
   }))
 );
 
-export type ReactiveSubTab = 'board' | 'list' | 'timeline' | 'qr-page';
+import { VisualJobLifecyclePipelineView } from './VisualJobLifecyclePipelineView';
+
+export type ReactiveSubTab = 'pipeline' | 'board' | 'list' | 'timeline' | 'qr-page';
 type AssignmentScopeFilter = 'all' | 'in_house' | 'contractor';
 type UnifiedStage = 'reported' | 'ongoing' | 'completed';
 type FlowStageFilter = 'all' | 'new' | 'assigned' | 'in_progress' | 'on_hold' | 'completed_today';
@@ -319,6 +322,15 @@ interface ReactiveBreakdownViewProps {
   onUnlinkRecord?: (
     payload: import('../shared/ConnectedRecordsPanel').EntityLinkActionPayload
   ) => void | Promise<void>;
+  /** Live collections for Visual Job Lifecycle Pipeline (7-Stage End-to-End Tracker) */
+  personalJobs?: import('../../types').PersonalJob[];
+  permitsToWork?: import('../../types').PermitToWorkRecord[];
+  siteVisits?: import('../../types').ContractorSiteVisitRecord[];
+  onOpenContractorPassport?: (contractor: ContractorSupplier) => void;
+  onOpenQuote?: (quote: import('../../types').ContractorQuote) => void;
+  onOpenPermitsGate?: () => void;
+  onOpenDocumentVault?: () => void;
+  onOpenPersonalJobs?: () => void;
 }
 
 const MONTH_NAMES = [
@@ -368,6 +380,14 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   canLinkRecords = false,
   onLinkRecord,
   onUnlinkRecord,
+  personalJobs = [],
+  permitsToWork = [],
+  siteVisits = [],
+  onOpenContractorPassport,
+  onOpenQuote,
+  onOpenPermitsGate,
+  onOpenDocumentVault,
+  onOpenPersonalJobs,
   onEditPurchaseOrder,
   onDownloadPurchaseOrderPdf,
   onApprovePurchaseOrder,
@@ -408,7 +428,7 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
   pulseFilter = null,
   openNewModalTrigger,
 }) => {
-  const [subTab, setSubTab] = useState<ReactiveSubTab>(initialSubTab || 'board');
+  const [subTab, setSubTab] = useState<ReactiveSubTab>(initialSubTab || 'pipeline');
   const [bulkSelectedJobIds, setBulkSelectedJobIds] = useState<Set<string>>(new Set());
   const [bulkTargetEngineerId, setBulkTargetEngineerId] = useState<string>('');
   const [isBulkAssigning, setIsBulkAssigning] = useState<boolean>(false);
@@ -1460,6 +1480,118 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
 
   return (
     <div className="space-y-5">
+      {subTab === 'pipeline' ? (
+        <div className="space-y-4">
+          {/* Compact Sub-View Switcher Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex flex-wrap items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-[#E5E7EB] dark:border-slate-700">
+              <button
+                id="reactive-subtab-pipeline-btn"
+                type="button"
+                onClick={() => setSubTab('pipeline')}
+                className="h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 bg-white dark:bg-slate-900 text-[#111827] dark:text-white shadow-2xs cursor-pointer whitespace-nowrap"
+              >
+                <Zap className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Visual Job Pipeline</span>
+              </button>
+              <button
+                id="reactive-subtab-board-btn"
+                type="button"
+                onClick={() => setSubTab('board')}
+                className="h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-white cursor-pointer whitespace-nowrap"
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>Dispatch Board</span>
+              </button>
+              <button
+                id="reactive-subtab-list-btn"
+                type="button"
+                onClick={() => setSubTab('list')}
+                className="h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-white cursor-pointer whitespace-nowrap"
+              >
+                <List className="w-3.5 h-3.5" />
+                <span>Table View</span>
+              </button>
+              <button
+                id="reactive-subtab-timeline-btn"
+                type="button"
+                onClick={() => setSubTab('timeline')}
+                className="h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-white cursor-pointer whitespace-nowrap"
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                <span>Dispatch Timeline</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab('qr-page')}
+                className="h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-white cursor-pointer whitespace-nowrap"
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                <span>QR &amp; Mobile</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsPreviewPortalOpen(true)}
+                className="h-8 px-3 rounded-lg border border-[#E5E7EB] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 text-[#111827] dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-teal-600" />
+                <span>Pop-Out Intake</span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenEngineerMobile}
+                className="h-8 px-3 rounded-lg border border-[#E5E7EB] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 text-[#111827] dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Smartphone className="w-3.5 h-3.5 text-teal-600" />
+                <span>Engineer Mobile</span>
+              </button>
+            </div>
+          </div>
+
+          <VisualJobLifecyclePipelineView
+            companyName={activeCompany.name}
+            reactiveJobs={jobs}
+            callouts={callouts}
+            personalJobs={personalJobs}
+            quotes={quotes}
+            purchaseOrders={purchaseOrders}
+            permitsToWork={permitsToWork}
+            siteVisits={siteVisits}
+            documents={documents}
+            assets={assets}
+            contractors={contractors}
+            canManageCommercial={Boolean(isDemoMode || isAdmin || canManageJobs)}
+            onLogNewJob={() => {
+              if (onOpenNewJob) {
+                onOpenNewJob('contractor');
+              } else {
+                setIsPreviewPortalOpen(true);
+              }
+            }}
+            onInspectReactiveJob={(job) => {
+              if (onSelectJobForDrawer) {
+                onSelectJobForDrawer(job);
+              } else {
+                setSelectedJobId(job.id);
+              }
+            }}
+            onInspectCallout={onOpenCalloutDetail}
+            onOpenAsset={onOpenAsset}
+            onOpenContractorPassport={onOpenContractorPassport}
+            onOpenQuote={onOpenQuote}
+            onOpenPurchaseOrder={onEditPurchaseOrder}
+            onApprovePurchaseOrder={onApprovePurchaseOrder}
+            onRaisePurchaseOrder={onCreatePurchaseOrder}
+            onOpenPermitsGate={onOpenPermitsGate}
+            onOpenDocumentVault={onOpenDocumentVault}
+            onOpenPersonalJobs={onOpenPersonalJobs}
+          />
+        </div>
+      ) : (
+        <>
       {/* Top Header & KPI Strip */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -1931,6 +2063,15 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Primary View Switcher */}
           <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700">
+            <button
+              id="reactive-subtab-pipeline-btn"
+              type="button"
+              onClick={() => setSubTab('pipeline')}
+              className="h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+            >
+              <Zap className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Visual Job Pipeline</span>
+            </button>
             <button
               id="reactive-subtab-board-btn"
               type="button"
@@ -2935,6 +3076,8 @@ export const ReactiveBreakdownView: React.FC<ReactiveBreakdownViewProps> = ({
             Clear
           </button>
         </div>
+      )}
+        </>
       )}
 
       {/* In-House Reactive Job Detail Inspector Modal */}

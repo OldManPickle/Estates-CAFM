@@ -91,6 +91,14 @@ interface EstatesLandingPageProps {
 
 const HERO_PREVIEW_TABS = [
   {
+    id: 'job-lifecycle-pipeline',
+    label: '7-Stage Job Pipeline',
+    src: '/screenshots/job-lifecycle-pipeline.png',
+    url: 'estatescafm.com/app/reactive — Visual Job Lifecycle Pipeline (7-Stage End-to-End Tracker)',
+    caption: 'Visual Job Lifecycle Pipeline: Track every in-house and contractor job across all 7 stages — Reported (QR) → Triage → Quotes → PO → Gate & PTW → Cert & Vault → Paid — with 1-click Next Actions',
+    route: { kind: 'module-detail', slug: 'reactive-qr' } as MarketingRoute,
+  },
+  {
     id: 'connected-hub-workstreams',
     label: 'Connected Hub',
     src: '/screenshots/connected-hub-workstreams.png',
@@ -144,6 +152,14 @@ const HERO_PREVIEW_TABS = [
     src: '/screenshots/ptw-gate-command-desk.png',
     url: 'estatescafm.com/app/contractors — Digital Permits-to-Work & Reception QR Gate',
     caption: 'Replace paper permits & standalone £5k/yr sign-in apps: live PLI/RAMS/Asbestos gate checks, 60-min Hot Works fire-watch & Emergency Muster Roll',
+    route: { kind: 'module-detail', slug: 'contractor-portal' } as MarketingRoute,
+  },
+  {
+    id: 'contractor-onsite-ledger',
+    label: 'On-Site Log & Cost',
+    src: '/screenshots/contractor-onsite-ledger.png',
+    url: 'estatescafm.com/app/contractors — Monthly & Yearly Contractor On-Site Log & Cost Guide',
+    caption: 'Admin & Manager visual guide showing who was on site, when & which building they worked in — tied directly into Quotes, Purchase Orders, Invoiced spend & £/hr',
     route: { kind: 'module-detail', slug: 'contractor-portal' } as MarketingRoute,
   },
   {
@@ -267,6 +283,23 @@ const CONNECTED_HUB_SHOWCASE_SCREENSHOTS = [
 ] as const;
 
 const UNIFIED_VISUAL_ARCHITECTURE_SCREENSHOTS = [
+  {
+    id: 'job-lifecycle-pipeline',
+    label: '7-Stage Job Pipeline',
+    badge: 'End-to-End Tracker',
+    src: '/screenshots/job-lifecycle-pipeline.png',
+    url: 'estatescafm.com/app/reactive — Visual Job Lifecycle Pipeline (7-Stage End-to-End Tracker)',
+    alt: 'Estates CAFM Visual Job Lifecycle Pipeline showing the expanded 7-step horizontal progress stepper (Reported QR, In-House Triage, Quotes, PO Pending Approval, Gate and Hot Works PTW 41:54 Fire Watch, Cert and Vault, Invoiced and Paid) and multi-row active swimlane table with Blocked at Gate exception highlight, Paperwork badges, GBP values, and 1-click Next Action buttons',
+    headline: 'See every step of every in-house & contractor job across 7 connected stages',
+    caption:
+      'Replace fragmented status tabs with one unmistakable visual pipeline. Click any active job to inspect its 7-stage progress bar from QR report through triage, quotes, Purchase Order approval, Reception Gate & Hot Works PTW, Certificate Vault, and Paid Invoice—with a single 1-click Next Action button on every row.',
+    points: [
+      '7 connected stages: Reported (QR) → In-House Triage → Quotes → PO Approved (£) → Gate & PTW → Cert & Vault → Invoiced & Paid',
+      'Live exception highlights surface Blocked at Gate (expired PLI) in rose red and active 60-min Hot Works Fire-Watch timers in amber',
+      'Click any stage circle or row to jump straight to the Quote, PO, Permit-to-Work, Asset Passport, or Vault Certificate',
+      'Instant In-House, Contractor, Exceptions, and Completed filters with 1-click Resolve Block, Approve PO, View PTW & Sign Off Cert actions',
+    ],
+  },
   {
     id: 'dispatch-desk',
     label: 'Reactive & SLA Dispatch',
@@ -587,6 +620,22 @@ const PTW_GATE_SCREENSHOTS = [
       '1-tap Sign Out auto-records exact duration on site onto the linked Breakdown / PO to stop over-billing',
     ],
   },
+  {
+    id: 'onsite-cost-ledger',
+    label: 'On-Site Log & Cost Guide',
+    badge: 'Monthly & Yearly Spend',
+    src: '/screenshots/contractor-onsite-ledger.png',
+    url: 'estatescafm.com/app/contractors — Admin & Manager Contractor On-Site Log & Commercial Guide',
+    alt: 'Estates CAFM Admin and Manager Contractor On-Site Log and Commercial Guide showing 2027 Yearly 12-month visual chart comparing on-site visits against PO spend, Where Contractors Were On Site building breakdown, Work-Type Cost Split bar, and Quote to PO to Invoiced 3-way commercial tracker',
+    headline: 'Track who was on site, when & where — tied directly to Quotes, POs & Invoiced spend',
+    caption:
+      'Give Estates Admins and Managers a full Monthly (day-by-day) and Yearly (Jan–Dec) visual attendance guide connected to commercial spend. See exactly which buildings each contractor worked in, verified on-site hours, effective £/hr rates, Quote → PO → Invoiced variance, and unlinked visits needing a PO.',
+    points: [
+      'Monthly (Days 1–31) & Yearly (Jan–Dec) visual attendance vs. PO spend charts with 1-click drill-down',
+      'Where Contractors Were On Site building & zone breakdown plus 12-month Contractor Presence Matrix',
+      '3-way Quote → PO → Invoiced tracker, 1-click + Raise PO for unlinked visits, plus CSV & A4 PDF reports',
+    ],
+  },
 ] as const;
 
 const BOARD_PACK_SCREENSHOTS = [
@@ -708,9 +757,9 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
   });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [modulesDropdownOpen, setModulesDropdownOpen] = useState(false);
-  const [activeHeroPreviewId, setActiveHeroPreviewId] = useState<string>('connected-hub-workstreams');
+  const [activeHeroPreviewId, setActiveHeroPreviewId] = useState<string>('job-lifecycle-pipeline');
   const [activeConnectedHubShotId, setActiveConnectedHubShotId] = useState<string>('workstreams');
-  const [activeUnifiedArchShotId, setActiveUnifiedArchShotId] = useState<string>('dispatch-desk');
+  const [activeUnifiedArchShotId, setActiveUnifiedArchShotId] = useState<string>('job-lifecycle-pipeline');
   const [activeConnectedMapShotId, setActiveConnectedMapShotId] = useState<string>('po-hub');
   const [activeAsset360ShotId, setActiveAsset360ShotId] = useState<string>('group-overview');
   const [activeDocumentVaultShotId, setActiveDocumentVaultShotId] = useState<string>('folder-explorer');
@@ -3321,7 +3370,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                         </div>
 
                         {/* Quick Thumbnails */}
-                        <div className="grid grid-cols-3 gap-2.5">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                           {PTW_GATE_SCREENSHOTS.map((thumb) => {
                             const selected = thumb.id === activeShot.id;
                             return (

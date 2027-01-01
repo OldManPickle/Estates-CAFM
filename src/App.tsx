@@ -753,7 +753,7 @@ export default function App() {
     'action' | 'matrix' | 'calendar' | 'board' | undefined
   >(undefined);
   const [reactiveSidebarSubTab, setReactiveSidebarSubTab] = useState<
-    'board' | 'list' | 'timeline' | 'qr-page' | undefined
+    'pipeline' | 'board' | 'list' | 'timeline' | 'qr-page' | undefined
   >(undefined);
   const [jobCostingInitialTab, setJobCostingInitialTab] = useState<
     'pos' | 'quotes' | 'customer' | 'spares' | undefined
@@ -13342,6 +13342,20 @@ export default function App() {
               }
               onConvertQuoteToPo={(quote) => void handleConvertQuoteToPo(quote)}
               onOpenCustomerCommercialView={(scope) => setCustomerCommercialScope(scope)}
+              personalJobs={personalJobs}
+              permitsToWork={permitsToWork}
+              siteVisits={contractorSiteVisits}
+              onOpenContractorPassport={handleOpenContractorPassport}
+              onOpenQuote={(quote) =>
+                handleNavigateRelationalEntity('quote', quote.id, quote.quoteNumber)
+              }
+              onOpenPermitsGate={() => {
+                setContractorsSubTab('ptw-gate');
+                setActiveSidebarSubItemId('sub-contractors-ptw');
+                handleHeaderSetActiveView('contractors');
+              }}
+              onOpenDocumentVault={() => handleHeaderSetActiveView('document-vault')}
+              onOpenPersonalJobs={() => handleHeaderSetActiveView('my-jobs')}
             />
           ) : activeView === 'connected-hub' ? (
             <UnifiedConnectedHubView

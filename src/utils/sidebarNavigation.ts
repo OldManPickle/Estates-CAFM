@@ -16,7 +16,7 @@ export type SidebarSubTarget =
   | { kind: 'connected-hub'; tab: 'workstreams' | 'connector-map' | 'paperwork-gate' }
   | { kind: 'assets'; action: 'all' | 'asset-360' | 'qr-stickers' }
   | { kind: 'ppm'; viewMode: 'action' | 'matrix' | 'calendar' | 'board' }
-  | { kind: 'reactive'; subTab: 'board' | 'list' | 'timeline' | 'qr-page' }
+  | { kind: 'reactive'; subTab: 'pipeline' | 'board' | 'list' | 'timeline' | 'qr-page' }
   | { kind: 'contractors'; action: 'directory' | 'ptw-gate' | 'attendance-ledger' | 'magic-inbox' | 'emergency' }
   | { kind: 'job-costing'; tab: 'pos' | 'quotes' | 'spares' | 'customer' }
   | { kind: 'risk'; tab: 'overview' | 'sfg20-governance' | 'sfg20-resources' };
@@ -112,6 +112,11 @@ const SUB_ITEMS_BY_SECTION: Partial<Record<NavSectionId, SidebarSubItem[]>> = {
     },
   ],
   reactive: [
+    {
+      id: 'sub-reactive-pipeline',
+      label: 'Visual Job Pipeline',
+      target: { kind: 'reactive', subTab: 'pipeline' },
+    },
     {
       id: 'sub-reactive-board',
       label: 'Kanban & Dispatch',
