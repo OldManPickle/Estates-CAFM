@@ -139,6 +139,14 @@ const HERO_PREVIEW_TABS = [
     route: { kind: 'document-vault' } as MarketingRoute,
   },
   {
+    id: 'ptw-gate',
+    label: 'Permits & Sign-In Gate',
+    src: '/screenshots/ptw-gate-command-desk.png',
+    url: 'estatescafm.com/app/contractors — Digital Permits-to-Work & Reception QR Gate',
+    caption: 'Replace paper permits & standalone £5k/yr sign-in apps: live PLI/RAMS/Asbestos gate checks, 60-min Hot Works fire-watch & Emergency Muster Roll',
+    route: { kind: 'module-detail', slug: 'contractor-portal' } as MarketingRoute,
+  },
+  {
     id: 'home',
     label: 'Home & Triage',
     src: '/screenshots/home-overview.png',
@@ -530,6 +538,57 @@ const DOCUMENT_VAULT_SCREENSHOTS = [
   },
 ] as const;
 
+const PTW_GATE_SCREENSHOTS = [
+  {
+    id: 'command-desk',
+    label: 'Command Desk & Live Gate',
+    badge: 'Blocks Expired PLI',
+    src: '/screenshots/ptw-gate-command-desk.png',
+    url: 'estatescafm.com/app/contractors — Permits-to-Work & Contractor Sign-In Gate',
+    alt: 'Estates CAFM Permits-to-Work and Contractor Sign-In Gate Command Desk showing 4 live exception KPI cards, red Blocked at Gate alert for expired Public Liability Insurance, active Hot Works Fire-Watch countdown, and Emergency Muster Roll PDF button',
+    headline: 'Know every contractor on site & block expired insurance automatically at reception',
+    caption:
+      'Replace clipboards and separate £5,000/yr visitor sign-in apps. The live Command Desk shows every visiting engineer on campus, cross-checks Public Liability Insurance, RAMS, and Asbestos acknowledgement in real time, and flags Blocked at Gate exceptions with 1-click Magic Link renewals.',
+    points: [
+      '4 live KPI cards: Contractors On Site Now, Active Permits-to-Work, Blocked at Gate & Hot Works Fire-Watch',
+      '1-click Emergency Fire Evacuation Muster Roll PDF & CSV export of everyone signed onto site',
+      'Automatic Blocked at Gate alerts synced straight into Home Morning Triage & Action Inbox Bell',
+    ],
+  },
+  {
+    id: 'digital-ptw',
+    label: 'Digital Permit & 60-Min Fire-Watch',
+    badge: 'Dual Digital Signatures',
+    src: '/screenshots/ptw-digital-permit-drawer.png',
+    url: 'estatescafm.com/app/contractors — Digital Permit-to-Work (PTW-2027-014)',
+    alt: 'Estates CAFM Digital Permit-to-Work slide-over drawer showing clickable Lifecycle Chain, Hot Works safety checklist, live 60-minute post-work Fire-Watch countdown timer, UK HSE Asbestos CAR 2012 advisory, and Dual Digital Signatures',
+    headline: 'Digital UK HSE Permits-to-Work with live 60-minute Hot Works fire-watch control',
+    caption:
+      'Issue shift-limited Hot Works, Working at Height, Electrical Isolation (LOTO), Confined Space, Roof Access, and Excavation permits linked directly to Assets, Breakdowns, and POs. Signed permit PDFs auto-file into your SFG20 Compliance Document Vault with zero manual uploading.',
+    points: [
+      'Clickable Lifecycle Chain: Asset → Breakdown / Job → Contractor → Purchase Order → Permit-to-Work',
+      'Live ticking 60-minute post-work Hot Works Fire-Watch timer & Fire Alarm Panel Zone isolation log',
+      'Mandatory CAR 2012 Asbestos warning box, Dual Digital Signatures & immutable closed-permit HSE archive',
+    ],
+  },
+  {
+    id: 'qr-kiosk',
+    label: 'Zero-Hardware Reception QR Kiosk',
+    badge: '30-Sec Mobile Check-In',
+    src: '/screenshots/ptw-reception-qr-kiosk.png',
+    url: 'estatescafm.com/app/contractors — Zero-Hardware Reception QR Kiosk & Arrival Gate',
+    alt: 'Estates CAFM Zero-Hardware Reception QR Kiosk and Mobile Contractor Arrival Gate showing scannable QR code, live Automated Compliance Gate checks for PLI, accreditation, RAMS, and CAR 2012 Asbestos acknowledgement',
+    headline: 'Zero extra kiosk hardware — scan at reception, verify compliance & log verified hours',
+    caption:
+      'Display the live QR Kiosk on any reception tablet or print the A4 Reception QR Poster for your plant room door. Visiting engineers check in on their phone in 30 seconds, receive a Digital Site Pass, and sign out on departure to auto-log verified hours onto the linked job.',
+    points: [
+      'Printable A4 Reception QR Poster & shareable Gate URL — works on any smartphone or iPad',
+      'Live Automated Compliance Gate checks PLI expiry, trade accreditation, RAMS & Asbestos Register',
+      '1-tap Sign Out auto-records exact duration on site onto the linked Breakdown / PO to stop over-billing',
+    ],
+  },
+] as const;
+
 const BOARD_PACK_SCREENSHOTS = [
   {
     id: 'presentation',
@@ -655,6 +714,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
   const [activeConnectedMapShotId, setActiveConnectedMapShotId] = useState<string>('po-hub');
   const [activeAsset360ShotId, setActiveAsset360ShotId] = useState<string>('group-overview');
   const [activeDocumentVaultShotId, setActiveDocumentVaultShotId] = useState<string>('folder-explorer');
+  const [activePtwGateShotId, setActivePtwGateShotId] = useState<string>('command-desk');
   const [activeBoardPackShotId, setActiveBoardPackShotId] = useState<string>('presentation');
   const [activeSecurityShotId, setActiveSecurityShotId] = useState<string>('slots');
   const modulesDropdownRef = useRef<HTMLDivElement | null>(null);
@@ -3123,6 +3183,162 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                                 <img
                                   src={thumb.src}
                                   alt={`Estates CAFM Document Vault preview: ${thumb.label}`}
+                                  loading="lazy"
+                                  className="w-full aspect-video object-cover object-top"
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+            </section>
+
+            {/* 5A-0. DIGITAL PERMITS-TO-WORK (PTW) & ZERO-HARDWARE CONTRACTOR SIGN-IN GATE */}
+            <section
+              id="permits-to-work-gate"
+              className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-[#F8F9FA] dark:bg-slate-950"
+            >
+              {(() => {
+                const activeShot =
+                  PTW_GATE_SCREENSHOTS.find((s) => s.id === activePtwGateShotId) ||
+                  PTW_GATE_SCREENSHOTS[0];
+                return (
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+                    {/* Header */}
+                    <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+                      <div className="max-w-3xl space-y-3">
+                        <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold tracking-wide text-amber-700 dark:text-amber-400">
+                          <ShieldCheck className="w-4 h-4" />
+                          <span>UK HSE Permits-to-Work · Zero-Hardware Reception QR Gate · Muster Roll</span>
+                        </p>
+                        <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white [text-wrap:balance]">
+                          Replace paper permits &amp; separate £5k/yr contractor sign-in apps in one live gate.
+                        </h2>
+                        <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                          Stop letting uninsured contractors onto site on paper clipboards. Our built-in <strong className="text-slate-900 dark:text-white">Permits-to-Work &amp; Contractor Sign-In Gate</strong> verifies Public Liability Insurance, RAMS, and CAR 2012 Asbestos acknowledgement live on arrival, enforces <strong className="text-slate-900 dark:text-white">60-minute Hot Works fire-watch countdowns</strong> with Dual Digital Signatures, and auto-files every signed Permit PDF into your SFG20 Document Vault.
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 shrink-0">
+                        <button
+                          id="landing-try-ptw-gate-live-btn"
+                          type="button"
+                          onClick={() => handleLaunchTour('contractors')}
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-950 dark:bg-white text-white dark:text-slate-950 hover:bg-slate-800 dark:hover:bg-slate-100 transition cursor-pointer shadow-sm"
+                        >
+                          <Sparkles className="w-4 h-4" />
+                          <span>Try Permits &amp; Sign-In Gate Live</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Interactive 3-View Switcher */}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                      {/* Left Selector Cards */}
+                      <div className="lg:col-span-4 space-y-3">
+                        {PTW_GATE_SCREENSHOTS.map((shot, idx) => {
+                          const isActive = shot.id === activeShot.id;
+                          return (
+                            <button
+                              key={shot.id}
+                              type="button"
+                              onClick={() => setActivePtwGateShotId(shot.id)}
+                              className={`w-full text-left p-4 rounded-xl border transition cursor-pointer ${
+                                isActive
+                                  ? 'bg-white dark:bg-slate-900 border-slate-950 dark:border-amber-400 shadow-sm ring-1 ring-slate-950/10 dark:ring-amber-400/20'
+                                  : 'bg-white/70 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2 mb-1">
+                                <span className="text-[11px] font-mono font-bold text-slate-400">
+                                  0{idx + 1}
+                                </span>
+                                <span
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                    isActive
+                                      ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300'
+                                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                                  }`}
+                                >
+                                  {shot.badge}
+                                </span>
+                              </div>
+                              <div className="text-sm font-bold text-slate-950 dark:text-white">
+                                {shot.label}
+                              </div>
+                              {isActive && (
+                                <ul className="mt-2.5 space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
+                                  {shot.points.map((pt) => (
+                                    <li key={pt} className="flex items-start gap-1.5">
+                                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                                      <span>{pt}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Right Screenshot Frame */}
+                      <div className="lg:col-span-8 space-y-4">
+                        <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-lg">
+                          <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-2.5 h-2.5 rounded-full bg-rose-400" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
+                            </div>
+                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                              {activeShot.url}
+                            </div>
+                            <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
+                              Live Demo Screenshot
+                            </span>
+                          </div>
+                          <img
+                            src={activeShot.src}
+                            alt={activeShot.alt}
+                            loading="lazy"
+                            className="w-full h-auto block"
+                          />
+                        </div>
+
+                        <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="space-y-1">
+                            <h3 className="text-sm font-bold text-slate-950 dark:text-white">
+                              {activeShot.headline}
+                            </h3>
+                            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                              {activeShot.caption}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Quick Thumbnails */}
+                        <div className="grid grid-cols-3 gap-2.5">
+                          {PTW_GATE_SCREENSHOTS.map((thumb) => {
+                            const selected = thumb.id === activeShot.id;
+                            return (
+                              <button
+                                key={thumb.id}
+                                type="button"
+                                onClick={() => setActivePtwGateShotId(thumb.id)}
+                                className={`rounded-lg overflow-hidden border transition cursor-pointer ${
+                                  selected
+                                    ? 'border-amber-600 ring-2 ring-amber-600/25'
+                                    : 'border-slate-200 dark:border-slate-700 opacity-70 hover:opacity-100'
+                                }`}
+                                title={thumb.label}
+                              >
+                                <img
+                                  src={thumb.src}
+                                  alt={`Estates CAFM Permits-to-Work preview: ${thumb.label}`}
                                   loading="lazy"
                                   className="w-full aspect-video object-cover object-top"
                                 />

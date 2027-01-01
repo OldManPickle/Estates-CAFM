@@ -3,8 +3,10 @@ import type {
   AssetPpmRegime,
   ComplianceDocument,
   ContractorPortalSubmission,
+  ContractorSiteVisitRecord,
   ContractorSupplier,
   InventorySkuItem,
+  PermitToWorkRecord,
   PurchaseOrderRecord,
   TenantNotificationRecord,
 } from '../types';
@@ -13,6 +15,7 @@ import type { RbacActorContext } from './rbac';
 import { getDaysUntilExpiry } from '../services/documentVaultService';
 import { isAssetInactiveForPpm } from './ppmCompletion';
 import { buildSfg20LegalReminders } from './sfg20DocumentVault';
+import { computeFireWatchState } from './permitToWorkEngine';
 
 export type ActionInboxCategory =
   | 'faults'
@@ -33,6 +36,8 @@ export type ActionTriageKind =
   | 'expiring_insurance'
   | 'expiring_cert'
   | 'low_stock'
+  | 'gate_blocked'
+  | 'ptw_fire_watch'
   | 'notification';
 
 export interface ActionTriageItem {
@@ -55,6 +60,8 @@ export interface ActionTriageItem {
   document?: ComplianceDocument;
   sku?: InventorySkuItem;
   notification?: TenantNotificationRecord;
+  permit?: PermitToWorkRecord;
+  siteVisit?: ContractorSiteVisitRecord;
 }
 
 export interface BuildActionInboxInput {
@@ -67,6 +74,8 @@ export interface BuildActionInboxInput {
   documents?: ComplianceDocument[];
   inventorySkus?: InventorySkuItem[];
   notifications?: TenantNotificationRecord[];
+  permits?: PermitToWorkRecord[];
+  siteVisits?: ContractorSiteVisitRecord[];
   selectedBuilding?: string;
   rbacActor?: RbacActorContext;
   referenceDate?: Date;
@@ -426,6 +435,50 @@ export function buildActionInboxSummary(input: BuildActionInboxInput): ActionInb
     }
   }
 
+  // 6B. Permits-to-Work & Contractor Sign-In Gate Alerts (Blocked at Gate + Active Hot Works Fire-Watch)
+  if (canManageCompliance || canManageJobs) {
+    for (const visit of input.siteVisits || []) {
+      if (visit.gateStatus !== 'blocked') continue;
+      if (!matchesBuilding(visit.building, selectedBuilding)) continue;
+      items.push({
+        id: `gate-blocked-${visit.id}`,
+        kind: 'gate_blocked',
+        category: 'compliance',
+        severity: 'critical',
+        codeChip: 'Blocked at Gate',
+        title: `${visit.contractorName} (${visit.engineerName})`,
+        subtitle:
+          visit.blockedReasons?.[0] ||
+          `${visit.pliStatusLabel || 'Compliance fail'} · ${visit.building}`,
+        building: visit.building,
+        createdAt: visit.signedInAt,
+        sortWeight: 7,
+        siteVisit: visit,
+      });
+    }
+
+    for (const permit of input.permits || []) {
+      if (permit.status !== 'fire_watch') continue;
+      if (!matchesBuilding(permit.building, selectedBuilding)) continue;
+      const fw = computeFireWatchState(permit, now);
+      items.push({
+        id: `ptw-firewatch-${permit.id}`,
+        kind: 'ptw_fire_watch',
+        category: 'compliance',
+        severity: fw.isComplete ? 'critical' : 'warning',
+        codeChip: permit.permitNumber,
+        title: fw.isComplete
+          ? `Hot Works Fire-Watch Complete — Handback Required (${permit.building})`
+          : `Hot Works Fire-Watch Active · ${fw.remainingFormatted} left`,
+        subtitle: `${permit.contractorName} (${permit.engineerName}) · ${permit.location}`,
+        building: permit.building,
+        createdAt: permit.fireWatchStartedAt || permit.updatedAt,
+        sortWeight: fw.isComplete ? 9 : 19,
+        permit,
+      });
+    }
+  }
+
   // 7. Tenant Workflow Notifications Feed (unread first, up to 20)
   const visibleNotifications = canManageJobs || isEngineer
     ? (input.notifications || []).slice(0, 20)
@@ -473,6 +526,8 @@ export function buildActionInboxSummary(input: BuildActionInboxInput): ActionInb
       i.kind === 'pending_po' ||
       i.kind === 'contractor_submission' ||
       i.kind === 'low_stock' ||
+      i.kind === 'gate_blocked' ||
+      i.kind === 'ptw_fire_watch' ||
       (i.kind === 'unassigned_fault' && i.severity === 'critical') ||
       (i.kind === 'expiring_insurance' && i.severity === 'critical') ||
       (i.kind === 'expiring_cert' && i.codeChip === 'Missing Statutory Cert')

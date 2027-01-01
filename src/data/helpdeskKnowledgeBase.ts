@@ -2156,6 +2156,236 @@ export const HELPDESK_SECTIONS: HelpdeskSectionDoc[] = [
       'Software Release Change Log and Helpdesk AI Learning Insights are strictly Super Admin only — regular company users never see platform-wide logs.',
     ],
   },
+  {
+    id: 'permits-to-work-gate',
+    number: '17',
+    title: 'Digital Permits-to-Work (PTW) & Contractor Sign-In Gate',
+    shortTitle: 'Permits & Sign-In Gate',
+    category: 'Compliance & Finance',
+    viewId: 'contractors',
+    roles: ['admin', 'manager', 'engineer'],
+    summary:
+      'Replaces paper clipboard permits and standalone £5k/yr contractor sign-in apps with an integrated UK HSE Digital Permit-to-Work workspace, 60-minute Hot Works fire-watch countdown, Dual Digital Signatures, automatic Vault PDF filing, Emergency Fire Muster Roll, and Zero-Hardware Reception QR Kiosk.',
+    purpose:
+      'Enforce live Public Liability Insurance, trade accreditation, RAMS, and UK HSE Asbestos Register (CAR 2012) verification the moment any contractor arrives on site — blocking expired suppliers automatically and linking every active permit and verified hours log directly back to your Assets, Reactive Jobs, POs, and SFG20 Document Vault.',
+    keywords: [
+      'permit to work',
+      'ptw',
+      'hot works',
+      'fire watch',
+      '60 minute',
+      'working at height',
+      'electrical isolation',
+      'loto',
+      'confined space',
+      'roof access',
+      'contractor sign in',
+      'reception kiosk',
+      'qr gate',
+      'blocked at gate',
+      'asbestos register',
+      'car 2012',
+      'muster roll',
+      'dual digital signature',
+    ],
+    screenshots: [
+      {
+        src: '/screenshots/ptw-gate-command-desk.png',
+        title: 'Permits-to-Work & Contractor Sign-In Gate Command Desk',
+        caption:
+          'Live Reception & Estates Command Desk under Contractors & Suppliers → Permits & Sign-In Gate showing 4 exception KPI cards, Live On-Site & Gate Log, red Blocked at Gate alerts, and active permit timers.',
+        callouts: [
+          {
+            num: 1,
+            label: '4 Live Exception KPI Cards',
+            detail:
+              'Real-time counts for Contractors On Site Now, Active Permits-to-Work, Blocked at Gate (red alert border), and Hot Works Fire-Watch Active with a live ticking countdown.',
+          },
+          {
+            num: 2,
+            label: 'Blocked at Gate Exception Row',
+            detail:
+              'Automatically highlights contractors whose Public Liability Insurance or RAMS expired with 1-click Send Renewal Link (Contractor Magic Link) and Admin Override with mandatory audit justification.',
+          },
+          {
+            num: 3,
+            label: 'Muster Roll PDF, Reception QR Kiosk & + Issue Permit-to-Work',
+            detail:
+              'Instant Emergency Fire Muster Roll export of everyone currently on site, zero-hardware Reception QR Kiosk launch, and new Digital PTW issuance.',
+          },
+        ],
+      },
+      {
+        src: '/screenshots/ptw-digital-permit-drawer.png',
+        title: 'Digital Permit-to-Work Drawer & 60-Minute Hot Works Fire-Watch',
+        caption:
+          'Full UK HSE Digital Permit-to-Work workspace with clickable Lifecycle Chain, Automated Live Vault Pre-Checks, Red Asbestos CAR 2012 warning, safety checklist, live 60-minute Fire-Watch timer, and Dual Digital Signatures.',
+        callouts: [
+          {
+            num: 1,
+            label: 'Clickable Lifecycle Chain',
+            detail:
+              'Trace Asset → Breakdown / Job → Contractor → Purchase Order → Permit-to-Work in one horizontal strip; click any node to inspect the connected record.',
+          },
+          {
+            num: 2,
+            label: '60-Minute Post-Work Fire-Watch Timer',
+            detail:
+              'Enforces the UK RC7 / HSG168 60-minute post-brazing fire-watch countdown and Fire Panel Zone isolation tracking before handback can close the permit.',
+          },
+          {
+            num: 3,
+            label: 'Dual Digital Signatures & Auto-File to Vault',
+            detail:
+              'Issuing Estates Officer and Accepting Competent Person sign digitally (draw pad or typed); signed Permit PDFs auto-file into the SFG20 Document Vault under Asbestos & H&S.',
+          },
+        ],
+      },
+      {
+        src: '/screenshots/ptw-reception-qr-kiosk.png',
+        title: 'Zero-Hardware Reception QR Kiosk & Mobile Contractor Arrival Gate',
+        caption:
+          'Side-by-side Site Reception QR Kiosk (with scannable QR poster & Emergency Muster Roll) and Zero-Login Mobile Contractor Arrival Gate verifying PLI, accreditation, RAMS, and Asbestos acknowledgement in 30 seconds.',
+        callouts: [
+          {
+            num: 1,
+            label: 'Scannable Reception QR Code & Print Poster',
+            detail:
+              'Display on any reception tablet or click Print QR Poster for the Plant Room or Gatehouse door — zero proprietary kiosk hardware needed.',
+          },
+          {
+            num: 2,
+            label: 'Live Automated Compliance Gate',
+            detail:
+              'Instant checks against Contractor Directory & Document Vault for Public Liability Insurance expiry, trade accreditation, RAMS, and mandatory CAR 2012 Asbestos acknowledgement.',
+          },
+          {
+            num: 3,
+            label: 'Digital Site Pass & Verified Sign-Out Hours',
+            detail:
+              'Issues a Digital Site Pass (VIS-xxx) linked to any active Permit-to-Work and auto-logs verified on-site hours onto the linked job when signing out.',
+          },
+        ],
+      },
+    ],
+    buttons: [
+      {
+        id: 'btn-ptw-issue-new',
+        label: '+ Issue Permit-to-Work',
+        location: 'Contractors & Suppliers → Permits & Sign-In Gate (Top Right)',
+        action:
+          'Opens the Digital Permit-to-Work drawer to issue a shift-limited UK HSE permit (Hot Works, Working at Height, Electrical Isolation LOTO, Confined Space, Roof Access, or Excavation) with live Vault compliance pre-checks, Asbestos acknowledgement, and Dual Digital Signatures.',
+        connectsTo: ['SFG20 Document Vault (auto-filed PDF)', 'Asset Passport', 'Reactive Jobs', 'Purchase Orders'],
+        roles: ['admin', 'manager'],
+        targetView: 'contractors',
+      },
+      {
+        id: 'btn-ptw-launch-kiosk',
+        label: 'Launch Reception QR Kiosk',
+        location: 'Permits & Sign-In Gate Header',
+        action:
+          'Opens the Zero-Hardware Reception QR Kiosk & interactive Contractor Arrival Gate with scannable QR code, Copy Gate URL, Print A4 QR Poster, and live check-in/sign-out.',
+        connectsTo: ['Contractor Directory (live PLI check)', 'SFG20 Document Vault (RAMS)', 'Emergency Muster Roll'],
+        roles: ['admin', 'manager', 'engineer'],
+        targetView: 'contractors',
+      },
+      {
+        id: 'btn-ptw-muster-roll',
+        label: 'Muster Roll PDF / Export CSV',
+        location: 'Permits & Sign-In Gate Header & Toolbar',
+        action:
+          'Generates an instant Emergency Fire Evacuation Muster Roll PDF or CSV listing every contractor currently signed onto site, their mobile phone, building, active permit, and check-box column for Assembly Point roll-call.',
+        connectsTo: ['Live On-Site & Gate Log', 'Active Permits-to-Work'],
+        roles: ['admin', 'manager', 'engineer'],
+      },
+      {
+        id: 'btn-ptw-send-renewal',
+        label: 'Send Renewal Link',
+        location: 'Blocked at Gate Row → Actions',
+        action:
+          'Opens the Contractor Magic Link drawer pre-filled for the blocked supplier so they can upload renewed Public Liability Insurance or RAMS immediately to unlock gate access.',
+        connectsTo: ['Contractor Magic Link Portal', 'SFG20 Document Vault'],
+        roles: ['admin', 'manager'],
+      },
+      {
+        id: 'btn-ptw-override',
+        label: 'Override (Admin Escorted Entry)',
+        location: 'Blocked at Gate Row → Actions',
+        action:
+          'Allows an Estates Admin to grant temporary escorted site access on a blocked arrival after entering a mandatory risk justification permanently recorded in the audit trail.',
+        connectsTo: ['Live On-Site & Gate Log', 'Immutable Audit Trail'],
+        roles: ['admin'],
+      },
+      {
+        id: 'btn-ptw-handback',
+        label: 'Complete Fire-Watch & Handback Permit',
+        location: 'Digital Permit-to-Work Drawer Footer',
+        action:
+          'Locks and closes the Permit-to-Work once the 60-minute Hot Works Fire-Watch completes (or Estates Officer verifies thermal clearance), archiving the signed PDF into the SFG20 Document Vault as an immutable UK HSE record.',
+        connectsTo: ['Permit History & Audit', 'SFG20 Document Vault (Asbestos & H&S folder)'],
+        roles: ['admin', 'manager'],
+      },
+      {
+        id: 'btn-ptw-signout',
+        label: 'Sign Out',
+        location: 'Live On-Site Row → Actions & Digital Site Pass',
+        action:
+          'Signs the visiting engineer off site, removes them from the live Fire Muster Roll, calculates exact elapsed duration, and logs verified attendance hours into the linked Reactive Job notes.',
+        connectsTo: ['Reactive Breakdowns & Callouts', 'Purchase Orders (timesheet check)'],
+        roles: ['admin', 'manager', 'engineer'],
+      },
+    ],
+    workflows: [
+      {
+        title: 'Check in a visiting contractor & verify live Insurance, RAMS and Asbestos Register',
+        outcome:
+          'Compliant contractors receive an instant Digital Site Pass (VIS-xxx); expired insurance is automatically blocked and flagged in Home Morning Triage & Action Inbox.',
+        steps: [
+          'Open Contractors & Suppliers → Permits & Sign-In Gate and click Launch Reception QR Kiosk (or scan the printed Reception QR Poster).',
+          'Select the contractor company, enter the visiting engineer name, and optionally link an active Breakdown or Asset.',
+          'Review the live Automated Compliance Gate checks (PLI, Accreditation, RAMS) and tick the mandatory CAR 2012 Asbestos Register acknowledgement.',
+          'Click Verify Gate & Issue Digital Site Pass — compliant visitors appear immediately on the live Fire Muster Roll, while expired PLI is logged as Blocked at Gate.',
+        ],
+      },
+      {
+        title: 'Issue a Hot Works Permit-to-Work with 60-minute Fire-Watch & Vault PDF auto-filing',
+        outcome:
+          'Dual-signed Hot Works permit is active with a live 60-minute post-work countdown, and the closed PDF is permanently filed inside the SFG20 Document Vault.',
+        steps: [
+          'Click + Issue Permit-to-Work and select Hot Works; link the Asset, Breakdown Job, Contractor, and Purchase Order.',
+          'Verify all 4 mandatory Hot Works safety controls, record the isolated Fire Alarm Panel Zone, and confirm the UK HSE Asbestos warning acknowledgement.',
+          'Sign digitally as Issuing Estates Officer and Accepting Competent Person, then click Issue Permit & File to Vault.',
+          'When brazing/welding finishes, click Start 60-Min Fire-Watch Countdown; once clear, click Complete Fire-Watch & Handback Permit to lock the audit record.',
+        ],
+      },
+    ],
+    connections: [
+      {
+        targetSectionId: 'contractors-portal',
+        targetLabel: 'Contractors & Magic Link Portal',
+        relationship: 'Reads live PLI expiry and dispatches 1-click renewal Magic Links whenever a contractor is Blocked at Gate.',
+      },
+      {
+        targetSectionId: 'certificate-vault',
+        targetLabel: 'Compliance Certificate & Document Vault',
+        relationship: 'Checks live RAMS/Insurance files and auto-files every signed Permit-to-Work PDF into the Asbestos & H&S folder.',
+      },
+      {
+        targetSectionId: 'reactive-callouts',
+        targetLabel: 'Reactive Maintenance & Callouts',
+        relationship: 'Links permits directly to breakdown tickets and logs verified gate sign-in/sign-out hours into job notes.',
+      },
+      {
+        targetSectionId: 'home-overview',
+        targetLabel: 'Home Morning Triage & Action Inbox',
+        relationship: 'Surfaces critical Blocked at Gate arrivals and active Hot Works Fire-Watch alerts in the top Bell and Morning Triage.',
+      },
+    ],
+    tips: [
+      'Closed Permits-to-Work and Site Reception attendance records are protected by immutable Firestore audit rules — they can never be hard-deleted after handback.',
+      'Print the A4 Reception QR Poster from the Kiosk modal and laminate it on your Plant Room or Gatehouse door for instant zero-hardware contractor sign-in.',
+    ],
+  },
 ];
 
 export const HELPDESK_SECTION_MAP: Record<string, HelpdeskSectionDoc> = HELPDESK_SECTIONS.reduce(

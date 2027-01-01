@@ -50,6 +50,7 @@ export const DOCUMENT_CATEGORY_LABELS: Record<DocumentCategory, string> = {
   purchase_order: 'Purchase Order (PO)',
   contractor_quote: 'Contractor Quote / Estimate',
   invoice: 'Contractor Invoice / Job Costing',
+  permit_to_work: 'Digital Permit-to-Work (PTW)',
 };
 
 export const DOCUMENT_CATEGORY_OPTIONS: {
@@ -58,6 +59,7 @@ export const DOCUMENT_CATEGORY_OPTIONS: {
   shortLabel: string;
 }[] = [
   { value: 'statutory_certificate', label: 'Statutory Certificate', shortLabel: 'Statutory Cert' },
+  { value: 'permit_to_work', label: 'Digital Permit-to-Work (Hot Works / LOTO / Height)', shortLabel: 'Permit-to-Work' },
   { value: 'purchase_order', label: 'Purchase Order (PO)', shortLabel: 'Purchase Order' },
   { value: 'contractor_quote', label: 'Contractor Quote / Estimate', shortLabel: 'Quote' },
   { value: 'invoice', label: 'Contractor Invoice / Job Costing', shortLabel: 'Invoice' },

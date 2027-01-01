@@ -213,6 +213,7 @@ const CATEGORY_PLAIN_DESCRIPTIONS: Record<DocumentCategory, string> = {
   contractor_quote: 'Itemised contractor quotation or remedial work estimate',
   invoice: 'Final contractor invoice linked to PO 3-way match audit',
   quote_or_invoice: 'Contractor commercial quote or job costing invoice',
+  permit_to_work: 'Signed UK HSE Digital Permit-to-Work (Hot Works, LOTO, Height or Confined Space) with dual signatures & handback record',
 };
 
 export function describeDocumentPlainEnglish(doc: ComplianceDocument): string {
@@ -251,7 +252,7 @@ function classifyDisciplineFromText(text: string): Sfg20VaultFolderId | null {
   if (/f-?gas|tm44|chiller|ahu|air\s*cond|hvac|refrigerant|ventilation|extract|split\s*ac|duct/.test(t)) {
     return 'hvac-fgas';
   }
-  if (/asbestos|car\s*2012|coshh|health\s*&?\s*safety|h&s/.test(t)) {
+  if (/asbestos|car\s*2012|coshh|health\s*&?\s*safety|h&s|permit-to-work|\bptw\b/.test(t)) {
     return 'asbestos-hs';
   }
   if (/water|tank|hygiene/.test(t)) {
@@ -264,7 +265,10 @@ export function classifyDocumentToSfg20Folder(
   doc: ComplianceDocument,
   linkedAsset?: AssetItem
 ): Sfg20VaultFolderId {
-  // Explicit commercial & contractor folders first
+  // Explicit Permit-to-Work, commercial & contractor folders first
+  if (doc.category === 'permit_to_work') {
+    return 'asbestos-hs';
+  }
   if (
     doc.category === 'purchase_order' ||
     doc.category === 'contractor_quote' ||
@@ -863,6 +867,7 @@ export function buildVaultFolders(
   // Group by Document Category
   const categoriesOrder: DocumentCategory[] = [
     'statutory_certificate',
+    'permit_to_work',
     'service_sheet',
     'rams',
     'insurance',
@@ -878,6 +883,7 @@ export function buildVaultFolders(
 
   const categoryAccents: Record<DocumentCategory, Sfg20VaultFolderDefinition['accent']> = {
     statutory_certificate: 'rose',
+    permit_to_work: 'amber',
     service_sheet: 'emerald',
     rams: 'indigo',
     insurance: 'amber',

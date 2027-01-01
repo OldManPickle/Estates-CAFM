@@ -604,7 +604,8 @@ export type DocumentCategory =
   | 'quote_or_invoice'
   | 'purchase_order'
   | 'contractor_quote'
-  | 'invoice';
+  | 'invoice'
+  | 'permit_to_work';
 
 export type DocumentEntityType =
   | 'asset'
@@ -1456,6 +1457,162 @@ export interface AssetNameAliasRule {
   updatedAt: string;
   updatedBy?: string;
 }
+
+// ============================================================================
+// DIGITAL PERMITS-TO-WORK (PTW) & CONTRACTOR SIGN-IN GATE
+// ============================================================================
+
+export type PermitToWorkType =
+  | 'hot_works'
+  | 'working_at_height'
+  | 'electrical_isolation'
+  | 'confined_space'
+  | 'roof_access'
+  | 'excavation';
+
+export type PermitToWorkStatus =
+  | 'draft'
+  | 'active'
+  | 'fire_watch'
+  | 'suspended'
+  | 'closed'
+  | 'expired';
+
+export interface PermitSafetyChecklistItem {
+  id: string;
+  label: string;
+  checked: boolean;
+  mandatory: boolean;
+  notes?: string;
+}
+
+export interface PermitToWorkRecord {
+  id: string;
+  orgId: string;
+  permitNumber: string; // e.g. "PTW-2027-014"
+  permitType: PermitToWorkType;
+  title: string;
+  scopeDescription?: string;
+  status: PermitToWorkStatus;
+
+  // Location & Personnel
+  building: string;
+  location: string;
+  contractorId?: string;
+  contractorName: string;
+  engineerName: string;
+  engineerPhone?: string;
+
+  // Bidirectional Module Linking
+  assetId?: string;
+  assetCode?: string;
+  reactiveJobId?: string;
+  reactiveJobRef?: string;
+  calloutId?: string;
+  calloutRef?: string;
+  ppmRegimeId?: string;
+  ppmRegimeName?: string;
+  purchaseOrderId?: string;
+  purchaseOrderNumber?: string;
+  siteVisitId?: string;
+
+  // Validity Window (ISO 8601)
+  validFrom: string;
+  validUntil: string;
+
+  // UK HSE Safety, Fire Panel Isolation & Asbestos Register Checks
+  asbestosZoneAdvisory?: string;
+  asbestosAcknowledged: boolean;
+  asbestosAcknowledgedAt?: string;
+  firePanelZoneIsolated?: string;
+  checklist: PermitSafetyChecklistItem[];
+
+  // Mandatory 60-Minute Hot Works Post-Work Fire-Watch Timer
+  fireWatchDurationMinutes?: number; // Default 60 for hot_works
+  fireWatchStartedAt?: string;
+  fireWatchEndsAt?: string;
+  fireWatchCompletedAt?: string;
+  fireWatchCompletedBy?: string;
+  fireWatchNotes?: string;
+
+  // Dual Digital Signatures (Issuing Estates Officer + Accepting Competent Person)
+  issuerName: string;
+  issuerRole?: string;
+  issuerSignatureDataUrl?: string;
+  issuerSignedAt?: string;
+  acceptorName: string;
+  acceptorCompany?: string;
+  acceptorSignatureDataUrl?: string;
+  acceptorSignedAt?: string;
+
+  // Suspension, Handback & Vault PDF Auto-Filing
+  suspendedReason?: string;
+  suspendedAt?: string;
+  suspendedBy?: string;
+  closedAt?: string;
+  closedBy?: string;
+  handbackNotes?: string;
+  vaultDocumentId?: string;
+
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ContractorGateStatus = 'on_site' | 'signed_out' | 'blocked';
+
+export interface ContractorSiteVisitRecord {
+  id: string;
+  orgId: string;
+  badgeCode: string; // e.g. "VIS-041"
+  contractorId?: string;
+  contractorName: string;
+  engineerName: string;
+  engineerPhone?: string;
+  vehicleReg?: string;
+  building: string;
+  location?: string;
+  purpose: string;
+
+  // Bidirectional Module Linking
+  assetId?: string;
+  assetCode?: string;
+  reactiveJobId?: string;
+  reactiveJobRef?: string;
+  calloutId?: string;
+  calloutRef?: string;
+  ppmRegimeId?: string;
+  ppmRegimeName?: string;
+  purchaseOrderId?: string;
+  purchaseOrderNumber?: string;
+  permitId?: string;
+  permitNumber?: string;
+
+  // Live Automated Compliance Gate Snapshot
+  gateStatus: ContractorGateStatus;
+  pliCheckPassed: boolean;
+  pliStatusLabel?: string;
+  accreditationCheckPassed: boolean;
+  accreditationLabel?: string;
+  ramsCheckPassed: boolean;
+  ramsStatusLabel?: string;
+  asbestosAcknowledged: boolean;
+  asbestosAdvisoryText?: string;
+  blockedReasons: string[];
+  overrideApprovedBy?: string;
+  overrideReason?: string;
+  overrideAt?: string;
+
+  // Arrival, Departure & Verified Timesheet Hours
+  signedInAt: string;
+  signedOutAt?: string;
+  durationMinutes?: number;
+  signedOutBy?: string;
+  timeLoggedToJob?: boolean;
+
+  createdAt: string;
+  updatedAt: string;
+}
+
 
 
 

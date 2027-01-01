@@ -518,6 +518,19 @@ const HelpdeskView = lazyWithRetry(() => import('./components/helpdesk/HelpdeskV
 const FloatingHelpdeskWidget = lazyWithRetry(() => import('./components/helpdesk/FloatingHelpdeskWidget').then((m) => ({ default: m.FloatingHelpdeskWidget })));
 const UnifiedConnectedHubView = lazyWithRetry(() => import('./components/connected-hub/UnifiedConnectedHubView').then((m) => ({ default: m.UnifiedConnectedHubView })));
 const Sfg20ComplianceHubView = lazyWithRetry(() => import('./components/compliance/Sfg20ComplianceHubView').then((m) => ({ default: m.Sfg20ComplianceHubView })));
+const PermitsAndGateView = lazyWithRetry(() => import('./components/permits/PermitsAndGateView').then((m) => ({ default: m.PermitsAndGateView })));
+import type { ContractorSiteVisitRecord, PermitToWorkRecord } from './types';
+import {
+  computeVisitDurationMinutes,
+  formatDurationHm,
+  seedDemoPermitsAndVisits,
+} from './utils/permitToWorkEngine';
+import {
+  fetchContractorSiteVisitsFromCloud,
+  fetchPermitsToWorkFromCloud,
+  saveContractorSiteVisitToCloud,
+  savePermitToWorkToCloud,
+} from './firebase';
 import { EntityPeekProvider } from './components/shared/EntityPeekContext';
 import { fetchApprovedLearnedQas } from './services/helpdeskAiService';
 import type { HelpdeskLearnedQa } from './utils/helpdeskEngine';
@@ -747,6 +760,9 @@ export default function App() {
   const [riskSubTab, setRiskSubTab] = useState<'overview' | 'sfg20-governance' | 'sfg20-resources'>(
     'overview',
   );
+  const [contractorsSubTab, setContractorsSubTab] = useState<'directory' | 'ptw-gate'>('directory');
+  const [permitsToWork, setPermitsToWork] = useState<PermitToWorkRecord[]>([]);
+  const [contractorSiteVisits, setContractorSiteVisits] = useState<ContractorSiteVisitRecord[]>([]);
 
   // Global Cmd+K / Ctrl+K shortcut for instant Command Palette Quick Jump
   useEffect(() => {
@@ -11428,6 +11444,165 @@ export default function App() {
     setEditingAsset(null);
   }, [drawerStackCtrl, clearAllEntityDrawers]);
 
+  // Permits-to-Work & Contractor Sign-In Gate hydration (Demo seeding + per-company Cloud/Local persistence)
+  useEffect(() => {
+    const cid = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+    if (!cid) return;
+
+    if (isDemoMode) {
+      setPermitsToWork((prev) => {
+        if (prev.length > 0 && prev[0].orgId === cid) return prev;
+        const seeded = seedDemoPermitsAndVisits({
+          companyId: cid,
+          contractors,
+          assets,
+          reactiveJobs: effectiveReactiveJobs,
+          purchaseOrders,
+        });
+        setContractorSiteVisits(seeded.visits);
+        return seeded.permits;
+      });
+      return;
+    }
+
+    const permitsKey = `estates_cafm_ptw_${cid}`;
+    const visitsKey = `estates_cafm_site_visits_${cid}`;
+    try {
+      const cachedP = localStorage.getItem(permitsKey);
+      const cachedV = localStorage.getItem(visitsKey);
+      if (cachedP) setPermitsToWork(JSON.parse(cachedP));
+      if (cachedV) setContractorSiteVisits(JSON.parse(cachedV));
+    } catch {
+      // Ignore malformed local cache
+    }
+
+    if (user && !isDemoMode) {
+      let cancelled = false;
+      Promise.all([
+        fetchPermitsToWorkFromCloud(cid),
+        fetchContractorSiteVisitsFromCloud(cid),
+      ])
+        .then(([cloudPermits, cloudVisits]) => {
+          if (cancelled) return;
+          if (cloudPermits.length > 0) {
+            setPermitsToWork(cloudPermits);
+            try {
+              localStorage.setItem(permitsKey, JSON.stringify(cloudPermits));
+            } catch {}
+          }
+          if (cloudVisits.length > 0) {
+            setContractorSiteVisits(cloudVisits);
+            try {
+              localStorage.setItem(visitsKey, JSON.stringify(cloudVisits));
+            } catch {}
+          }
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [isDemoMode, activeCompanyId, user, contractors, assets, effectiveReactiveJobs, purchaseOrders]);
+
+  const handleSavePermitToWork = useCallback(
+    async (permit: PermitToWorkRecord, autoFileDoc?: ComplianceDocument) => {
+      const cid = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const normalized: PermitToWorkRecord = { ...permit, orgId: cid };
+      setPermitsToWork((prev) => {
+        const next = [normalized, ...prev.filter((p) => p.id !== normalized.id)];
+        if (!isDemoMode) {
+          try {
+            localStorage.setItem(`estates_cafm_ptw_${cid}`, JSON.stringify(next));
+          } catch {}
+        }
+        return next;
+      });
+
+      // Auto-file signed Permit-to-Work record straight into the SFG20 Compliance Document Vault
+      if (autoFileDoc) {
+        const filedDoc: ComplianceDocument = { ...autoFileDoc, orgId: cid };
+        setComplianceDocuments((prev) => [
+          filedDoc,
+          ...prev.filter((d) => d.id !== filedDoc.id),
+        ]);
+      }
+
+      if (!isDemoMode && user) {
+        try {
+          await savePermitToWorkToCloud(normalized, cid);
+        } catch (err) {
+          console.warn('[PTW] Cloud save deferred to local state:', err);
+        }
+      }
+    },
+    [activeCompanyId, isDemoMode, user]
+  );
+
+  const handleSaveSiteVisit = useCallback(
+    async (visit: ContractorSiteVisitRecord) => {
+      const cid = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+      const normalized: ContractorSiteVisitRecord = { ...visit, orgId: cid };
+      setContractorSiteVisits((prev) => {
+        const next = [normalized, ...prev.filter((v) => v.id !== normalized.id)];
+        if (!isDemoMode) {
+          try {
+            localStorage.setItem(`estates_cafm_site_visits_${cid}`, JSON.stringify(next));
+          } catch {}
+        }
+        return next;
+      });
+
+      if (!isDemoMode && user) {
+        try {
+          await saveContractorSiteVisitToCloud(normalized, cid);
+        } catch (err) {
+          console.warn('[Gate] Cloud visit save deferred to local state:', err);
+        }
+      }
+    },
+    [activeCompanyId, isDemoMode, user]
+  );
+
+  const handleSignOutSiteVisit = useCallback(
+    async (visit: ContractorSiteVisitRecord) => {
+      const nowIso = new Date().toISOString();
+      const durationMinutes = computeVisitDurationMinutes(visit.signedInAt, nowIso);
+      const updated: ContractorSiteVisitRecord = {
+        ...visit,
+        gateStatus: 'signed_out',
+        signedOutAt: nowIso,
+        durationMinutes,
+        signedOutBy: currentUserDisplayName || 'Estates Reception',
+        timeLoggedToJob: Boolean(visit.reactiveJobId || visit.calloutId),
+        updatedAt: nowIso,
+      };
+      await handleSaveSiteVisit(updated);
+      // Record verified time-on-site into linked breakdown job notes if present
+      if (visit.reactiveJobId) {
+        setReactiveJobs((prev) =>
+          prev.map((job) =>
+            job.id === visit.reactiveJobId
+              ? {
+                  ...job,
+                  notes: [
+                    ...(job.notes || []),
+                    {
+                      id: `note-gate-${Date.now()}`,
+                      author: currentUserDisplayName || 'Reception Gate',
+                      createdAt: nowIso,
+                      text: `Contractor Gate Verified Time: ${visit.contractorName} (${visit.engineerName}) signed in ${visit.signedInAt.slice(11, 16)}, signed out ${nowIso.slice(11, 16)} — Verified ${formatDurationHm(durationMinutes)} on site.`,
+                    },
+                  ],
+                  updatedAt: nowIso,
+                }
+              : job
+          )
+        );
+      }
+    },
+    [currentUserDisplayName, handleSaveSiteVisit]
+  );
+
   // Option 1 + Option 2: Live Action Inbox & Quick Create derived summary and handlers
   const actionInboxSummary = useMemo(
     () =>
@@ -11441,6 +11616,8 @@ export default function App() {
         documents: complianceDocuments,
         inventorySkus,
         notifications: tenantNotifications,
+        permits: permitsToWork,
+        siteVisits: contractorSiteVisits,
         rbacActor,
       }),
     [
@@ -11453,6 +11630,8 @@ export default function App() {
       complianceDocuments,
       inventorySkus,
       tenantNotifications,
+      permitsToWork,
+      contractorSiteVisits,
       rbacActor,
     ]
   );
@@ -12193,6 +12372,10 @@ export default function App() {
       }
       if (target.kind === 'contractors') {
         if (target.action === 'directory') {
+          setContractorsSubTab('directory');
+          handleHeaderSetActiveView('contractors');
+        } else if (target.action === 'ptw-gate') {
+          setContractorsSubTab('ptw-gate');
           handleHeaderSetActiveView('contractors');
         } else if (target.action === 'magic-inbox') {
           setIsContractorReviewQueueOpen(true);
@@ -13330,65 +13513,151 @@ export default function App() {
               onOpenCalloutDetail={handleOpenCalloutDetail}
             />
           ) : activeView === 'contractors' ? (
-            <>
-              {contractorImportNotice && (
-                <div
-                  id="contractor-import-success-notice"
-                  className="mb-4 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3.5 flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-1.5 rounded-full bg-emerald-600 text-white">
-                      <Check className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-slate-900 dark:text-white">
-                        Contractor Directory Ingested Successfully
-                      </p>
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                        Processed {contractorImportNotice.count} contractor records ({contractorImportNotice.mode} mode).
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {undoImportState && undoImportState.type === 'contractors' && (
-                      <button
-                        type="button"
-                        id="btn-undo-contractor-import"
-                        onClick={handleUndoImport}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                        <span>Undo</span>
-                      </button>
+            <div className="space-y-4">
+              {/* Sub-Navigation: Vendor Directory vs Permits-to-Work & Contractor Sign-In Gate */}
+              <div className="rounded-xl bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center rounded-lg bg-[#F3F4F6] dark:bg-slate-950 p-1 border border-[#E5E7EB] dark:border-slate-800">
+                  <button
+                    type="button"
+                    id="contractors-tab-directory"
+                    onClick={() => {
+                      setContractorsSubTab('directory');
+                      setActiveSidebarSubItemId('sub-contractors-dir');
+                    }}
+                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                      contractorsSubTab === 'directory'
+                        ? 'bg-white dark:bg-slate-800 text-[#111827] dark:text-white shadow-xs'
+                        : 'text-[#6B7280] dark:text-slate-400 hover:text-[#111827]'
+                    }`}
+                  >
+                    Vendor Directory ({contractors.length})
+                  </button>
+                  <button
+                    type="button"
+                    id="contractors-tab-ptw-gate"
+                    onClick={() => {
+                      setContractorsSubTab('ptw-gate');
+                      setActiveSidebarSubItemId('sub-contractors-ptw');
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                      contractorsSubTab === 'ptw-gate'
+                        ? 'bg-white dark:bg-slate-800 text-[#111827] dark:text-white shadow-xs'
+                        : 'text-[#6B7280] dark:text-slate-400 hover:text-[#111827]'
+                    }`}
+                  >
+                    <span>Permits &amp; Sign-In Gate</span>
+                    {contractorSiteVisits.filter((v) => v.gateStatus === 'blocked').length > 0 ? (
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 tabular-nums">
+                        {contractorSiteVisits.filter((v) => v.gateStatus === 'blocked').length} Blocked
+                      </span>
+                    ) : (
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 tabular-nums">
+                        {contractorSiteVisits.filter((v) => v.gateStatus === 'on_site').length} On Site
+                      </span>
                     )}
-                    <button
-                      onClick={() => {
-                        setContractorImportNotice(null);
-                        setUndoImportState(null);
-                      }}
-                      className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
+                  </button>
                 </div>
-              )}
 
-              <ContractorsView
-                key={`contractors-${activeCompanyId}`}
-                contractors={contractors}
-                assets={assets}
-                onOpenNewContractor={handleOpenNewContractorModal}
-                onOpenImportContractors={handleOpenContractorImportModal}
-                onViewContractorDetails={handleOpenContractorPassport}
-                onEditContractor={handleEditContractorFromView}
-                onDeleteContractor={handleDeleteContractorFromView}
-                onStatusChange={handleContractorStatusChange}
-                onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
-                onViewContractorAssets={handleViewContractorAssets}
-                onCompleteContractorPpms={handleCompleteContractorPpms}
-              />
-            </>
+                <div className="text-[11px] text-[#6B7280] dark:text-slate-400 hidden md:block">
+                  UK HSE Permits-to-Work (Hot Works · LOTO · Height · Confined) &amp; Zero-Hardware Reception QR Gate
+                </div>
+              </div>
+
+              {contractorsSubTab === 'ptw-gate' ? (
+                <PermitsAndGateView
+                  orgId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
+                  companyName={activeCompanyDisplayName}
+                  companyCode={activeCompany?.code || (isDemoMode ? 'JAM-DEMO' : undefined)}
+                  currentUserName={currentUserDisplayName}
+                  canEdit={isDemoMode || canManageJobs || rbacPermissions.canManageComplianceVault || isAdmin}
+                  contractors={contractors}
+                  assets={scopedAssetsForRole}
+                  reactiveJobs={effectiveReactiveJobs}
+                  purchaseOrders={purchaseOrders}
+                  documents={scopedDocumentsForRole}
+                  permits={permitsToWork}
+                  visits={contractorSiteVisits}
+                  onSavePermit={handleSavePermitToWork}
+                  onSaveVisit={handleSaveSiteVisit}
+                  onSignOutVisit={handleSignOutSiteVisit}
+                  onSendRenewalLink={(contractor, contractorName) => {
+                    setShareContractorTarget({
+                      scopeType: 'callout',
+                      scopeId: contractor?.id || `renewal-${Date.now()}`,
+                      scopeRef: `PLI / RAMS Renewal — ${contractorName}`,
+                      scopeSummary: `Upload renewed Public Liability Insurance & RAMS to unlock Reception Gate entry for ${contractorName}.`,
+                      contractorId: contractor?.id,
+                      contractorName,
+                      contractorEmail: contractor?.email,
+                    });
+                  }}
+                  onOpenAssetPassport={handleOpenAssetPassport}
+                  onOpenContractorPassport={handleOpenContractorPassport}
+                  onOpenPoModal={(po) => handleNavigateRelationalEntity('po', po.id, po.poNumber)}
+                  onOpenDocumentVault={() => handleHeaderSetActiveView('document-vault')}
+                />
+              ) : (
+                <>
+                  {contractorImportNotice && (
+                    <div
+                      id="contractor-import-success-notice"
+                      className="mb-4 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <div className="p-1.5 rounded-full bg-emerald-600 text-white">
+                          <Check className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-900 dark:text-white">
+                            Contractor Directory Ingested Successfully
+                          </p>
+                          <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                            Processed {contractorImportNotice.count} contractor records ({contractorImportNotice.mode} mode).
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {undoImportState && undoImportState.type === 'contractors' && (
+                          <button
+                            type="button"
+                            id="btn-undo-contractor-import"
+                            onClick={handleUndoImport}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                            <span>Undo</span>
+                          </button>
+                        )}
+                        <button
+                          onClick={() => {
+                            setContractorImportNotice(null);
+                            setUndoImportState(null);
+                          }}
+                          className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <ContractorsView
+                    key={`contractors-${activeCompanyId}`}
+                    contractors={contractors}
+                    assets={assets}
+                    onOpenNewContractor={handleOpenNewContractorModal}
+                    onOpenImportContractors={handleOpenContractorImportModal}
+                    onViewContractorDetails={handleOpenContractorPassport}
+                    onEditContractor={handleEditContractorFromView}
+                    onDeleteContractor={handleDeleteContractorFromView}
+                    onStatusChange={handleContractorStatusChange}
+                    onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
+                    onViewContractorAssets={handleViewContractorAssets}
+                    onCompleteContractorPpms={handleCompleteContractorPpms}
+                  />
+                </>
+              )}
+            </div>
           ) : activeView === 'my-jobs' ? (
             <PersonalJobTrackerView
               key={`my-jobs-${activeCompanyId}`}

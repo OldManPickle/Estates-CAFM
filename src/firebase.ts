@@ -42,10 +42,12 @@ import {
   ContractorMagicLink,
   ContractorPortalSubmission,
   ContractorQuote,
+  ContractorSiteVisitRecord,
   ContractorSupplier,
   CostCodeBudget,
   DatabaseSnapshot,
   ExplicitAssetGroup,
+  PermitToWorkRecord,
   PpmScheduleItem,
   PurchaseOrderRecord,
   CalloutRecord,
@@ -3922,6 +3924,96 @@ export async function deleteAssetGroupAliasFromCloud(
     );
   }
 }
+
+export const PERMITS_TO_WORK_PATH = 'permits_to_work';
+export const CONTRACTOR_VISITS_PATH = 'contractor_site_visits';
+
+export async function fetchPermitsToWorkFromCloud(
+  companyId?: string
+): Promise<PermitToWorkRecord[]> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const snapshot = await getDocs(
+      query(companyCollectionRef(PERMITS_TO_WORK_PATH, cid), limit(500))
+    );
+    const items: PermitToWorkRecord[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as PermitToWorkRecord;
+      if (data && data.id && data.permitNumber) {
+        items.push({
+          ...data,
+          orgId: data.orgId || cid,
+          checklist: Array.isArray(data.checklist) ? data.checklist : [],
+        });
+      }
+    });
+    return items.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  } catch {
+    return [];
+  }
+}
+
+export async function savePermitToWorkToCloud(
+  permit: PermitToWorkRecord,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId || permit.orgId);
+  const safeId = sanitizeDocId(permit.id);
+  const payload: PermitToWorkRecord = {
+    ...permit,
+    id: safeId,
+    orgId: cid,
+    updatedAt: new Date().toISOString(),
+  };
+  await setDoc(
+    companyDocRef(PERMITS_TO_WORK_PATH, safeId, cid),
+    cleanForFirestore(payload)
+  );
+}
+
+export async function fetchContractorSiteVisitsFromCloud(
+  companyId?: string
+): Promise<ContractorSiteVisitRecord[]> {
+  const cid = resolveCompanyId(companyId);
+  try {
+    const snapshot = await getDocs(
+      query(companyCollectionRef(CONTRACTOR_VISITS_PATH, cid), limit(500))
+    );
+    const items: ContractorSiteVisitRecord[] = [];
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data() as ContractorSiteVisitRecord;
+      if (data && data.id && data.badgeCode) {
+        items.push({
+          ...data,
+          orgId: data.orgId || cid,
+          blockedReasons: Array.isArray(data.blockedReasons) ? data.blockedReasons : [],
+        });
+      }
+    });
+    return items.sort((a, b) => (b.signedInAt || '').localeCompare(a.signedInAt || ''));
+  } catch {
+    return [];
+  }
+}
+
+export async function saveContractorSiteVisitToCloud(
+  visit: ContractorSiteVisitRecord,
+  companyId?: string
+): Promise<void> {
+  const cid = resolveCompanyId(companyId || visit.orgId);
+  const safeId = sanitizeDocId(visit.id);
+  const payload: ContractorSiteVisitRecord = {
+    ...visit,
+    id: safeId,
+    orgId: cid,
+    updatedAt: new Date().toISOString(),
+  };
+  await setDoc(
+    companyDocRef(CONTRACTOR_VISITS_PATH, safeId, cid),
+    cleanForFirestore(payload)
+  );
+}
+
 
 
 

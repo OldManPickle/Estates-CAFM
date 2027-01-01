@@ -11,8 +11,8 @@ import {
 } from '../helpdeskEngine';
 import { HELPDESK_SECTIONS } from '../../data/helpdeskKnowledgeBase';
 
-test('HELPDESK_SECTIONS covers all 16 core modules with buttons, workflows, and screenshots', () => {
-  assert.equal(HELPDESK_SECTIONS.length, 16);
+test('HELPDESK_SECTIONS covers all 17 core modules with buttons, workflows, and screenshots', () => {
+  assert.equal(HELPDESK_SECTIONS.length, 17);
   for (const section of HELPDESK_SECTIONS) {
     assert.ok(section.buttons.length >= 2, `Section ${section.id} should document its buttons`);
     assert.ok(section.workflows.length >= 1, `Section ${section.id} should include a workflow`);

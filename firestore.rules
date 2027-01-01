@@ -691,7 +691,7 @@ service cloud.firestore {
           'statutory_certificate', 'service_sheet', 'rams', 'insurance',
           'accreditation', 'om_manual', 'commissioning', 'warranty',
           'fault_photo', 'quote_or_invoice',
-          'purchase_order', 'contractor_quote', 'invoice'
+          'purchase_order', 'contractor_quote', 'invoice', 'permit_to_work'
         ]
         && reqStr(data, 'title', 1, 200)
         && reqStr(data, 'storagePath', 1, 512)
@@ -722,6 +722,151 @@ service cloud.firestore {
         && optStr(data, 'archiveReason', 500)
         && optStr(data, 'updatedAt', 64)
         && optBool(data, 'isLocalFallback');
+    }
+
+    function isValidPermitToWork(data) {
+      return data.keys().hasAll([
+          'id', 'orgId', 'permitNumber', 'permitType', 'title', 'status',
+          'building', 'location', 'contractorName', 'engineerName',
+          'validFrom', 'validUntil', 'asbestosAcknowledged', 'checklist',
+          'issuerName', 'acceptorName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'permitNumber', 'permitType', 'title', 'scopeDescription', 'status',
+          'building', 'location', 'contractorId', 'contractorName', 'engineerName', 'engineerPhone',
+          'assetId', 'assetCode', 'reactiveJobId', 'reactiveJobRef', 'calloutId', 'calloutRef',
+          'ppmRegimeId', 'ppmRegimeName', 'purchaseOrderId', 'purchaseOrderNumber', 'siteVisitId',
+          'validFrom', 'validUntil', 'asbestosZoneAdvisory', 'asbestosAcknowledged', 'asbestosAcknowledgedAt',
+          'firePanelZoneIsolated', 'checklist',
+          'fireWatchDurationMinutes', 'fireWatchStartedAt', 'fireWatchEndsAt',
+          'fireWatchCompletedAt', 'fireWatchCompletedBy', 'fireWatchNotes',
+          'issuerName', 'issuerRole', 'issuerSignatureDataUrl', 'issuerSignedAt',
+          'acceptorName', 'acceptorCompany', 'acceptorSignatureDataUrl', 'acceptorSignedAt',
+          'suspendedReason', 'suspendedAt', 'suspendedBy',
+          'closedAt', 'closedBy', 'handbackNotes', 'vaultDocumentId',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidCompanyId(data.orgId)
+        && reqStr(data, 'permitNumber', 1, 64)
+        && data.permitType in ['hot_works', 'working_at_height', 'electrical_isolation', 'confined_space', 'roof_access', 'excavation']
+        && reqStr(data, 'title', 1, 240)
+        && optStr(data, 'scopeDescription', 2000)
+        && data.status in ['draft', 'active', 'fire_watch', 'suspended', 'closed', 'expired']
+        && reqStr(data, 'building', 1, 128)
+        && reqStr(data, 'location', 1, 256)
+        && optStr(data, 'contractorId', 128)
+        && reqStr(data, 'contractorName', 1, 200)
+        && reqStr(data, 'engineerName', 1, 128)
+        && optStr(data, 'engineerPhone', 64)
+        && optStr(data, 'assetId', 128)
+        && optStr(data, 'assetCode', 64)
+        && optStr(data, 'reactiveJobId', 128)
+        && optStr(data, 'reactiveJobRef', 64)
+        && optStr(data, 'calloutId', 128)
+        && optStr(data, 'calloutRef', 64)
+        && optStr(data, 'ppmRegimeId', 128)
+        && optStr(data, 'ppmRegimeName', 200)
+        && optStr(data, 'purchaseOrderId', 128)
+        && optStr(data, 'purchaseOrderNumber', 64)
+        && optStr(data, 'siteVisitId', 128)
+        && reqStr(data, 'validFrom', 10, 64)
+        && reqStr(data, 'validUntil', 10, 64)
+        && optStr(data, 'asbestosZoneAdvisory', 1000)
+        && data.asbestosAcknowledged is bool
+        && optStr(data, 'asbestosAcknowledgedAt', 64)
+        && optStr(data, 'firePanelZoneIsolated', 256)
+        && data.checklist is list && data.checklist.size() <= 30
+        && (!('fireWatchDurationMinutes' in data) || (data.fireWatchDurationMinutes is number && data.fireWatchDurationMinutes >= 0 && data.fireWatchDurationMinutes <= 480))
+        && optStr(data, 'fireWatchStartedAt', 64)
+        && optStr(data, 'fireWatchEndsAt', 64)
+        && optStr(data, 'fireWatchCompletedAt', 64)
+        && optStr(data, 'fireWatchCompletedBy', 128)
+        && optStr(data, 'fireWatchNotes', 1000)
+        && reqStr(data, 'issuerName', 1, 128)
+        && optStr(data, 'issuerRole', 128)
+        && optStr(data, 'issuerSignatureDataUrl', 120000)
+        && optStr(data, 'issuerSignedAt', 64)
+        && reqStr(data, 'acceptorName', 1, 128)
+        && optStr(data, 'acceptorCompany', 200)
+        && optStr(data, 'acceptorSignatureDataUrl', 120000)
+        && optStr(data, 'acceptorSignedAt', 64)
+        && optStr(data, 'suspendedReason', 1000)
+        && optStr(data, 'suspendedAt', 64)
+        && optStr(data, 'suspendedBy', 128)
+        && optStr(data, 'closedAt', 64)
+        && optStr(data, 'closedBy', 128)
+        && optStr(data, 'handbackNotes', 2000)
+        && optStr(data, 'vaultDocumentId', 128)
+        && reqStr(data, 'createdAt', 10, 64)
+        && reqStr(data, 'updatedAt', 10, 64);
+    }
+
+    function isValidContractorSiteVisit(data) {
+      return data.keys().hasAll([
+          'id', 'orgId', 'badgeCode', 'contractorName', 'engineerName',
+          'building', 'purpose', 'gateStatus',
+          'pliCheckPassed', 'accreditationCheckPassed', 'ramsCheckPassed',
+          'asbestosAcknowledged', 'blockedReasons', 'signedInAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'badgeCode', 'contractorId', 'contractorName', 'engineerName',
+          'engineerPhone', 'vehicleReg', 'building', 'location', 'purpose',
+          'assetId', 'assetCode', 'reactiveJobId', 'reactiveJobRef', 'calloutId', 'calloutRef',
+          'ppmRegimeId', 'ppmRegimeName', 'purchaseOrderId', 'purchaseOrderNumber',
+          'permitId', 'permitNumber',
+          'gateStatus', 'pliCheckPassed', 'pliStatusLabel',
+          'accreditationCheckPassed', 'accreditationLabel',
+          'ramsCheckPassed', 'ramsStatusLabel',
+          'asbestosAcknowledged', 'asbestosAdvisoryText', 'blockedReasons',
+          'overrideApprovedBy', 'overrideReason', 'overrideAt',
+          'signedInAt', 'signedOutAt', 'durationMinutes', 'signedOutBy', 'timeLoggedToJob',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidCompanyId(data.orgId)
+        && reqStr(data, 'badgeCode', 1, 32)
+        && optStr(data, 'contractorId', 128)
+        && reqStr(data, 'contractorName', 1, 200)
+        && reqStr(data, 'engineerName', 1, 128)
+        && optStr(data, 'engineerPhone', 64)
+        && optStr(data, 'vehicleReg', 32)
+        && reqStr(data, 'building', 1, 128)
+        && optStr(data, 'location', 256)
+        && reqStr(data, 'purpose', 1, 500)
+        && optStr(data, 'assetId', 128)
+        && optStr(data, 'assetCode', 64)
+        && optStr(data, 'reactiveJobId', 128)
+        && optStr(data, 'reactiveJobRef', 64)
+        && optStr(data, 'calloutId', 128)
+        && optStr(data, 'calloutRef', 64)
+        && optStr(data, 'ppmRegimeId', 128)
+        && optStr(data, 'ppmRegimeName', 200)
+        && optStr(data, 'purchaseOrderId', 128)
+        && optStr(data, 'purchaseOrderNumber', 64)
+        && optStr(data, 'permitId', 128)
+        && optStr(data, 'permitNumber', 64)
+        && data.gateStatus in ['on_site', 'signed_out', 'blocked']
+        && data.pliCheckPassed is bool
+        && optStr(data, 'pliStatusLabel', 128)
+        && data.accreditationCheckPassed is bool
+        && optStr(data, 'accreditationLabel', 128)
+        && data.ramsCheckPassed is bool
+        && optStr(data, 'ramsStatusLabel', 128)
+        && data.asbestosAcknowledged is bool
+        && optStr(data, 'asbestosAdvisoryText', 1000)
+        && data.blockedReasons is list && data.blockedReasons.size() <= 10
+        && optStr(data, 'overrideApprovedBy', 128)
+        && optStr(data, 'overrideReason', 1000)
+        && optStr(data, 'overrideAt', 64)
+        && reqStr(data, 'signedInAt', 10, 64)
+        && optStr(data, 'signedOutAt', 64)
+        && (!('durationMinutes' in data) || (data.durationMinutes is number && data.durationMinutes >= 0 && data.durationMinutes <= 43200))
+        && optStr(data, 'signedOutBy', 128)
+        && optBool(data, 'timeLoggedToJob')
+        && reqStr(data, 'createdAt', 10, 64)
+        && reqStr(data, 'updatedAt', 10, 64);
     }
 
     function isValidPpmRegime(data) {
@@ -1837,6 +1982,44 @@ service cloud.firestore {
         allow delete: if canManageCompanyCompliance(companyId) && isValidId(templateId);
       }
 
+      match /permits_to_work/{permitId} {
+        allow get, list: if canManageCompanyCompliance(companyId) || canOperateCompany(companyId);
+        allow create, update: if (canManageCompanyCompliance(companyId) || canManageCompanyJobs(companyId))
+          && isValidId(permitId)
+          && isValidPermitToWork(incoming())
+          && ((resource == null
+              && incoming().id == permitId
+              && incoming().orgId == companyId)
+            || (resource != null
+              && existing().status != 'closed'
+              && incoming().id == existing().id
+              && incoming().orgId == existing().orgId
+              && incoming().permitNumber == existing().permitNumber
+              && incoming().createdAt == existing().createdAt));
+        // Immutable UK HSE Audit Guardrail: closed permits cannot be hard-deleted
+        allow delete: if canManageCompanyJobs(companyId)
+          && isValidId(permitId)
+          && existing().status == 'draft';
+      }
+
+      match /contractor_site_visits/{visitId} {
+        allow get, list: if canManageCompanyCompliance(companyId) || canOperateCompany(companyId);
+        allow create, update: if (canManageCompanyCompliance(companyId) || canManageCompanyJobs(companyId))
+          && isValidId(visitId)
+          && isValidContractorSiteVisit(incoming())
+          && ((resource == null
+              && incoming().id == visitId
+              && incoming().orgId == companyId)
+            || (resource != null
+              && incoming().id == existing().id
+              && incoming().orgId == existing().orgId
+              && incoming().badgeCode == existing().badgeCode
+              && incoming().signedInAt == existing().signedInAt
+              && incoming().createdAt == existing().createdAt));
+        // Immutable site reception & fire muster attendance log
+        allow delete: if false;
+      }
+
       match /purchase_orders/{poId} {
         // Internal PO commercial data (margins, raw supplier quotes, cost-centre notes) strictly restricted to PO approvers/managers/admins
         allow get, list: if canApproveCompanyPOs(companyId);
@@ -2285,6 +2468,44 @@ service cloud.firestore {
         && ((resource == null && incoming().id == templateId && incoming().orgId == 'goodenough')
           || (resource != null && incoming().id == existing().id && incoming().orgId == existing().orgId));
       allow delete: if canManageCompanyCompliance('goodenough') && isValidId(templateId);
+    }
+
+    match /permits_to_work/{permitId} {
+      allow get, list: if canManageCompanyCompliance('goodenough') || canOperateCompany('goodenough');
+      allow create, update: if (canManageCompanyCompliance('goodenough') || canManageCompanyJobs('goodenough'))
+        && isValidId(permitId)
+        && isValidPermitToWork(incoming())
+        && ((resource == null
+            && incoming().id == permitId
+            && incoming().orgId == 'goodenough')
+          || (resource != null
+            && existing().status != 'closed'
+            && incoming().id == existing().id
+            && incoming().orgId == existing().orgId
+            && incoming().permitNumber == existing().permitNumber
+            && incoming().createdAt == existing().createdAt));
+      // Immutable UK HSE Audit Guardrail: closed permits cannot be hard-deleted
+      allow delete: if canManageCompanyJobs('goodenough')
+        && isValidId(permitId)
+        && existing().status == 'draft';
+    }
+
+    match /contractor_site_visits/{visitId} {
+      allow get, list: if canManageCompanyCompliance('goodenough') || canOperateCompany('goodenough');
+      allow create, update: if (canManageCompanyCompliance('goodenough') || canManageCompanyJobs('goodenough'))
+        && isValidId(visitId)
+        && isValidContractorSiteVisit(incoming())
+        && ((resource == null
+            && incoming().id == visitId
+            && incoming().orgId == 'goodenough')
+          || (resource != null
+            && incoming().id == existing().id
+            && incoming().orgId == existing().orgId
+            && incoming().badgeCode == existing().badgeCode
+            && incoming().signedInAt == existing().signedInAt
+            && incoming().createdAt == existing().createdAt));
+      // Immutable site reception & fire muster attendance log
+      allow delete: if false;
     }
 
     match /asset_groups/{groupId} {

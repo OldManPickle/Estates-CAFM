@@ -17,7 +17,7 @@ export type SidebarSubTarget =
   | { kind: 'assets'; action: 'all' | 'asset-360' | 'qr-stickers' }
   | { kind: 'ppm'; viewMode: 'action' | 'matrix' | 'calendar' | 'board' }
   | { kind: 'reactive'; subTab: 'board' | 'list' | 'timeline' | 'qr-page' }
-  | { kind: 'contractors'; action: 'directory' | 'magic-inbox' | 'emergency' }
+  | { kind: 'contractors'; action: 'directory' | 'ptw-gate' | 'magic-inbox' | 'emergency' }
   | { kind: 'job-costing'; tab: 'pos' | 'quotes' | 'spares' | 'customer' }
   | { kind: 'risk'; tab: 'overview' | 'sfg20-governance' | 'sfg20-resources' };
 
@@ -136,6 +136,11 @@ const SUB_ITEMS_BY_SECTION: Partial<Record<NavSectionId, SidebarSubItem[]>> = {
     },
   ],
   contractors: [
+    {
+      id: 'sub-contractors-ptw',
+      label: 'Permits & Sign-In Gate',
+      target: { kind: 'contractors', action: 'ptw-gate' },
+    },
     {
       id: 'sub-contractors-dir',
       label: 'Vendor Directory',
