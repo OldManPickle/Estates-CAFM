@@ -7,6 +7,91 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.29.0",
+    "date": "2027-01-01",
+    "title": "Admin & Manager Contractor On-Site Log, Monthly/Yearly Visual Attendance Guide & Commercial Quote/PO Tie-In",
+    "badge": "On-Site Log · Monthly/Yearly Visual Guide · Quotes & POs",
+    "type": "feature",
+    "summary": "Added a dedicated Admin & Manager On-Site Log & Cost Guide under Contractors & Suppliers showing exactly who is on site, when they attended, and where they worked across Monthly (day-by-day) and Yearly (12-month Jan–Dec) visual guides tied directly into Contractor Profiles, Quotes, Purchase Orders, and Invoiced Costs.",
+    "phase": "Contractor Attendance & Commercial Spend Control",
+    "commitHash": "93402f5",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "Contractor On-Site Log & Commercial Cost Guide (Admin & Manager)",
+        "items": [
+          "Built src/utils/contractorAttendanceEngine.ts and src/components/contractors/ContractorOnSiteLedgerView.tsx under Contractors & Suppliers → On-Site Log & Cost Guide (RBAC-gated to Admin and Manager roles via sidebarNavigation.ts and App.tsx).",
+          "Added 4 executive KPI cards (Period Sign-Ins, Verified On-Site Hours + effective £/hr, PO Spend Tied to Visits with Quoted vs. PO vs. Invoiced variance alerts, and Unlinked Visits / Gate Alerts).",
+          "Built interactive Monthly (Days 1–31 with clickable Active Days chips) and Yearly (12-Month Jan–Dec paired Visits vs. PO Spend £) visual guides plus a Building & Zone Presence breakdown card."
+        ]
+      },
+      {
+        "category": "Commercial Quote → PO → Invoiced Alignment & Exports",
+        "items": [
+          "Integrated shared CostBreakdownBar (PPM Maintenance vs. Reactive Repairs vs. Spares & Parts) alongside a 3-way Quote → PO → Invoiced Commercial Tracker and 12-month Contractor Presence & Spend Matrix.",
+          "Built chronological Who / When / Where & Commercial Log table with clickable Contractor Passport, Asset, Permit, Quote, and PO chips, 1-click \"+ Raise PO\" prefilled directly from unlinked visits, plus CSV and A4 Landscape PDF exports."
+        ]
+      },
+      {
+        "category": "Tight Integration Across Contractors & Suppliers",
+        "items": [
+          "Added clickable live \"On Site Now (X YTD)\" and \"X visits YTD\" pills to Vendor Directory cards (ContractorsView.tsx) and a dedicated 12-month On-Site Sign-In Attendance card inside ContractorPassportModal.tsx.",
+          "Added a quick \"Monthly / Yearly Log & Spend\" button in PermitsAndGateView.tsx, enriched Demo Mode with realistic 12-month historical sign-in visits, and verified 166/166 unit tests passing with live browser QA."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "v2.1.9",
+    "date": "2027-01-01",
+    "title": "Security(rules): compact PTW validators under 256KB limit, enforce safe signature data-URIs & block draft-reversion",
+    "badge": "Rules · Auto-Logged",
+    "type": "compliance",
+    "summary": "Security(rules): compact PTW validators under 256KB limit, enforce safe signature data-URIs & block draft-reversion (automatically captured from repository history).",
+    "phase": "Rules",
+    "commitHash": "e28ca5a",
+    "source": "git_auto",
+    "keyChanges": [
+      {
+        "category": "Automated Release Notes",
+        "items": [
+          "Security(rules): compact PTW validators under 256KB limit, enforce safe signature data-URIs & block draft-reversion"
+        ]
+      },
+      {
+        "category": "Modified Files",
+        "items": [
+          "Updated 1 file: firestore.rules."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "v2.1.8",
+    "date": "2027-01-01",
+    "title": "Add v2.28.0 Digital Permits-to-Work & Contractor Sign-In Gate entry",
+    "badge": "Changelog · Auto-Logged",
+    "type": "feature",
+    "summary": "Add v2.28.0 Digital Permits-to-Work & Contractor Sign-In Gate entry (automatically captured from repository history).",
+    "phase": "Changelog",
+    "commitHash": "0b51ea3",
+    "source": "git_auto",
+    "keyChanges": [
+      {
+        "category": "Automated Release Notes",
+        "items": [
+          "Add v2.28.0 Digital Permits-to-Work & Contractor Sign-In Gate entry"
+        ]
+      },
+      {
+        "category": "Modified Files",
+        "items": [
+          "Updated 1 file: scripts/generate-release-changelog.mjs."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.28.0",
     "date": "2027-01-01",
     "title": "Digital Permits-to-Work (PTW), Zero-Hardware Reception QR Kiosk, Emergency Muster Roll, Homepage & Helpdesk Showcase",
