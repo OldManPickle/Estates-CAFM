@@ -1513,6 +1513,40 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  '20295d6': {
+    version: 'v2.26.0',
+    phase: 'Compliance & Marketing Showcase',
+    badge: 'SFG20 Document Vault · Legal Reminders · 28 Refreshed Screenshots',
+    type: 'feature',
+    title: 'SFG20 Compliance Folder Vault, Automated Legal Upload Reminders, /document-vault Page & 28 Refreshed Screenshots',
+    summary:
+      'Upgraded the Compliance Certificate & Document Vault into an SFG20-structured folder explorer with plain-English file guidance, 100% downloadable files & folder .zip archives, automated UK statutory upload reminders (synced into Home Morning Triage & Action Inbox), a dedicated /document-vault marketing page alongside Asset 360° & Visual Map, and 28 recaptured colour-sidebar screenshots across Homepage & Helpdesk.',
+    keyChanges: [
+      {
+        category: 'SFG20 Compliance Folder Explorer & 100% Downloadable Files',
+        items: [
+          'Built src/utils/sfg20DocumentVault.ts organising all estate documents into 10 UK SFG20 folders (Fire & Life Safety, Gas & Boilers, Electrical & Fixed Wire, Water Hygiene & L8, Lifting & LOLER, HVAC & F-Gas, Asbestos & H&S, Contractors/RAMS/Insurance, POs/Quotes/Invoices, O&M Manuals/Warranties) with 3 live grouping modes (SFG20 Discipline, Building / Site, Document Type) and plain-English descriptions of every file.',
+          'Built zero-dependency PKZIP archive builder (src/utils/simpleZip.ts) and src/utils/vaultDownloadHelpers.ts so 100% of files support 1-click Preview & Download (fetching exact binaries or generating branded SFG20 Compliance Record PDFs) plus 1-click Download Folder (.zip) and Download All (.zip) with an SFG20 CSV audit index and manifest.',
+          'Upgraded DocumentVaultView.tsx and DocumentUploadModal.tsx with Split Folder Inspector (persistent left folder tree, inline drag-and-drop auto-filing, folder-level legal gap strip) and pre-filled Upload Certificate / Renewal workflows.',
+        ],
+      },
+      {
+        category: 'Automated SFG20 Legal Paperwork Reminders & Triage Sync',
+        items: [
+          'Added the SFG20 Legal Reminders tab cross-checking all SFG20 Red (Statutory) and Pink (Mandatory) assets, PPM regimes, certificates, and contractor Public Liability Insurance against a configurable 30d / 60d / 90d window with exact UK legislation citations, 1-click Upload Certificate pre-fill, Chase Contractor Magic Links, and landscape Legal Gap Report PDF export.',
+          'Wired missing SFG20 Red statutory certificate gaps directly into Home Morning Triage (Compliance filter) and the Live Action Inbox Bell in src/utils/actionInboxEngine.ts.',
+        ],
+      },
+      {
+        category: 'Homepage 3-Pillar Showcase, /document-vault Page & 28 Refreshed Screenshots',
+        items: [
+          'Elevated Compliance Document Vault alongside Asset 360° and Visual Map across the Homepage header, Features dropdown, mobile drawer, 3-column Signature Brand Pillars grid, interactive 4-view homepage showcase, Modules Hub, footer, SEO metadata, and public/sitemap.xml, plus a dedicated /document-vault flagship page.',
+          'Recaptured all 28 Homepage & Helpdesk desktop screenshots (1440×900 Light Mode) showcasing the colour-coded left sidebar icons, pure-white Estates CAFM logo tile, and updated Helpdesk Certificate Vault guide.',
+          'Verified 157/157 unit tests passing (including 4 new SFG20 Vault & PKZIP tests), 0 TypeScript errors, clean production build, and live browser QA.',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
