@@ -7,6 +7,66 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.27.0",
+    "date": "2027-01-01",
+    "title": "Gold-Standard SFG20 Compliance Suite — 4-Colour Governance, Tailoring Register, BESA CSV Diff, Resource Planner & Closed-Loop Gate",
+    "badge": "4-Colour SFG20 · Tailoring Register · BESA CSV Diff · Labour Forecast",
+    "type": "compliance",
+    "summary": "Delivered the full 6-pillar UK SFG20 compliance governance suite: official 4-colour SFG20 criticality (Red Statutory, Pink Mandatory, Amber Optimal, Green Discretionary), SFG20 skill/competency mismatch checks, risk-justified regime tailoring register, SFG20 compliance tolerance windows & 7-day statutory certificate chase hold, Bring-Your-Own BESA SFG20 CSV importer with version diffing, 12-month In-House vs Contractor labour forecast, closed-loop statutory remedial re-test sign-off, and live Firestore rules support.",
+    "phase": "Gold-Standard SFG20 Compliance",
+    "commitHash": "f0a9b7e",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "4-Colour SFG20 Criticality, Tolerance Windows & Tailoring Register",
+        "items": [
+          "Extended SFG20Tier across types, AssetRegimesPanel, HomeOverviewView, MaintenanceCompletionChart, cafmDataEngine, and firestore.rules to support the official 4-colour SFG20 model: Statutory (Red), Mandatory (Pink), Optimal (Amber), and Discretionary (Green).",
+          "Built src/utils/sfg20ComplianceEngine.ts and src/components/compliance/Sfg20ComplianceHubView.tsx under Risk & Compliance (with sidebar sub-items for Risk Heatmap & KPIs, SFG20 Governance & Tailoring, and SFG20 Resource & Sign-Off).",
+          "Added SFG20 Compliance Tolerance Window tracking (On Time, Within SFG20 Tolerance ±0–30d, Breached Statutory SLA, Open Remedials / Cert Hold) and a Tailoring & Deviation Register enforcing mandatory risk-assessment justification whenever Red/Pink regimes deviate from baseline frequency."
+        ]
+      },
+      {
+        "category": "Bring-Your-Own BESA SFG20 CSV Importer & Statutory Certificate Chase Hold",
+        "items": [
+          "Added a Bring-Your-Own BESA SFG20 Licence & Schedule CSV Importer (with downloadable template CSV & sample SFG20 v2027.01 preview) that diffs frequency, criticality, labour-hour, and version updates against active regimes and applies approved changes in 1 click without redistributing proprietary BESA text.",
+          "Enhanced CompletePpmModal.tsx and ppmCompletion.ts with a 7-day \"Awaiting Contractor Certificate\" chase hold option that automatically surfaces a high-priority SFG20 Legal Reminder in the Document Vault and holds the Closed-Loop Gate open until the certificate is uploaded."
+        ]
+      },
+      {
+        "category": "12-Month SFG20 Labour Forecast, Skill-Set Competency & Closed-Loop Sign-Off",
+        "items": [
+          "Built the 12-month stacked In-House Engineer vs Specialist Contractor man-hour forecast chart, 8 SFG20 Skill-Set capacity meters (Gas Safe, Electrical/18th Ed, L8 Water Hygiene, BAFE Fire, LOLER/LEIA Lift, F-Gas/HVAC, Asbestos/H&S, General/Caretaker) with automatic competency-gap alerts, Closed-Loop Statutory Remedial & Re-Test Sign-Off drawer, and 1-click SFG20 Audit Pack PDF export.",
+          "Verified 161/161 unit tests passing (including 4 new SFG20 compliance engine test suites), 0 TypeScript errors, clean production build, and live browser QA across Light & Dark Mode."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "v2.1.5",
+    "date": "2027-01-01",
+    "title": "Add v2.26.0 SFG20 Document Vault & 28 refreshed screenshots entry",
+    "badge": "Changelog · Auto-Logged",
+    "type": "compliance",
+    "summary": "Add v2.26.0 SFG20 Document Vault & 28 refreshed screenshots entry (automatically captured from repository history).",
+    "phase": "Changelog",
+    "commitHash": "84d0d88",
+    "source": "git_auto",
+    "keyChanges": [
+      {
+        "category": "Automated Release Notes",
+        "items": [
+          "Add v2.26.0 SFG20 Document Vault & 28 refreshed screenshots entry"
+        ]
+      },
+      {
+        "category": "Modified Files",
+        "items": [
+          "Updated 1 file: scripts/generate-release-changelog.mjs."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.26.0",
     "date": "2027-01-01",
     "title": "SFG20 Compliance Folder Vault, Automated Legal Upload Reminders, /document-vault Page & 28 Refreshed Screenshots",
