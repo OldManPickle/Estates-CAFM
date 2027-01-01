@@ -724,6 +724,13 @@ service cloud.firestore {
         && optBool(data, 'isLocalFallback');
     }
 
+    function isSafeSigUri(data, field) {
+      return !(field in data)
+        || (data[field] is string
+          && data[field].size() <= 120000
+          && (data[field] == '' || data[field].matches('^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$')));
+    }
+
     function isValidPermitToWork(data) {
       return data.keys().hasAll([
           'id', 'orgId', 'permitNumber', 'permitType', 'title', 'status',
@@ -751,53 +758,25 @@ service cloud.firestore {
         && reqStr(data, 'permitNumber', 1, 64)
         && data.permitType in ['hot_works', 'working_at_height', 'electrical_isolation', 'confined_space', 'roof_access', 'excavation']
         && reqStr(data, 'title', 1, 240)
-        && optStr(data, 'scopeDescription', 2000)
         && data.status in ['draft', 'active', 'fire_watch', 'suspended', 'closed', 'expired']
         && reqStr(data, 'building', 1, 128)
         && reqStr(data, 'location', 1, 256)
-        && optStr(data, 'contractorId', 128)
         && reqStr(data, 'contractorName', 1, 200)
         && reqStr(data, 'engineerName', 1, 128)
-        && optStr(data, 'engineerPhone', 64)
-        && optStr(data, 'assetId', 128)
-        && optStr(data, 'assetCode', 64)
-        && optStr(data, 'reactiveJobId', 128)
-        && optStr(data, 'reactiveJobRef', 64)
-        && optStr(data, 'calloutId', 128)
-        && optStr(data, 'calloutRef', 64)
-        && optStr(data, 'ppmRegimeId', 128)
-        && optStr(data, 'ppmRegimeName', 200)
-        && optStr(data, 'purchaseOrderId', 128)
-        && optStr(data, 'purchaseOrderNumber', 64)
-        && optStr(data, 'siteVisitId', 128)
         && reqStr(data, 'validFrom', 10, 64)
         && reqStr(data, 'validUntil', 10, 64)
-        && optStr(data, 'asbestosZoneAdvisory', 1000)
         && data.asbestosAcknowledged is bool
-        && optStr(data, 'asbestosAcknowledgedAt', 64)
-        && optStr(data, 'firePanelZoneIsolated', 256)
         && data.checklist is list && data.checklist.size() <= 30
         && (!('fireWatchDurationMinutes' in data) || (data.fireWatchDurationMinutes is number && data.fireWatchDurationMinutes >= 0 && data.fireWatchDurationMinutes <= 480))
-        && optStr(data, 'fireWatchStartedAt', 64)
-        && optStr(data, 'fireWatchEndsAt', 64)
-        && optStr(data, 'fireWatchCompletedAt', 64)
-        && optStr(data, 'fireWatchCompletedBy', 128)
-        && optStr(data, 'fireWatchNotes', 1000)
         && reqStr(data, 'issuerName', 1, 128)
-        && optStr(data, 'issuerRole', 128)
-        && optStr(data, 'issuerSignatureDataUrl', 120000)
-        && optStr(data, 'issuerSignedAt', 64)
         && reqStr(data, 'acceptorName', 1, 128)
-        && optStr(data, 'acceptorCompany', 200)
-        && optStr(data, 'acceptorSignatureDataUrl', 120000)
-        && optStr(data, 'acceptorSignedAt', 64)
+        && isSafeSigUri(data, 'issuerSignatureDataUrl')
+        && isSafeSigUri(data, 'acceptorSignatureDataUrl')
+        && optStr(data, 'scopeDescription', 2000)
+        && optStr(data, 'asbestosZoneAdvisory', 1000)
+        && optStr(data, 'fireWatchNotes', 1000)
         && optStr(data, 'suspendedReason', 1000)
-        && optStr(data, 'suspendedAt', 64)
-        && optStr(data, 'suspendedBy', 128)
-        && optStr(data, 'closedAt', 64)
-        && optStr(data, 'closedBy', 128)
         && optStr(data, 'handbackNotes', 2000)
-        && optStr(data, 'vaultDocumentId', 128)
         && reqStr(data, 'createdAt', 10, 64)
         && reqStr(data, 'updatedAt', 10, 64);
     }
@@ -827,44 +806,21 @@ service cloud.firestore {
         && isValidId(data.id)
         && isValidCompanyId(data.orgId)
         && reqStr(data, 'badgeCode', 1, 32)
-        && optStr(data, 'contractorId', 128)
         && reqStr(data, 'contractorName', 1, 200)
         && reqStr(data, 'engineerName', 1, 128)
-        && optStr(data, 'engineerPhone', 64)
-        && optStr(data, 'vehicleReg', 32)
         && reqStr(data, 'building', 1, 128)
-        && optStr(data, 'location', 256)
         && reqStr(data, 'purpose', 1, 500)
-        && optStr(data, 'assetId', 128)
-        && optStr(data, 'assetCode', 64)
-        && optStr(data, 'reactiveJobId', 128)
-        && optStr(data, 'reactiveJobRef', 64)
-        && optStr(data, 'calloutId', 128)
-        && optStr(data, 'calloutRef', 64)
-        && optStr(data, 'ppmRegimeId', 128)
-        && optStr(data, 'ppmRegimeName', 200)
-        && optStr(data, 'purchaseOrderId', 128)
-        && optStr(data, 'purchaseOrderNumber', 64)
-        && optStr(data, 'permitId', 128)
-        && optStr(data, 'permitNumber', 64)
         && data.gateStatus in ['on_site', 'signed_out', 'blocked']
         && data.pliCheckPassed is bool
-        && optStr(data, 'pliStatusLabel', 128)
         && data.accreditationCheckPassed is bool
-        && optStr(data, 'accreditationLabel', 128)
         && data.ramsCheckPassed is bool
-        && optStr(data, 'ramsStatusLabel', 128)
         && data.asbestosAcknowledged is bool
-        && optStr(data, 'asbestosAdvisoryText', 1000)
         && data.blockedReasons is list && data.blockedReasons.size() <= 10
-        && optStr(data, 'overrideApprovedBy', 128)
+        && optStr(data, 'asbestosAdvisoryText', 1000)
         && optStr(data, 'overrideReason', 1000)
-        && optStr(data, 'overrideAt', 64)
-        && reqStr(data, 'signedInAt', 10, 64)
-        && optStr(data, 'signedOutAt', 64)
         && (!('durationMinutes' in data) || (data.durationMinutes is number && data.durationMinutes >= 0 && data.durationMinutes <= 43200))
-        && optStr(data, 'signedOutBy', 128)
         && optBool(data, 'timeLoggedToJob')
+        && reqStr(data, 'signedInAt', 10, 64)
         && reqStr(data, 'createdAt', 10, 64)
         && reqStr(data, 'updatedAt', 10, 64);
     }
@@ -1992,14 +1948,16 @@ service cloud.firestore {
               && incoming().orgId == companyId)
             || (resource != null
               && existing().status != 'closed'
+              && (existing().status == 'draft' || incoming().status != 'draft')
               && incoming().id == existing().id
               && incoming().orgId == existing().orgId
               && incoming().permitNumber == existing().permitNumber
               && incoming().createdAt == existing().createdAt));
-        // Immutable UK HSE Audit Guardrail: closed permits cannot be hard-deleted
+        // Immutable UK HSE Audit Guardrail: signed/issued/closed permits cannot be hard-deleted
         allow delete: if canManageCompanyJobs(companyId)
           && isValidId(permitId)
-          && existing().status == 'draft';
+          && existing().status == 'draft'
+          && !('issuerSignedAt' in existing());
       }
 
       match /contractor_site_visits/{visitId} {
@@ -2480,14 +2438,16 @@ service cloud.firestore {
             && incoming().orgId == 'goodenough')
           || (resource != null
             && existing().status != 'closed'
+            && (existing().status == 'draft' || incoming().status != 'draft')
             && incoming().id == existing().id
             && incoming().orgId == existing().orgId
             && incoming().permitNumber == existing().permitNumber
             && incoming().createdAt == existing().createdAt));
-      // Immutable UK HSE Audit Guardrail: closed permits cannot be hard-deleted
+      // Immutable UK HSE Audit Guardrail: signed/issued/closed permits cannot be hard-deleted
       allow delete: if canManageCompanyJobs('goodenough')
         && isValidId(permitId)
-        && existing().status == 'draft';
+        && existing().status == 'draft'
+        && !('issuerSignedAt' in existing());
     }
 
     match /contractor_site_visits/{visitId} {
