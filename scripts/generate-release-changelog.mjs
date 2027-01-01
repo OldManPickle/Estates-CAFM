@@ -1494,6 +1494,25 @@ const CURATED_RELEASES = {
       },
     ],
   },
+  '118c07d': {
+    version: 'v2.25.2',
+    phase: 'Executive UI & Navigation',
+    badge: 'Coloured Sidebar Icons · White Logo Tile',
+    type: 'enhancement',
+    title: 'Distinct Colour-Coded Sidebar Icons & Consistent Pure-White Brand Logo Tile',
+    summary:
+      'Enhanced sidebar scannability across both expanded (256px) and collapsed (64px) rail states by assigning every Estates CAFM module icon its own distinct, high-contrast colour and standardising the top-left company logo container onto a crisp pure-white tile.',
+    keyChanges: [
+      {
+        category: 'Sidebar Icon Scannability & Brand Polish',
+        items: [
+          'Assigned unique light/dark-mode colours to all 17 sidebar module icons and bottom utilities in src/components/layout/SidebarNav.tsx (Blue Home, Indigo Connected Hub, Cyan Asset Register, Emerald PPM Schedule, Orange Reactive & Callouts, Violet My Jobs, Teal Certificate Vault, Green Job Costing & POs, Rose Audit Trail, Red Risk & Compliance, Sky Contractors, Amber Board Presentations, Fuchsia Helpdesk & Guides, Purple Data Hub, Slate Change Log, Lime Users & Backups, Pink Super Admin).',
+          'Updated the Estates CAFM logo wrapper in SidebarNav.tsx to a consistent pure-white (#FFFFFF) tile with subtle 1px border in both expanded and collapsed sidebar modes.',
+          'Verified 153/153 unit tests passing, 0 TypeScript errors, clean production build, and live browser visual QA across expanded and collapsed states.',
+        ],
+      },
+    ],
+  },
 };
 
 function parsePrNumber(subject) {
