@@ -97,44 +97,44 @@ export interface SidebarNavProps {
 }
 
 function getSectionIcon(id: NavSectionId): React.ReactNode {
-  const cls = 'w-4 h-4 shrink-0';
+  const base = 'w-4 h-4 shrink-0';
   switch (id) {
     case 'home':
-      return <LayoutDashboard className={cls} />;
+      return <LayoutDashboard className={`${base} text-blue-600 dark:text-blue-400`} />;
     case 'connected-hub':
-      return <Network className={cls} />;
+      return <Network className={`${base} text-indigo-600 dark:text-indigo-400`} />;
     case 'table':
-      return <TableProperties className={cls} />;
+      return <TableProperties className={`${base} text-cyan-600 dark:text-cyan-400`} />;
     case 'ppm-schedule':
-      return <CalendarRange className={cls} />;
+      return <CalendarRange className={`${base} text-emerald-600 dark:text-emerald-400`} />;
     case 'reactive':
-      return <Wrench className={cls} />;
+      return <Wrench className={`${base} text-orange-600 dark:text-orange-400`} />;
     case 'my-jobs':
-      return <ClipboardList className={cls} />;
+      return <ClipboardList className={`${base} text-violet-600 dark:text-violet-400`} />;
     case 'document-vault':
-      return <FileCheck2 className={cls} />;
+      return <FileCheck2 className={`${base} text-teal-600 dark:text-teal-400`} />;
     case 'risk-intelligence':
-      return <ShieldCheck className={cls} />;
+      return <ShieldCheck className={`${base} text-red-600 dark:text-red-400`} />;
     case 'audit-trail':
-      return <ClipboardCheck className={cls} />;
+      return <ClipboardCheck className={`${base} text-rose-600 dark:text-rose-400`} />;
     case 'contractors':
-      return <Users className={cls} />;
+      return <Users className={`${base} text-sky-600 dark:text-sky-400`} />;
     case 'job-costing':
-      return <Receipt className={cls} />;
+      return <Receipt className={`${base} text-green-600 dark:text-green-400`} />;
     case 'board-presentations':
-      return <Presentation className={cls} />;
+      return <Presentation className={`${base} text-amber-600 dark:text-amber-400`} />;
     case 'data-hub':
-      return <Database className={cls} />;
+      return <Database className={`${base} text-purple-600 dark:text-purple-400`} />;
     case 'changelog':
-      return <History className={cls} />;
+      return <History className={`${base} text-slate-600 dark:text-slate-300`} />;
     case 'users':
-      return <Users className={cls} />;
+      return <Users className={`${base} text-lime-600 dark:text-lime-400`} />;
     case 'helpdesk':
-      return <BookOpen className={cls} />;
+      return <BookOpen className={`${base} text-fuchsia-600 dark:text-fuchsia-400`} />;
     case 'companies':
-      return <Building2 className={cls} />;
+      return <Building2 className={`${base} text-pink-600 dark:text-pink-400`} />;
     default:
-      return <Activity className={cls} />;
+      return <Activity className={`${base} text-blue-600 dark:text-blue-400`} />;
   }
 }
 
@@ -397,13 +397,15 @@ export const SidebarNav: React.FC<SidebarNavProps> = React.memo(
                 onClick={toggleCollapse}
                 title="Expand navigation sidebar"
                 aria-label="Expand navigation sidebar"
-                className="w-9 h-9 rounded-lg flex items-center justify-center hover:bg-[#F3F4F6] dark:hover:bg-slate-800 transition cursor-pointer group"
+                className="w-9 h-9 rounded-lg bg-white dark:bg-slate-900 flex items-center justify-center hover:bg-[#F3F4F6] dark:hover:bg-slate-800 transition cursor-pointer group"
               >
-                <img
-                  src={BRAND_ICON_SRC}
-                  alt={BRAND_NAME}
-                  className="w-6 h-6 rounded-md object-contain group-hover:hidden"
-                />
+                <span className="w-7 h-7 rounded-lg bg-white border border-[#E5E7EB] dark:border-slate-700 flex items-center justify-center overflow-hidden group-hover:hidden">
+                  <img
+                    src={BRAND_ICON_SRC}
+                    alt={BRAND_NAME}
+                    className="w-5 h-5 object-contain"
+                  />
+                </span>
                 <ChevronsRight className="w-4 h-4 text-[#4B5563] dark:text-slate-300 hidden group-hover:block" />
               </button>
             ) : (
@@ -416,7 +418,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = React.memo(
                   }}
                   className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group"
                 >
-                  <div className="w-7 h-7 rounded-lg bg-[#111827] dark:bg-slate-800 flex items-center justify-center shrink-0 border border-slate-800/10 dark:border-slate-700 overflow-hidden">
+                  <div className="w-7 h-7 rounded-lg bg-white flex items-center justify-center shrink-0 border border-[#E5E7EB] dark:border-slate-700 overflow-hidden">
                     <img
                       src={BRAND_ICON_SRC}
                       alt={BRAND_NAME}
@@ -614,13 +616,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = React.memo(
                                 className="flex-1 min-w-0 flex items-center gap-2.5 px-2.5 py-2 text-left text-[13px] leading-tight cursor-pointer"
                                 title={item.description}
                               >
-                                <span
-                                  className={
-                                    isActive
-                                      ? 'text-[#111827] dark:text-white'
-                                      : 'text-[#6B7280] dark:text-slate-400 group-hover:text-[#111827] dark:group-hover:text-white'
-                                  }
-                                >
+                                <span className="shrink-0">
                                   {getSectionIcon(item.id)}
                                 </span>
                                 <span
@@ -707,7 +703,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = React.memo(
                       : 'text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-white hover:bg-[#F8F9FA] dark:hover:bg-slate-800/60 font-medium'
                   }`}
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
                   <span>Customise Sidebar</span>
                 </button>
               </div>
@@ -757,7 +753,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = React.memo(
                     : 'flex-1 h-9 px-2.5 rounded-lg border border-[#E5E7EB] dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-[#F3F4F6] dark:hover:bg-slate-800 text-xs font-semibold text-[#374151] dark:text-slate-200 inline-flex items-center justify-center gap-1.5 transition cursor-pointer whitespace-nowrap'
                 }
               >
-                <Smartphone className="w-3.5 h-3.5 text-[#6B7280] dark:text-slate-400 shrink-0" />
+                <Smartphone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 {!collapsed && <span>Engineer</span>}
               </button>
             )}
