@@ -30,12 +30,18 @@ import {
   ContractorSupplier,
   ContractorContract,
   ContractorQuote,
+  ContractorSiteVisitRecord,
   AssetItem,
   AssetPpmRegime,
   CalloutRecord,
   ComplianceDocument,
   PurchaseOrderRecord,
 } from '../../types';
+import {
+  MONTH_SHORT_LABELS,
+  computeSingleContractorAttendanceSummary,
+} from '../../utils/contractorAttendanceEngine';
+import { formatDurationHm } from '../../utils/permitToWorkEngine';
 import type { ReactiveBreakdownJob } from '../../types/reactiveJob';
 import { doesAssetMatchContractor } from '../../utils/storage';
 import { isAssetPpmDueOrOverdue, isAssetPpmOverdue } from '../../utils/ppmCompletion';
@@ -85,6 +91,7 @@ interface ContractorPassportModalProps {
   documents?: ComplianceDocument[];
   purchaseOrders?: PurchaseOrderRecord[];
   quotes?: ContractorQuote[];
+  siteVisits?: ContractorSiteVisitRecord[];
   relationalDataset?: RelationalDataset;
   drawerStack?: DrawerStackEntry[];
   onStackBack?: () => void;
@@ -121,6 +128,7 @@ interface ContractorPassportModalProps {
   onOpenAssetPassport?: (asset: AssetItem) => void;
   onOpenCalloutDetail?: (callout: CalloutRecord) => void;
   onOpenReactiveJob?: (job: ReactiveBreakdownJob) => void;
+  onOpenOnSiteLedger?: (contractor: ContractorSupplier) => void;
   onClose: () => void;
   onEdit?: (contractor: ContractorSupplier) => void;
   onViewContractorAssets?: (companyName: string) => void;
@@ -173,6 +181,7 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
   documents = [],
   purchaseOrders = [],
   quotes = [],
+  siteVisits = [],
   relationalDataset,
   drawerStack = [],
   onStackBack,
@@ -200,6 +209,7 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
   onOpenAssetPassport,
   onOpenCalloutDetail,
   onOpenReactiveJob,
+  onOpenOnSiteLedger,
   onClose,
   onEdit,
   onViewContractorAssets,
@@ -1272,6 +1282,137 @@ export const ContractorPassportModal: React.FC<ContractorPassportModalProps> = (
             onUnlinkRecord={onUnlinkRecord}
           />
         )}
+
+        {/* On-Site Sign-In Attendance & 12-Month Visual Guide (Tied to Commercial Spend) */}
+        {(() => {
+          const currentYear = new Date().getUTCFullYear();
+          const summary = computeSingleContractorAttendanceSummary({
+            contractor,
+            visits: siteVisits,
+            year: currentYear,
+          });
+          const poById = new Map(purchaseOrders.map((po) => [po.id, po]));
+
+          return (
+            <section
+              id="contractor-passport-onsite-attendance"
+              className="rounded-xl border border-[#E5E7EB] dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm font-bold text-[#111827] dark:text-white flex items-center gap-1.5">
+                      <Calendar className="w-4 h-4 text-[#6B7280]" />
+                      <span>On-Site Sign-In Attendance ({currentYear})</span>
+                    </h3>
+                    {summary.onSiteNowCount > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        <span>{summary.onSiteNowCount} On Site Now</span>
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-[#6B7280] dark:text-slate-400">
+                    {summary.yearVisitCount} {summary.yearVisitCount === 1 ? 'visit' : 'visits'} ·{' '}
+                    {formatDurationHm(summary.yearTotalMinutes)} verified on-site time
+                    {summary.buildingsVisited.length > 0
+                      ? ` · Sites: ${summary.buildingsVisited.join(', ')}`
+                      : ''}
+                  </p>
+                </div>
+
+                {onOpenOnSiteLedger && (
+                  <button
+                    type="button"
+                    id="contractor-passport-open-onsite-log-btn"
+                    onClick={() => onOpenOnSiteLedger(contractor)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#111827] dark:bg-teal-600 hover:bg-slate-800 text-white cursor-pointer"
+                  >
+                    <span>Open Monthly / Yearly Log</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
+              {/* 12-Month Visual Presence Bar */}
+              <div className="grid grid-cols-12 gap-1">
+                {summary.monthlyCounts.map((count, mIdx) => (
+                  <div
+                    key={mIdx}
+                    title={`${MONTH_SHORT_LABELS[mIdx]} ${currentYear}: ${count} ${count === 1 ? 'visit' : 'visits'}`}
+                    className={`rounded-md py-1.5 text-center border ${
+                      count >= 2
+                        ? 'bg-[#111827] text-white border-[#111827] dark:bg-teal-600 dark:border-teal-600'
+                        : count === 1
+                        ? 'bg-teal-50 text-teal-900 border-teal-200 dark:bg-teal-950/60 dark:text-teal-200 dark:border-teal-800'
+                        : 'bg-[#F8F9FA] text-[#6B7280] border-[#E5E7EB] dark:bg-slate-950 dark:text-slate-500 dark:border-slate-800'
+                    }`}
+                  >
+                    <div className="text-[9px] font-semibold uppercase">{MONTH_SHORT_LABELS[mIdx]}</div>
+                    <div className="text-[11px] font-mono font-bold tabular-nums">
+                      {count > 0 ? count : '·'}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Recent Sign-In Rows */}
+              {summary.recentVisits.length > 0 ? (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-[#E5E7EB] dark:border-slate-800 rounded-lg overflow-hidden">
+                  {summary.recentVisits.slice(0, 4).map((v) => {
+                    const linkedPo = v.purchaseOrderId ? poById.get(v.purchaseOrderId) : undefined;
+                    return (
+                      <div
+                        key={v.id}
+                        className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs bg-white dark:bg-slate-950/40"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[#111827] dark:text-white truncate">
+                            {v.engineerName}{' '}
+                            <span className="font-mono text-[10px] text-[#6B7280]">({v.badgeCode})</span>
+                            {' · '}
+                            <span className="font-normal text-[#6B7280] dark:text-slate-400">
+                              {v.building}
+                              {v.location ? ` — ${v.location}` : ''}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-[#6B7280] dark:text-slate-400 truncate">
+                            {v.signedInAt.slice(0, 10)} · {v.signedInAt.slice(11, 16)}
+                            {v.signedOutAt ? `–${v.signedOutAt.slice(11, 16)}` : '–Live'}
+                            {v.durationMinutes ? ` (${formatDurationHm(v.durationMinutes)})` : ''} · {v.purpose}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {linkedPo && onEditPurchaseOrder ? (
+                            <button
+                              type="button"
+                              onClick={() => onEditPurchaseOrder(linkedPo)}
+                              className="px-2 py-0.5 rounded bg-[#F8F9FA] dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 font-mono text-[10px] font-bold text-[#111827] dark:text-slate-200 hover:border-teal-500 cursor-pointer"
+                            >
+                              {linkedPo.poNumber} · {formatGbp(linkedPo.grossAmount ?? linkedPo.netAmount ?? 0)}
+                            </button>
+                          ) : v.gateStatus === 'blocked' ? (
+                            <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 text-[10px] font-bold">
+                              Blocked
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-semibold">
+                              No PO
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="text-xs text-[#6B7280] dark:text-slate-400 py-1">
+                  No reception sign-ins logged yet for {contractor.companyName} in {currentYear}.
+                </div>
+              )}
+            </section>
+          );
+        })()}
 
         {/* Unified Call-Out History across Breakdowns, PPMs & Assets */}
         <ContractorCalloutHistoryPanel

@@ -519,6 +519,7 @@ const FloatingHelpdeskWidget = lazyWithRetry(() => import('./components/helpdesk
 const UnifiedConnectedHubView = lazyWithRetry(() => import('./components/connected-hub/UnifiedConnectedHubView').then((m) => ({ default: m.UnifiedConnectedHubView })));
 const Sfg20ComplianceHubView = lazyWithRetry(() => import('./components/compliance/Sfg20ComplianceHubView').then((m) => ({ default: m.Sfg20ComplianceHubView })));
 const PermitsAndGateView = lazyWithRetry(() => import('./components/permits/PermitsAndGateView').then((m) => ({ default: m.PermitsAndGateView })));
+const ContractorOnSiteLedgerView = lazyWithRetry(() => import('./components/contractors/ContractorOnSiteLedgerView').then((m) => ({ default: m.ContractorOnSiteLedgerView })));
 import type { ContractorSiteVisitRecord, PermitToWorkRecord } from './types';
 import {
   computeVisitDurationMinutes,
@@ -760,7 +761,8 @@ export default function App() {
   const [riskSubTab, setRiskSubTab] = useState<'overview' | 'sfg20-governance' | 'sfg20-resources'>(
     'overview',
   );
-  const [contractorsSubTab, setContractorsSubTab] = useState<'directory' | 'ptw-gate'>('directory');
+  const [contractorsSubTab, setContractorsSubTab] = useState<'directory' | 'ptw-gate' | 'attendance-ledger'>('directory');
+  const [attendanceLedgerContractorFilter, setAttendanceLedgerContractorFilter] = useState<string>('all');
   const [permitsToWork, setPermitsToWork] = useState<PermitToWorkRecord[]>([]);
   const [contractorSiteVisits, setContractorSiteVisits] = useState<ContractorSiteVisitRecord[]>([]);
 
@@ -12377,6 +12379,10 @@ export default function App() {
         } else if (target.action === 'ptw-gate') {
           setContractorsSubTab('ptw-gate');
           handleHeaderSetActiveView('contractors');
+        } else if (target.action === 'attendance-ledger') {
+          setAttendanceLedgerContractorFilter('all');
+          setContractorsSubTab('attendance-ledger');
+          handleHeaderSetActiveView('contractors');
         } else if (target.action === 'magic-inbox') {
           setIsContractorReviewQueueOpen(true);
         } else if (target.action === 'emergency') {
@@ -13514,9 +13520,9 @@ export default function App() {
             />
           ) : activeView === 'contractors' ? (
             <div className="space-y-4">
-              {/* Sub-Navigation: Vendor Directory vs Permits-to-Work & Contractor Sign-In Gate */}
+              {/* Sub-Navigation: Vendor Directory vs Permits & Sign-In Gate vs On-Site Log & Cost Guide */}
               <div className="rounded-xl bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex items-center rounded-lg bg-[#F3F4F6] dark:bg-slate-950 p-1 border border-[#E5E7EB] dark:border-slate-800">
+                <div className="inline-flex flex-wrap items-center rounded-lg bg-[#F3F4F6] dark:bg-slate-950 p-1 border border-[#E5E7EB] dark:border-slate-800">
                   <button
                     type="button"
                     id="contractors-tab-directory"
@@ -13556,14 +13562,64 @@ export default function App() {
                       </span>
                     )}
                   </button>
+                  {(isDemoMode || isAdmin || canManageJobs || rbacPermissions.canManageContractorsAndCommercial) && (
+                    <button
+                      type="button"
+                      id="contractors-tab-attendance-ledger"
+                      onClick={() => {
+                        setContractorsSubTab('attendance-ledger');
+                        setActiveSidebarSubItemId('sub-contractors-attendance');
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                        contractorsSubTab === 'attendance-ledger'
+                          ? 'bg-white dark:bg-slate-800 text-[#111827] dark:text-white shadow-xs'
+                          : 'text-[#6B7280] dark:text-slate-400 hover:text-[#111827]'
+                      }`}
+                    >
+                      <span>On-Site Log &amp; Cost Guide</span>
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 dark:bg-slate-800 text-[#111827] dark:text-slate-200 tabular-nums">
+                        {contractorSiteVisits.length}
+                      </span>
+                    </button>
+                  )}
                 </div>
 
-                <div className="text-[11px] text-[#6B7280] dark:text-slate-400 hidden md:block">
-                  UK HSE Permits-to-Work (Hot Works · LOTO · Height · Confined) &amp; Zero-Hardware Reception QR Gate
+                <div className="text-[11px] text-[#6B7280] dark:text-slate-400 hidden lg:block">
+                  {contractorsSubTab === 'attendance-ledger'
+                    ? 'Admin & Manager Monthly / Yearly Contractor Presence Tied to Quotes, Purchase Orders & Costs'
+                    : 'UK HSE Permits-to-Work (Hot Works · LOTO · Height · Confined) & Zero-Hardware Reception QR Gate'}
                 </div>
               </div>
 
-              {contractorsSubTab === 'ptw-gate' ? (
+              {contractorsSubTab === 'attendance-ledger' ? (
+                <ContractorOnSiteLedgerView
+                  companyName={activeCompanyDisplayName}
+                  canAccess={Boolean(
+                    isDemoMode || isAdmin || canManageJobs || rbacPermissions.canManageContractorsAndCommercial
+                  )}
+                  canCreatePo={Boolean(isDemoMode || isAdmin || canManageJobs || rbacPermissions.canApprovePOs)}
+                  contractors={contractors}
+                  assets={scopedAssetsForRole}
+                  permits={permitsToWork}
+                  visits={contractorSiteVisits}
+                  purchaseOrders={purchaseOrders}
+                  quotes={quotes}
+                  initialContractorFilter={attendanceLedgerContractorFilter}
+                  onOpenContractorPassport={handleOpenContractorPassport}
+                  onOpenAssetPassport={handleOpenAssetPassport}
+                  onOpenPurchaseOrder={(po) => handleNavigateRelationalEntity('po', po.id, po.poNumber)}
+                  onOpenQuote={(quote) => handleNavigateRelationalEntity('quote', quote.id, quote.quoteNumber)}
+                  onRaisePoForVisit={handleOpenCreatePo}
+                  onOpenPermitsGate={() => {
+                    setContractorsSubTab('ptw-gate');
+                    setActiveSidebarSubItemId('sub-contractors-ptw');
+                  }}
+                  onOpenJobCosting={(tab) => {
+                    setJobCostingInitialTab(tab);
+                    handleHeaderSetActiveView('job-costing');
+                  }}
+                />
+              ) : contractorsSubTab === 'ptw-gate' ? (
                 <PermitsAndGateView
                   orgId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
                   companyName={activeCompanyDisplayName}
@@ -13595,6 +13651,15 @@ export default function App() {
                   onOpenContractorPassport={handleOpenContractorPassport}
                   onOpenPoModal={(po) => handleNavigateRelationalEntity('po', po.id, po.poNumber)}
                   onOpenDocumentVault={() => handleHeaderSetActiveView('document-vault')}
+                  onOpenOnSiteLedger={
+                    isDemoMode || isAdmin || canManageJobs || rbacPermissions.canManageContractorsAndCommercial
+                      ? () => {
+                          setAttendanceLedgerContractorFilter('all');
+                          setContractorsSubTab('attendance-ledger');
+                          setActiveSidebarSubItemId('sub-contractors-attendance');
+                        }
+                      : undefined
+                  }
                 />
               ) : (
                 <>
@@ -13645,6 +13710,7 @@ export default function App() {
                     key={`contractors-${activeCompanyId}`}
                     contractors={contractors}
                     assets={assets}
+                    siteVisits={contractorSiteVisits}
                     onOpenNewContractor={handleOpenNewContractorModal}
                     onOpenImportContractors={handleOpenContractorImportModal}
                     onViewContractorDetails={handleOpenContractorPassport}
@@ -13654,6 +13720,15 @@ export default function App() {
                     onOpenEmergencyDirectory={handleOpenEmergencyDirectory}
                     onViewContractorAssets={handleViewContractorAssets}
                     onCompleteContractorPpms={handleCompleteContractorPpms}
+                    onOpenContractorAttendanceLog={
+                      isDemoMode || isAdmin || canManageJobs || rbacPermissions.canManageContractorsAndCommercial
+                        ? (contractor) => {
+                            setAttendanceLedgerContractorFilter(contractor.id);
+                            setContractorsSubTab('attendance-ledger');
+                            setActiveSidebarSubItemId('sub-contractors-attendance');
+                          }
+                        : undefined
+                    }
                   />
                 </>
               )}
@@ -14435,6 +14510,7 @@ export default function App() {
             documents={complianceDocuments}
             purchaseOrders={purchaseOrders}
             quotes={quotes}
+            siteVisits={contractorSiteVisits}
             relationalDataset={relationalDataset}
             drawerStack={drawerStackCtrl.stack}
             onStackBack={handleDrawerStackBack}
@@ -14479,6 +14555,18 @@ export default function App() {
             }
             onOpenReactiveJob={(job) =>
               handleNavigateRelationalEntity('reactive', job.id, job.referenceNumber)
+            }
+            onOpenOnSiteLedger={
+              isDemoMode || isAdmin || canManageJobs || rbacPermissions.canManageContractorsAndCommercial
+                ? (c) => {
+                    drawerStackCtrl.closeAll();
+                    setViewingContractorPassport(null);
+                    setAttendanceLedgerContractorFilter(c.id);
+                    setContractorsSubTab('attendance-ledger');
+                    setActiveSidebarSubItemId('sub-contractors-attendance');
+                    handleHeaderSetActiveView('contractors');
+                  }
+                : undefined
             }
             onClose={() => {
               drawerStackCtrl.closeAll();

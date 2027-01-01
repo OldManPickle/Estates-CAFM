@@ -117,6 +117,7 @@ function matchKeywordsForSfg20(code: string, text: string): boolean {
 interface ContractorsViewProps {
   contractors: ContractorSupplier[];
   assets: AssetItem[];
+  siteVisits?: import('../../types').ContractorSiteVisitRecord[];
   onOpenNewContractor: () => void;
   onOpenImportContractors: () => void;
   onEditContractor: (contractor: ContractorSupplier) => void;
@@ -126,11 +127,13 @@ interface ContractorsViewProps {
   onViewContractorAssets: (companyName: string) => void;
   onViewContractorDetails?: (contractor: ContractorSupplier) => void;
   onCompleteContractorPpms?: (contractor: ContractorSupplier, linkedAssets: AssetItem[]) => void;
+  onOpenContractorAttendanceLog?: (contractor: ContractorSupplier) => void;
 }
 
 export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
   contractors,
   assets,
+  siteVisits = [],
   onOpenNewContractor,
   onOpenImportContractors,
   onEditContractor,
@@ -140,6 +143,7 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
   onViewContractorAssets,
   onViewContractorDetails,
   onCompleteContractorPpms,
+  onOpenContractorAttendanceLog,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTrade, setSelectedTrade] = useState<string>('all');
@@ -195,6 +199,33 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
       contractorSfg20CodesByKey: sfgMap,
     };
   }, [contractors, assets]);
+
+  const attendanceByContractorKey = useMemo(() => {
+    const currentYear = new Date().getUTCFullYear();
+    const map: Record<string, { onSiteNow: number; yearVisits: number }> = {};
+    for (const c of contractors) {
+      const key = c.companyName.trim().toLowerCase();
+      map[key] = { onSiteNow: 0, yearVisits: 0 };
+    }
+    for (const v of siteVisits) {
+      const key = (v.contractorName || '').trim().toLowerCase();
+      const target =
+        map[key] ||
+        (v.contractorId
+          ? (() => {
+              const found = contractors.find((c) => c.id === v.contractorId);
+              return found ? map[found.companyName.trim().toLowerCase()] : undefined;
+            })()
+          : undefined);
+      if (!target) continue;
+      if (v.gateStatus === 'on_site') target.onSiteNow += 1;
+      const dt = new Date(v.signedInAt);
+      if (!Number.isNaN(dt.getTime()) && dt.getUTCFullYear() === currentYear) {
+        target.yearVisits += 1;
+      }
+    }
+    return map;
+  }, [contractors, siteVisits]);
 
   // Count of contractors matching each SFG20 discipline
   const sfg20DisciplineCounts = useMemo(() => {
@@ -935,6 +966,34 @@ export const ContractorsView: React.FC<ContractorsViewProps> = React.memo(({
                           <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-950/70 text-blue-900 dark:text-blue-200 border border-blue-200 dark:border-blue-800 inline-block">
                             {c.tradeCategory}
                           </span>
+                          {(() => {
+                            const att = attendanceByContractorKey[c.companyName.trim().toLowerCase()];
+                            if (!att || (att.onSiteNow === 0 && att.yearVisits === 0)) return null;
+                            return (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenContractorAttendanceLog?.(c);
+                                }}
+                                title="View monthly & yearly on-site sign-in log and linked PO spend"
+                                className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded border transition-colors cursor-pointer ${
+                                  att.onSiteNow > 0
+                                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
+                                    : 'bg-[#F8F9FA] dark:bg-slate-800 text-[#111827] dark:text-slate-200 border-[#E5E7EB] dark:border-slate-700 hover:border-slate-400'
+                                }`}
+                              >
+                                {att.onSiteNow > 0 && (
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                )}
+                                <span>
+                                  {att.onSiteNow > 0
+                                    ? `On Site Now (${att.yearVisits} YTD)`
+                                    : `${att.yearVisits} ${att.yearVisits === 1 ? 'visit' : 'visits'} YTD`}
+                                </span>
+                              </button>
+                            );
+                          })()}
                           {selectedSfg20Discipline !== 'all' && (
                             <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-950 dark:text-amber-200 border border-amber-300 dark:border-amber-800 inline-flex items-center gap-1">
                               <span>SFG20: {selectedSfg20Discipline}</span>

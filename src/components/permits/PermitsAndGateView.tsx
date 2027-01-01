@@ -58,6 +58,7 @@ export interface PermitsAndGateViewProps {
   onOpenContractorPassport?: (contractor: ContractorSupplier) => void;
   onOpenPoModal?: (po: PurchaseOrderRecord) => void;
   onOpenDocumentVault?: () => void;
+  onOpenOnSiteLedger?: () => void;
 }
 
 type DeskTab = 'live_gate' | 'active_permits' | 'history';
@@ -83,6 +84,7 @@ export const PermitsAndGateView: React.FC<PermitsAndGateViewProps> = ({
   onOpenContractorPassport,
   onOpenPoModal,
   onOpenDocumentVault,
+  onOpenOnSiteLedger,
 }) => {
   const [activeTab, setActiveTab] = useState<DeskTab>('live_gate');
   const [searchQuery, setSearchQuery] = useState('');
@@ -302,6 +304,18 @@ export const PermitsAndGateView: React.FC<PermitsAndGateViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onOpenOnSiteLedger && (
+            <button
+              type="button"
+              id="ptw-open-onsite-ledger-btn"
+              onClick={onOpenOnSiteLedger}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 text-[#111827] dark:text-slate-100 cursor-pointer"
+            >
+              <Clock className="w-3.5 h-3.5 text-teal-600" />
+              <span>Monthly / Yearly Log &amp; Spend</span>
+            </button>
+          )}
+
           <button
             type="button"
             id="ptw-muster-roll-pdf-btn"
