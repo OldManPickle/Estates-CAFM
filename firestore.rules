@@ -226,6 +226,29 @@ service cloud.firestore {
       ]);
     }
 
+    function isValidCompanyBranding(b) {
+      return b is map
+        && b.size() <= 16
+        && b.keys().hasOnly([
+          'logoUrl', 'iconUrl', 'primaryColor', 'displayName', 'tagline',
+          'poPrefix', 'pdfFooterText', 'applyToSidebar', 'applyToPdfs',
+          'applyToPortals', 'hidePoweredByBadge', 'updatedAt', 'updatedBy'
+        ])
+        && optStr(b, 'logoUrl', 270000)
+        && optStr(b, 'iconUrl', 270000)
+        && optStr(b, 'primaryColor', 16)
+        && optStr(b, 'displayName', 80)
+        && optStr(b, 'tagline', 100)
+        && optStr(b, 'poPrefix', 16)
+        && optStr(b, 'pdfFooterText', 160)
+        && optBool(b, 'applyToSidebar')
+        && optBool(b, 'applyToPdfs')
+        && optBool(b, 'applyToPortals')
+        && optBool(b, 'hidePoweredByBadge')
+        && optStr(b, 'updatedAt', 64)
+        && optStr(b, 'updatedBy', 80);
+    }
+
     function isValidCompany(data) {
       return data.keys().hasAll(['id', 'name', 'code', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
@@ -246,6 +269,7 @@ service cloud.firestore {
         && optStr(data, 'industry', 128)
         && optStr(data, 'notes', 500)
         && optBool(data, 'allowEngineerSelfAssign')
+        && (!('branding' in data) || isValidCompanyBranding(data.branding))
         && optStr(data, 'createdBy', 128)
         && optNullStr(data, 'stripeCustomerId', 128)
         && optNullStr(data, 'stripeSubscriptionId', 128)
