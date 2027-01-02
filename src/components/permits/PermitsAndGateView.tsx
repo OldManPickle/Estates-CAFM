@@ -48,11 +48,13 @@ import {
   buildContractorAccessPipeline,
   type ContractorGatePipelineMeta,
 } from '../../utils/siteWideVisualPipelines';
+import type { ResolvedWorkspaceBranding } from '../../utils/companyBranding';
 
 export interface PermitsAndGateViewProps {
   orgId: string;
   companyName: string;
   companyCode?: string;
+  companyBranding?: ResolvedWorkspaceBranding;
   currentUserName: string;
   canEdit: boolean;
   contractors: ContractorSupplier[];
@@ -82,6 +84,7 @@ export const PermitsAndGateView: React.FC<PermitsAndGateViewProps> = ({
   orgId,
   companyName,
   companyCode,
+  companyBranding,
   currentUserName,
   canEdit,
   contractors,
@@ -1191,6 +1194,7 @@ export const PermitsAndGateView: React.FC<PermitsAndGateViewProps> = ({
         orgId={orgId}
         companyName={companyName}
         companyCode={companyCode}
+        companyBranding={companyBranding}
         contractors={contractors}
         assets={assets}
         reactiveJobs={reactiveJobs}

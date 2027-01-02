@@ -17,9 +17,10 @@ import {
   Copy,
   Check,
   Mail,
+  Palette,
   Sparkles,
 } from 'lucide-react';
-import type { CompanyMemberRole } from '../../types';
+import type { CompanyBrandingConfig, CompanyMemberRole } from '../../types';
 import {
   DEFAULT_STRIPE_PRICE_LABEL,
   formatEstimatedMonthlyTotalGbp,
@@ -40,6 +41,12 @@ import {
   startSelfServeCompanySignupApi,
   type StartSelfServeSignupResult,
 } from '../../services/companyOnboardingService';
+import {
+  createDefaultCompanyBranding,
+  sanitizeCompanyBrandingInput,
+} from '../../utils/companyBranding';
+import { BRAND_ICON_SRC } from '../../utils/branding';
+import { CompanyBrandingCustomizer } from '../shared/CompanyBrandingCustomizer';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
 
 interface CompanyOnboardingWizardModalProps {
@@ -50,9 +57,10 @@ interface CompanyOnboardingWizardModalProps {
 
 const STEPS = [
   { id: 1, label: 'Company', icon: Building2 },
-  { id: 2, label: 'Team & Seats', icon: Users },
-  { id: 3, label: 'Estate Setup', icon: Layers },
-  { id: 4, label: 'Review & Pay', icon: CreditCard },
+  { id: 2, label: 'Logo & Branding', icon: Palette },
+  { id: 3, label: 'Team & Seats', icon: Users },
+  { id: 4, label: 'Estate Setup', icon: Layers },
+  { id: 5, label: 'Review & Pay', icon: CreditCard },
 ] as const;
 
 function createInitialAdminUser(): OnboardingDraftUser {
@@ -72,7 +80,7 @@ export const CompanyOnboardingWizardModal: React.FC<CompanyOnboardingWizardModal
   onClose,
   onOpenInquiryFallback,
 }) => {
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Step 1: Company & Billing
@@ -90,14 +98,19 @@ export const CompanyOnboardingWizardModal: React.FC<CompanyOnboardingWizardModal
     | { status: 'taken'; code: string; suggestion?: string; reason?: string }
   >({ status: 'idle' });
 
-  // Step 2: Team Roster
+  // Step 2: Logo & Brand Customisation
+  const [branding, setBranding] = useState<CompanyBrandingConfig>(() =>
+    createDefaultCompanyBranding('')
+  );
+
+  // Step 3: Team Roster
   const [users, setUsers] = useState<OnboardingDraftUser[]>([createInitialAdminUser()]);
 
-  // Step 3: Estate Setup
+  // Step 4: Estate Setup
   const [buildingsText, setBuildingsText] = useState('');
   const [includeStarterPack, setIncludeStarterPack] = useState(true);
 
-  // Step 4: Review & Payment
+  // Step 5: Review & Payment
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [bursarCheckout, setBursarCheckout] = useState<StartSelfServeSignupResult | null>(null);
@@ -173,20 +186,32 @@ export const CompanyOnboardingWizardModal: React.FC<CompanyOnboardingWizardModal
         setErrorMsg('Please choose an available Company Code to continue.');
         return;
       }
+      setBranding((prev) => ({
+        ...prev,
+        displayName: prev.displayName || companyName.trim(),
+        poPrefix: prev.poPrefix || poPrefix.trim().toUpperCase(),
+      }));
       setStep(2);
       return;
     }
     if (step === 2) {
-      const err = validateStep2Users(users);
-      if (err) {
-        setErrorMsg(err);
-        return;
+      if (branding.poPrefix && !poPrefix.trim()) {
+        setPoPrefix(branding.poPrefix);
       }
       setStep(3);
       return;
     }
     if (step === 3) {
+      const err = validateStep2Users(users);
+      if (err) {
+        setErrorMsg(err);
+        return;
+      }
       setStep(4);
+      return;
+    }
+    if (step === 4) {
+      setStep(5);
     }
   };
 
@@ -239,7 +264,7 @@ export const CompanyOnboardingWizardModal: React.FC<CompanyOnboardingWizardModal
     }
     const err2 = validateStep2Users(users);
     if (err2) {
-      setStep(2);
+      setStep(3);
       setErrorMsg(err2);
       return;
     }
@@ -250,13 +275,15 @@ export const CompanyOnboardingWizardModal: React.FC<CompanyOnboardingWizardModal
 
     setIsSubmitting(true);
     try {
+      const cleanBranding = sanitizeCompanyBrandingInput(branding, companyName.trim());
       const res = await startSelfServeCompanySignupApi({
         companyName: companyName.trim(),
         companyCode: normalizeOnboardingCode(companyCode),
         sector,
         billingEmail: billingEmail.trim().toLowerCase(),
         vatNumber: vatNumber.trim() || undefined,
-        poPrefix: poPrefix.trim() || undefined,
+        poPrefix: (cleanBranding.poPrefix || poPrefix).trim() || undefined,
+        branding: cleanBranding,
         buildings: parsedBuildings,
         includeStarterPack,
         users,
@@ -334,7 +361,7 @@ export const CompanyOnboardingWizardModal: React.FC<CompanyOnboardingWizardModal
 
         {/* Step Indicator */}
         <div className="px-5 py-3 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 shrink-0">
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
             {STEPS.map((s) => {
               const Icon = s.icon;
               const isCurrent = step === s.id;
@@ -342,12 +369,13 @@ export const CompanyOnboardingWizardModal: React.FC<CompanyOnboardingWizardModal
               return (
                 <button
                   key={s.id}
+                  id={`onboarding-step-pill-${s.id}`}
                   type="button"
                   disabled={isSubmitting || s.id > step}
                   onClick={() => {
                     if (s.id < step) {
                       setErrorMsg(null);
-                      setStep(s.id as 1 | 2 | 3 | 4);
+                      setStep(s.id as 1 | 2 | 3 | 4 | 5);
                     }
                   }}
                   className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-left transition ${
@@ -549,9 +577,49 @@ export const CompanyOnboardingWizardModal: React.FC<CompanyOnboardingWizardModal
             </div>
           )}
 
-          {/* STEP 2: Team Roster & Live Per-Seat Price */}
+          {/* STEP 2: Company Logo & Brand Customisation */}
           {step === 2 && (
+            <div id="onboarding-step-branding" className="space-y-4">
+              <CompanyBrandingCustomizer
+                compact
+                value={branding}
+                companyName={companyName}
+                companyCode={normalizeOnboardingCode(companyCode) || 'ESTATES-HQ'}
+                onChange={setBranding}
+              />
+            </div>
+          )}
+
+          {/* STEP 3: Team Roster & Live Per-Seat Price */}
+          {step === 3 && (
             <div className="space-y-4">
+              {/* Branded Workspace Inheritance Pill */}
+              <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-white border border-[#E5E7EB] flex items-center justify-center p-1 shrink-0 overflow-hidden">
+                    <img
+                      src={(branding.logoUrl || '').trim() || BRAND_ICON_SRC}
+                      alt=""
+                      className="max-w-full max-h-full object-contain"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#111827] dark:text-white truncate">
+                      Branded Staff Invites Active — {branding.displayName || companyName || 'Your Organisation'}
+                    </div>
+                    <div className="text-[11px] text-[#6B7280] dark:text-slate-400">
+                      Every team member added below automatically inherits your logo &amp; brand colour on their Sign-In card.
+                    </div>
+                  </div>
+                </div>
+                <span
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold text-white shrink-0"
+                  style={{ backgroundColor: branding.primaryColor || '#111827' }}
+                >
+                  {branding.primaryColor || '#111827'}
+                </span>
+              </div>
+
               {/* Live Monthly Total Banner */}
               <div className="p-3.5 rounded-xl bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
@@ -710,8 +778,8 @@ export const CompanyOnboardingWizardModal: React.FC<CompanyOnboardingWizardModal
             </div>
           )}
 
-          {/* STEP 3: Optional Quick Estate Setup */}
-          {step === 3 && (
+          {/* STEP 4: Optional Quick Estate Setup */}
+          {step === 4 && (
             <div className="space-y-4">
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -769,8 +837,8 @@ export const CompanyOnboardingWizardModal: React.FC<CompanyOnboardingWizardModal
             </div>
           )}
 
-          {/* STEP 4: Review & Immediate Stripe Payment */}
-          {step === 4 && (
+          {/* STEP 5: Review & Immediate Stripe Payment */}
+          {step === 5 && (
             <div className="space-y-4">
               {bursarCheckout && bursarShare ? (
                 <div className="p-4 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-3">
@@ -836,10 +904,34 @@ export const CompanyOnboardingWizardModal: React.FC<CompanyOnboardingWizardModal
                       </span>
                     </div>
                     <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                      <div>
-                        <div className="text-[11px] text-slate-400">Company / Estate</div>
-                        <div className="font-bold text-slate-900 dark:text-white">{companyName}</div>
-                        <div className="text-[11px] text-slate-500">{sector}</div>
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-10 h-10 rounded-lg bg-white border border-[#E5E7EB] flex items-center justify-center p-1.5 shrink-0 overflow-hidden">
+                          <img
+                            src={(branding.logoUrl || '').trim() || BRAND_ICON_SRC}
+                            alt=""
+                            className="max-w-full max-h-full object-contain"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[11px] text-slate-400">Company / Estate Brand</div>
+                          <div className="font-bold text-slate-900 dark:text-white truncate">
+                            {branding.displayName || companyName}
+                          </div>
+                          <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                            <span>{sector}</span>
+                            <span>·</span>
+                            <span
+                              className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold"
+                              style={{ color: branding.primaryColor || '#111827' }}
+                            >
+                              <span
+                                className="w-2 h-2 rounded-full inline-block"
+                                style={{ backgroundColor: branding.primaryColor || '#111827' }}
+                              />
+                              {branding.primaryColor || '#111827'}
+                            </span>
+                          </div>
+                        </div>
                       </div>
                       <div>
                         <div className="text-[11px] text-slate-400">Private Sign-In Code</div>
@@ -910,7 +1002,7 @@ export const CompanyOnboardingWizardModal: React.FC<CompanyOnboardingWizardModal
                 disabled={isSubmitting}
                 onClick={() => {
                   setErrorMsg(null);
-                  setStep((step - 1) as 1 | 2 | 3);
+                  setStep((step - 1) as 1 | 2 | 3 | 4);
                 }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
               >
@@ -934,14 +1026,21 @@ export const CompanyOnboardingWizardModal: React.FC<CompanyOnboardingWizardModal
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {step < 4 ? (
+            {step < 5 ? (
               <button
                 id="onboarding-next-step-btn"
                 type="button"
                 onClick={() => void handleNextStep()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition shadow-2xs cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white rounded-lg transition shadow-2xs cursor-pointer"
+                style={{ backgroundColor: branding.primaryColor || '#1D4ED8' }}
               >
-                <span>{step === 3 ? 'Review Summary' : 'Continue'}</span>
+                <span>
+                  {step === 2
+                    ? 'Continue to Add Team & Users'
+                    : step === 4
+                    ? 'Review Summary'
+                    : 'Continue'}
+                </span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             ) : bursarCheckout ? (

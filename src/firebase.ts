@@ -1134,6 +1134,31 @@ export async function updateCompanySelfAssignSetting(
   return updated;
 }
 
+/**
+ * Persists tenant-scoped Company Logo & White-Label Branding settings on /companies/{companyId}.
+ * Does not touch billing fields or /company_codes so Company Admins can customise their own workspace.
+ */
+export async function updateCompanyBrandingInCloud(
+  existing: CompanyRecord,
+  branding: NonNullable<CompanyRecord['branding']>
+): Promise<CompanyRecord> {
+  const nowIso = new Date().toISOString();
+  const updated: CompanyRecord = {
+    ...existing,
+    branding: {
+      ...branding,
+      updatedAt: nowIso,
+    },
+    updatedAt: nowIso,
+  };
+  try {
+    await setDoc(doc(db, COMPANIES_PATH, existing.id), cleanForFirestore(updated));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `${COMPANIES_PATH}/${existing.id}`);
+  }
+  return updated;
+}
+
 export async function deleteCompanyInCloud(company: CompanyRecord): Promise<void> {
   const code = normalizeCompanyCode(company.code);
   const batch = writeBatch(db);

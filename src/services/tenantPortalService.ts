@@ -77,6 +77,9 @@ export function isValidHexColor(color: string): boolean {
 export function isSafeLogoUrl(url?: string): boolean {
   const trimmed = (url || '').trim();
   if (!trimmed) return true;
+  if (/^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed.length <= 260_000;
+  }
   if (trimmed.length > 1024) return false;
   return /^https?:\/\/.+/i.test(trimmed) || /^\/.+/.test(trimmed);
 }

@@ -31,6 +31,7 @@ import {
   getBuildingAsbestosAdvisory,
 } from '../../utils/permitToWorkEngine';
 import { BRAND_ICON_SRC, BRAND_NAME } from '../../utils/branding';
+import type { ResolvedWorkspaceBranding } from '../../utils/companyBranding';
 
 export interface ReceptionQrKioskModalProps {
   isOpen: boolean;
@@ -38,6 +39,7 @@ export interface ReceptionQrKioskModalProps {
   orgId: string;
   companyName: string;
   companyCode?: string;
+  companyBranding?: ResolvedWorkspaceBranding;
   contractors: ContractorSupplier[];
   assets: AssetItem[];
   reactiveJobs: ReactiveBreakdownJob[];
@@ -55,6 +57,7 @@ export const ReceptionQrKioskModal: React.FC<ReceptionQrKioskModalProps> = ({
   orgId,
   companyName,
   companyCode,
+  companyBranding,
   contractors,
   assets,
   reactiveJobs,
@@ -329,14 +332,35 @@ export const ReceptionQrKioskModal: React.FC<ReceptionQrKioskModalProps> = ({
       }`}
     >
       {/* Header */}
-      <div className="px-5 py-3.5 bg-white dark:bg-slate-900 border-b border-[#E5E7EB] dark:border-slate-800 flex items-center justify-between gap-3">
+      <div
+        className="px-5 py-3.5 bg-white dark:bg-slate-900 border-b border-[#E5E7EB] dark:border-slate-800 flex items-center justify-between gap-3"
+        style={
+          companyBranding?.applyToPortals && companyBranding.isCustomised
+            ? { borderTop: `3px solid ${companyBranding.primaryColor}` }
+            : undefined
+        }
+      >
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0">
-            <img src={BRAND_ICON_SRC} alt={BRAND_NAME} className="w-5 h-5 object-contain" />
+          <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0 p-0.5">
+            <img
+              src={
+                companyBranding?.applyToPortals && companyBranding.hasCustomLogo
+                  ? companyBranding.logoSrc
+                  : BRAND_ICON_SRC
+              }
+              alt={
+                companyBranding?.applyToPortals
+                  ? companyBranding.displayName
+                  : BRAND_NAME
+              }
+              className="w-6 h-6 object-contain"
+            />
           </div>
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-[#111827] dark:text-white truncate">
-              {BRAND_NAME} — Zero-Hardware Reception QR Kiosk &amp; Contractor Arrival Gate
+              {companyBranding?.applyToPortals && companyBranding.isCustomised
+                ? `${companyBranding.displayName} — Reception QR Kiosk & Contractor Gate`
+                : `${BRAND_NAME} — Zero-Hardware Reception QR Kiosk & Contractor Arrival Gate`}
             </h2>
             <p className="text-[11px] text-[#6B7280] dark:text-slate-400 truncate">
               {companyName} · Instant mobile check-in, live Vault compliance check &amp; Asbestos acknowledgement

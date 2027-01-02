@@ -525,6 +525,33 @@ export interface TenantFeatureFlags {
   betaModules?: boolean;
 }
 
+export interface CompanyBrandingConfig {
+  /** Custom uploaded logo (compressed PNG/JPG/WebP data URL or HTTPS URL) */
+  logoUrl?: string;
+  /** Optional square mark for collapsed sidebar / favicon */
+  iconUrl?: string;
+  /** Primary brand accent hex colour (e.g. '#1E3A5F') */
+  primaryColor: string;
+  /** Optional custom workspace header display name (defaults to company.name) */
+  displayName?: string;
+  /** Optional subtitle / estates tagline */
+  tagline?: string;
+  /** Optional Purchase Order prefix (e.g. 'STJ-PO') */
+  poPrefix?: string;
+  /** Optional PDF letterhead footer text */
+  pdfFooterText?: string;
+  /** Apply custom logo & colour to Sidebar & Top Bar */
+  applyToSidebar: boolean;
+  /** Stamp custom logo & colour onto POs, Board Packs & Audit PDFs */
+  applyToPdfs: boolean;
+  /** Apply custom logo & colour to Public QR Portal, Login & Reception Gate */
+  applyToPortals: boolean;
+  /** Optional: hide subtle "Powered by Estates CAFM" caption */
+  hidePoweredByBadge?: boolean;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
 export interface CompanyRecord {
   id: string; // 'goodenough' for primary default company, or 'co-<slug>-<rand>'
   name: string;
@@ -537,6 +564,8 @@ export interface CompanyRecord {
   updatedAt: string;
   // Tenant-level controlled self-assignment toggle (default false)
   allowEngineerSelfAssign?: boolean;
+  // Tenant-isolated Company Logo & White-Label Branding settings
+  branding?: CompanyBrandingConfig;
   // Server-managed Stripe per-seat subscription fields (read-only on client)
   stripeCustomerId?: string | null;
   stripeSubscriptionId?: string | null;
@@ -559,6 +588,9 @@ export interface CompanyCodeLookup {
   companyId: string;
   companyName: string;
   status: CompanyStatus;
+  brandingLogoUrl?: string;
+  brandingPrimaryColor?: string;
+  brandingDisplayName?: string;
   updatedAt: string;
 }
 

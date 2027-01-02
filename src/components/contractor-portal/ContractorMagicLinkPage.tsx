@@ -55,6 +55,10 @@ import {
 } from '../../services/jobCostingService';
 import { calculateQuoteTotals } from '../../utils/commercialQuotes';
 import { BRAND_ICON_SRC, BRAND_NAME } from '../../utils/branding';
+import {
+  loadLocalCompanyBranding,
+  type ResolvedWorkspaceBranding,
+} from '../../utils/companyBranding';
 
 interface ContractorMagicLinkPageProps {
   token: string;
@@ -63,6 +67,7 @@ interface ContractorMagicLinkPageProps {
   previewSubmissions?: ContractorPortalSubmission[];
   onPreviewSubmitted?: (submission: ContractorPortalSubmission) => void;
   onExitPreview?: () => void;
+  companyBranding?: ResolvedWorkspaceBranding | null;
 }
 
 const CERTIFICATE_CATEGORIES: { value: DocumentCategory; label: string }[] = [
@@ -94,9 +99,28 @@ export const ContractorMagicLinkPage: React.FC<ContractorMagicLinkPageProps> = (
   previewSubmissions,
   onPreviewSubmitted,
   onExitPreview,
+  companyBranding,
 }) => {
   const [loading, setLoading] = useState<boolean>(!previewLink);
   const [link, setLink] = useState<ContractorMagicLink | null>(previewLink || null);
+  const portalBrand = useMemo(() => {
+    if (companyBranding?.applyToPortals && companyBranding.isCustomised) {
+      return {
+        logoSrc: companyBranding.hasCustomLogo ? companyBranding.logoSrc : BRAND_ICON_SRC,
+        primaryColor: companyBranding.primaryColor,
+        displayName: companyBranding.displayName,
+      };
+    }
+    const local = link?.orgId ? loadLocalCompanyBranding(link.orgId) : null;
+    if (local && local.applyToPortals) {
+      return {
+        logoSrc: local.logoUrl || BRAND_ICON_SRC,
+        primaryColor: local.primaryColor,
+        displayName: local.displayName || link?.companyName || BRAND_NAME,
+      };
+    }
+    return null;
+  }, [companyBranding, link?.orgId, link?.companyName]);
   const [submissions, setSubmissions] = useState<ContractorPortalSubmission[]>(
     previewSubmissions || []
   );
@@ -595,18 +619,21 @@ export const ContractorMagicLinkPage: React.FC<ContractorMagicLinkPageProps> = (
       )}
 
       {/* Isolated Branded Header (zero internal CAFM navigation) */}
-      <header className="bg-slate-900 text-white border-b border-slate-800">
+      <header
+        className="bg-slate-900 text-white border-b border-slate-800"
+        style={portalBrand ? { backgroundColor: portalBrand.primaryColor } : undefined}
+      >
         <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src={BRAND_ICON_SRC}
-              alt={BRAND_NAME}
-              className="w-9 h-9 rounded-lg object-contain bg-white/10 p-1 shrink-0"
+              src={portalBrand?.logoSrc || BRAND_ICON_SRC}
+              alt={portalBrand?.displayName || BRAND_NAME}
+              className="w-10 h-10 rounded-lg object-contain bg-white p-1 border border-white/30 shrink-0"
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-teal-300">
-                  {link.companyName}
+                <span className="text-xs font-bold uppercase tracking-wider text-white/90">
+                  {portalBrand?.displayName || link.companyName}
                 </span>
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300">
                   Zero-Login Contractor Portal

@@ -19,11 +19,14 @@ import {
   Users,
   Eye,
   CreditCard,
+  Palette,
+  Mail,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import {
   CompanyBackupCounts,
   CompanyBackupRecord,
+  CompanyBrandingConfig,
   CompanyFullBackupPayload,
   CompanyMemberRole,
   CompanyRecord,
@@ -32,6 +35,13 @@ import {
 } from '../../types';
 import { STANDARD_TRADE_TAG_OPTIONS } from '../../utils/rbac';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
+import { CompanyBrandingCustomizer } from '../shared/CompanyBrandingCustomizer';
+import {
+  buildBrandedStaffInviteText,
+  createDefaultCompanyBranding,
+  resolveEffectiveCompanyBranding,
+  type ResolvedWorkspaceBranding,
+} from '../../utils/companyBranding';
 import {
   formatCompanyMemberRoleLabel,
   formatTeamUsernameFromName,
@@ -72,6 +82,8 @@ interface UserManagementViewProps {
   onImpersonateUser?: (member: ManagedTeamMember) => void;
   onExitImpersonation?: () => void;
   activeCompany?: CompanyRecord | null;
+  resolvedBranding?: ResolvedWorkspaceBranding;
+  onSaveCompanyBranding?: (branding: CompanyBrandingConfig) => Promise<void> | void;
   availableSites?: string[];
   teamMembers: ManagedTeamMember[];
   onAddUser: (
@@ -118,6 +130,8 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
   onImpersonateUser,
   onExitImpersonation,
   activeCompany,
+  resolvedBranding,
+  onSaveCompanyBranding,
   availableSites = [],
   teamMembers,
   onAddUser,
@@ -148,6 +162,30 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
     [activeUsersCount]
   );
 
+  const effectiveBranding = useMemo(
+    () => resolvedBranding || resolveEffectiveCompanyBranding(activeCompany),
+    [resolvedBranding, activeCompany]
+  );
+
+  const [adminSectionTab, setAdminSectionTab] = useState<'team' | 'branding'>('team');
+  const [brandingDraft, setBrandingDraft] = useState<CompanyBrandingConfig>(
+    () => effectiveBranding.raw || createDefaultCompanyBranding(activeCompany?.name)
+  );
+  const [isSavingBranding, setIsSavingBranding] = useState(false);
+  const [brandingSaveSuccess, setBrandingSaveSuccess] = useState<string | null>(null);
+  const [brandedInviteCard, setBrandedInviteCard] = useState<{
+    memberName: string;
+    username: string;
+    roleLabel: string;
+    hasPinConfigured: boolean;
+    temporaryPin?: string;
+  } | null>(null);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+
+  useEffect(() => {
+    setBrandingDraft(effectiveBranding.raw);
+  }, [activeCompany?.id, effectiveBranding.raw.updatedAt]);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | CompanyMemberRole>('all');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -176,7 +214,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useBodyScrollLock(isAddModalOpen);
+  useBodyScrollLock(isAddModalOpen || Boolean(brandedInviteCard));
 
   useEffect(() => {
     if (!hasEditedUsername) {
@@ -310,6 +348,13 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
       const detailMsg = result.billingNotice ? `${baseMsg} ${result.billingNotice}` : baseMsg;
 
       setFeedback({ type: 'success', message: detailMsg });
+      setBrandedInviteCard({
+        memberName: trimmedName,
+        username: cleanedUsername,
+        roleLabel,
+        hasPinConfigured: result.pinStatus === 'created' || result.pinStatus === 'already_exists',
+        temporaryPin: initialPin.length === 6 ? initialPin : undefined,
+      });
       setIsAddModalOpen(false);
       resetAddForm();
     } catch (err: unknown) {
@@ -317,6 +362,27 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
         err instanceof Error ? err.message : 'Unable to add team member. Please try again.';
       setFormError(msg);
       setIsSubmitting(false);
+    }
+  };
+
+  const handleSaveBranding = async (nextBranding?: CompanyBrandingConfig) => {
+    if (!onSaveCompanyBranding) return;
+    const payload = nextBranding || brandingDraft;
+    setIsSavingBranding(true);
+    setBrandingSaveSuccess(null);
+    setFeedback(null);
+    try {
+      await onSaveCompanyBranding(payload);
+      setBrandingSaveSuccess(
+        `Brand settings saved for ${payload.displayName || companyDisplayName}. Sidebar, portals, and PDF exports updated immediately.`
+      );
+      setTimeout(() => setBrandingSaveSuccess(null), 5000);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to save company branding settings.';
+      setFeedback({ type: 'error', message: msg });
+    } finally {
+      setIsSavingBranding(false);
     }
   };
 
@@ -430,7 +496,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
-                {companyDisplayName} &mdash; Users
+                {companyDisplayName} &mdash; Users &amp; Branding
               </h2>
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -442,12 +508,12 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Manage users permitted to sign in to {companyDisplayName}. Users only ever see data inside this company workspace.
+              Manage team access, white-label company logo &amp; brand colours, and automated cloud backups for {companyDisplayName}.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
-            {onSeedSampleEngineers && (
+            {adminSectionTab === 'team' && onSeedSampleEngineers && (
               <button
                 type="button"
                 disabled={isSeedingEngineers}
@@ -468,6 +534,11 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                   ? 'Resolve your subscription payment or resubscribe below before adding more users.'
                   : undefined
               }
+              style={
+                effectiveBranding.applyToSidebar && effectiveBranding.isCustomised
+                  ? { backgroundColor: effectiveBranding.primaryColor }
+                  : undefined
+              }
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition shadow-2xs cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <UserPlus className="w-4 h-4" />
@@ -476,6 +547,61 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
           </div>
         </div>
 
+        {/* Section Tabs: Team & Users | Company Logo & Branding */}
+        <div
+          role="tablist"
+          aria-label="Company Administration Sections"
+          className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800"
+        >
+          <button
+            id="admin-tab-team"
+            type="button"
+            role="tab"
+            aria-selected={adminSectionTab === 'team'}
+            onClick={() => setAdminSectionTab('team')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold border transition cursor-pointer ${
+              adminSectionTab === 'team'
+                ? 'bg-[#111827] text-white border-[#111827] dark:bg-white dark:text-slate-900 dark:border-white'
+                : 'bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Team &amp; Users</span>
+            <span
+              className={`px-1.5 py-0.5 rounded font-mono text-[10px] ${
+                adminSectionTab === 'team'
+                  ? 'bg-white/20 text-white dark:bg-slate-900/15 dark:text-slate-900'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {teamMembers.length}
+            </span>
+          </button>
+
+          <button
+            id="admin-tab-branding"
+            type="button"
+            role="tab"
+            aria-selected={adminSectionTab === 'branding'}
+            onClick={() => setAdminSectionTab('branding')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold border transition cursor-pointer ${
+              adminSectionTab === 'branding'
+                ? 'bg-[#111827] text-white border-[#111827] dark:bg-white dark:text-slate-900 dark:border-white'
+                : 'bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Palette className="w-3.5 h-3.5" />
+            <span>Company Logo &amp; Branding</span>
+            <span
+              className="w-2.5 h-2.5 rounded-full border border-white/60 shrink-0"
+              style={{ backgroundColor: effectiveBranding.primaryColor }}
+              title={`Active brand colour: ${effectiveBranding.primaryColor}`}
+            />
+          </button>
+        </div>
+
+        {adminSectionTab === 'team' && (
+        <>
         {/* Company Sign-In Onboarding Code Bar */}
         {companyCode && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60">
@@ -644,8 +770,73 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
             </div>
           </div>
         </div>
+        </>
+        )}
       </div>
 
+      {/* Action Feedback Banner (visible across both tabs) */}
+      {feedback && (
+        <div
+          className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-xs font-medium ${
+            feedback.type === 'success'
+              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+              : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {feedback.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+            )}
+            <span>{feedback.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="p-1 opacity-70 hover:opacity-100 rounded cursor-pointer"
+            aria-label="Dismiss notification"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {adminSectionTab === 'branding' ? (
+        <div
+          id="company-branding-settings-panel"
+          className="bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-800 rounded-xl p-4 sm:p-6"
+        >
+          <div className="mb-5 pb-4 border-b border-[#E5E7EB] dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-bold text-[#111827] dark:text-white tracking-tight">
+                Company Logo &amp; Workspace Brand Customisation
+              </h3>
+              <p className="text-xs text-[#6B7280] dark:text-slate-400 mt-0.5">
+                Customise your organisation&apos;s logo, accent colour, and PDF letterhead across the sidebar, staff sign-in, QR fault portal, reception gate kiosk, and Purchase Order exports. Statutory SFG20 amber and red alerts remain locked for safety compliance.
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#F8F9FA] dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 text-[#111827] dark:text-slate-200 shrink-0 self-start sm:self-auto">
+              <span
+                className="w-2.5 h-2.5 rounded-full"
+                style={{ backgroundColor: brandingDraft.primaryColor }}
+              />
+              <span>Tenant-Scoped White Label</span>
+            </span>
+          </div>
+          <CompanyBrandingCustomizer
+            value={brandingDraft}
+            companyName={companyDisplayName}
+            companyCode={companyCode}
+            onChange={setBrandingDraft}
+            showSaveActions={Boolean(onSaveCompanyBranding)}
+            isSaving={isSavingBranding}
+            saveSuccessMessage={brandingSaveSuccess}
+            onSave={handleSaveBranding}
+          />
+        </div>
+      ) : (
+        <>
       {/* Billing & Seat Subscription Card (Automatic Per-User Stripe Billing) */}
       <WorkspaceBillingCard
         activeCompany={activeCompany}
@@ -676,34 +867,6 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
             onExecuteRollback={onExecuteRollback}
           />
         )}
-
-      {/* Action Feedback Banner */}
-      {feedback && (
-        <div
-          className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-xs font-medium ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-              : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200'
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            {feedback.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            ) : (
-              <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-            )}
-            <span>{feedback.message}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="p-1 opacity-70 hover:opacity-100 rounded cursor-pointer"
-            aria-label="Dismiss notification"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
 
       {/* Users Table Surface */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
@@ -1036,6 +1199,24 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
 
                             <button
                               type="button"
+                              onClick={() => {
+                                setCopiedInvite(false);
+                                setBrandedInviteCard({
+                                  memberName: member.name,
+                                  username: member.username,
+                                  roleLabel: formatCompanyMemberRoleLabel(memberRole),
+                                  hasPinConfigured: true,
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#111827] dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-[#F3F4F6] dark:hover:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 rounded-lg transition cursor-pointer whitespace-nowrap"
+                              title={`Open Branded Staff Welcome & Sign-In Card for ${member.name}`}
+                            >
+                              <Mail className="w-3.5 h-3.5 text-[#6B7280]" />
+                              <span>Invite Card</span>
+                            </button>
+
+                            <button
+                              type="button"
                               disabled={isSelf}
                               onClick={() => setConfirmRemoveId(member.id)}
                               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
@@ -1059,6 +1240,8 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
           </table>
         </div>
       </div>
+        </>
+      )}
 
       {/* Add User Modal */}
       <SlideOverDrawer
@@ -1565,6 +1748,174 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
               </button>
             </div>
           </form>
+        )}
+      </SlideOverDrawer>
+
+      {/* Branded Staff Welcome & Sign-In Handover Drawer */}
+      <SlideOverDrawer
+        isOpen={Boolean(brandedInviteCard)}
+        onClose={() => setBrandedInviteCard(null)}
+        size="md"
+        ariaLabel="Branded Staff Welcome & Sign-In Card"
+      >
+        {brandedInviteCard && (
+          <div className="flex flex-col h-full bg-[#F8F9FA] dark:bg-slate-950">
+            <header className="px-5 py-4 bg-white dark:bg-slate-900 border-b border-[#E5E7EB] dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#6B7280] dark:text-slate-400">
+                  Branded Staff Handover
+                </p>
+                <h3 className="text-sm font-bold text-[#111827] dark:text-white truncate">
+                  Welcome Card &mdash; {brandedInviteCard.memberName}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBrandedInviteCard(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                aria-label="Close branded welcome card"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </header>
+
+            <div className="p-5 flex-1 overflow-y-auto space-y-4">
+              {/* Branded Preview Card */}
+              <div className="rounded-xl bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-800 overflow-hidden shadow-xs">
+                <div
+                  className="px-5 py-4 text-white flex items-center gap-3"
+                  style={{ backgroundColor: effectiveBranding.primaryColor }}
+                >
+                  <div className="w-11 h-11 rounded-lg bg-white border border-white/40 flex items-center justify-center p-1.5 shrink-0">
+                    <img
+                      src={effectiveBranding.logoSrc}
+                      alt={effectiveBranding.displayName}
+                      className="max-w-full max-h-full object-contain"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold truncate">
+                      {effectiveBranding.displayName}
+                    </div>
+                    <div className="text-[11px] text-white/80 truncate">
+                      Estates &amp; Maintenance Portal Invitation
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-5 space-y-3.5 text-xs text-[#111827] dark:text-slate-200">
+                  <p className="text-[#6B7280] dark:text-slate-400 leading-relaxed">
+                    Hi <strong className="text-[#111827] dark:text-white">{brandedInviteCard.memberName}</strong>, your{' '}
+                    <strong className="text-[#111827] dark:text-white">{brandedInviteCard.roleLabel}</strong> account for{' '}
+                    <strong className="text-[#111827] dark:text-white">{effectiveBranding.displayName}</strong> is ready. Use the credentials below to sign in on desktop or mobile:
+                  </p>
+
+                  <div className="rounded-lg bg-[#F8F9FA] dark:bg-slate-950 border border-[#E5E7EB] dark:border-slate-800 divide-y divide-[#E5E7EB] dark:divide-slate-800">
+                    <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-[#6B7280]">Portal URL</span>
+                      <span className="font-mono text-[11px] font-semibold text-[#111827] dark:text-white truncate">
+                        {typeof window !== 'undefined' ? window.location.origin : 'https://estatescafm.com'}
+                      </span>
+                    </div>
+                    <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-[#6B7280]">Company Code</span>
+                      <span className="font-mono text-xs font-bold tracking-wider px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-700">
+                        {companyCode || 'WORKSPACE'}
+                      </span>
+                    </div>
+                    <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-[#6B7280]">Sign-In Handle</span>
+                      <span className="font-mono text-xs font-bold text-[#111827] dark:text-white">
+                        {brandedInviteCard.username}
+                      </span>
+                    </div>
+                    <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-[#6B7280]">6-Digit PIN</span>
+                      <span className="font-mono text-xs font-semibold text-[#111827] dark:text-white">
+                        {brandedInviteCard.temporaryPin
+                          ? brandedInviteCard.temporaryPin
+                          : brandedInviteCard.hasPinConfigured
+                          ? 'Configured by Admin'
+                          : 'Set on first sign-in'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {!effectiveBranding.hidePoweredByBadge && (
+                    <p className="text-[10px] text-[#6B7280] text-center pt-1">
+                      Powered by Estates CAFM
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const text = buildBrandedStaffInviteText({
+                      companyDisplayName: effectiveBranding.displayName,
+                      companyCode: companyCode || 'WORKSPACE',
+                      memberName: brandedInviteCard.memberName,
+                      username: brandedInviteCard.username,
+                      roleLabel: brandedInviteCard.roleLabel,
+                      hasPinConfigured: brandedInviteCard.hasPinConfigured,
+                      temporaryPin: brandedInviteCard.temporaryPin,
+                      appUrl:
+                        typeof window !== 'undefined'
+                          ? window.location.origin
+                          : 'https://estatescafm.com',
+                    });
+                    try {
+                      await navigator.clipboard.writeText(text);
+                      setCopiedInvite(true);
+                      setTimeout(() => setCopiedInvite(false), 2500);
+                    } catch {
+                      setFeedback({ type: 'error', message: 'Unable to copy to clipboard.' });
+                    }
+                  }}
+                  style={{ backgroundColor: effectiveBranding.primaryColor }}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg text-xs font-semibold text-white hover:opacity-95 transition cursor-pointer"
+                >
+                  {copiedInvite ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Branded Invite Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy Branded Invite</span>
+                    </>
+                  )}
+                </button>
+
+                <a
+                  href={`mailto:?subject=${encodeURIComponent(
+                    `Welcome to ${effectiveBranding.displayName} Estates Portal`
+                  )}&body=${encodeURIComponent(
+                    buildBrandedStaffInviteText({
+                      companyDisplayName: effectiveBranding.displayName,
+                      companyCode: companyCode || 'WORKSPACE',
+                      memberName: brandedInviteCard.memberName,
+                      username: brandedInviteCard.username,
+                      roleLabel: brandedInviteCard.roleLabel,
+                      hasPinConfigured: brandedInviteCard.hasPinConfigured,
+                      temporaryPin: brandedInviteCard.temporaryPin,
+                      appUrl:
+                        typeof window !== 'undefined'
+                          ? window.location.origin
+                          : 'https://estatescafm.com',
+                    })
+                  )}`}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg text-xs font-semibold text-[#111827] dark:text-slate-200 bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-700 hover:bg-[#F3F4F6] dark:hover:bg-slate-800 transition"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>Open in Email</span>
+                </a>
+              </div>
+            </div>
+          </div>
         )}
       </SlideOverDrawer>
     </section>

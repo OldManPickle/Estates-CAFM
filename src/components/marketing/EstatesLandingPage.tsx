@@ -20,6 +20,7 @@ import {
   Menu,
   Moon,
   Network,
+  Palette,
   Play,
   Presentation,
   QrCode,
@@ -193,6 +194,14 @@ const HERO_PREVIEW_TABS = [
     url: 'estatescafm.com/app/contractors — Monthly & Yearly Contractor On-Site Log & Cost Guide',
     caption: 'Admin & Manager visual guide showing who was on site, when & which building they worked in — tied directly into Quotes, Purchase Orders, Invoiced spend & £/hr',
     route: { kind: 'module-detail', slug: 'contractor-portal' } as MarketingRoute,
+  },
+  {
+    id: 'company-branding',
+    label: 'Company Branding',
+    src: '/screenshots/company-branding-studio.png',
+    url: 'estatescafm.com/app/users — Company Logo & Brand Customisation Studio',
+    caption: 'White-Label Company Branding: Upload your organisation logo on a crisp white tile, select a WCAG-verified brand colour, and sync instantly to the Sidebar, Staff Welcome Cards, QR Fault Portal, Reception Gate & PDFs',
+    route: { kind: 'module-detail', slug: 'home-overview' } as MarketingRoute,
   },
   {
     id: 'home',
@@ -838,6 +847,43 @@ const SECURITY_BACKUP_SCREENSHOTS = [
   },
 ] as const;
 
+const COMPANY_BRANDING_SCREENSHOTS = [
+  {
+    id: 'branding-studio',
+    label: 'Users & Branding Studio',
+    badge: 'Live White-Label',
+    src: '/screenshots/company-branding-studio.png',
+    url: 'estatescafm.com/app/users — Company Logo & Workspace Brand Customisation',
+    alt: 'Estates CAFM Users and Branding studio showing logo upload on pure white background, 6 executive brand colour swatches with WCAG AAA contrast check, Workspace Display Name, PO Prefix, and live split-screen preview updating the sidebar, staff sign-in, and PO PDF letterhead',
+    headline: 'Your logo, your colours — synced live across every screen, portal & PDF',
+    caption:
+      'Upload your organisation’s crest or logo once (displayed cleanly on a pure white tile), choose a WCAG-verified brand colour, and watch your sidebar, top CTA buttons, Branded Staff Welcome Cards, QR Fault Portal, Reception Contractor Gate, and Purchase Order PDFs update immediately.',
+    points: [
+      'Pure #FFFFFF white logo tile in both collapsed and expanded sidebar states',
+      '6 curated executive colour swatches + custom hex picker with live WCAG AA/AAA contrast check',
+      'Statutory SFG20 amber warnings and overdue red alerts stay locked so risks are never hidden',
+      'Instant Branded Staff Welcome & Sign-In Handover Cards every time you add a team member',
+    ],
+  },
+  {
+    id: 'onboarding-step2',
+    label: 'Onboarding Step 2 · Branding',
+    badge: 'Day-One Ready',
+    src: '/screenshots/onboarding-branding-wizard.png',
+    url: 'estatescafm.com/onboarding — Step 2: Company Logo & Brand Customisation',
+    alt: 'Estates CAFM 5-step Company Onboarding Wizard showing Step 2 Logo and Branding with Deep Navy swatch, WCAG AAA badge, STJ-PO Purchase Order Prefix, and live split-screen preview of Sidebar, Staff Sign-In, QR Portal, and PO PDF letterhead',
+    headline: 'White-label your private workspace during onboarding — in under 60 seconds',
+    caption:
+      'New companies don’t have to wait for enterprise IT or paid customisation projects. Step 2 of self-serve onboarding lets you upload your logo, set your PO prefix and PDF footer, and preview your branded workspace before you invite your first engineer.',
+    points: [
+      '5-step guided setup: Company → Logo & Branding → Team & Seats → Estate Setup → Review & Pay',
+      'Real-time split-screen preview of Sidebar, Staff Sign-In & QR Fault Portal, and PO PDF letterhead',
+      'Strictly tenant-scoped — your branding applies only to your organisation’s private workspace',
+      'Update logo, colours, or letterhead footer anytime later in Users & Backups → Company Logo & Branding',
+    ],
+  },
+] as const;
+
 export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
   onLaunchGuidedTour,
   onOpenSignIn,
@@ -863,6 +909,7 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
   const [activeDocumentVaultShotId, setActiveDocumentVaultShotId] = useState<string>('folder-explorer');
   const [activePtwGateShotId, setActivePtwGateShotId] = useState<string>('command-desk');
   const [activeBoardPackShotId, setActiveBoardPackShotId] = useState<string>('presentation');
+  const [activeBrandingShotId, setActiveBrandingShotId] = useState<string>('branding-studio');
   const [activeSecurityShotId, setActiveSecurityShotId] = useState<string>('slots');
   const modulesDropdownRef = useRef<HTMLDivElement | null>(null);
 
@@ -3634,6 +3681,175 @@ export const EstatesLandingPage: React.FC<EstatesLandingPageProps> = ({
                                   loading="lazy"
                                   className="w-full aspect-video object-cover object-top"
                                 />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+            </section>
+
+            {/* 5A-2. WHITE-LABEL COMPANY LOGO & BRAND CUSTOMISATION — Dedicated Showcase */}
+            <section
+              id="company-branding-showcase"
+              className="py-20 sm:py-24 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+            >
+              {(() => {
+                const activeShot =
+                  COMPANY_BRANDING_SCREENSHOTS.find((s) => s.id === activeBrandingShotId) ||
+                  COMPANY_BRANDING_SCREENSHOTS[0];
+                return (
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+                    {/* Header */}
+                    <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+                      <div className="max-w-3xl space-y-3">
+                        <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold tracking-wide text-slate-900 dark:text-white">
+                          <Palette className="w-4 h-4 text-blue-700 dark:text-blue-400" />
+                          <span>White-Label Company Logo &amp; Brand Customisation</span>
+                        </p>
+                        <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-white">
+                          Make Estates CAFM look and feel like your own organisation from day one.
+                        </h2>
+                        <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                          Upload your organisation’s logo during Step 2 of onboarding or anytime inside{' '}
+                          <strong className="text-slate-900 dark:text-white">Users &amp; Branding</strong>. Your brand
+                          colour and pure-white logo tile sync automatically across the{' '}
+                          <strong className="text-slate-900 dark:text-white">Workspace Sidebar</strong>,{' '}
+                          <strong className="text-slate-900 dark:text-white">Branded Staff Welcome Cards</strong>,{' '}
+                          <strong className="text-slate-900 dark:text-white">QR Fault Portal</strong>,{' '}
+                          <strong className="text-slate-900 dark:text-white">Reception Contractor Gate</strong>, and
+                          exported <strong className="text-slate-900 dark:text-white">Purchase Order &amp; Board Pack PDFs</strong>.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                        <button
+                          id="landing-try-branding-studio-live-btn"
+                          type="button"
+                          onClick={() => handleLaunchTour('home')}
+                          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#111827] hover:bg-black dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-950 font-semibold text-xs sm:text-sm transition cursor-pointer"
+                        >
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                          <span>Try Branding Studio Live</span>
+                        </button>
+                        {onOpenOnboardingWizard && (
+                          <button
+                            id="landing-branding-start-onboarding-btn"
+                            type="button"
+                            onClick={onOpenOnboardingWizard}
+                            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 font-semibold text-xs sm:text-sm transition cursor-pointer"
+                          >
+                            <span>Customise Your Workspace</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Interactive Screenshot Tabs */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {COMPANY_BRANDING_SCREENSHOTS.map((shot) => {
+                        const isActive = shot.id === activeShot.id;
+                        return (
+                          <button
+                            key={shot.id}
+                            type="button"
+                            onClick={() => setActiveBrandingShotId(shot.id)}
+                            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                              isActive
+                                ? 'bg-[#111827] text-white border-[#111827] dark:bg-white dark:text-slate-950 dark:border-white'
+                                : 'bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <span>{shot.label}</span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                isActive
+                                  ? 'bg-white/20 text-white dark:bg-slate-900/15 dark:text-slate-900'
+                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                              }`}
+                            >
+                              {shot.badge}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Split Showcase Layout */}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                      <div className="lg:col-span-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shadow-sm overflow-hidden">
+                        <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="w-2.5 h-2.5 rounded-full bg-rose-400" />
+                            <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
+                          </div>
+                          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {activeShot.url}
+                          </span>
+                          <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
+                            Live Screenshot
+                          </span>
+                        </div>
+                        <img
+                          src={activeShot.src}
+                          alt={activeShot.alt}
+                          loading="lazy"
+                          className="w-full h-auto block"
+                        />
+                      </div>
+
+                      <div className="lg:col-span-4 space-y-5">
+                        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F8F9FA] dark:bg-slate-950 p-5 space-y-3.5">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">
+                            {activeShot.badge}
+                          </span>
+                          <h3 className="text-lg font-bold text-slate-900 dark:text-white leading-snug">
+                            {activeShot.headline}
+                          </h3>
+                          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {activeShot.caption}
+                          </p>
+                          <ul className="space-y-2 pt-1">
+                            {activeShot.points.map((pt) => (
+                              <li
+                                key={pt}
+                                className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300"
+                              >
+                                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                                <span>{pt}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        {/* Thumbnail Switcher */}
+                        <div className="grid grid-cols-2 gap-2.5">
+                          {COMPANY_BRANDING_SCREENSHOTS.map((thumb) => {
+                            const selected = thumb.id === activeShot.id;
+                            return (
+                              <button
+                                key={thumb.id}
+                                type="button"
+                                onClick={() => setActiveBrandingShotId(thumb.id)}
+                                className={`rounded-lg overflow-hidden border-2 transition cursor-pointer bg-white dark:bg-slate-950 text-left ${
+                                  selected
+                                    ? 'border-[#111827] dark:border-white shadow-xs'
+                                    : 'border-slate-200 dark:border-slate-800 opacity-75 hover:opacity-100'
+                                }`}
+                              >
+                                <img
+                                  src={thumb.src}
+                                  alt={`Estates CAFM Company Branding preview: ${thumb.label}`}
+                                  loading="lazy"
+                                  className="w-full aspect-video object-cover object-top"
+                                />
+                                <div className="px-2 py-1.5 text-[10px] font-semibold text-slate-700 dark:text-slate-300 truncate">
+                                  {thumb.label}
+                                </div>
                               </button>
                             );
                           })}

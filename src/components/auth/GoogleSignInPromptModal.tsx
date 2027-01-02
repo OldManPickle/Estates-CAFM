@@ -37,6 +37,7 @@ import {
   BRAND_TAGLINE,
 } from '../../utils/branding';
 import { SlideOverDrawer } from '../shared/SlideOverDrawer';
+import type { ResolvedWorkspaceBranding } from '../../utils/companyBranding';
 
 interface GoogleSignInPromptModalProps {
   isOpen: boolean;
@@ -62,6 +63,7 @@ interface GoogleSignInPromptModalProps {
   prefillUsername?: string | null;
   onEnterDemoMode?: () => void;
   onBackToOverview?: () => void;
+  activeBranding?: ResolvedWorkspaceBranding;
   demoPreviewCounts?: {
     assets: number;
     totalAssets?: number;
@@ -85,6 +87,7 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
   prefillUsername,
   onEnterDemoMode,
   onBackToOverview,
+  activeBranding,
   demoPreviewCounts,
 }) => {
   // Step 1: Company Code state
@@ -560,16 +563,43 @@ export const GoogleSignInPromptModal: React.FC<GoogleSignInPromptModalProps> = (
   return renderContainer(
     <>
         {/* Header */}
-        <header className="bg-slate-900 dark:bg-slate-950 text-white px-5 py-4 flex items-center justify-between gap-3 border-b border-slate-800 shrink-0">
+        <header
+          className="bg-slate-900 dark:bg-slate-950 text-white px-5 py-4 flex items-center justify-between gap-3 border-b border-slate-800 shrink-0"
+          style={
+            resolvedCompany?.brandingPrimaryColor
+              ? { backgroundColor: resolvedCompany.brandingPrimaryColor }
+              : activeBranding?.applyToPortals && activeBranding.isCustomised
+              ? { backgroundColor: activeBranding.primaryColor }
+              : undefined
+          }
+        >
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src={BRAND_ICON_SRC}
-              alt={BRAND_NAME}
+              src={
+                resolvedCompany?.brandingLogoUrl ||
+                (activeBranding?.applyToPortals && activeBranding.hasCustomLogo
+                  ? activeBranding.logoSrc
+                  : BRAND_ICON_SRC)
+              }
+              alt={
+                resolvedCompany?.brandingDisplayName ||
+                resolvedCompany?.name ||
+                (activeBranding?.applyToPortals && activeBranding.isCustomised
+                  ? activeBranding.displayName
+                  : BRAND_NAME)
+              }
               className="w-9 h-9 rounded-lg object-contain p-1 border border-slate-700 bg-white shrink-0"
             />
             <div className="min-w-0">
-              <div className="text-[11px] font-mono text-blue-300 font-semibold truncate">
-                {BRAND_NAME.toUpperCase()} · {BRAND_TAGLINE.toUpperCase()}
+              <div className="text-[11px] font-mono text-white/80 font-semibold truncate">
+                {(
+                  resolvedCompany?.brandingDisplayName ||
+                  resolvedCompany?.name ||
+                  (activeBranding?.applyToPortals && activeBranding.isCustomised
+                    ? activeBranding.displayName
+                    : BRAND_NAME)
+                ).toUpperCase()}{' '}
+                · {BRAND_TAGLINE.toUpperCase()}
               </div>
               <h2 className="text-base font-bold tracking-tight text-white leading-snug truncate">
                 {isFullPage ? 'Company & User Sign-In' : 'Authentication & Access Control'}

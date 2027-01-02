@@ -8,6 +8,17 @@ import {
   formatGbpCompact,
 } from './boardCompliancePack';
 import { formatDateUk } from '../components/ppm/ppmScheduleTypes';
+import type { ResolvedWorkspaceBranding } from './companyBranding';
+
+function hexToRgbTuple(hex?: string | null): [number, number, number] {
+  if (!hex || !/^#[0-9A-Fa-f]{6}$/.test(hex.trim())) return [15, 23, 42];
+  const clean = hex.trim().slice(1);
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
 
 function getRagRgb(rag: BoardRagStatus): {
   bg: [number, number, number];
@@ -46,37 +57,60 @@ function drawSlideChrome(
   slideTitle: string,
   slideSubtitle: string,
   slideNumber: number,
-  totalSlides: number
+  totalSlides: number,
+  branding?: ResolvedWorkspaceBranding | null
 ): void {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
+  const activeBrand = branding?.applyToPdfs ? branding : null;
 
-  // Top Navy Header Bar
-  doc.setFillColor(15, 23, 42); // Slate 900
+  // Top Header Bar (uses custom brand colour when configured)
+  const [hr, hg, hb] = activeBrand ? hexToRgbTuple(activeBrand.primaryColor) : [15, 23, 42];
+  doc.setFillColor(hr, hg, hb);
   doc.rect(0, 0, pageWidth, 24, 'F');
 
-  // Subtle Orange Accent Strip
-  doc.setFillColor(234, 88, 12); // Brand Orange #EA580C
+  // Subtle Accent Strip
+  doc.setFillColor(activeBrand ? Math.min(255, hr + 40) : 234, activeBrand ? Math.min(255, hg + 40) : 88, activeBrand ? Math.min(255, hb + 40) : 12);
   doc.rect(0, 24, pageWidth, 1.2, 'F');
+
+  let titleLeftX = 14;
+  if (activeBrand?.hasCustomLogo && activeBrand.logoSrc) {
+    const isPng = activeBrand.logoSrc.startsWith('data:image/png');
+    const isJpeg =
+      activeBrand.logoSrc.startsWith('data:image/jpeg') ||
+      activeBrand.logoSrc.startsWith('data:image/jpg');
+    if (isPng || isJpeg) {
+      try {
+        doc.setFillColor(255, 255, 255);
+        doc.roundedRect(14, 4, 16, 16, 1.8, 1.8, 'F');
+        doc.addImage(activeBrand.logoSrc, isPng ? 'PNG' : 'JPEG', 15, 5, 14, 14);
+        titleLeftX = 34;
+      } catch {
+        titleLeftX = 14;
+      }
+    }
+  }
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13.5);
   doc.setTextColor(255, 255, 255);
-  doc.text(slideTitle, 14, 11.5);
+  doc.text(slideTitle, titleLeftX, 11.5);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
-  doc.setTextColor(203, 213, 225);
-  doc.text(slideSubtitle, 14, 18.5);
+  doc.setTextColor(226, 232, 240);
+  doc.text(slideSubtitle, titleLeftX, 18.5);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(255, 255, 255);
-  doc.text(data.companyName.toUpperCase(), pageWidth - 14, 11, { align: 'right' });
+  doc.text((activeBrand?.displayName || data.companyName).toUpperCase(), pageWidth - 14, 11, {
+    align: 'right',
+  });
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
-  doc.setTextColor(148, 163, 184);
+  doc.setTextColor(203, 213, 225);
   const scopeLabel = data.buildingScope === 'ALL' ? 'Entire Estate' : data.buildingScope;
   doc.text(`${data.reportMonthLabel} · ${scopeLabel}`, pageWidth - 14, 18, { align: 'right' });
 
@@ -86,8 +120,9 @@ function drawSlideChrome(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(100, 116, 139);
+  const baseFooter = `${config.committeeName || 'Board / Governors Compliance Pack'} · Prepared by ${config.preparedBy || 'Estates Admin'} · ${formatDateUk(config.meetingDate || data.todayIso)}`;
   doc.text(
-    `${config.committeeName || 'Board / Governors Compliance Pack'} · Prepared by ${config.preparedBy || 'Estates Admin'} · ${formatDateUk(config.meetingDate || data.todayIso)}`,
+    activeBrand?.pdfFooterText ? `${baseFooter} · ${activeBrand.pdfFooterText}` : baseFooter,
     14,
     pageHeight - 6.5
   );
@@ -142,7 +177,8 @@ function drawKpiRow(
 
 export function generateBoardCompliancePackPdf(
   data: BoardCompliancePackData,
-  config: BoardPackConfig
+  config: BoardPackConfig,
+  branding?: ResolvedWorkspaceBranding | null
 ): void {
   const doc = new jsPDF({
     orientation: 'landscape',
@@ -169,7 +205,8 @@ export function generateBoardCompliancePackPdf(
         `${config.committeeName || (isAnnual ? 'Annual Governor & Board Compliance Review' : 'Monthly Governor & Board Compliance Pack')}`,
         `Executive Estates Assurance Summary · ${data.reportMonthLabel}`,
         slideNum,
-        totalSlides
+        totalSlides,
+        branding
       );
 
       // RAG Banner
@@ -276,7 +313,8 @@ export function generateBoardCompliancePackPdf(
         'Estate Compliance & Building Health Scorecard',
         'Per-building statutory PPM posture, active faults, and certificate renewals',
         slideNum,
-        totalSlides
+        totalSlides,
+        branding
       );
 
       autoTable(doc, {
@@ -334,7 +372,8 @@ export function generateBoardCompliancePackPdf(
         'Statutory PPM & SFG20 Maintenance Performance',
         'Compliance against board SLA target, overdue statutory plant, and 30-day lookahead',
         slideNum,
-        totalSlides
+        totalSlides,
+        branding
       );
 
       drawKpiRow(doc, 32, [
@@ -405,7 +444,8 @@ export function generateBoardCompliancePackPdf(
         'Statutory Certificate Vault Assurance',
         'Centralised statutory evidence coverage (CP15, BS 5839, L8, EICR, LOLER) & urgent renewals',
         slideNum,
-        totalSlides
+        totalSlides,
+        branding
       );
 
       drawKpiRow(doc, 32, [
@@ -464,7 +504,8 @@ export function generateBoardCompliancePackPdf(
           ? `Annual breakdown volume (Jan – Dec ${data.reportYear}), priority mix, delivery split, and active jobs`
           : 'Monthly breakdown volume, priority mix, delivery split, and active high-priority jobs',
         slideNum,
-        totalSlides
+        totalSlides,
+        branding
       );
 
       drawKpiRow(doc, 32, [
@@ -538,7 +579,8 @@ export function generateBoardCompliancePackPdf(
           ? `Full-year ${data.reportYear} cost code utilisation, monthly spend profile, and 3-way match invoice control`
           : 'Annual cost code utilisation, monthly PO commitments, and 3-way match invoice control',
         slideNum,
-        totalSlides
+        totalSlides,
+        branding
       );
 
       drawKpiRow(doc, 32, [
@@ -613,7 +655,8 @@ export function generateBoardCompliancePackPdf(
         'Key Risks, Priorities & Decisions for the Board',
         'Escalated statutory/financial risks, capital requests, and formal governance sign-off',
         slideNum,
-        totalSlides
+        totalSlides,
+        branding
       );
 
       // Left column: Auto-surfaced Risks

@@ -1,6 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef, useDeferredValue, Suspense, useCallback } from 'react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
-import { AssetAuditReviewStatus, AssetItem, AssetPpmRegime, BackupSectionKey, CalloutAssignmentType, CalloutPriority, ChecklistTemplate, CommercialVisibilitySettings, CompanyBackupDataset, CompanyBackupRecord, CompanyFullBackupPayload, CompanyMemberRole, CompanyRecord, ComplianceDocument, ContractorContract, ContractorMagicLink, ContractorPortalSubmission, ContractorQuote, CostCodeBudget, FilterState, PlatformAdminModuleId, PPMFrequency, PurchaseOrderRecord, RbacBaseRole, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord, UserSubRoleFlags } from './types';
+import { AssetAuditReviewStatus, AssetItem, AssetPpmRegime, BackupSectionKey, CalloutAssignmentType, CalloutPriority, ChecklistTemplate, CommercialVisibilitySettings, CompanyBackupDataset, CompanyBackupRecord, CompanyBrandingConfig, CompanyFullBackupPayload, CompanyMemberRole, CompanyRecord, ComplianceDocument, ContractorContract, ContractorMagicLink, ContractorPortalSubmission, ContractorQuote, CostCodeBudget, FilterState, PlatformAdminModuleId, PPMFrequency, PurchaseOrderRecord, RbacBaseRole, SFG20Tier, BSRIARisk, AssetStatus, ContractorSupplier, ContractorStatus, DatabaseSnapshot, CalloutRecord, PersonalJob, PersonalJobPriority, PersonalJobStage, ManagedTeamMember, UserMembershipRecord, UserSubRoleFlags } from './types';
+import {
+  applyCompanyBrandingCssVars,
+  resolveEffectiveCompanyBranding,
+  sanitizeCompanyBrandingInput,
+  saveLocalCompanyBranding,
+} from './utils/companyBranding';
 import { syncContractorWithContracts } from './utils/contractorContracts';
 import {
   resolveAssetFromFields,
@@ -50,6 +56,7 @@ import {
   saveCostCodeToCloud,
   savePpmRegimeToCloud,
   savePurchaseOrderToCloud,
+  updateCompanyBrandingInCloud,
 } from './firebase';
 import {
   fetchAllCompanyChecklistTemplates,
@@ -654,6 +661,8 @@ export default function App() {
     'admin' | 'engineer' | 'standard_user' | 'client_approver'
   >('admin');
   const [demoAllowSelfAssign, setDemoAllowSelfAssign] = useState<boolean>(false);
+  const [companyBrandingOverride, setCompanyBrandingOverride] =
+    useState<CompanyBrandingConfig | null>(null);
   const [rbacRedirectNotice, setRbacRedirectNotice] = useState<string | null>(null);
   const [voidArchivePrompt, setVoidArchivePrompt] = useState<{
     kind: 'purchase_order' | 'compliance_document';
@@ -1273,6 +1282,19 @@ export default function App() {
     }
     return null;
   }, [isDemoMode, demoAllowSelfAssign, companies, activeCompanyRecord, activeCompanyId]);
+
+  useEffect(() => {
+    setCompanyBrandingOverride(null);
+  }, [activeCompanyId, isDemoMode]);
+
+  const resolvedCompanyBranding = useMemo(
+    () => resolveEffectiveCompanyBranding(activeCompany, companyBrandingOverride),
+    [activeCompany, companyBrandingOverride]
+  );
+
+  useEffect(() => {
+    applyCompanyBrandingCssVars(resolvedCompanyBranding);
+  }, [resolvedCompanyBranding]);
 
   const currentTeamMemberRecord = useMemo<ManagedTeamMember | null>(() => {
     if (activeImpersonatedMember) return activeImpersonatedMember;
@@ -3780,6 +3802,93 @@ export default function App() {
       `Engineer Self-Assign ${allow ? 'Enabled' : 'Disabled'}`,
       `Tenant setting allowEngineerSelfAssign set to ${allow ? 'true (Routine, trade/site-scoped Open Pool enabled)' : 'false (Admin dispatch only)'}.`,
       { userName: currentIdentity, skipPersistence: isDemoMode }
+    );
+    setSessionChanges((prev) => [logged, ...prev]);
+  };
+
+  const handleSaveCompanyBranding = async (nextRaw: CompanyBrandingConfig): Promise<void> => {
+    if (!isDemoMode && (!user || !isAdmin)) {
+      throw new Error('Only a Company Administrator or Super Admin can update company branding.');
+    }
+
+    const targetCompanyId = isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId;
+    const clean = sanitizeCompanyBrandingInput(
+      {
+        ...nextRaw,
+        updatedAt: new Date().toISOString(),
+        updatedBy: currentIdentity,
+      },
+      activeCompany?.name
+    );
+
+    saveLocalCompanyBranding(targetCompanyId, clean);
+    setCompanyBrandingOverride(clean);
+
+    if (!isDemoMode && activeCompany) {
+      await updateCompanyBrandingInCloud(activeCompany, clean);
+      setCompanies((prev) =>
+        prev.map((c) => (c.id === targetCompanyId ? { ...c, branding: clean } : c))
+      );
+      setActiveCompanyRecord((prev) =>
+        prev && prev.id === targetCompanyId ? { ...prev, branding: clean } : prev
+      );
+    }
+
+    if (clean.applyToPortals) {
+      try {
+        const {
+          DEFAULT_EMERGENCY_BANNER,
+          DEFAULT_WELCOME_MESSAGE,
+          loadLocalTenantBranding,
+          saveTenantBranding,
+        } = await import('./services/tenantPortalService');
+        const existingPortal = loadLocalTenantBranding(
+          targetCompanyId,
+          clean.displayName || activeCompany?.name || DEFAULT_COMPANY_NAME,
+          buildings
+        );
+        const portalSlug =
+          existingPortal?.tenantSlug ||
+          (activeCompany?.code || targetCompanyId)
+            .toLowerCase()
+            .replace(/[^a-z0-9-]+/g, '-')
+            .replace(/^-+|-+$/g, '') ||
+          'estates-portal';
+        await saveTenantBranding(
+          {
+            tenantId: targetCompanyId,
+            tenantSlug: portalSlug,
+            companyName: clean.displayName || activeCompany?.name || DEFAULT_COMPANY_NAME,
+            logoUrl: clean.logoUrl || '',
+            primaryColor: clean.primaryColor,
+            welcomeMessage:
+              clean.tagline || existingPortal?.welcomeMessage || DEFAULT_WELCOME_MESSAGE,
+            emergencyBannerText:
+              existingPortal?.emergencyBannerText || DEFAULT_EMERGENCY_BANNER,
+            sites: existingPortal?.sites?.length ? existingPortal.sites : buildings,
+            updatedAt: clean.updatedAt || new Date().toISOString(),
+            updatedBy: currentIdentity,
+          },
+          {
+            previousSlug: existingPortal?.tenantSlug,
+            updatedBy: currentIdentity,
+            syncToCloud: !isDemoMode,
+          }
+        );
+      } catch (err) {
+        console.warn('Tenant public portal branding sync warning:', err);
+      }
+    }
+
+    const logged = recordSessionChange(
+      'update',
+      'Company Logo & Brand Customised',
+      `Updated workspace branding (${clean.displayName || activeCompany?.name || 'Company'} · ${clean.primaryColor}${clean.logoUrl ? ' · Custom logo uploaded' : ''}).`,
+      {
+        userName: currentIdentity,
+        companyId: targetCompanyId,
+        skipPersistence: isDemoMode,
+      }
     );
     setSessionChanges((prev) => [logged, ...prev]);
   };
@@ -9508,6 +9617,7 @@ export default function App() {
       generatePurchaseOrderPdf(po, {
         companyName: activeCompanyDisplayName,
         contractor: matchedContractor,
+        branding: resolvedCompanyBranding,
       });
       recordSessionChange(
         'export',
@@ -9521,7 +9631,14 @@ export default function App() {
         }
       );
     },
-    [activeCompanyDisplayName, activeCompanyId, contractors, currentIdentity, isDemoMode]
+    [
+      activeCompanyDisplayName,
+      activeCompanyId,
+      contractors,
+      currentIdentity,
+      isDemoMode,
+      resolvedCompanyBranding,
+    ]
   );
 
   const handleChangePoApprovalThreshold = useCallback(
@@ -12525,6 +12642,7 @@ export default function App() {
             }
           }}
           demoPreviewCounts={liveDemoPreviewCounts ?? undefined}
+          activeBranding={resolvedCompanyBranding}
         />
         {onboardingReturn && (
           <Suspense fallback={null}>
@@ -12639,6 +12757,7 @@ export default function App() {
             expiringDocsCount={sidebarExpiringDocsCount}
             personalJobsOpenCount={personalJobsOpenCount}
             activeCompany={activeCompany}
+            resolvedBranding={resolvedCompanyBranding}
             companies={headerCompanies}
             onSwitchCompany={handleHeaderSwitchCompany}
             onReturnToSuperAdminDashboard={
@@ -12673,6 +12792,7 @@ export default function App() {
       <Header
         onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
         onOpenAiHelpdesk={handleOpenDockedAiHelpdesk}
+        resolvedBranding={resolvedCompanyBranding}
         onOpenNewAsset={handleOpenNewAssetModal}
         onOpenUpload={handleOpenUploadModal}
         onOpenPpmScheduleImport={handleOpenPpmScheduleImportModal}
@@ -13685,6 +13805,7 @@ export default function App() {
                   orgId={isDemoMode ? DEMO_COMPANY_RECORD.id : activeCompanyId}
                   companyName={activeCompanyDisplayName}
                   companyCode={activeCompany?.code || (isDemoMode ? 'JAM-DEMO' : undefined)}
+                  companyBranding={resolvedCompanyBranding}
                   currentUserName={currentUserDisplayName}
                   canEdit={isDemoMode || canManageJobs || rbacPermissions.canManageComplianceVault || isAdmin}
                   contractors={contractors}
@@ -13885,6 +14006,8 @@ export default function App() {
               onImpersonateUser={isRealSuperAdmin ? handleStartImpersonation : undefined}
               onExitImpersonation={isRealSuperAdmin ? handleExitImpersonation : undefined}
               activeCompany={activeCompany}
+              resolvedBranding={resolvedCompanyBranding}
+              onSaveCompanyBranding={handleSaveCompanyBranding}
               availableSites={buildings}
               teamMembers={teamMembers}
               onAddUser={handleAddTeamMember}
@@ -13927,6 +14050,7 @@ export default function App() {
               variant="page"
               companyId={activeCompanyId}
               companyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
+              resolvedBranding={resolvedCompanyBranding}
               userDisplayName={currentUserDisplayName}
               buildings={buildings}
               assets={assets}
@@ -15276,6 +15400,7 @@ export default function App() {
             <ContractorMagicLinkPage
               token={previewContractorLink.token}
               previewLink={previewContractorLink}
+              companyBranding={resolvedCompanyBranding}
               previewSubmissions={previewContractorSubmissions}
               onPreviewSubmitted={(sub) => {
                 setContractorSubmissions((prev) => [sub, ...prev.filter((item) => item.id !== sub.id)]);
@@ -15410,6 +15535,7 @@ export default function App() {
             actionDescription={signInPromptAction}
             teamMembers={teamMembers}
             accessRevokedMessage={accessRevokedMessage}
+            activeBranding={resolvedCompanyBranding}
           />
         </Suspense>
       )}
@@ -15475,6 +15601,7 @@ export default function App() {
             onClose={() => setIsBoardPackOpen(false)}
             companyId={activeCompanyId}
             companyName={activeCompany?.name || DEFAULT_COMPANY_NAME}
+            resolvedBranding={resolvedCompanyBranding}
             userDisplayName={currentUserDisplayName}
             buildings={buildings}
             assets={assets}

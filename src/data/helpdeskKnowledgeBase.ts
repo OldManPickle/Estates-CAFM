@@ -2135,15 +2135,15 @@ export const HELPDESK_SECTIONS: HelpdeskSectionDoc[] = [
   {
     id: 'rbac-users-superadmin',
     number: '16',
-    title: '3-Tier RBAC Roles, Team Management & Super Admin Platform Console',
-    shortTitle: 'Users, RBAC & Super Admin',
+    title: '3-Tier RBAC Roles, Company Logo & Brand Customisation & Super Admin Console',
+    shortTitle: 'Users, Branding & RBAC',
     category: 'Governance & Administration',
     viewId: 'users',
     roles: ['admin', 'super_admin'],
     summary:
-      'Configure your team with 3 clean base roles (Admin/Manager, Engineer, Standard User), optional sub-role flags (canApprovePOs, canManageCompliance, isReadOnlyClientApprover), 6-digit PINs, controlled Engineer Self-Assign, and Platform Super Admin governance.',
+      'Configure your team with 3 clean base roles (Admin/Manager, Engineer, Standard User), optional sub-role flags, 6-digit PINs, Branded Staff Welcome Cards, and full white-label Company Logo & Brand Customisation across the sidebar, QR fault portal, reception gate, and PDF exports.',
     purpose:
-      'Enforces least-privilege security at both the database/API query layer and UI navigation layer so every user gets the exact tools they need and zero unauthorised exposure.',
+      'Enforces least-privilege security at both the database/API query layer and UI navigation layer while giving every company a custom-branded workspace with their own logo, WCAG-verified accent colour, and branded staff onboarding cards.',
     keywords: [
       'rbac',
       'roles',
@@ -2165,8 +2165,40 @@ export const HELPDESK_SECTIONS: HelpdeskSectionDoc[] = [
       'software change log',
       'helpdesk ai insights',
       'teach helpdesk',
+      'company logo',
+      'branding',
+      'white label',
+      'brand colour',
+      'customise logo',
+      'po prefix',
+      'pdf letterhead',
+      'welcome card',
+      'branded invite',
+      'onboarding branding',
     ],
     screenshots: [
+      {
+        src: '/screenshots/company-branding-studio.png',
+        title: 'Users & Branding — Company Logo & Workspace Brand Customisation Studio',
+        caption:
+          'Switch to the Company Logo & Branding tab inside Users & Backups to upload your organisation logo (PNG/SVG/JPG/WebP on a crisp pure-white tile), choose a WCAG-verified accent colour, set a PO Prefix and PDF footer, and preview live updates across the Sidebar, Staff Sign-In, QR Portal, and Purchase Order PDFs.',
+        callouts: [
+          { num: 1, label: 'Team & Users | Company Logo & Branding Tabs', detail: 'Switch seamlessly between team seat administration and tenant-scoped white-label branding controls.' },
+          { num: 2, label: 'Logo Upload & Pure-White Tile', detail: 'Auto-resises uploaded logos cleanly onto a crisp #FFFFFF tile in both collapsed and expanded sidebar states.' },
+          { num: 3, label: 'Executive Colour Swatches & WCAG Contrast Badge', detail: '6 curated shades plus custom hex picker with live WCAG AA/AAA readability verification while keeping SFG20 amber and red safety alerts locked.' },
+          { num: 4, label: 'Real-Time Split-Screen Live Preview', detail: 'Instant preview of your custom brand across the Workspace Sidebar, Staff Sign-In & QR Fault Portal, and Official PO & Board Pack PDF letterhead.' },
+        ],
+      },
+      {
+        src: '/screenshots/onboarding-branding-wizard.png',
+        title: 'Self-Serve Company Onboarding — Step 2: Logo & Branding',
+        caption:
+          'New companies configure their logo, brand accent colour, Workspace Display Name, and PO Prefix during Step 2 of onboarding so their private workspace, staff welcome invites, and QR portals launch white-labelled from day one.',
+        callouts: [
+          { num: 1, label: '5-Step Guided Onboarding Bar', detail: 'Company → Logo & Branding → Team & Seats → Estate Setup → Review & Pay.' },
+          { num: 2, label: 'Instant Day-One Brand Sync', detail: 'Logo and colour chosen at sign-up flow directly into the provisioned company record, sidebar, and Branded Staff Welcome Cards.' },
+        ],
+      },
       {
         src: '/screenshots/company-backups-slots.png',
         title: 'Users, RBAC, Billing & Backups Console',
@@ -2180,11 +2212,35 @@ export const HELPDESK_SECTIONS: HelpdeskSectionDoc[] = [
     ],
     buttons: [
       {
+        id: 'btn-users-branding-tab',
+        label: 'Company Logo & Branding Tab',
+        location: 'Users & Backups → Top Tab Bar',
+        action: 'Opens the split-screen Company Logo & Workspace Brand Customisation studio with logo upload, 6 executive colour swatches, custom hex picker with WCAG AA/AAA contrast check, PO Prefix, PDF footer, and live preview.',
+        connectsTo: ['Sidebar & Top Utility Bar', 'Public QR Fault Portal', 'Reception QR Gate', 'Contractor Portal', 'PO & Board Pack PDFs'],
+        roles: ['admin', 'super_admin'],
+      },
+      {
+        id: 'btn-users-save-branding',
+        label: 'Save & Apply Company Branding',
+        location: 'Users & Backups → Company Logo & Branding',
+        action: 'Saves sanitised logo, primary colour, display name, PO prefix, and PDF footer strictly to your company workspace and updates the sidebar, top CTA, public QR portal, reception gate, and PDF exports immediately.',
+        connectsTo: ['Firestore Tenant Branding', 'Public QR Fault Portal', 'Purchase Order PDF', 'Board Compliance Pack PDF'],
+        roles: ['admin', 'super_admin'],
+      },
+      {
+        id: 'btn-users-invite-card',
+        label: 'Invite Card (Branded Staff Handover)',
+        location: 'Users & Backups → Team Directory Row (or automatically after adding a user)',
+        action: 'Opens a white-labelled Staff Welcome & Sign-In Handover Card showing your company logo, brand colour header, private Company Code, Sign-In Handle, and PIN instructions with 1-click Copy Branded Invite and Open in Email actions.',
+        connectsTo: ['Staff Sign-In Modal', 'Mobile Engineer PWA', 'Standard User Portal'],
+        roles: ['admin', 'super_admin'],
+      },
+      {
         id: 'btn-users-add-member',
-        label: '+ Add Team Member',
+        label: '+ Add User to Company',
         location: 'Users & Backups → Team Directory',
-        action: 'Creates a new user seat with Name, Email or Username, Role (Admin, Manager, Engineer, Standard User), 6-digit PIN, Trade Tags, Site Scope, and optional sub-role flags.',
-        connectsTo: ['RBAC Route Guards', 'Stripe Per-Seat Sync', 'Mobile Engineer PWA'],
+        action: 'Creates a new user seat with Name, Sign-In Handle, Role (Admin, Manager, Engineer, Standard User), 6-digit PIN, Trade Tags, Site Scope, and automatically generates their Branded Staff Welcome Card.',
+        connectsTo: ['Branded Staff Welcome Card', 'RBAC Route Guards', 'Stripe Per-Seat Sync', 'Mobile Engineer PWA'],
         roles: ['admin', 'super_admin'],
       },
       {
@@ -2215,21 +2271,34 @@ export const HELPDESK_SECTIONS: HelpdeskSectionDoc[] = [
     ],
     workflows: [
       {
+        title: 'Customise your company logo, brand colour, and share a Branded Staff Welcome Card',
+        outcome: 'Your workspace sidebar, staff sign-in modal, QR fault portal, reception contractor gate, and Purchase Order PDFs display your organisation logo and brand colour immediately.',
+        steps: [
+          'Open Users & Backups from the left sidebar and click the Company Logo & Branding tab.',
+          'Upload your organisation logo (PNG, SVG, JPG, or WebP) and choose an executive brand swatch or custom hex colour (verifying the green WCAG AA/AAA contrast badge).',
+          'Set your Workspace Display Name, Purchase Order Prefix (e.g. JAM-PO), and optional PDF letterhead footer, then click Save & Apply Company Branding.',
+          'Switch back to Team & Users and click Invite Card on any team member (or add a new user) to copy or email their branded Welcome & Sign-In credentials.',
+        ],
+      },
+      {
         title: 'Add a field engineer with 6-digit PIN and Mechanical/HVAC scoping',
         outcome: 'Engineer signs in cleanly on mobile, sees only their assigned jobs (and routine Mechanical Open Pool if enabled), with all commercial costs hidden.',
         steps: [
-          'Open More ▾ → Users & Backups and click + Add Team Member.',
+          'Open Users & Backups and click + Add User to Company.',
           'Select Role: Engineer, assign Trade Tags (e.g. Mechanical, HVAC) and Sites, and set a 6-digit PIN.',
-          'Share the Mobile PWA link (/?engineer=1) with the engineer — all billing, quotes, and admin settings are automatically stripped.',
+          'Copy or email the generated Branded Staff Welcome Card and share the Mobile PWA link (/?engineer=1) — all billing, quotes, and admin settings are automatically stripped.',
         ],
       },
     ],
     connections: [
       { targetSectionId: 'engineer-mobile-pwa', targetLabel: 'Mobile Engineer PWA', relationship: 'Engineer role, PIN, Trade Tags, and Self-Assign setting directly drive mobile access.' },
-      { targetSectionId: 'board-presentations', targetLabel: 'Board Presentations', relationship: 'Admin and Manager roles grant automatic access to the Board Presentations section.' },
+      { targetSectionId: 'board-presentations', targetLabel: 'Board Presentations', relationship: 'Uploaded company logo, brand colour, and PDF footer automatically stamp exported Board Compliance Pack PDFs.' },
+      { targetSectionId: 'job-costing-pos', targetLabel: 'Job Costing & POs', relationship: 'Custom brand colour, logo, PO prefix, and letterhead footer flow straight into downloaded Purchase Order PDFs.' },
+      { targetSectionId: 'permits-to-work-gate', targetLabel: 'Permits & Sign-In Gate', relationship: 'Reception QR Kiosk and Contractor Arrival Gate inherit your company logo and accent colour automatically.' },
       { targetSectionId: 'data-hub-backups', targetLabel: 'Data Hub & Backups', relationship: 'Company Admin backup slots and restore controls sit alongside User Management.' },
     ],
     tips: [
+      'Statutory SFG20 amber warnings and overdue/expired red compliance alerts always remain locked regardless of your chosen brand colour so urgent risks are never disguised.',
       'Super Admins viewing a tenant see a persistent high-contrast IMPERSONATING banner and every platform action is recorded in the immutable admin audit trail.',
       'Software Release Change Log and Helpdesk AI Learning Insights are strictly Super Admin only — regular company users never see platform-wide logs.',
     ],

@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { ContractorSupplier, PurchaseOrderRecord } from '../types';
+import type { ResolvedWorkspaceBranding } from './companyBranding';
 import {
   COST_LINE_CATEGORY_LABELS,
   PURCHASE_ORDER_STATUS_META,
@@ -8,6 +9,16 @@ import {
   formatGbp,
   roundCurrency,
 } from '../services/jobCostingService';
+
+function hexToRgbTuple(hex?: string | null): [number, number, number] {
+  if (!hex || !/^#[0-9A-Fa-f]{6}$/.test(hex.trim())) return [15, 23, 42];
+  const clean = hex.trim().slice(1);
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
 
 /**
  * Generates and downloads a branded UK Estates Purchase Order PDF ready to email to a supplier
@@ -18,31 +29,52 @@ export function generatePurchaseOrderPdf(
   options?: {
     companyName?: string;
     contractor?: ContractorSupplier | null;
+    branding?: ResolvedWorkspaceBranding | null;
   }
 ): void {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const companyName = options?.companyName || 'Estates & Facilities Management';
+  const branding = options?.branding?.applyToPdfs ? options.branding : null;
+  const companyName = branding?.displayName || options?.companyName || 'Estates & Facilities Management';
   const contractor = options?.contractor || null;
   const pageWidth = doc.internal.pageSize.getWidth();
 
-  // Dark Navy Executive Header Band
-  doc.setFillColor(15, 23, 42);
+  // Branded Executive Header Band
+  const [hr, hg, hb] = branding ? hexToRgbTuple(branding.primaryColor) : [15, 23, 42];
+  doc.setFillColor(hr, hg, hb);
   doc.rect(0, 0, pageWidth, 34, 'F');
+
+  let titleLeftX = 14;
+  if (branding?.hasCustomLogo && branding.logoSrc) {
+    const isPng = branding.logoSrc.startsWith('data:image/png');
+    const isJpeg = branding.logoSrc.startsWith('data:image/jpeg') || branding.logoSrc.startsWith('data:image/jpg');
+    if (isPng || isJpeg) {
+      try {
+        doc.setFillColor(255, 255, 255);
+        doc.roundedRect(14, 6, 22, 22, 2, 2, 'F');
+        doc.addImage(branding.logoSrc, isPng ? 'PNG' : 'JPEG', 15.5, 7.5, 19, 19);
+        titleLeftX = 41;
+      } catch {
+        titleLeftX = 14;
+      }
+    }
+  }
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(18);
-  doc.text('PURCHASE ORDER', 14, 15);
+  doc.text('PURCHASE ORDER', titleLeftX, 15);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
-  doc.setTextColor(203, 213, 225);
-  doc.text(companyName, 14, 22);
+  doc.setTextColor(226, 232, 240);
+  doc.text(companyName, titleLeftX, 22);
   doc.text(
     po.isExternalPo && po.externalPoReference
       ? `External Finance PO Ref: ${po.externalPoReference}`
+      : branding?.hidePoweredByBadge
+      ? `${companyName} Procurement`
       : 'Issued via Estates CAFM Procurement',
-    14,
+    titleLeftX,
     28
   );
 
@@ -54,7 +86,7 @@ export function generatePurchaseOrderPdf(
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
-  doc.setTextColor(203, 213, 225);
+  doc.setTextColor(226, 232, 240);
   doc.text(
     `Status: ${PURCHASE_ORDER_STATUS_META[po.status]?.label || po.status}`,
     pageWidth - 14,
@@ -242,8 +274,9 @@ export function generatePurchaseOrderPdf(
   const footerY = Math.min(282, finalY + 38);
   doc.setFontSize(7.5);
   doc.setTextColor(100, 116, 139);
+  const defaultTerms = `Please quote Purchase Order number ${po.poNumber} on all invoices, service sheets, and statutory compliance certificates. RAMS and valid insurance must be on file before site works commence.`;
   doc.text(
-    `Please quote Purchase Order number ${po.poNumber} on all invoices, service sheets, and statutory compliance certificates. RAMS and valid insurance must be on file before site works commence.`,
+    branding?.pdfFooterText ? `${defaultTerms}  |  ${branding.pdfFooterText}` : defaultTerms,
     14,
     footerY,
     { maxWidth: pageWidth - 28 }

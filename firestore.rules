@@ -230,7 +230,7 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'name', 'code', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'id', 'name', 'code', 'status', 'industry', 'notes',
-          'allowEngineerSelfAssign',
+          'allowEngineerSelfAssign', 'branding',
           'createdAt', 'createdBy', 'updatedAt',
           'stripeCustomerId', 'stripeSubscriptionId', 'subscriptionStatus',
           'seatCount', 'currentPeriodEnd', 'cancelAtPeriodEnd', 'billingUpdatedAt',
@@ -1810,7 +1810,7 @@ service cloud.firestore {
           isSuperAdmin()
           || (
             isCompanyAdminOf(companyId)
-            && incoming().diff(existing()).affectedKeys().hasOnly(['allowEngineerSelfAssign', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['allowEngineerSelfAssign', 'branding', 'updatedAt'])
           )
         );
       allow delete: if isSuperAdmin()

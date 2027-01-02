@@ -56,6 +56,7 @@ import type { ThemeMode } from '../utils/theme';
 import type { CompanyRecord, ManagedTeamMember, PlatformAdminModuleId } from '../types';
 import type { NavigationLayoutConfig } from '../utils/navigationLayout';
 import type { RbacActorContext } from '../utils/rbac';
+import type { ResolvedWorkspaceBranding } from '../utils/companyBranding';
 import { getTopBarPageMeta } from '../utils/sidebarNavigation';
 
 export interface HeaderProps {
@@ -187,6 +188,7 @@ export interface HeaderProps {
   // Sidebar integration props
   onOpenMobileSidebar?: () => void;
   onOpenAiHelpdesk?: () => void;
+  resolvedBranding?: ResolvedWorkspaceBranding;
 }
 
 export const Header: React.FC<HeaderProps> = React.memo(
@@ -258,6 +260,7 @@ export const Header: React.FC<HeaderProps> = React.memo(
     rbacActor,
     onOpenMobileSidebar,
     onOpenAiHelpdesk,
+    resolvedBranding,
   }) => {
     const [openMenu, setOpenMenu] = useState<'create' | 'data' | 'help' | 'user' | null>(null);
     const [showImpersonateList, setShowImpersonateList] = useState(false);
@@ -477,7 +480,7 @@ export const Header: React.FC<HeaderProps> = React.memo(
               </button>
             )}
 
-            {/* Single Primary Dark CTA: + New Quick Create */}
+            {/* Single Primary CTA: + New Quick Create */}
             {!isStandardUserRole && (
               <div className="relative">
                 <button
@@ -486,7 +489,12 @@ export const Header: React.FC<HeaderProps> = React.memo(
                   onClick={() => toggleMenu('create')}
                   aria-expanded={openMenu === 'create'}
                   aria-haspopup="menu"
-                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[#111827] hover:bg-black dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-950 text-xs font-semibold shadow-2xs transition cursor-pointer whitespace-nowrap"
+                  style={
+                    resolvedBranding?.applyToSidebar && resolvedBranding.isCustomised
+                      ? { backgroundColor: resolvedBranding.primaryColor }
+                      : undefined
+                  }
+                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[#111827] hover:opacity-95 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-950 text-xs font-semibold shadow-2xs transition cursor-pointer whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5 shrink-0" />
                   <span>New</span>

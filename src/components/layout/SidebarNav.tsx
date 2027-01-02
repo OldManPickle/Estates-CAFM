@@ -28,6 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { BRAND_ICON_SRC, BRAND_NAME } from '../../utils/branding';
+import type { ResolvedWorkspaceBranding } from '../../utils/companyBranding';
 import type { CompanyRecord, PlatformAdminModuleId } from '../../types';
 import type { NavigationLayoutConfig, NavSectionId } from '../../utils/navigationLayout';
 import type { RbacActorContext } from '../../utils/rbac';
@@ -82,6 +83,7 @@ export interface SidebarNavProps {
   expiringDocsCount?: number;
   personalJobsOpenCount?: number;
   activeCompany?: CompanyRecord | null;
+  resolvedBranding?: ResolvedWorkspaceBranding;
   companies?: CompanyRecord[];
   onSwitchCompany?: (companyId: string) => void;
   onReturnToSuperAdminDashboard?: () => void;
@@ -190,6 +192,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = React.memo(
     expiringDocsCount = 0,
     personalJobsOpenCount = 0,
     activeCompany,
+    resolvedBranding,
     companies = [],
     onSwitchCompany,
     onReturnToSuperAdminDashboard,
@@ -399,10 +402,18 @@ export const SidebarNav: React.FC<SidebarNavProps> = React.memo(
                 aria-label="Expand navigation sidebar"
                 className="w-9 h-9 rounded-lg bg-white dark:bg-slate-900 flex items-center justify-center hover:bg-[#F3F4F6] dark:hover:bg-slate-800 transition cursor-pointer group"
               >
-                <span className="w-7 h-7 rounded-lg bg-white border border-[#E5E7EB] dark:border-slate-700 flex items-center justify-center overflow-hidden group-hover:hidden">
+                <span className="w-7 h-7 rounded-lg bg-white border border-[#E5E7EB] dark:border-slate-700 flex items-center justify-center overflow-hidden group-hover:hidden p-0.5">
                   <img
-                    src={BRAND_ICON_SRC}
-                    alt={BRAND_NAME}
+                    src={
+                      resolvedBranding?.applyToSidebar && resolvedBranding.hasCustomLogo
+                        ? resolvedBranding.iconSrc
+                        : BRAND_ICON_SRC
+                    }
+                    alt={
+                      resolvedBranding?.applyToSidebar && resolvedBranding.isCustomised
+                        ? resolvedBranding.displayName
+                        : BRAND_NAME
+                    }
                     className="w-5 h-5 object-contain"
                   />
                 </span>
@@ -418,16 +429,35 @@ export const SidebarNav: React.FC<SidebarNavProps> = React.memo(
                   }}
                   className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group"
                 >
-                  <div className="w-7 h-7 rounded-lg bg-white flex items-center justify-center shrink-0 border border-[#E5E7EB] dark:border-slate-700 overflow-hidden">
+                  <div className="w-8 h-8 rounded-lg bg-white flex items-center justify-center shrink-0 border border-[#E5E7EB] dark:border-slate-700 overflow-hidden p-0.5">
                     <img
-                      src={BRAND_ICON_SRC}
-                      alt={BRAND_NAME}
-                      className="w-5 h-5 object-contain"
+                      src={
+                        resolvedBranding?.applyToSidebar && resolvedBranding.hasCustomLogo
+                          ? resolvedBranding.logoSrc
+                          : BRAND_ICON_SRC
+                      }
+                      alt={
+                        resolvedBranding?.applyToSidebar && resolvedBranding.isCustomised
+                          ? resolvedBranding.displayName
+                          : BRAND_NAME
+                      }
+                      className="max-w-full max-h-full object-contain"
                     />
                   </div>
-                  <span className="text-sm font-bold tracking-tight text-[#111827] dark:text-white truncate">
-                    {BRAND_NAME}
-                  </span>
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold tracking-tight text-[#111827] dark:text-white truncate leading-tight">
+                      {resolvedBranding?.applyToSidebar && resolvedBranding.isCustomised
+                        ? resolvedBranding.displayName
+                        : BRAND_NAME}
+                    </div>
+                    {resolvedBranding?.applyToSidebar &&
+                      resolvedBranding.isCustomised &&
+                      !resolvedBranding.hidePoweredByBadge && (
+                        <div className="text-[10px] font-medium text-[#6B7280] dark:text-slate-400 truncate leading-tight mt-0.5">
+                          {resolvedBranding.subtitle || `Powered by ${BRAND_NAME}`}
+                        </div>
+                      )}
+                  </div>
                 </button>
 
                 {mobileDrawer ? (
@@ -584,6 +614,16 @@ export const SidebarNav: React.FC<SidebarNavProps> = React.memo(
                                 }}
                                 aria-label={item.label}
                                 title={item.label}
+                                style={
+                                  isActive &&
+                                  resolvedBranding?.applyToSidebar &&
+                                  resolvedBranding.isCustomised
+                                    ? {
+                                        backgroundColor: resolvedBranding.tintBg,
+                                        boxShadow: `inset 2px 0 0 ${resolvedBranding.primaryColor}`,
+                                      }
+                                    : undefined
+                                }
                                 className={`relative w-10 h-10 rounded-lg flex items-center justify-center transition cursor-pointer ${
                                   isActive
                                     ? 'bg-[#F3F4F6] dark:bg-slate-800 text-[#111827] dark:text-white font-semibold'
@@ -600,6 +640,16 @@ export const SidebarNav: React.FC<SidebarNavProps> = React.memo(
                         return (
                           <div key={item.id}>
                             <div
+                              style={
+                                isActive &&
+                                resolvedBranding?.applyToSidebar &&
+                                resolvedBranding.isCustomised
+                                  ? {
+                                      backgroundColor: resolvedBranding.tintBg,
+                                      boxShadow: `inset 3px 0 0 ${resolvedBranding.primaryColor}`,
+                                    }
+                                  : undefined
+                              }
                               className={`group flex items-center rounded-lg transition-colors ${
                                 isActive
                                   ? 'bg-[#F3F4F6] dark:bg-slate-800 text-[#111827] dark:text-white'

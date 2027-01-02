@@ -1,3 +1,4 @@
+import type { CompanyBrandingConfig } from '../types';
 import type {
   OnboardingDraftUser,
   OnboardingHandoverSummary,
@@ -62,6 +63,7 @@ export interface StartSelfServeSignupInput {
   billingEmail: string;
   vatNumber?: string;
   poPrefix?: string;
+  branding?: CompanyBrandingConfig;
   buildings: string[];
   includeStarterPack: boolean;
   users: OnboardingDraftUser[];
@@ -93,6 +95,7 @@ export async function startSelfServeCompanySignupApi(
       billingEmail: input.billingEmail,
       vatNumber: input.vatNumber || undefined,
       poPrefix: input.poPrefix || undefined,
+      branding: input.branding || undefined,
       buildings: input.buildings,
       includeStarterPack: input.includeStarterPack,
       users: input.users.map((u) => ({

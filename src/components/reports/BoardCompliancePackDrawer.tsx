@@ -44,6 +44,7 @@ import {
   saveBoardPackDraft,
 } from '../../utils/boardCompliancePack';
 import { BoardPackPresentationView } from './BoardPackPresentationView';
+import type { ResolvedWorkspaceBranding } from '../../utils/companyBranding';
 
 export interface BoardCompliancePackStudioProps {
   variant?: 'page' | 'drawer';
@@ -51,6 +52,7 @@ export interface BoardCompliancePackStudioProps {
   onClose?: () => void;
   companyId: string;
   companyName: string;
+  resolvedBranding?: ResolvedWorkspaceBranding;
   userDisplayName: string;
   buildings: string[];
   assets: AssetItem[];
@@ -96,6 +98,7 @@ export const BoardCompliancePackStudio: React.FC<BoardCompliancePackStudioProps>
   onClose,
   companyId,
   companyName,
+  resolvedBranding,
   userDisplayName,
   buildings,
   assets,
@@ -307,7 +310,7 @@ export const BoardCompliancePackStudio: React.FC<BoardCompliancePackStudioProps>
     setExportStatus(`Preparing ${packData.reportMonthLabel} Board Compliance Pack PDF...`);
     try {
       const { generateBoardCompliancePackPdf } = await import('../../utils/boardPackPdfGenerator');
-      generateBoardCompliancePackPdf(packData, currentConfig);
+      generateBoardCompliancePackPdf(packData, currentConfig, resolvedBranding);
       setExportStatus(`Downloaded ${packData.reportMonthLabel} Board Compliance Pack PDF`);
       setTimeout(() => setExportStatus(null), 4000);
       onLogReportActivity?.(
