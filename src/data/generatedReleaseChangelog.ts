@@ -7,6 +7,42 @@ import type { AppChangeLogEntry } from '../types';
 
 export const GENERATED_RELEASE_CHANGELOG: AppChangeLogEntry[] = [
   {
+    "version": "v2.32.0",
+    "date": "2027-01-02",
+    "title": "White-Label Company Logo & Brand Customisation (Onboarding Step 2, Users & Branding Studio, Branded Staff Welcome Cards, Portals & PDFs)",
+    "badge": "Onboarding Step 2 · Users & Branding · Live White-Label",
+    "type": "feature",
+    "summary": "Delivered end-to-end tenant-scoped white-label Company Logo & Brand Customisation across self-serve onboarding, Users & Backups administration, the Workspace Sidebar, Top Utility Bar, Staff Sign-In modal, Branded Staff Welcome Cards, Public QR Fault Portal, Reception Contractor Gate, Contractor Magic Link Portal, and exported Purchase Order & Board Compliance Pack PDFs—paired with 2 live 1440×900 Light Mode screenshots on the Homepage and Helpdesk.",
+    "phase": "White-Label Company Branding",
+    "commitHash": "aab8329",
+    "source": "curated",
+    "keyChanges": [
+      {
+        "category": "Branding Engine, Security Rules & Unit Tests",
+        "items": [
+          "Added CompanyBrandingConfig on CompanyRecord (src/types.ts), pure branding engine (src/utils/companyBranding.ts) with 6 executive colour swatches, custom hex normalisation, live WCAG AA/AAA contrast verification, client-side logo resizer/compressor (PNG/WebP/SVG), and :root CSS custom properties.",
+          "Updated firestore.rules to permit Company Admins to save tenant-scoped branding on /companies/{companyId} via updateCompanyBrandingInCloud without modifying billing fields.",
+          "Added 6 unit tests in src/utils/__tests__/companyBranding.test.ts bringing the full suite to 179/179 passing."
+        ]
+      },
+      {
+        "category": "Onboarding Step 2 & Users & Branding Studio",
+        "items": [
+          "Built reusable split-screen src/components/shared/CompanyBrandingCustomizer.tsx featuring logo upload onto a crisp #FFFFFF tile, executive colour swatches, WCAG contrast pill, Workspace Display Name, PO Prefix, PDF footer, scope switches, and real-time miniature preview of Sidebar, Staff Sign-In & QR Portal, and PO PDF letterhead.",
+          "Upgraded CompanyOnboardingWizardModal.tsx to 5 steps (Company → Logo & Branding → Team & Seats → Estate Setup → Review & Pay) and forwarded branding in startSelfServeCompanySignupApi.",
+          "Added Team & Users | Company Logo & Branding tab switcher and Branded Staff Welcome & Sign-In Handover Cards (auto-opened on user creation and via row Invite Card action with Copy Branded Invite & Open in Email) inside UserManagementView.tsx."
+        ]
+      },
+      {
+        "category": "Site-Wide Live White-Labelling, Homepage & Helpdesk",
+        "items": [
+          "Wired live tenant branding across SidebarNav.tsx (pure #FFFFFF white logo tile in both collapsed and expanded states plus active left accent bar while keeping SFG20 amber/red alerts locked), Header.tsx (+ New CTA), GoogleSignInPromptModal.tsx, ReceptionQrKioskModal.tsx, ContractorMagicLinkPage.tsx, purchaseOrderPdf.ts, boardPackPdfGenerator.ts, and synced Public QR Fault Portal branding via saveTenantBranding.",
+          "Captured 2 verified 1440×900 Light Mode screenshots (company-branding-studio.png and onboarding-branding-wizard.png), added a dedicated White-Label Company Logo & Brand Customisation showcase section + Hero Preview tab to EstatesLandingPage.tsx, and documented all buttons and workflows in src/data/helpdeskKnowledgeBase.ts."
+        ]
+      }
+    ]
+  },
+  {
     "version": "v2.31.0",
     "date": "2027-01-01",
     "title": "Full Site-Wide Visual Lifecycle Pipeline Rollout (Single & Grouped Assets), Home Launchpad & Homepage/Helpdesk Screenshots",
